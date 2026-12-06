@@ -7,7 +7,10 @@ import xml.etree.ElementTree as ET
 from core.services.AOIDuplicateService import get_duplicate_of, parse_duplicate_of
 from core.services.GridReviewService import GridReviewService
 from core.services.LoggerService import LoggerService
-from helpers.PathHelper import is_absolute_any_platform, canonical_path
+from helpers.PathHelper import (
+    is_absolute_any_platform, canonical_path, portable_relative_path,
+    resolve_result_relative_path,
+)
 
 
 class XmlService:
@@ -104,11 +107,15 @@ class XmlService:
                 mask_path = image_xml.get('mask_path', "")
                 path = image_xml.get('path')
 
-                # For mask files, they're stored as just filenames, so build full path
+                # Mask files are stored relative to the XML file (a bare
+                # filename, or with the image's sub-folder), so build the
+                # full path. The stored separator is whatever the analyzing
+                # machine used; resolve_result_relative_path accepts both, so
+                # a Windows-authored "flight1\DJI_0042.tif" still resolves on
+                # macOS/Linux instead of reading as a missing mask.
                 if mask_path and self.xml_path:
-                    # Mask files are in the same directory as the XML file
                     xml_dir = os.path.dirname(self.xml_path)
-                    mask_path = os.path.join(xml_dir, mask_path)
+                    mask_path = resolve_result_relative_path(mask_path, xml_dir)
 
                 # Original image paths might be absolute or relative.
                 #
@@ -369,9 +376,14 @@ class XmlService:
 
         # Check if this is a mask path (ends with .tif) or original image path
         if img["path"] and img["path"].endswith('.tif'):
-            # This is a mask file, store just the filename as mask_path
-            # This avoids path duplication issues
-            image.set('mask_path', img["path"])
+            # This is a mask file, store it relative to the XML file as
+            # mask_path. This avoids path duplication issues.
+            # Forward slashes, like the image path below: a mask in a
+            # sub-folder otherwise carries the analyzing machine's separator
+            # ("flight1\DJI_0042.tif" from Windows), which no macOS/Linux
+            # build - including ones that predate the reader accepting
+            # both - can resolve. Windows reads forward slashes natively.
+            image.set('mask_path', portable_relative_path(img["path"]))
             # Store the original path as relative if possible
             if "original_path" in img:
                 original_path = img["original_path"]

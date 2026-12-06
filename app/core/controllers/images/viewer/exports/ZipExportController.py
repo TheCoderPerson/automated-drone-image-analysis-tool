@@ -23,6 +23,7 @@ from core.services.image.ImageService import (
 )
 from core.services.image.ImageHighlightService import ImageHighlightService
 from helpers.MetaDataHelper import MetaDataHelper
+from helpers.PathHelper import resolve_result_relative_path
 
 from core.views.images.viewer.dialogs.ZipExportDialog import ZipExportDialog
 from helpers.TranslationMixin import TranslationMixin
@@ -316,10 +317,12 @@ class ZipExportController(TranslationMixin):
 
                     mask_name = image_xml.get('mask_path', '')
                     if mask_name and mask_src_dir:
-                        src_mask = os.path.join(mask_src_dir, mask_name)
+                        # Either separator: a Windows-authored reference to a
+                        # mask in a sub-folder must still be found on POSIX.
+                        src_mask = resolve_result_relative_path(mask_name, mask_src_dir)
                         if os.path.exists(src_mask):
                             # Preserve any relative subfolder in mask_name
-                            dst_mask = os.path.join(results_root, mask_name)
+                            dst_mask = resolve_result_relative_path(mask_name, results_root)
                             os.makedirs(os.path.dirname(dst_mask), exist_ok=True)
                             try:
                                 shutil.copy2(src_mask, dst_mask)
@@ -404,11 +407,9 @@ class ZipExportController(TranslationMixin):
             mask_attr = image_xml.get('mask_path', '')
             if not mask_attr:
                 continue
-            # Mirror XmlService.get_images: relative names resolve beside the XML.
-            src = mask_attr
-            if not os.path.isabs(src):
-                src = os.path.join(xml_dir, src)
-            src = os.path.normpath(src)
+            # Mirror XmlService.get_images: relative names resolve beside the
+            # XML, written with either platform's separator.
+            src = os.path.normpath(resolve_result_relative_path(mask_attr, xml_dir))
             if not os.path.exists(src):
                 if mask_attr not in missing:
                     missing.append(mask_attr)
@@ -422,7 +423,10 @@ class ZipExportController(TranslationMixin):
                 dst = os.path.join(results_root, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copy2(src, dst)
-            if mask_attr.replace('\\', '/') != rel:
+            # The staged reference is always the portable forward-slash form,
+            # so a Windows-authored "flight1\DJI_0042.tif" also opens in a
+            # macOS/Linux build that predates the reader accepting both.
+            if mask_attr != rel:
                 image_xml.set('mask_path', rel)
 
         try:

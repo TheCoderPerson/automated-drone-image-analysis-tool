@@ -614,3 +614,88 @@ def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
 
     assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+# --------------------------------------------------------------------------- #
+#  Mask references. A mask is stored relative to the XML, with the image's    #
+#  sub-folder. Results written on Windows carry "flight1\DJI_0042.tif"; read  #
+#  on macOS/Linux that used to resolve to a file that does not exist, so Show #
+#  Pixels of Interest silently drew nothing for every image in a sub-folder.  #
+# --------------------------------------------------------------------------- #
+
+def _xml_with_mask_path(tmp_path, stored_mask_path):
+    xml_content = (
+        '<data><settings output_dir="/o" input_dir="/i"/><images>'
+        f'<image path="DJI_0042.JPG" mask_path="{stored_mask_path}" hidden="False">'
+        '<areas_of_interest center="(1,1)" radius="1" area="1"/>'
+        '</image></images></data>'
+    )
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text(xml_content)
+    return xml_path
+
+
+@pytest.mark.skipif(os.sep != '/', reason='backslash is the native separator here')
+def test_windows_authored_mask_in_a_subfolder_resolves_on_posix(tmp_path):
+    """Old format: every result analyzed on Windows before this change."""
+    (tmp_path / "flight1").mkdir()
+    mask = tmp_path / "flight1" / "DJI_0042.tif"
+    mask.write_bytes(b"x")
+    xml_path = _xml_with_mask_path(tmp_path, r"flight1\DJI_0042.tif")
+
+    images = XmlService(str(xml_path)).get_images()
+
+    assert images[0]["mask_path"] == str(mask)
+    assert os.path.exists(images[0]["mask_path"])
+
+
+def test_forward_slash_mask_in_a_subfolder_resolves(tmp_path):
+    """New format, and what macOS/Linux have always written."""
+    xml_path = _xml_with_mask_path(tmp_path, "flight1/DJI_0042.tif")
+    images = XmlService(str(xml_path)).get_images()
+    assert images[0]["mask_path"] == os.path.join(str(tmp_path), "flight1", "DJI_0042.tif")
+
+
+def test_bare_mask_filename_still_resolves_against_the_xml_folder(tmp_path):
+    xml_path = _xml_with_mask_path(tmp_path, "DJI_0042.tif")
+    images = XmlService(str(xml_path)).get_images()
+    assert images[0]["mask_path"] == os.path.join(str(tmp_path), "DJI_0042.tif")
+
+
+def test_image_without_a_mask_reference_reads_as_no_mask(sample_xml):
+    """Legacy results (duplicated images, no mask) keep an empty mask_path."""
+    assert XmlService(sample_xml).get_images()[0]["mask_path"] == ""
+
+
+def test_mask_reference_is_written_with_forward_slashes(monkeypatch):
+    """A Windows writer must not store its own separator: no macOS/Linux build
+    that predates the tolerant reader can resolve it."""
+    import core.services.XmlService as xml_module
+    from helpers.PathHelper import portable_relative_path
+
+    monkeypatch.setattr(xml_module, 'portable_relative_path',
+                        lambda path: portable_relative_path(path, native_sep='\\'))
+    service = XmlService()
+    service.add_image_to_xml({
+        "path": r"flight1\DJI_0042.tif",
+        "original_path": "flight1/DJI_0042.JPG",
+        "aois": [{"center": (25, 25), "radius": 5, "area": 50}],
+    })
+
+    image_xml = service.xml.getroot().find('images')[0]
+    assert image_xml.get('mask_path') == "flight1/DJI_0042.tif"
+
+
+def test_mask_reference_written_here_reads_back_to_the_same_file(tmp_path):
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    service = XmlService()
+    service.add_image_to_xml({
+        "path": os.path.join("flight1", "DJI_0042.tif"),
+        "original_path": "flight1/DJI_0042.JPG",
+        "aois": [{"center": (25, 25), "radius": 5, "area": 50}],
+    })
+    service.save_xml_file(str(xml_path))
+
+    images = XmlService(str(xml_path)).get_images()
+
+    assert images[0]["mask_path"] == os.path.join(str(tmp_path), "flight1", "DJI_0042.tif")

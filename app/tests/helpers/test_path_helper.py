@@ -22,6 +22,8 @@ from helpers.PathHelper import (
     is_absolute_any_platform,
     normalize_filename_key,
     path_match_key,
+    portable_relative_path,
+    resolve_result_relative_path,
 )
 
 
@@ -463,3 +465,97 @@ def test_index_uses_os_sep_paths(tmp_path):
     (tmp_path / "a.jpg").write_text("x")
     index = index_folder_by_filename(str(tmp_path))
     assert all(os.path.isabs(p) for p in index[normalize_filename_key("a.jpg")])
+
+
+# ----------------------- result-relative references (masks) ------------------ #
+#
+# A mask is stored relative to the result XML, with the image's sub-folder.
+# The separator in the file is whatever the analyzing machine used, so the
+# reader has to take both and the writer has to stop emitting the one that
+# only Windows understands.
+
+posix_only = pytest.mark.skipif(os.sep != '/', reason='backslash is the native separator here')
+
+
+@posix_only
+def test_windows_authored_subfolder_reference_resolves_on_posix(tmp_path):
+    (tmp_path / 'flight1').mkdir()
+    mask = tmp_path / 'flight1' / 'DJI_0042.tif'
+    mask.write_bytes(b'x')
+
+    resolved = resolve_result_relative_path('flight1\\DJI_0042.tif', str(tmp_path))
+
+    assert resolved == str(mask)
+    assert os.path.exists(resolved)
+
+
+@posix_only
+def test_nested_windows_subfolders_resolve_on_posix(tmp_path):
+    resolved = resolve_result_relative_path('a\\b\\c.tif', str(tmp_path))
+    assert resolved == os.path.join(str(tmp_path), 'a', 'b', 'c.tif')
+
+
+def test_forward_slash_reference_resolves_on_every_platform(tmp_path):
+    resolved = resolve_result_relative_path('flight1/DJI_0042.tif', str(tmp_path))
+    assert resolved == os.path.join(str(tmp_path), 'flight1', 'DJI_0042.tif')
+
+
+def test_bare_filename_reference_joins_the_result_folder(tmp_path):
+    assert resolve_result_relative_path('DJI_0042.tif', str(tmp_path)) == os.path.join(str(tmp_path), 'DJI_0042.tif')
+
+
+@posix_only
+def test_a_posix_file_named_with_a_backslash_wins_over_the_windows_reading(tmp_path):
+    """A backslash is a legal filename character on POSIX. A reference that
+    exists exactly as written is that file, not a Windows sub-folder."""
+    literal = tmp_path / 'odd\\name.tif'
+    literal.write_bytes(b'x')
+
+    assert resolve_result_relative_path('odd\\name.tif', str(tmp_path)) == str(literal)
+
+
+@pytest.mark.parametrize('absolute', [
+    '/results/flight1/DJI_0042.tif',
+    'C:\\Results\\flight1\\DJI_0042.tif',
+    '\\\\server\\share\\DJI_0042.tif',
+])
+def test_absolute_references_are_returned_as_stored(tmp_path, absolute):
+    """Path recovery rewrites a relocated mask to an absolute path; that must
+    not be re-rooted under the result folder or have its separators touched."""
+    assert resolve_result_relative_path(absolute, str(tmp_path)) == absolute
+
+
+@pytest.mark.parametrize('empty', ['', None])
+def test_an_empty_reference_stays_empty(tmp_path, empty):
+    assert resolve_result_relative_path(empty, str(tmp_path)) == empty
+
+
+def test_a_reference_without_a_base_folder_is_only_normalized():
+    assert resolve_result_relative_path('flight1/DJI_0042.tif', '') == os.path.join('flight1', 'DJI_0042.tif')
+
+
+def test_portable_relative_path_writes_forward_slashes_from_windows():
+    assert portable_relative_path('flight1\\sub\\DJI_0042.tif', native_sep='\\') == 'flight1/sub/DJI_0042.tif'
+
+
+def test_portable_relative_path_keeps_a_posix_name_containing_a_backslash():
+    """On POSIX the backslash is part of the name; rewriting it would point
+    the result at a file that does not exist."""
+    assert portable_relative_path('odd\\name.tif', native_sep='/') == 'odd\\name.tif'
+    assert portable_relative_path('flight1/DJI_0042.tif', native_sep='/') == 'flight1/DJI_0042.tif'
+
+
+@pytest.mark.parametrize('path', ['C:\\Results\\m.tif', '/results/m.tif', '', None])
+def test_portable_relative_path_leaves_absolute_and_empty_paths_alone(path):
+    assert portable_relative_path(path, native_sep='\\') == path
+
+
+def test_portable_relative_path_defaults_to_this_platforms_separator():
+    stored = portable_relative_path(os.path.join('flight1', 'DJI_0042.tif'))
+    assert stored == 'flight1/DJI_0042.tif'
+
+
+def test_written_reference_reads_back_to_the_same_file(tmp_path):
+    """Round trip: what a Windows writer stores is what any reader resolves."""
+    stored = portable_relative_path('flight1\\DJI_0042.tif', native_sep='\\')
+    assert resolve_result_relative_path(stored, str(tmp_path)) == os.path.join(str(tmp_path), 'flight1', 'DJI_0042.tif')

@@ -72,6 +72,71 @@ def is_absolute_any_platform(path):
     return False
 
 
+def resolve_result_relative_path(stored_path, base_dir):
+    """Resolve a path a result file stores relative to its own folder.
+
+    Detection masks are stored relative to ``ADIAT_Data.xml``, including the
+    sub-folder when the analyzed images sat in nested folders. Builds before
+    this helper wrote that reference with the analyzing machine's separator,
+    so a Windows run stored ``flight1\\DJI_0042.tif``. On macOS/Linux a
+    backslash is an ordinary filename character: joining that onto the result
+    folder names a file that does not exist, and every image in a sub-folder
+    looked like it had lost its mask even though the mask sat right there.
+
+    Either separator is accepted here, whichever platform wrote it.
+
+    Args:
+        stored_path (str): The stored reference, written by any platform.
+        base_dir (str): The folder it is relative to (the result folder).
+
+    Returns:
+        str: The resolved path. An empty *stored_path* is returned unchanged,
+            as is one that is absolute on the platform that wrote it - joining
+            a foreign absolute path onto a local folder only manufactures a
+            path that cannot exist and hides the real filename from recovery.
+    """
+    if not stored_path:
+        return stored_path
+    if is_absolute_any_platform(stored_path):
+        return stored_path
+
+    relative = stored_path
+    if os.sep != '\\' and '\\' in relative:
+        # A backslash may be part of a real POSIX filename, so a reference
+        # that resolves as written wins over the cross-platform reading.
+        literal = os.path.join(base_dir, relative) if base_dir else relative
+        if os.path.exists(literal):
+            return literal
+    for sep in _SEPARATORS:
+        relative = relative.replace(sep, os.sep)
+    return os.path.join(base_dir, relative) if base_dir else relative
+
+
+def portable_relative_path(path, native_sep=None):
+    """Spell a result-relative path so every platform can resolve it.
+
+    The writing half of :func:`resolve_result_relative_path`: a relative path
+    built on Windows is stored with forward slashes, which Windows, macOS and
+    Linux all read - including builds that predate the reader accepting
+    either separator.
+
+    Args:
+        path (str): A path produced on this machine.
+        native_sep (str, optional): The separator of the machine that
+            produced *path*. Defaults to this platform's ``os.sep``.
+
+    Returns:
+        str: The portable spelling. Unchanged when *path* is empty or
+            absolute, and on POSIX, where the path already uses forward
+            slashes and a backslash is part of a filename, not a separator.
+    """
+    if not path or is_absolute_any_platform(path):
+        return path
+    if (os.sep if native_sep is None else native_sep) == '\\':
+        return path.replace('\\', '/')
+    return path
+
+
 def is_filesystem_root(path):
     """True for drive/filesystem roots, which are too big to index.
 

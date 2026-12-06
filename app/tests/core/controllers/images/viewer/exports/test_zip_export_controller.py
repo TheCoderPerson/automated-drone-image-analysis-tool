@@ -603,3 +603,59 @@ def test_augmented_export_writes_a_named_close_up_per_aoi():
         written = sorted(os.listdir(os.path.join(staging, "aoi_thumbnails")))
 
     assert written == ["DJI_0001_AOI2.jpg", "DJI_0001_AOI42.jpg"]
+
+
+# ---------------------------------------------------------------------------
+# Windows-authored mask references ("flight1\DJI_0042.tif"). Exported from a
+# Mac or Linux reviewer's machine these read as a missing mask, so the bundle
+# shipped without the masks for every image that sat in a sub-folder.
+# ---------------------------------------------------------------------------
+
+posix_only = pytest.mark.skipif(os.sep != '/', reason='backslash is the native separator here')
+
+
+@posix_only
+def test_results_only_export_stages_a_windows_authored_subfolder_mask(tmp_path):
+    results_dir = tmp_path / "ADIAT_Results"
+    (results_dir / "flight1").mkdir(parents=True)
+    (results_dir / "flight1" / "DJI_0042.tif").write_text("mask")
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(_results_xml([("C:/orig/flight1/DJI_0042.JPG", "flight1\\DJI_0042.tif")]))
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    controller._export_results_only(str(staging))
+
+    staged = staging / "ADIAT_Results"
+    assert (staged / "flight1" / "DJI_0042.tif").read_text() == "mask"
+    assert not (staged / "MISSING_MASKS.txt").exists()
+    # The staged reference is the portable form; the original is untouched.
+    assert 'mask_path="flight1/DJI_0042.tif"' in (staged / "ADIAT_Data.xml").read_text()
+    assert 'mask_path="flight1\\DJI_0042.tif"' in xml_path.read_text()
+
+
+@posix_only
+def test_native_export_copies_a_windows_authored_subfolder_mask(tmp_path):
+    from core.services.XmlService import XmlService
+
+    results_dir = tmp_path / "ADIAT_Results"
+    (results_dir / "flight1").mkdir(parents=True)
+    (results_dir / "flight1" / "DJI_0042.tif").write_text("mask")
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(_results_xml([("../in/flight1/DJI_0042.JPG", "flight1\\DJI_0042.tif")]))
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = XmlService(str(xml_path))
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    controller._export_native_prepare([{"path": str(tmp_path / "in" / "flight1" / "DJI_0042.JPG")}], str(staging))
+    controller._export_native_finalize(str(staging))
+
+    assert (staging / "ADIAT_Results" / "flight1" / "DJI_0042.tif").read_text() == "mask"
