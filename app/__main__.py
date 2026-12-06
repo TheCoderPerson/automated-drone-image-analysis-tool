@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from multiprocessing import freeze_support
 from helpers.PickleHelper import PickleHelper
 from helpers.FormatHelper import FormatHelper
+from helpers.PreferenceValues import PreferenceValues
 from helpers.TranslationHelper import install_translator
 from helpers.ThemeHelper import apply_theme
 from core.services.LoggerService import LoggerService, fatal_excepthook, install_qt_message_handler
@@ -86,6 +87,14 @@ def update_app_version(app_version):
         logger.error(f"Error updating app version: {e}")
 
 
+def _normalize_setting(settings_service, key, normalize, default):
+    """Store *key*'s stable value: its normalized form, or *default* when unrecognisable."""
+    stored = settings_service.get_setting(key)
+    normalized = normalize(stored) or default
+    if normalized != stored:
+        settings_service.set_setting(key, normalized)
+
+
 def initialize_default_settings():
     """Initialize default application settings if they don't exist.
 
@@ -106,15 +115,15 @@ def initialize_default_settings():
         if not isinstance(aoi_radius, int):
             settings_service.set_setting('AOIRadius', 15)
 
-        # PositionFormat
-        position_format = settings_service.get_setting('PositionFormat')
-        if not isinstance(position_format, str):
-            settings_service.set_setting('PositionFormat', 'Lat/Long - Decimal Degrees')
-
-        # TemperatureUnit
-        temperature_unit = settings_service.get_setting('TemperatureUnit')
-        if not isinstance(temperature_unit, str):
-            settings_service.set_setting('TemperatureUnit', 'Fahrenheit')
+        # PositionFormat and TemperatureUnit: migrate labels a translated
+        # Preferences dialog used to store to the stable key; anything
+        # unrecognisable, or missing, falls back to the default.
+        _normalize_setting(settings_service, 'PositionFormat',
+                           PreferenceValues.normalize_position_format,
+                           PreferenceValues.DEFAULT_POSITION_FORMAT)
+        _normalize_setting(settings_service, 'TemperatureUnit',
+                           PreferenceValues.normalize_temperature_unit,
+                           PreferenceValues.DEFAULT_TEMPERATURE_UNIT)
 
         # DistanceUnit
         distance_unit = settings_service.get_setting('DistanceUnit')
@@ -135,10 +144,10 @@ def initialize_default_settings():
             # Not a string (unexpected type) - set default to 'Feet'
             settings_service.set_setting('DistanceUnit', 'Feet')
 
-        # Theme
-        theme = settings_service.get_setting('Theme')
-        if theme is None:
-            settings_service.set_setting('Theme', 'Dark')
+        # Theme (same migration: "Oscuro" read as anything but 'Dark')
+        _normalize_setting(settings_service, 'Theme',
+                           PreferenceValues.normalize_theme,
+                           PreferenceValues.DEFAULT_THEME)
 
         # Update checks
         auto_check_updates = settings_service.get_setting('AutoCheckForUpdates')

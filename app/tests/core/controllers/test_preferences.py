@@ -355,3 +355,115 @@ def test_stored_distance_units_load_and_migrate(qtbot, stored, key):
         assert ('DistanceUnit', key) not in [c.args for c in set_setting.call_args_list]
     else:
         set_setting.assert_any_call('DistanceUnit', key)
+
+
+# ---------------------------------------------------------------------------
+# Theme, position format and temperature unit
+#
+# Same defect as the distance unit: the combos were selected and saved by
+# their displayed text, so a Spanish UI stored "Oscuro" and
+# "Lat/Lon - Grados decimales", and choosing "Claro" applied the dark theme
+# because MainWindow.update_theme only recognises 'Light'.
+# ---------------------------------------------------------------------------
+
+_SPANISH_LABELS = {
+    'themeComboBox': {'Light': 'Claro', 'Dark': 'Oscuro'},
+    'positionFormatComboBox': {
+        'Lat/Long - Decimal Degrees': 'Lat/Lon - Grados decimales',
+        'Lat/Long - Degrees, Minutes, Seconds': 'Lat/Lon - Grados, minutos, segundos',
+        'UTM': 'UTM',
+    },
+    'temperatureComboBox': {'Fahrenheit': 'Fahrenheit', 'Celsius': 'Celsius'},
+}
+
+_COMBO_SETTINGS = [
+    ('themeComboBox', 'Theme', ['Light', 'Dark']),
+    ('positionFormatComboBox', 'PositionFormat',
+     ['Lat/Long - Decimal Degrees', 'Lat/Long - Degrees, Minutes, Seconds', 'UTM']),
+    ('temperatureComboBox', 'TemperatureUnit', ['Fahrenheit', 'Celsius']),
+]
+
+
+def _show_spanish(dialog, combo_name):
+    combo = getattr(dialog, combo_name)
+    for key, label in _SPANISH_LABELS[combo_name].items():
+        combo.setItemText(combo.findData(key), label)
+    return combo
+
+
+def _preferences_with(qtbot, **stored):
+    parent = _make_parent()
+    base_get_setting = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored[key] if key in stored else base_get_setting(key, default))
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_combo_items_carry_stable_keys(preferences, combo_name, setting, keys):
+    combo = getattr(preferences, combo_name)
+    assert [combo.itemData(i) for i in range(combo.count())] == keys
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_choice_is_stored_by_key_not_by_label(preferences, combo_name, setting, keys):
+    combo = _show_spanish(preferences, combo_name)
+    set_setting = preferences.parent.settings_service.set_setting
+
+    for key in keys:
+        if combo.currentData() == key:       # selecting the current item emits nothing
+            combo.setCurrentIndex(combo.findData(next(k for k in keys if k != key)))
+        set_setting.reset_mock()
+
+        combo.setCurrentIndex(combo.findData(key))
+
+        set_setting.assert_called_once_with(setting, key)
+
+
+def test_choosing_light_under_a_translated_ui_applies_light(preferences):
+    combo = _show_spanish(preferences, 'themeComboBox')
+
+    combo.setCurrentIndex(combo.findData('Light'))
+
+    preferences.parent.update_theme.assert_called_with('Light')
+    preferences.parent.settings_service.set_setting.assert_any_call('Theme', 'Light')
+
+
+@pytest.mark.parametrize('setting, stored, key', [
+    ('Theme', 'Oscuro', 'Dark'), ('Theme', 'Claro', 'Light'),
+    ('Theme', 'Chiaro', 'Light'), ('Theme', 'Donker', 'Dark'),
+    ('PositionFormat', 'Lat/Lon - Grados, minutos, segundos', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('PositionFormat', 'Lat/Long - Gradi Decimali', 'Lat/Long - Decimal Degrees'),
+    ('PositionFormat', 'Lat/Long - graden, minuten, seconden', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('TemperatureUnit', 'celsius', 'Celsius'),
+])
+def test_labels_saved_by_a_translated_ui_load_and_migrate(qtbot, setting, stored, key):
+    dialog = _preferences_with(qtbot, **{setting: stored})
+    combo_name = {name: s for name, s, _ in _COMBO_SETTINGS}
+    combo = getattr(dialog, next(name for name, s in combo_name.items() if s == setting))
+
+    assert combo.currentData() == key
+    dialog.parent.settings_service.set_setting.assert_any_call(setting, key)
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_stored_keys_load_without_rewriting(qtbot, combo_name, setting, keys):
+    for key in keys:
+        dialog = _preferences_with(qtbot, **{setting: key})
+        assert getattr(dialog, combo_name).currentData() == key
+        written = [c.args for c in dialog.parent.settings_service.set_setting.call_args_list]
+        assert not [args for args in written if args[0] == setting]
+
+
+@pytest.mark.parametrize('setting, default, combo_name', [
+    ('Theme', 'Dark', 'themeComboBox'),
+    ('PositionFormat', 'Lat/Long - Decimal Degrees', 'positionFormatComboBox'),
+    ('TemperatureUnit', 'Fahrenheit', 'temperatureComboBox'),
+])
+def test_unrecognised_values_fall_back_to_the_default(qtbot, setting, default, combo_name):
+    dialog = _preferences_with(qtbot, **{setting: 'gibberish'})
+
+    assert getattr(dialog, combo_name).currentData() == default
+    dialog.parent.settings_service.set_setting.assert_any_call(setting, default)

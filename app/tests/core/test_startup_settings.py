@@ -46,3 +46,48 @@ def test_distance_unit_is_normalised_at_startup(startup, monkeypatch, stored, ex
     startup.initialize_default_settings()
 
     assert _Settings.store['DistanceUnit'] == expected
+
+
+@pytest.mark.parametrize('setting, stored, expected', [
+    # Missing, unusable or unrecognisable: the default.
+    ('Theme', None, 'Dark'), ('Theme', 7, 'Dark'), ('Theme', 'Sepia', 'Dark'),
+    ('PositionFormat', None, 'Lat/Long - Decimal Degrees'),
+    ('PositionFormat', 'MGRS', 'Lat/Long - Decimal Degrees'),
+    ('TemperatureUnit', None, 'Fahrenheit'), ('TemperatureUnit', 'Kelvin', 'Fahrenheit'),
+    # Keys stay as they are.
+    ('Theme', 'Light', 'Light'), ('Theme', 'Dark', 'Dark'),
+    ('PositionFormat', 'UTM', 'UTM'),
+    ('PositionFormat', 'Lat/Long - Degrees, Minutes, Seconds', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('TemperatureUnit', 'Celsius', 'Celsius'),
+    # Labels a translated Preferences dialog stored. A stored "Claro" used
+    # to start the app in the dark theme; a stored "Lat/Lon - Grados,
+    # minutos, segundos" matched no format anywhere.
+    ('Theme', 'Claro', 'Light'), ('Theme', 'Scuro', 'Dark'), ('Theme', 'Licht', 'Light'),
+    ('PositionFormat', 'Lat/Lon - Grados, minutos, segundos', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('PositionFormat', 'Lat/Long - Gradi Decimali', 'Lat/Long - Decimal Degrees'),
+    ('PositionFormat', 'Lat/Long - graden, minuten, seconden', 'Lat/Long - Degrees, Minutes, Seconds'),
+])
+def test_combo_settings_are_normalised_at_startup(startup, monkeypatch, setting, stored, expected):
+    _Settings.store = {setting: stored} if stored is not None else {}
+    monkeypatch.setattr(startup, 'SettingsService', _Settings)
+
+    startup.initialize_default_settings()
+
+    assert _Settings.store[setting] == expected
+
+
+def test_startup_does_not_rewrite_settings_that_are_already_keys(startup, monkeypatch):
+    keys = {'Theme': 'Light', 'PositionFormat': 'UTM', 'TemperatureUnit': 'Celsius', 'DistanceUnit': 'Meters'}
+    writes = []
+
+    class _Recording(_Settings):
+        def set_setting(self, key, value):
+            writes.append(key)
+            super().set_setting(key, value)
+
+    _Settings.store = dict(keys, MaxAOIs=100, AOIRadius=15, AutoCheckForUpdates=True)
+    monkeypatch.setattr(startup, 'SettingsService', _Recording)
+
+    startup.initialize_default_settings()
+
+    assert not set(writes) & set(keys)

@@ -24,6 +24,7 @@ from core.services.terrain.CanopyServiceFactory import (
 )
 from helpers.FormatHelper import FormatHelper
 from helpers.PickleHelper import PickleHelper
+from helpers.PreferenceValues import PreferenceValues
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -258,10 +259,16 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
 
         # Same QSettings string return on Linux as MainWindow._startButton_clicked.
         self.maxAOIsSpinBox.setValue(int(self.parent.settings_service.get_setting('MaxAOIs', 100)))
-        self.themeComboBox.setCurrentText(self.parent.settings_service.get_setting('Theme'))
+        # Theme, position format, temperature unit and distance unit show
+        # translated labels; each item carries the stable key that is stored.
+        self._load_combo_setting(
+            self.themeComboBox, 'Theme', PreferenceValues.THEMES,
+            PreferenceValues.normalize_theme, PreferenceValues.DEFAULT_THEME)
         self.AOIRadiusSpinBox.setValue(int(self.parent.settings_service.get_setting('AOIRadius', 15)))
         self.AOICircleThicknessSpinBox.setValue(get_aoi_circle_thickness(self.parent.settings_service))
-        self.positionFormatComboBox.setCurrentText(self.parent.settings_service.get_setting('PositionFormat'))
+        self._load_combo_setting(
+            self.positionFormatComboBox, 'PositionFormat', PreferenceValues.POSITION_FORMATS,
+            PreferenceValues.normalize_position_format, PreferenceValues.DEFAULT_POSITION_FORMAT)
 
         # Image viewer control scheme. Items are populated in code with stable
         # itemData IDs so persistence never depends on translated labels.
@@ -274,19 +281,13 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         scheme_idx = self.controlSchemeComboBox.findData(scheme)
         if scheme_idx >= 0:
             self.controlSchemeComboBox.setCurrentIndex(scheme_idx)
-        self.temperatureComboBox.setCurrentText(self.parent.settings_service.get_setting('TemperatureUnit'))
-        # Distance unit. The combo shows translated labels, so each item
-        # carries the stable key that is stored; selecting and saving by
-        # label stored "Pies"/"Metri"/"Voet" under a translated UI.
-        self._set_distance_unit_item_data()
-        stored_unit = self.parent.settings_service.get_setting('DistanceUnit', FormatHelper.DISTANCE_UNIT_FEET)
-        distance_unit = FormatHelper.normalize_distance_unit(stored_unit) or FormatHelper.DISTANCE_UNIT_FEET
-        if distance_unit != stored_unit:
-            # Migrate 'ft'/'m', and labels saved by translated UIs, to the key.
-            self.parent.settings_service.set_setting('DistanceUnit', distance_unit)
-        unit_idx = self.distanceComboBox.findData(distance_unit)
-        if unit_idx >= 0:
-            self.distanceComboBox.setCurrentIndex(unit_idx)
+        self._load_combo_setting(
+            self.temperatureComboBox, 'TemperatureUnit', PreferenceValues.TEMPERATURE_UNITS,
+            PreferenceValues.normalize_temperature_unit, PreferenceValues.DEFAULT_TEMPERATURE_UNIT)
+        self._load_combo_setting(
+            self.distanceComboBox, 'DistanceUnit',
+            (FormatHelper.DISTANCE_UNIT_METERS, FormatHelper.DISTANCE_UNIT_FEET),
+            FormatHelper.normalize_distance_unit, FormatHelper.DISTANCE_UNIT_FEET)
         offline_only = self.parent.settings_service.get_bool_setting('OfflineOnly', False)
         if hasattr(self, 'offlineOnlyCheckBox'):
             self.offlineOnlyCheckBox.setChecked(offline_only)
@@ -342,15 +343,32 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             )
         )
 
-    def _set_distance_unit_item_data(self):
-        """Attach the stable DistanceUnit keys to the distance combo's items.
+    def _load_combo_setting(self, combo, setting, keys, normalize, default):
+        """Select a setting's stored value in a combo that shows translated labels.
 
-        The items come from Preferences.ui, which cannot carry item data;
-        their order there is Meters, then Feet.
+        Selecting and saving by label stored whatever language the UI was in
+        ("Oscuro", "Pies", "Lat/Lon - Grados decimales"), which nothing else
+        reads. So each item carries its stable key as item data - the items
+        come from Preferences.ui, which cannot hold item data, in the order
+        *keys* lists them - and a stored label or legacy spelling is migrated
+        to its key.
+
+        Args:
+            combo (QComboBox): The combo, populated by Preferences.ui.
+            setting (str): The SettingsService key.
+            keys (tuple): Stable keys in the combo's item order.
+            normalize (callable): Maps any stored spelling to a key, or None.
+            default (str): The key to use when the stored value is unrecognised.
         """
-        keys = (FormatHelper.DISTANCE_UNIT_METERS, FormatHelper.DISTANCE_UNIT_FEET)
-        for index, key in enumerate(keys[:self.distanceComboBox.count()]):
-            self.distanceComboBox.setItemData(index, key)
+        for index, key in enumerate(keys[:combo.count()]):
+            combo.setItemData(index, key)
+        stored = self.parent.settings_service.get_setting(setting, default)
+        key = normalize(stored) or default
+        if key != stored:
+            self.parent.settings_service.set_setting(setting, key)
+        index = combo.findData(key)
+        if index >= 0:
+            combo.setCurrentIndex(index)
 
     def _connect_signals(self):
         """Connects UI signals to the appropriate update methods."""
@@ -358,10 +376,10 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.maxAOIsSpinBox.valueChanged.connect(self._update_max_aois)
         self.AOIRadiusSpinBox.valueChanged.connect(self._update_aoi_radius)
         self.AOICircleThicknessSpinBox.valueChanged.connect(self._update_aoi_circle_thickness)
-        self.themeComboBox.currentTextChanged.connect(self._update_theme)
-        self.positionFormatComboBox.currentTextChanged.connect(self._update_position_format)
+        self.themeComboBox.currentIndexChanged.connect(self._update_theme)
+        self.positionFormatComboBox.currentIndexChanged.connect(self._update_position_format)
         self.controlSchemeComboBox.currentIndexChanged.connect(self._update_viewer_control_scheme)
-        self.temperatureComboBox.currentTextChanged.connect(self._update_temperature_unit)
+        self.temperatureComboBox.currentIndexChanged.connect(self._update_temperature_unit)
         self.distanceComboBox.currentIndexChanged.connect(self._update_distance_unit)
         if hasattr(self, 'offlineOnlyCheckBox'):
             self.offlineOnlyCheckBox.toggled.connect(self._update_offline_only)
@@ -400,14 +418,19 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             viewer.apply_aoi_circle_thickness()
 
     def _update_theme(self):
-        """Updates the theme setting based on the selected combobox value and applies it."""
-        theme = self.themeComboBox.currentText()
+        """Store the selected theme's key and apply it."""
+        theme = self.themeComboBox.currentData()
+        if theme not in PreferenceValues.THEMES:
+            return
         self.parent.settings_service.set_setting('Theme', theme)
         self.parent.update_theme(theme)
 
     def _update_position_format(self):
-        """Updates the position format setting based on the selected combobox value."""
-        self.parent.settings_service.set_setting('PositionFormat', self.positionFormatComboBox.currentText())
+        """Store the selected position format's key."""
+        position_format = self.positionFormatComboBox.currentData()
+        if position_format not in PreferenceValues.POSITION_FORMATS:
+            return
+        self.parent.settings_service.set_setting('PositionFormat', position_format)
 
     def _update_viewer_control_scheme(self):
         """Persist the image-viewer control scheme and push it to an open viewer."""
@@ -419,8 +442,11 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             viewer.apply_control_scheme()
 
     def _update_temperature_unit(self):
-        """Updates the temperature unit setting based on the selected combobox value."""
-        self.parent.settings_service.set_setting('TemperatureUnit', self.temperatureComboBox.currentText())
+        """Store the selected temperature unit's key."""
+        unit = self.temperatureComboBox.currentData()
+        if unit not in PreferenceValues.TEMPERATURE_UNITS:
+            return
+        self.parent.settings_service.set_setting('TemperatureUnit', unit)
 
     def _update_distance_unit(self):
         """Persist the selected distance unit and push it to an open viewer."""
