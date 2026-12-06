@@ -2132,7 +2132,11 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 reported_agl = custom_alt / 3.28084  # ft to m
             else:
                 reported_agl = image_service.get_relative_altitude('m') or 0
-            absolute_alt = image_service.get_asl_altitude('m')
+            # The raw EXIF value: the geoid is subtracted below, and
+            # get_asl_altitude is already orthometric for WALDO imagery, so
+            # starting from it put the camera |N| (~20-30 m) off and skewed
+            # the per-corner terrain refinement (CLAUDE.md 2.11).
+            absolute_alt = image_service.get_gps_altitude('m')
 
             effective_agl = reported_agl
             terrain_elevation = None

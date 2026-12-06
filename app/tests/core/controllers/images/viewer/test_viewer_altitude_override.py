@@ -159,6 +159,9 @@ class _GsdRecorder:
     def get_asl_altitude(self, unit='m'):
         return None
 
+    def get_gps_altitude(self, unit='m'):
+        return None
+
 
 class _ViewerWidget(QWidget):
     """A real widget parent, as the viewer is, carrying the real attribute."""
