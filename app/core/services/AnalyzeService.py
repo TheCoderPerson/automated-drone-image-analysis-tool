@@ -345,6 +345,29 @@ class AnalyzeService(QObject):
         raise ValueError(f"Unknown algorithm service: {service_name}") from last_error
 
     @staticmethod
+    def _scale_area_limits(min_area, max_area, scale_factor):
+        """Scale the minimum and maximum AOI area to processing resolution.
+
+        The limits are entered in original-resolution pixels and area scales
+        with the square of the scale factor. A maximum that is in use must not
+        round down to zero, because a maximum of 0 means "no limit": a small
+        maximum at a low processing resolution would otherwise switch the
+        limit off instead of tightening it.
+
+        Args:
+            min_area: Minimum area in original-resolution pixels.
+            max_area: Maximum area in original-resolution pixels (0 = no limit).
+            scale_factor: Processing scale, 0-1.
+
+        Returns:
+            tuple[int, int]: (min_area, max_area) in processing-resolution pixels.
+        """
+        area_scale = scale_factor * scale_factor
+        scaled_min = int(min_area * area_scale)
+        scaled_max = max(1, int(max_area * area_scale)) if max_area > 0 else 0
+        return scaled_min, scaled_max
+
+    @staticmethod
     def process_file(algorithm, identifier_color, min_area, max_area, aoi_radius, options, full_path, input_dir, output_dir, hist_ref_path, kmeans_clusters,
                      thermal, processing_resolution=1.0):
         """Process a single image using the selected algorithm and settings.
@@ -397,8 +420,7 @@ class AnalyzeService(QObject):
                     img = cv2.resize(img, (new_width, new_height), interpolation=cv2.INTER_AREA)
 
                     # Scale area thresholds to match processing resolution (area scales by factor²)
-                    min_area = int(min_area * scale_factor * scale_factor)
-                    max_area = int(max_area * scale_factor * scale_factor) if max_area > 0 else 0
+                    min_area, max_area = AnalyzeService._scale_area_limits(min_area, max_area, scale_factor)
                 else:
                     # Image too small to scale, process at original resolution
                     scale_factor = 1.0

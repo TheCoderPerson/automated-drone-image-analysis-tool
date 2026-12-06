@@ -24,8 +24,9 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
             s_range (int, optional): Saturation range (for single color mode).
             v_range (int, optional): Value range (for single color mode).
             hsv_ranges_list (list[dict], optional): List of HSV range configs for multi-color mode.
-                Each dict should have: 'rgb', 'hue_minus', 'hue_plus', 'sat_minus', 'sat_plus', 'val_minus', 'val_plus'
-                Values should be in OpenCV format (hue: 0-179, sat/val: 0-255)
+                Each dict has either 'hsv_ranges' (the fractional 0-1 range dict stored by the
+                settings screens) or 'rgb', 'hue_minus', 'hue_plus', 'sat_minus', 'sat_plus',
+                'val_minus', 'val_plus' in OpenCV format (hue: 0-179, sat/val: 0-255).
         """
         QDialog.__init__(self)
         self.setupUi(self)
@@ -113,11 +114,8 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
         Generates color palettes for multiple HSV color ranges, combining them with OR logic.
 
         Args:
-            hsv_ranges_list (list[dict]): List of HSV range configs. Each dict should have:
-                'rgb': (r, g, b) tuple
-                'hue_minus', 'hue_plus': int (0-179)
-                'sat_minus', 'sat_plus': int (0-255)
-                'val_minus', 'val_plus': int (0-255)
+            hsv_ranges_list (list[dict]): List of HSV range configs, in either form
+                accepted by generate_combined_hsv_mask.
 
         Returns:
             dict: A dictionary with numpy arrays for selected and unselected color ranges.
@@ -156,6 +154,16 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
         """
         Generates a combined mask for pixels that match ANY of the configured HSV ranges.
 
+        Each config is either:
+            {'hsv_ranges': {...}}: the fractional (0-1) range dict the settings
+                screens store. It goes through the same helper the detection
+                service uses, so the preview shows exactly what will be detected.
+            {'rgb', 'hue_minus', 'hue_plus', 'sat_minus', ...}: centre colour plus
+                widths in OpenCV units (hue 0-179, sat/val 0-255).
+
+        Hue is circular in both forms: a range that runs past either end of the
+        scale continues from the other end.
+
         Args:
             img (numpy.ndarray): HSV palette image to be processed.
             hsv_ranges_list (list[dict]): List of HSV range configs.
@@ -166,57 +174,45 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
         combined = np.zeros(img.shape[:2], dtype=np.uint8)
 
         for hsv_config in hsv_ranges_list:
-            rgb = hsv_config.get('rgb', (255, 0, 0))
-            hue_minus = hsv_config.get('hue_minus', 20)
-            hue_plus = hsv_config.get('hue_plus', 20)
-            sat_minus = hsv_config.get('sat_minus', 50)
-            sat_plus = hsv_config.get('sat_plus', 50)
-            val_minus = hsv_config.get('val_minus', 50)
-            val_plus = hsv_config.get('val_plus', 50)
-
-            # Convert RGB to HSV
-            rgb_array = np.uint8([[rgb]])  # Shape: (1,1,3)
-            target_hsv = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2HSV)[0][0]
-
-            # Calculate HSV bounds
-            h_center = int(target_hsv[0])
-            s_center = int(target_hsv[1])
-            v_center = int(target_hsv[2])
-
-            h_low = max(0, h_center - hue_minus)
-            h_high = min(179, h_center + hue_plus)
-            s_low = max(0, s_center - sat_minus)
-            s_high = min(255, s_center + sat_plus)
-            v_low = max(0, v_center - val_minus)
-            v_high = min(255, v_center + val_plus)
-
-            # Handle hue wrapping if necessary
-            if h_low > h_high:
-                # Hue wraps around (e.g., 350° to 10°) - create two ranges
-                bounds = [
-                    (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                     np.array([179, s_high, v_high], dtype=np.uint8)),
-                    (np.array([0, s_low, v_low], dtype=np.uint8),
-                     np.array([h_high, s_high, v_high], dtype=np.uint8))
-                ]
+            hsv_ranges = hsv_config.get('hsv_ranges')
+            if isinstance(hsv_ranges, dict) and all(key in hsv_ranges for key in ('h', 's', 'v')):
+                mask = ColorUtils.hsv_mask_from_fraction_ranges(img, hsv_ranges)
             else:
-                # Normal range - single range
-                bounds = [
-                    (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                     np.array([h_high, s_high, v_high], dtype=np.uint8))
-                ]
-
-            # Generate mask for this color range
-            mask = None
-            for lower, upper in bounds:
-                partial_mask = cv2.inRange(img, lower, upper)
-                mask = partial_mask if mask is None else cv2.bitwise_or(mask, partial_mask)
-
-            # Combine with OR logic
-            if mask is not None:
-                combined = cv2.bitwise_or(combined, mask)
+                mask = self._mask_from_cv_widths(img, hsv_config)
+            combined = cv2.bitwise_or(combined, mask)
 
         return combined
+
+    @staticmethod
+    def _mask_from_cv_widths(img, hsv_config):
+        """Mask for one config given as an RGB centre and widths in OpenCV units."""
+        rgb = hsv_config.get('rgb', (255, 0, 0))
+        hue_minus = max(0, int(hsv_config.get('hue_minus', 20)))
+        hue_plus = max(0, int(hsv_config.get('hue_plus', 20)))
+        sat_minus = int(hsv_config.get('sat_minus', 50))
+        sat_plus = int(hsv_config.get('sat_plus', 50))
+        val_minus = int(hsv_config.get('val_minus', 50))
+        val_plus = int(hsv_config.get('val_plus', 50))
+
+        # Convert RGB to HSV
+        rgb_array = np.uint8([[rgb]])  # Shape: (1,1,3)
+        target_hsv = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2HSV)[0][0]
+        h_center = int(target_hsv[0])
+        s_center = int(target_hsv[1])
+        v_center = int(target_hsv[2])
+
+        s_low = max(0, s_center - sat_minus)
+        s_high = min(255, s_center + sat_plus)
+        v_low = max(0, v_center - val_minus)
+        v_high = min(255, v_center + val_plus)
+
+        mask = np.zeros(img.shape[:2], dtype=np.uint8)
+        # The hue span is split where it crosses the end of the scale
+        for h_low, h_high in ColorUtils.hue_span_to_cv_segments(h_center, hue_minus, hue_plus):
+            lower = np.array([h_low, s_low, v_low], dtype=np.uint8)
+            upper = np.array([h_high, s_high, v_high], dtype=np.uint8)
+            mask = cv2.bitwise_or(mask, cv2.inRange(img, lower, upper))
+        return mask
 
     def generate_palette(self, x_range, y_range, multiplier, saturation):
         """

@@ -212,3 +212,155 @@ def test_parse_rgb_string_non_string():
 
     result = ColorUtils.parse_rgb_string(None)
     assert result is None
+
+
+# ---------------------------------------------------------------------------
+# Fractional HSV convention: hue as a fraction of the full circle, x180 for
+# OpenCV units, rounded to the nearest unit.
+# ---------------------------------------------------------------------------
+
+def _hue_strip():
+    """HSV image holding every OpenCV hue once, fully saturated and bright."""
+    strip = np.zeros((1, 180, 3), dtype=np.uint8)
+    strip[0, :, 0] = np.arange(180)
+    strip[0, :, 1:] = 200
+    return strip
+
+
+def _matched_hues(hsv_ranges):
+    mask = ColorUtils.hsv_mask_from_fraction_ranges(_hue_strip(), hsv_ranges)
+    return [int(h) for h in np.nonzero(mask[0])[0]]
+
+
+def _ranges(h, h_minus, h_plus, s=200 / 255, v=200 / 255, sv_width=0.1):
+    return {'h': h, 's': s, 'v': v, 'h_minus': h_minus, 'h_plus': h_plus,
+            's_minus': sv_width, 's_plus': sv_width, 'v_minus': sv_width, 'v_plus': sv_width}
+
+
+@pytest.mark.parametrize("degrees, expected", [
+    (0, 0), (2, 1), (120, 60), (240, 120), (280, 140), (358, 179),
+    (359, 0),   # 179.5 units rounds up and wraps to 0
+    (360, 0),
+])
+def test_hue_fraction_to_cv_uses_180_units_and_rounds(degrees, expected):
+    assert ColorUtils.hue_fraction_to_cv(degrees / 360) == expected
+
+
+@pytest.mark.parametrize("bad_hue", [-1.0, -0.5, None, "red", float("nan"), float("inf")])
+def test_hue_fraction_to_cv_maps_unusable_hue_to_zero(bad_hue):
+    # Qt reports hue -1 for white, grey and black
+    assert ColorUtils.hue_fraction_to_cv(bad_hue) == 0
+
+
+@pytest.mark.parametrize("units", [0, 1, 2, 5, 10, 15, 20, 35, 90])
+def test_hue_width_round_trips_through_fraction(units):
+    assert ColorUtils.hue_width_fraction_to_cv(ColorUtils.cv_hue_to_fraction(units)) == units
+
+
+def test_hue_width_given_in_degrees_is_not_truncated():
+    # +/-2 degrees is one OpenCV unit; truncation used to turn it into zero
+    assert ColorUtils.hue_width_fraction_to_cv(2 / 360) == 1
+    assert ColorUtils.hue_width_fraction_to_cv(20 / 360) == 10
+    assert ColorUtils.hue_width_fraction_to_cv(-0.2) == 0
+
+
+@pytest.mark.parametrize("fraction, expected", [(0.0, 0), (0.5, 128), (1.0, 255), (-0.3, 0), (1.7, 255), (75 / 255, 75)])
+def test_unit_fraction_to_u8_rounds_and_clamps(fraction, expected):
+    assert ColorUtils.unit_fraction_to_u8(fraction) == expected
+
+
+def test_fraction_ranges_match_the_requested_hue_window():
+    # 280 degrees +/-20 degrees is OpenCV hues 130-150
+    assert _matched_hues(_ranges(280 / 360, 20 / 360, 20 / 360)) == list(range(130, 151))
+
+
+def test_fraction_ranges_wrap_below_zero():
+    # Red: 0 degrees +/-20 degrees covers 170-179 and 0-10
+    assert _matched_hues(_ranges(0.0, 20 / 360, 20 / 360)) == list(range(0, 11)) + list(range(170, 180))
+
+
+def test_fraction_ranges_wrap_above_179():
+    assert _matched_hues(_ranges(350 / 360, 10 / 360, 30 / 360)) == list(range(0, 11)) + list(range(170, 180))
+
+
+@pytest.mark.parametrize("h_minus, h_plus", [(0.5, 0.5), (0.7, 0.7), (1.0, 0.0), (90 / 180, 89 / 180)])
+def test_fraction_ranges_covering_the_circle_match_every_hue(h_minus, h_plus):
+    assert _matched_hues(_ranges(0.25, h_minus, h_plus)) == list(range(180))
+
+
+def test_fraction_ranges_just_short_of_the_circle_leave_a_gap():
+    matched = _matched_hues(_ranges(0.5, 89 / 180, 89 / 180))
+    assert len(matched) == 179
+    assert 0 not in matched
+
+
+def test_fraction_ranges_with_invalid_hue_do_not_raise():
+    # White saved by the settings screens with Qt's hue of -1
+    ranges = _ranges(-1.0, 20 / 180, 20 / 180, s=0.0, v=1.0, sv_width=0.5)
+    bounds = ColorUtils.hsv_fraction_ranges_to_cv_bounds(ranges)
+    for lower, upper in bounds:
+        assert lower.dtype == np.uint8 and upper.dtype == np.uint8
+    white = np.array([[[0, 0, 255]]], dtype=np.uint8)
+    assert ColorUtils.hsv_mask_from_fraction_ranges(white, ranges)[0, 0] == 255
+
+
+def test_fraction_ranges_clamp_saturation_and_value():
+    window = ColorUtils.hsv_fraction_ranges_to_cv_window(_ranges(0.5, 0.1, 0.1, s=0.9, v=0.1, sv_width=0.5))
+    assert (window['s_low'], window['s_high']) == (102, 255)
+    assert (window['v_low'], window['v_high']) == (0, 154)
+
+
+def test_fraction_ranges_missing_widths_count_as_zero():
+    window = ColorUtils.hsv_fraction_ranges_to_cv_window({'h': 0.5, 's': 0.5, 'v': 0.5})
+    assert window['center'] == (90, 128, 128)
+    assert (window['h_minus'], window['h_plus']) == (0, 0)
+    assert (window['s_low'], window['s_high'], window['v_low'], window['v_high']) == (128, 128, 128, 128)
+
+
+def test_fraction_ranges_without_centre_colour_raise_clear_error():
+    with pytest.raises(ValueError, match="missing its centre colour"):
+        ColorUtils.hsv_fraction_ranges_to_cv_window({'h_minus': 0.1, 'h_plus': 0.1})
+
+
+@pytest.mark.parametrize("center, minus, plus, expected", [
+    (90, 10, 10, [(80, 100)]),
+    (5, 10, 10, [(175, 179), (0, 15)]),
+    (175, 10, 10, [(165, 179), (0, 5)]),
+    (0, 0, 0, [(0, 0)]),
+    (60, 90, 89, [(0, 179)]),
+    (60, 200, 200, [(0, 179)]),
+])
+def test_hue_span_to_cv_segments(center, minus, plus, expected):
+    assert ColorUtils.hue_span_to_cv_segments(center, minus, plus) == expected
+
+
+def test_circular_hue_stats_for_ordinary_samples():
+    mean, minus, plus = ColorUtils.circular_hue_stats([14, 16, 19])
+    assert mean == pytest.approx(16.333, abs=0.01)
+    assert mean - minus == pytest.approx(14, abs=1e-6)
+    assert mean + plus == pytest.approx(19, abs=1e-6)
+
+
+def test_circular_hue_stats_for_red_samples_either_side_of_zero():
+    # A plain average of these is 90 (cyan); the circular mean is 0 (red)
+    mean, minus, plus = ColorUtils.circular_hue_stats([178, 179, 0, 1, 2])
+    assert min(mean, 180 - mean) == pytest.approx(0, abs=1e-6)
+    assert minus == pytest.approx(2, abs=1e-6)
+    assert plus == pytest.approx(2, abs=1e-6)
+
+
+def test_circular_hue_stats_empty_and_evenly_spread():
+    assert ColorUtils.circular_hue_stats([]) is None
+    mean, minus, plus = ColorUtils.circular_hue_stats([0, 45, 90, 135])
+    assert minus + plus >= 135
+
+
+def test_hue_samples_to_cv_segments_covers_samples_plus_tolerance():
+    assert ColorUtils.hue_samples_to_cv_segments([14, 16, 19]) == [(14, 19)]
+    assert ColorUtils.hue_samples_to_cv_segments([14, 16, 19], tolerance=3) == [(11, 22)]
+    assert ColorUtils.hue_samples_to_cv_segments([]) == []
+
+
+def test_hue_samples_to_cv_segments_keeps_red_narrow():
+    # Clamping these to 0-179 used to give 0-179: every hue in the image
+    assert ColorUtils.hue_samples_to_cv_segments([178, 2], tolerance=1) == [(177, 179), (0, 3)]

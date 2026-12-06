@@ -22,6 +22,7 @@ from algorithms.images.HSVColorRange.views.HSVColorRangeAssistant import HSVColo
 from algorithms.Shared.views.ColorPickerDialog import ColorPickerDialog
 from core.services.color.CustomColorsService import get_custom_colors_service
 from core.services.LoggerService import LoggerService
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -398,14 +399,14 @@ class ColorRangeDialog(TranslationMixin, QDialog):
     def apply_image_picker_ranges(self, ranges):
         """Apply ranges from HSV Color Range Assistant."""
         # Extract values from ranges dict
-        h_center = ranges['h_center'] / 179  # Convert from OpenCV to 0-1
+        h_center = ColorUtils.cv_hue_to_fraction(ranges['h_center']) % 1.0  # Convert from OpenCV to 0-1
         s_center = ranges['s_center'] / 255
         v_center = ranges['v_center'] / 255
 
         # Set center color
         self.color_picker.h = h_center
-        self.color_picker.s = s_center
-        self.color_picker.v = v_center
+        self.color_picker.s = max(0.0, min(1.0, s_center))
+        self.color_picker.v = max(0.0, min(1.0, v_center))
 
         # Set ranges
         self.color_picker.h_minus = ranges['h_minus']
@@ -451,26 +452,18 @@ class ColorRangeDialog(TranslationMixin, QDialog):
             return
 
         try:
-            # Get current HSV ranges
-            ranges = self.color_picker.get_hsv_ranges()
-            center_h, center_s, center_v = ranges['center']
-            (h_minus, h_plus), (s_minus, s_plus), (v_minus, v_plus) = ranges['ranges']
-
-            # Calculate HSV bounds
-            h_low = max(0, center_h - h_minus)
-            h_high = min(179, center_h + h_plus)
-            s_low = max(0, center_s - s_minus)
-            s_high = min(255, center_s + s_plus)
-            v_low = max(0, center_v - v_minus)
-            v_high = min(255, center_v + v_plus)
-
             # Convert image to HSV
             hsv_image = cv2.cvtColor(self.original_image, cv2.COLOR_BGR2HSV)
 
-            # Create mask
-            mask = cv2.inRange(hsv_image,
-                               np.array([h_low, s_low, v_low]),
-                               np.array([h_high, s_high, v_high]))
+            # Build the mask with the helper the detection service uses, so
+            # the preview matches detection (including hue ranges that wrap).
+            picker = self.color_picker
+            mask = ColorUtils.hsv_mask_from_fraction_ranges(hsv_image, {
+                'h': picker.h, 's': picker.s, 'v': picker.v,
+                'h_minus': picker.h_minus, 'h_plus': picker.h_plus,
+                's_minus': picker.s_minus, 's_plus': picker.s_plus,
+                'v_minus': picker.v_minus, 'v_plus': picker.v_plus,
+            })
 
             # Create result image
             if hasattr(self, 'show_mask_cb') and self.show_mask_cb.isChecked():

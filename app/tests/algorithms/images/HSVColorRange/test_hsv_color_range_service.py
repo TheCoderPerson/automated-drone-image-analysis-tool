@@ -519,20 +519,6 @@ def test_add_confidence_scores_aoi_without_pixels_gets_zero(hsv_color_range_serv
     assert result[0]['score_type'] == 'color_distance'
 
 
-def test_add_confidence_scores_scale_factor_transforms_coords(hsv_color_range_service):
-    hsv_color_range_service.set_scale_factor(0.5)
-    # Pixel at original-resolution (40, 40) -> processing (20, 20)
-    aois = [{'center': (40, 40), 'detected_pixels': [(40, 40)]}]
-    distances = np.zeros((30, 30), dtype=np.float32)
-    distances[20, 20] = 0.2
-    mask = np.zeros((30, 30), dtype=np.uint8)
-    mask[20, 20] = 255
-
-    result = hsv_color_range_service._add_confidence_scores(aois, distances, mask)
-    assert 'confidence' in result[0]
-    assert result[0]['raw_score'] > 0
-
-
 # ---------------------------------------------------------------------------
 # Windowed hue expansion equivalence vs the old full-frame implementation
 # ---------------------------------------------------------------------------
@@ -664,3 +650,439 @@ def test_windowed_hue_expansion_seed_at_corner():
     aois = [_hue_aoi([(1, 1), (1, 2)])]
 
     _assert_hue_expansion_equivalent(aois, hsv)
+
+
+# ---------------------------------------------------------------------------
+# Hue convention, colours without a hue, input formats and saved-setting formats
+# ---------------------------------------------------------------------------
+
+from algorithms.images.HSVColorRange.services.HSVColorRangeService import MAX_HSV_DISTANCE
+
+
+def _fraction_ranges(h, h_minus, h_plus, s, v, sv_width=0.2):
+    return {'h': h, 's': s, 'v': v, 'h_minus': h_minus, 'h_plus': h_plus,
+            's_minus': sv_width, 's_plus': sv_width, 'v_minus': sv_width, 'v_plus': sv_width}
+
+
+def _config_for_rgb(rgb, h_width=10 / 180, sv_width=0.2):
+    """A saved colour entry whose ranges are centred on an RGB colour."""
+    hsv = [int(value) for value in cv2.cvtColor(np.uint8([[list(rgb)]]), cv2.COLOR_RGB2HSV)[0][0]]
+    return {
+        'selected_color': rgb,
+        'hsv_ranges': _fraction_ranges(hsv[0] / 180, h_width, h_width, hsv[1] / 255, hsv[2] / 255, sv_width),
+    }
+
+
+def _new_service(options, min_area=1, max_area=0, combine_aois=False):
+    return HSVColorRangeService(identifier=(255, 0, 0), min_area=min_area, max_area=max_area,
+                                aoi_radius=2, combine_aois=combine_aois, options=options)
+
+
+def _image_with_patches(patches, shape=(80, 120), background=(0, 0, 0)):
+    """BGR image with ((y0, y1, x0, x1), (r, g, b)) patches on a plain background."""
+    img = np.zeros((shape[0], shape[1], 3), dtype=np.uint8)
+    img[:, :] = background[::-1]
+    for (y0, y1, x0, x1), rgb in patches:
+        img[y0:y1, x0:x1] = rgb[::-1]
+    return img
+
+
+def _process(service, img):
+    with tempfile.TemporaryDirectory() as tmpdir:
+        return service.process_image(img, os.path.join(tmpdir, "t.jpg"), tmpdir, tmpdir)
+
+
+def _hue_strip_image():
+    strip = np.zeros((1, 180, 3), dtype=np.uint8)
+    strip[0, :, 0] = np.arange(180)
+    strip[0, :, 1:] = 200
+    return strip
+
+
+def test_mask_matches_requested_hue_window_exactly(hsv_color_range_service):
+    # 280 degrees +/-20 degrees is OpenCV hues 130-150. Scaling by 179 and
+    # truncating used to give 130-148.
+    ranges = _fraction_ranges(280 / 360, 20 / 360, 20 / 360, 200 / 255, 200 / 255)
+    mask = hsv_color_range_service._create_mask_from_hsv_ranges(_hue_strip_image(), ranges)
+    assert np.nonzero(mask[0])[0].tolist() == list(range(130, 151))
+
+
+def test_mask_keeps_a_one_unit_hue_width(hsv_color_range_service):
+    # +/-2 degrees is +/-1 OpenCV unit; it used to truncate to +/-0
+    ranges = _fraction_ranges(0.5, 2 / 360, 2 / 360, 200 / 255, 200 / 255)
+    mask = hsv_color_range_service._create_mask_from_hsv_ranges(_hue_strip_image(), ranges)
+    assert np.nonzero(mask[0])[0].tolist() == [89, 90, 91]
+
+
+def test_mask_full_circle_hue_range_matches_every_hue(hsv_color_range_service):
+    ranges = _fraction_ranges(0.25, 0.5, 0.5, 200 / 255, 200 / 255)
+    mask = hsv_color_range_service._create_mask_from_hsv_ranges(_hue_strip_image(), ranges)
+    assert int(np.count_nonzero(mask)) == 180
+
+
+@pytest.mark.parametrize("rgb", [(255, 255, 255), (128, 128, 128), (0, 0, 0)])
+def test_process_image_colour_saved_with_qt_hue_of_minus_one(rgb):
+    """White, grey and black were saved with hue -1, which failed every image."""
+    value = rgb[0] / 255
+    options = {'hsv_configs': [{
+        'selected_color': rgb,
+        'hsv_ranges': _fraction_ranges(-1.0, 20 / 180, 20 / 180, 0.0, value, sv_width=0.1),
+    }]}
+    background = (0, 0, 255) if rgb != (0, 0, 255) else (0, 255, 0)
+    img = _image_with_patches([((20, 40, 30, 60), rgb)], background=background)
+
+    result = _process(_new_service(options), img)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    assert len(result.areas_of_interest[0]['detected_pixels']) == 20 * 30
+
+
+@pytest.mark.parametrize("options_builder", [
+    lambda config: {'hsv_configs': [{'hsv_ranges': config['hsv_ranges']}]},
+    lambda config: {'hsv_ranges': config['hsv_ranges']},
+    lambda config: {'hsv_ranges': str(config['hsv_ranges'])},
+], ids=["config-without-colour", "legacy-ranges-only", "legacy-ranges-as-string"])
+def test_process_image_saved_ranges_without_selected_color(options_builder):
+    """Ranges saved without a picked colour used to crash while scoring."""
+    rgb = (30, 60, 220)
+    options = options_builder(_config_for_rgb(rgb))
+    img = _image_with_patches([((20, 40, 30, 60), rgb)])
+
+    result = _process(_new_service(options), img)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    # Scored against the centre of the ranges, which is the patch colour
+    assert result.areas_of_interest[0]['confidence'] == 100.0
+
+
+def test_process_image_oldest_format_colour_and_thresholds_still_detects():
+    rgb = (30, 60, 220)
+    options = {'selected_color': rgb, 'hue_threshold': 10, 'saturation_threshold': 40, 'value_threshold': 40}
+    img = _image_with_patches([((20, 40, 30, 60), rgb), ((50, 70, 80, 110), (30, 200, 60))])
+
+    result = _process(_new_service(options), img)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    assert result.areas_of_interest[0]['confidence'] == 100.0
+
+
+def _blue_on_black(dtype, layout):
+    rgb = (30, 60, 220)
+    img = _image_with_patches([((20, 40, 30, 60), rgb)])
+    if layout == 'bgra':
+        img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
+    if dtype == np.uint16:
+        img = img.astype(np.uint16) * 257
+    elif dtype == np.float32:
+        img = img.astype(np.float32) / 255.0
+    return img
+
+
+@pytest.mark.parametrize("dtype, layout", [
+    (np.uint8, 'bgr'), (np.uint8, 'bgra'), (np.uint16, 'bgr'), (np.uint16, 'bgra'), (np.float32, 'bgr'),
+])
+def test_process_image_accepts_other_bit_depths_and_alpha(dtype, layout):
+    """16-bit and alpha-channel files are decoded unchanged and must still be analysed."""
+    result = _process(_new_service({'hsv_configs': [_config_for_rgb((30, 60, 220))]}), _blue_on_black(dtype, layout))
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    assert result.areas_of_interest[0]['center'] == pytest.approx((44, 29), abs=1)
+
+
+@pytest.mark.parametrize("shape", [(80, 120), (80, 120, 1)])
+def test_process_image_accepts_greyscale(shape):
+    grey = np.zeros(shape, dtype=np.uint8)
+    grey[20:40, 30:60] = 255
+    options = {'hsv_configs': [{
+        'selected_color': (255, 255, 255),
+        'hsv_ranges': _fraction_ranges(0.0, 0.1, 0.1, 0.0, 1.0, sv_width=0.1),
+    }]}
+
+    result = _process(_new_service(options), grey)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+
+
+def test_process_image_unsupported_depth_reports_clear_error():
+    img = np.zeros((40, 40, 3), dtype=np.int32)
+    result = _process(_new_service({'hsv_configs': [_config_for_rgb((30, 60, 220))]}), img)
+    assert "unsupported image depth" in result.error_message
+
+
+def test_process_image_unsupported_shape_reports_clear_error():
+    img = np.zeros((40, 40, 2), dtype=np.uint8)
+    result = _process(_new_service({'hsv_configs': [_config_for_rgb((30, 60, 220))]}), img)
+    assert "unsupported image shape" in result.error_message
+
+
+# ---------------------------------------------------------------------------
+# Confidence: fixed scale, nearest configured colour, processing resolution
+# ---------------------------------------------------------------------------
+
+def test_confidence_from_distance_is_a_fixed_scale():
+    assert HSVColorRangeService._confidence_from_distance(0.0) == 100.0
+    assert HSVColorRangeService._confidence_from_distance(MAX_HSV_DISTANCE) == 0.0
+    assert HSVColorRangeService._confidence_from_distance(MAX_HSV_DISTANCE / 2) == 50.0
+    assert HSVColorRangeService._confidence_from_distance(MAX_HSV_DISTANCE * 3) == 0.0
+
+
+def test_lone_exact_match_scores_full_confidence():
+    """A single AOI used to be normalised against itself and score 0."""
+    rgb = (30, 60, 220)
+    result = _process(_new_service({'hsv_configs': [_config_for_rgb(rgb)]}),
+                      _image_with_patches([((20, 40, 30, 60), rgb)]))
+
+    assert len(result.areas_of_interest) == 1
+    assert result.areas_of_interest[0]['confidence'] == 100.0
+    assert result.areas_of_interest[0]['raw_score'] == 0.0
+
+
+def test_confidence_does_not_depend_on_other_aois_in_the_image():
+    exact, close = (30, 60, 220), (40, 80, 200)
+    service_options = {'hsv_configs': [_config_for_rgb(exact, sv_width=0.3)]}
+
+    alone = _process(_new_service(service_options), _image_with_patches([((50, 70, 80, 110), close)]))
+    together = _process(_new_service(service_options),
+                        _image_with_patches([((20, 40, 30, 60), exact), ((50, 70, 80, 110), close)]))
+
+    assert len(alone.areas_of_interest) == 1
+    assert len(together.areas_of_interest) == 2
+    close_alone = alone.areas_of_interest[0]['confidence']
+    exact_together, close_together = [aoi['confidence'] for aoi in together.areas_of_interest]
+    assert exact_together == 100.0
+    assert 0.0 < close_alone < 100.0
+    assert close_together == close_alone
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)], ids=["match-is-second-colour", "match-is-first-colour"])
+def test_confidence_scores_against_the_nearest_configured_colour(order):
+    """Only the first configured colour used to be scored."""
+    colours = [(220, 40, 40), (30, 60, 220)]
+    configs = [_config_for_rgb(colours[order[0]]), _config_for_rgb(colours[order[1]])]
+    img = _image_with_patches([((20, 40, 30, 60), (30, 60, 220))])
+
+    result = _process(_new_service({'hsv_configs': configs}), img)
+
+    assert len(result.areas_of_interest) == 1
+    assert result.areas_of_interest[0]['confidence'] == 100.0
+
+
+def test_calculate_hsv_distances_takes_minimum_over_targets(hsv_color_range_service):
+    hsv_image = np.zeros((2, 2, 3), dtype=np.uint8)
+    hsv_image[0, 0] = [10, 200, 200]
+    hsv_image[0, 1] = [120, 100, 100]
+    mask = np.zeros((2, 2), dtype=np.uint8)
+    mask[0, :] = 255
+
+    distances = hsv_color_range_service._calculate_hsv_distances(
+        hsv_image, [np.array([10, 200, 200]), np.array([120, 100, 100])], mask)
+
+    assert distances[0, 0] == 0.0
+    assert distances[0, 1] == 0.0
+    assert distances[1, 0] == 0.0  # not detected, not scored
+
+
+def test_calculate_hsv_distances_hue_wraps_at_180(hsv_color_range_service):
+    hsv_image = np.zeros((1, 2, 3), dtype=np.uint8)
+    hsv_image[0, 0] = [179, 200, 200]   # one unit below hue 0
+    hsv_image[0, 1] = [1, 200, 200]     # one unit above hue 0
+    mask = np.full((1, 2), 255, dtype=np.uint8)
+
+    distances = hsv_color_range_service._calculate_hsv_distances(hsv_image, np.array([0, 200, 200]), mask)
+
+    expected = np.sqrt(2.0) * (1 / 180)
+    assert distances[0, 0] == pytest.approx(expected, rel=1e-5)
+    assert distances[0, 1] == pytest.approx(expected, rel=1e-5)
+
+
+def test_calculate_hsv_distances_empty_inputs(hsv_color_range_service):
+    hsv_image = np.zeros((4, 4, 3), dtype=np.uint8)
+    empty_mask = np.zeros((4, 4), dtype=np.uint8)
+    full_mask = np.full((4, 4), 255, dtype=np.uint8)
+    assert not hsv_color_range_service._calculate_hsv_distances(hsv_image, [0, 0, 0], empty_mask).any()
+    assert not hsv_color_range_service._calculate_hsv_distances(hsv_image, [], full_mask).any()
+
+
+def test_add_confidence_scores_uses_processing_resolution_coords(hsv_color_range_service):
+    """AOI pixels are already at processing resolution inside process_image.
+
+    They used to be scaled down a second time, so at reduced resolution the
+    score was read from the wrong pixels.
+    """
+    hsv_color_range_service.set_scale_factor(0.5)
+    aois = [{'center': (20, 20), 'detected_pixels': [(20, 20)]}]
+    distances = np.zeros((30, 30), dtype=np.float32)
+    distances[20, 20] = 0.2
+    mask = np.zeros((30, 30), dtype=np.uint8)
+    mask[20, 20] = 255
+
+    result = hsv_color_range_service._add_confidence_scores(aois, distances, mask)
+
+    assert result[0]['raw_score'] == pytest.approx(0.2, abs=1e-3)
+    assert result[0]['confidence'] == HSVColorRangeService._confidence_from_distance(0.2)
+    assert result[0]['score_method'] == 'mean'
+
+
+def test_add_confidence_scores_ignores_out_of_bounds_pixels(hsv_color_range_service):
+    aois = [{'center': (5, 5), 'detected_pixels': [(5, 5), (500, 5), (5, -3)]}]
+    distances = np.full((30, 30), 0.3, dtype=np.float32)
+    mask = np.full((30, 30), 255, dtype=np.uint8)
+
+    result = hsv_color_range_service._add_confidence_scores(aois, distances, mask)
+
+    assert result[0]['raw_score'] == pytest.approx(0.3, abs=1e-3)
+
+
+@pytest.mark.parametrize("scale", [0.5, 0.25])
+def test_confidence_is_the_same_at_reduced_processing_resolution(scale):
+    exact, close = (30, 60, 220), (40, 80, 200)
+    options = {'hsv_configs': [_config_for_rgb(exact, sv_width=0.3)]}
+    full = _image_with_patches([((40, 120, 40, 120), exact), ((200, 280, 240, 320), close)], shape=(320, 480))
+    reduced = cv2.resize(full, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+
+    full_result = _process(_new_service(options), full)
+    reduced_service = _new_service(options)
+    reduced_service.set_scale_factor(scale)
+    reduced_result = _process(reduced_service, reduced)
+
+    full_scores = [aoi['confidence'] for aoi in full_result.areas_of_interest]
+    reduced_scores = [aoi['confidence'] for aoi in reduced_result.areas_of_interest]
+    assert len(full_scores) == 2
+    assert full_scores[0] == 100.0 and 0.0 < full_scores[1] < 100.0
+    assert reduced_scores == full_scores
+
+
+# ---------------------------------------------------------------------------
+# Hue expansion: merged AOIs, maximum area, geometry
+# ---------------------------------------------------------------------------
+
+def _stripe_hsv(shape=(60, 120), stripe=(20, 30, 10, 110)):
+    """HSV image: hue-120 background with one hue-3 stripe (y0, y1, x0, x1)."""
+    hsv = np.zeros((shape[0], shape[1], 3), dtype=np.uint8)
+    hsv[:, :, 0] = 120
+    hsv[:, :, 1] = 200
+    hsv[:, :, 2] = 200
+    y0, y1, x0, x1 = stripe
+    hsv[y0:y1, x0:x1, 0] = 3
+    return hsv
+
+
+def _seed_aoi(pixels, raw_score=None):
+    xs = [p[0] for p in pixels]
+    ys = [p[1] for p in pixels]
+    aoi = {'center': (int(np.mean(xs)), int(np.mean(ys))), 'radius': 4, 'area': len(pixels),
+           'contour': [list(p) for p in pixels], 'detected_pixels': [list(p) for p in pixels]}
+    if raw_score is not None:
+        aoi['raw_score'] = raw_score
+        aoi['confidence'] = HSVColorRangeService._confidence_from_distance(raw_score)
+    return aoi
+
+
+def _expansion_service(max_area=0):
+    options = {'hsv_configs': [_config_for_rgb((200, 30, 30))],
+               'hue_expansion': 5, 'hue_expansion_sat_floor': 35, 'hue_expansion_val_floor': 20}
+    return HSVColorRangeService(identifier=(255, 255, 0), min_area=1, max_area=max_area,
+                                aoi_radius=10, combine_aois=True, options=options)
+
+
+def test_hue_expansion_merges_aois_that_grow_into_each_other():
+    """Two seeds on one object used to come back as two identical AOIs."""
+    hsv = _stripe_hsv()
+    left = _seed_aoi([(12, 24), (13, 24)], raw_score=0.1)
+    right = _seed_aoi([(100, 25), (101, 25), (102, 25), (103, 25), (104, 25), (105, 25)], raw_score=0.4)
+
+    expanded, mask = _expansion_service()._apply_hue_expansion_aois([left, right], hsv.shape, hsv)
+
+    assert len(expanded) == 1
+    assert len(expanded[0]['detected_pixels']) == 10 * 100
+    assert int(np.count_nonzero(mask)) == 10 * 100
+    # Score is the mean over both sets of original pixels: (0.1*2 + 0.4*6) / 8
+    assert expanded[0]['raw_score'] == pytest.approx(0.325, abs=1e-3)
+    assert expanded[0]['confidence'] == HSVColorRangeService._confidence_from_distance(0.325)
+
+
+def test_hue_expansion_merges_three_seeds_and_keeps_separate_objects_apart():
+    hsv = _stripe_hsv()
+    hsv[45:50, 10:20, 0] = 3     # a second, unconnected object
+    seeds = [_seed_aoi([(12, 24), (13, 24)]), _seed_aoi([(60, 25), (61, 25)]),
+             _seed_aoi([(100, 25), (101, 25)]), _seed_aoi([(12, 47), (13, 47)])]
+
+    expanded, mask = _expansion_service()._apply_hue_expansion_aois(seeds, hsv.shape, hsv)
+
+    assert sorted(len(aoi['detected_pixels']) for aoi in expanded) == [5 * 10, 10 * 100]
+    assert int(np.count_nonzero(mask)) == 5 * 10 + 10 * 100
+    # Sorted top to bottom, like the base class's output
+    assert [aoi['center'][1] for aoi in expanded] == sorted(aoi['center'][1] for aoi in expanded)
+
+
+def test_hue_expansion_updates_centre_radius_and_outline():
+    """Centre and radius used to stay on the seed while the pixels grew."""
+    hsv = _stripe_hsv()
+    seed = _seed_aoi([(12, 24), (13, 24)])
+
+    expanded, _ = _expansion_service()._apply_hue_expansion_aois([seed], hsv.shape, hsv)
+
+    aoi = expanded[0]
+    assert aoi['center'] == pytest.approx((59, 24), abs=1)
+    pixels = np.asarray(aoi['detected_pixels'], dtype=np.float64)
+    reach = np.hypot(pixels[:, 0] - aoi['center'][0], pixels[:, 1] - aoi['center'][1]).max()
+    assert reach <= aoi['radius']
+    outline = np.asarray(aoi['contour'])
+    assert outline[:, 0].min() == 10 and outline[:, 0].max() == 109
+    assert outline[:, 1].min() == 20 and outline[:, 1].max() == 29
+    assert aoi['area'] == pytest.approx(99 * 9, abs=2)
+
+
+def test_hue_expansion_leaves_geometry_alone_when_nothing_grows():
+    hsv = _stripe_hsv(stripe=(24, 25, 12, 14))    # the object is exactly the seed
+    seed = _seed_aoi([(12, 24), (13, 24)])
+    before = (seed['center'], seed['radius'], [list(p) for p in seed['contour']])
+
+    expanded, _ = _expansion_service()._apply_hue_expansion_aois([seed], hsv.shape, hsv)
+
+    assert (expanded[0]['center'], expanded[0]['radius'], expanded[0]['contour']) == before
+    assert sorted(map(tuple, expanded[0]['detected_pixels'])) == [(12, 24), (13, 24)]
+
+
+def test_hue_expansion_respects_maximum_area():
+    """Expansion past the maximum area is not applied; the detection is kept as it was."""
+    hsv = _stripe_hsv()
+    seed = _seed_aoi([(12, 24), (13, 24)])
+    before = (seed['center'], seed['radius'])
+
+    expanded, mask = _expansion_service(max_area=200)._apply_hue_expansion_aois([seed], hsv.shape, hsv)
+
+    assert len(expanded) == 1
+    assert sorted(map(tuple, expanded[0]['detected_pixels'])) == [(12, 24), (13, 24)]
+    assert (expanded[0]['center'], expanded[0]['radius']) == before
+    assert int(np.count_nonzero(mask)) == 2
+
+
+def test_hue_expansion_within_maximum_area_is_applied():
+    hsv = _stripe_hsv()
+    seed = _seed_aoi([(12, 24), (13, 24)])
+
+    expanded, _ = _expansion_service(max_area=5000)._apply_hue_expansion_aois([seed], hsv.shape, hsv)
+
+    assert len(expanded[0]['detected_pixels']) == 10 * 100
+
+
+def test_process_image_with_hue_expansion_reports_one_aoi_per_object():
+    """End to end: a red object whose core matches twice is reported once."""
+    core = (220, 30, 30)
+    halo = (200, 90, 80)     # same hue family, outside the saturation range
+    img = _image_with_patches([((20, 40, 10, 110), halo), ((25, 35, 15, 30), core), ((25, 35, 90, 105), core)])
+    options = {'hsv_configs': [_config_for_rgb(core, sv_width=0.1)],
+               'hue_expansion': 8, 'hue_expansion_sat_floor': 20, 'hue_expansion_val_floor': 20}
+
+    without = _process(_new_service({'hsv_configs': options['hsv_configs']}), img)
+    with_expansion = _process(_new_service(options), img)
+
+    assert len(without.areas_of_interest) == 2
+    assert len(with_expansion.areas_of_interest) == 1
+    assert len(with_expansion.areas_of_interest[0]['detected_pixels']) == 20 * 100

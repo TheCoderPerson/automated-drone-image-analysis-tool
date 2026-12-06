@@ -16,6 +16,7 @@ import qtawesome as qta
 from algorithms.Shared.views.ColorGradientWidget import ColorGradientWidget
 from core.services.color.CustomColorsService import get_custom_colors_service
 from algorithms.Shared.views.ColorRangeDialog import ColorRangeDialog
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -58,6 +59,8 @@ class ClickableColorSwatch(TranslationMixin, QFrame):
     def _update_hsv_values(self):
         """Update HSV values from current color."""
         h, s, v, _ = self._color.getHsvF()
+        # Qt reports hue -1 for colours with no hue (white, grey, black)
+        h = max(0.0, h)
         # Convert to display format: H in degrees (0-359), S/V in percent (0-100)
         h_deg = int(round(h * 360))
         s_pct = int(round(s * 100))
@@ -150,6 +153,33 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
     # Signal emitted when color or ranges change
     changed = Signal()
 
+    # Default hue range either side of the centre: 20 OpenCV units (40 degrees),
+    # as a fraction of the hue circle.
+    DEFAULT_HUE_RANGE = ColorUtils.cv_hue_to_fraction(20)
+
+    @staticmethod
+    def _hsv_fractions(color, saved=None):
+        """Return a colour's (h, s, v) as 0-1 fractions.
+
+        The colour is the source of truth. Saved centre values are kept only
+        when they describe that same colour: they are then the exact values the
+        ranges were built around, where recomputing them from 8-bit RGB can
+        shift the hue slightly, and for a colour with no hue of its own (white,
+        grey, black) they hold the hue it was saved with.
+
+        Qt reports hue -1 for hueless colours. Passing that on makes every hue
+        bound negative, so it becomes 0, the hue OpenCV gives those pixels.
+        """
+        if isinstance(saved, dict):
+            try:
+                h, s, v = (float(saved[key]) for key in ('h', 's', 'v'))
+                if all(0.0 <= value <= 1.0 for value in (h, s, v)) and QColor.fromHsvF(h, s, v).rgb() == color.rgb():
+                    return h, s, v
+            except (KeyError, TypeError, ValueError):
+                pass
+        h, s, v, _ = color.getHsvF()
+        return max(0.0, h), s, v
+
     def __init__(self, parent=None, color=None, h_minus=None, h_plus=None,
                  s_minus=None, s_plus=None, v_minus=None, v_plus=None,
                  hsv_ranges=None):
@@ -178,14 +208,15 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         if hsv_ranges:
             # Use provided HSV ranges (already in normalized 0-1 format)
             # IMPORTANT: Use the passed-in color, not the HSV values from ranges
-            # The color parameter is the source of truth for the actual color
-            h, s, v, _ = self.color.getHsvF()
+            # The color parameter is the source of truth for the actual color;
+            # saved centre values are only kept when they describe that color.
+            h, s, v = self._hsv_fractions(self.color, saved=hsv_ranges)
             self._hsv_window = {
                 'h': h,
                 's': s,
                 'v': v,
-                'h_minus': hsv_ranges.get('h_minus', 20 / 179),
-                'h_plus': hsv_ranges.get('h_plus', 20 / 179),
+                'h_minus': hsv_ranges.get('h_minus', self.DEFAULT_HUE_RANGE),
+                'h_plus': hsv_ranges.get('h_plus', self.DEFAULT_HUE_RANGE),
                 's_minus': hsv_ranges.get('s_minus', 50 / 100),  # Default 50% = 0.5
                 's_plus': hsv_ranges.get('s_plus', 50 / 100),  # Default 50% = 0.5
                 'v_minus': hsv_ranges.get('v_minus', 50 / 100),  # Default 50% = 0.5
@@ -194,15 +225,15 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
             # DO NOT overwrite self.color - use the passed-in color which is the source of truth
         else:
             # Convert color to HSV
-            h, s, v, _ = self.color.getHsvF()
+            h, s, v = self._hsv_fractions(self.color)
             # If h_minus, etc. are provided, they're in display format, convert to normalized
             # Otherwise use default percentages (50% = 0.5 normalized)
             self._hsv_window = {
                 'h': h,
                 's': s,
                 'v': v,
-                'h_minus': (h_minus / 179) if h_minus is not None else (20 / 179),
-                'h_plus': (h_plus / 179) if h_plus is not None else (20 / 179),
+                'h_minus': ColorUtils.cv_hue_to_fraction(h_minus) if h_minus is not None else self.DEFAULT_HUE_RANGE,
+                'h_plus': ColorUtils.cv_hue_to_fraction(h_plus) if h_plus is not None else self.DEFAULT_HUE_RANGE,
                 's_minus': (s_minus / 100) if s_minus is not None else (50 / 100),  # Convert from percentage
                 's_plus': (s_plus / 100) if s_plus is not None else (50 / 100),  # Convert from percentage
                 'v_minus': (v_minus / 100) if v_minus is not None else (50 / 100),  # Convert from percentage
@@ -430,14 +461,14 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
     def _on_color_changed(self, color):
         """Handle color swatch change - update HSV window."""
         self.color = color
-        h, s, v, _ = color.getHsvF()
+        h, s, v = self._hsv_fractions(color)
         self._hsv_window['h'] = h
         self._hsv_window['s'] = s
         self._hsv_window['v'] = v
 
         # Update min/max to ±50% for S/V, ±20 for H (defaults)
-        self._hsv_window['h_minus'] = 20 / 179
-        self._hsv_window['h_plus'] = 20 / 179
+        self._hsv_window['h_minus'] = self.DEFAULT_HUE_RANGE
+        self._hsv_window['h_plus'] = self.DEFAULT_HUE_RANGE
         self._hsv_window['s_minus'] = 50 / 100
         self._hsv_window['s_plus'] = 50 / 100
         self._hsv_window['v_minus'] = 50 / 100
@@ -641,14 +672,14 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         else:
             self.color = color
 
-        h, s, v, _ = self.color.getHsvF()
+        h, s, v = self._hsv_fractions(self.color)
         self._hsv_window['h'] = h
         self._hsv_window['s'] = s
         self._hsv_window['v'] = v
 
         # Set default ranges (±50% for S/V, ±20 for H)
-        self._hsv_window['h_minus'] = 20 / 179
-        self._hsv_window['h_plus'] = 20 / 179
+        self._hsv_window['h_minus'] = self.DEFAULT_HUE_RANGE
+        self._hsv_window['h_plus'] = self.DEFAULT_HUE_RANGE
         self._hsv_window['s_minus'] = 50 / 100
         self._hsv_window['s_plus'] = 50 / 100
         self._hsv_window['v_minus'] = 50 / 100

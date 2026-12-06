@@ -1,9 +1,236 @@
+import math
+
 import numpy as np
 import cv2
 
 
 class ColorUtils:
-    """Provides functions to aid in the manipulation of colors."""
+    """Provides functions to aid in the manipulation of colors.
+
+    Hue convention used across the HSV colour tools: a hue, or the width of a
+    hue range, is stored as a fraction of the full hue circle (0-1). OpenCV's
+    8-bit hue is 2 degrees per unit and wraps at 180, so a fraction converts to
+    OpenCV units by multiplying by HUE_UNITS and rounding to the nearest unit.
+    Every screen and service must convert through the helpers below so that
+    what a screen shows is what a service detects.
+    """
+
+    # OpenCV 8-bit hue takes the values 0-179 and wraps at 180.
+    HUE_UNITS = 180
+
+    @staticmethod
+    def _round_half_up(value):
+        """Round to the nearest integer, halves upward (unlike round())."""
+        return int(math.floor(float(value) + 0.5))
+
+    @staticmethod
+    def _as_float(value):
+        """Return value as a finite float, or 0.0 when it is not a number."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        return number if math.isfinite(number) else 0.0
+
+    @staticmethod
+    def hue_fraction_to_cv(hue):
+        """Convert a hue given as a fraction of the circle to OpenCV units.
+
+        Args:
+            hue: Hue as a fraction of the full circle. Qt reports -1 for
+                colours that have no hue (white, grey, black); any negative or
+                non-numeric value is treated as hue 0, which is the hue OpenCV
+                itself assigns to such pixels.
+
+        Returns:
+            int: Hue in OpenCV units, 0-179.
+        """
+        number = ColorUtils._as_float(hue)
+        if number < 0:
+            return 0
+        return ColorUtils._round_half_up(number * ColorUtils.HUE_UNITS) % ColorUtils.HUE_UNITS
+
+    @staticmethod
+    def hue_width_fraction_to_cv(width):
+        """Convert the width of a hue range (fraction of the circle) to OpenCV units.
+
+        Args:
+            width: Width as a fraction of the full circle.
+
+        Returns:
+            int: Width in OpenCV units, never negative.
+        """
+        return max(0, ColorUtils._round_half_up(ColorUtils._as_float(width) * ColorUtils.HUE_UNITS))
+
+    @staticmethod
+    def cv_hue_to_fraction(units):
+        """Convert a hue or hue width in OpenCV units to a fraction of the circle."""
+        return ColorUtils._as_float(units) / ColorUtils.HUE_UNITS
+
+    @staticmethod
+    def unit_fraction_to_u8(value):
+        """Convert a 0-1 saturation or value fraction to the OpenCV 0-255 scale."""
+        return max(0, min(255, ColorUtils._round_half_up(ColorUtils._as_float(value) * 255)))
+
+    @staticmethod
+    def hsv_fraction_ranges_to_cv_window(hsv_ranges):
+        """Convert a fractional HSV range description to integer OpenCV values.
+
+        Args:
+            hsv_ranges (dict): Centre colour 'h', 's', 'v' and the range widths
+                'h_minus', 'h_plus', 's_minus', 's_plus', 'v_minus', 'v_plus',
+                all as 0-1 fractions. Missing widths count as zero.
+
+        Returns:
+            dict: 'center' (h, s, v) in OpenCV units, 'h_minus' and 'h_plus' in
+                hue units, and the clamped bounds 's_low', 's_high', 'v_low',
+                'v_high'.
+
+        Raises:
+            ValueError: If the centre colour is missing.
+        """
+        missing = [key for key in ('h', 's', 'v') if key not in hsv_ranges]
+        if missing:
+            raise ValueError(f"HSV range is missing its centre colour ({', '.join(missing)})")
+
+        h_center = ColorUtils.hue_fraction_to_cv(hsv_ranges['h'])
+        s_center = ColorUtils.unit_fraction_to_u8(hsv_ranges['s'])
+        v_center = ColorUtils.unit_fraction_to_u8(hsv_ranges['v'])
+
+        return {
+            'center': (h_center, s_center, v_center),
+            'h_minus': ColorUtils.hue_width_fraction_to_cv(hsv_ranges.get('h_minus', 0)),
+            'h_plus': ColorUtils.hue_width_fraction_to_cv(hsv_ranges.get('h_plus', 0)),
+            's_low': max(0, s_center - ColorUtils.unit_fraction_to_u8(hsv_ranges.get('s_minus', 0))),
+            's_high': min(255, s_center + ColorUtils.unit_fraction_to_u8(hsv_ranges.get('s_plus', 0))),
+            'v_low': max(0, v_center - ColorUtils.unit_fraction_to_u8(hsv_ranges.get('v_minus', 0))),
+            'v_high': min(255, v_center + ColorUtils.unit_fraction_to_u8(hsv_ranges.get('v_plus', 0))),
+        }
+
+    @staticmethod
+    def hue_span_to_cv_segments(h_center, h_minus, h_plus):
+        """Split a hue range into the contiguous OpenCV segments it covers.
+
+        Args:
+            h_center (int): Centre hue in OpenCV units.
+            h_minus (int): Width below the centre in OpenCV units.
+            h_plus (int): Width above the centre in OpenCV units.
+
+        Returns:
+            list[tuple[int, int]]: One (low, high) pair when the range does not
+                cross the 179/0 boundary or covers the whole circle, otherwise
+                two pairs: the part up to 179 first, then the part from 0.
+        """
+        units = ColorUtils.HUE_UNITS
+        h_center = int(h_center) % units
+        h_minus = max(0, int(h_minus))
+        h_plus = max(0, int(h_plus))
+
+        # The range holds h_minus + h_plus + 1 hue values; 180 is every hue.
+        if h_minus + h_plus + 1 >= units:
+            return [(0, units - 1)]
+
+        low = (h_center - h_minus) % units
+        high = (h_center + h_plus) % units
+        if low <= high:
+            return [(low, high)]
+        return [(low, units - 1), (0, high)]
+
+    @staticmethod
+    def hsv_fraction_ranges_to_cv_bounds(hsv_ranges):
+        """Build the cv2.inRange bounds for a fractional HSV range description.
+
+        Handles hue wraparound and ranges that cover the whole hue circle, and
+        never produces an out-of-range bound, whatever the input.
+
+        Args:
+            hsv_ranges (dict): See hsv_fraction_ranges_to_cv_window.
+
+        Returns:
+            list[tuple[np.ndarray, np.ndarray]]: One or two (lower, upper)
+                uint8 pairs; a pixel is in range if it is inside any pair.
+        """
+        window = ColorUtils.hsv_fraction_ranges_to_cv_window(hsv_ranges)
+        segments = ColorUtils.hue_span_to_cv_segments(window['center'][0], window['h_minus'], window['h_plus'])
+        return [
+            (np.array([low, window['s_low'], window['v_low']], dtype=np.uint8),
+             np.array([high, window['s_high'], window['v_high']], dtype=np.uint8))
+            for low, high in segments
+        ]
+
+    @staticmethod
+    def hsv_mask_from_fraction_ranges(hsv_image, hsv_ranges):
+        """Return the 0/255 mask of pixels inside a fractional HSV range.
+
+        Args:
+            hsv_image (np.ndarray): Image in OpenCV HSV space.
+            hsv_ranges (dict): See hsv_fraction_ranges_to_cv_window.
+
+        Returns:
+            np.ndarray: uint8 mask, 255 where the pixel is in range.
+        """
+        mask = None
+        for lower, upper in ColorUtils.hsv_fraction_ranges_to_cv_bounds(hsv_ranges):
+            part = cv2.inRange(hsv_image, lower, upper)
+            mask = part if mask is None else cv2.bitwise_or(mask, part)
+        return mask
+
+    @staticmethod
+    def circular_hue_stats(hues):
+        """Summarise OpenCV hue samples without breaking at the 179/0 boundary.
+
+        Red straddles that boundary, so a plain average of hues such as 2 and
+        178 lands on the opposite side of the circle. This uses the circular
+        mean and measures each sample's distance around the circle from it.
+
+        Args:
+            hues: Hue samples in OpenCV units (0-179).
+
+        Returns:
+            tuple[float, float, float] | None: (mean, minus, plus) in OpenCV
+                units, where minus and plus are how far the samples reach below
+                and above the mean. None when there are no samples.
+        """
+        samples = np.asarray(hues, dtype=np.float64).ravel()
+        if samples.size == 0:
+            return None
+
+        units = ColorUtils.HUE_UNITS
+        angles = samples * (2.0 * np.pi / units)
+        mean_sin, mean_cos = np.sin(angles).mean(), np.cos(angles).mean()
+        if math.hypot(mean_sin, mean_cos) < 1e-9:
+            # Samples spread evenly around the circle have no circular mean.
+            mean = float(samples.mean())
+        else:
+            mean = float(np.arctan2(mean_sin, mean_cos) * (units / (2.0 * np.pi))) % units
+
+        offsets = ((samples - mean + units / 2.0) % units) - units / 2.0
+        return mean, max(0.0, float(-offsets.min())), max(0.0, float(offsets.max()))
+
+    @staticmethod
+    def hue_samples_to_cv_segments(hues, tolerance=0):
+        """Return the hue segments that cover a set of OpenCV hue samples.
+
+        The samples' spread is measured around their circular mean, so samples
+        either side of the 179/0 boundary give a narrow range that wraps
+        instead of one spanning almost the whole scale.
+
+        Args:
+            hues: Hue samples in OpenCV units (0-179).
+            tolerance (int): Extra units added to each end of the range.
+
+        Returns:
+            list[tuple[int, int]]: One (low, high) pair, or two when the range
+                wraps. Empty when there are no samples.
+        """
+        stats = ColorUtils.circular_hue_stats(hues)
+        if stats is None:
+            return []
+        mean, minus, plus = stats
+        center = ColorUtils._round_half_up(mean)
+        low = ColorUtils._round_half_up(mean - minus) - max(0, int(tolerance))
+        high = ColorUtils._round_half_up(mean + plus) + max(0, int(tolerance))
+        return ColorUtils.hue_span_to_cv_segments(center % ColorUtils.HUE_UNITS, center - low, high - center)
 
     @staticmethod
     def get_rgb_color_range(

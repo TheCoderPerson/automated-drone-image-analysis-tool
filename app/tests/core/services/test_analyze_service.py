@@ -7,6 +7,7 @@ Tests the core image analysis orchestration service.
 import pytest
 import tempfile
 import os
+import cv2
 import numpy as np
 from unittest.mock import patch, MagicMock
 from PySide6.QtCore import QObject
@@ -538,3 +539,64 @@ def test_assign_aoi_numbers_handles_empty_and_missing_aois():
     ]
     AnalyzeService.assign_aoi_numbers(images_with_aois)
     assert images_with_aois[1]["aois"][0]["number"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Area limits at reduced processing resolution
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("min_area, max_area, scale, expected", [
+    (100, 1000, 0.5, (25, 250)),
+    (10, 1000, 0.25, (0, 62)),
+    (10, 50, 0.1, (0, 1)),         # a maximum in use must not round down to 0 ("no limit")
+    (10, 5, 0.25, (0, 1)),
+    (0, 0, 0.5, (0, 0)),           # no maximum stays no maximum
+    (100, 1000, 1.0, (100, 1000)),
+])
+def test_scale_area_limits(min_area, max_area, scale, expected):
+    assert AnalyzeService._scale_area_limits(min_area, max_area, scale) == expected
+
+
+def _process_blue_square(tmpdir, mock_fromfile, mock_imdecode, max_area, processing_resolution):
+    """Run HSVColorRange over a 400x400 frame holding one 80x80 blue square."""
+    img = np.zeros((400, 400, 3), dtype=np.uint8)
+    img[100:180, 100:180] = (220, 60, 30)
+    mock_fromfile.return_value = np.zeros(4, dtype=np.uint8)
+    mock_imdecode.return_value = img
+
+    algorithm = {'name': 'HSVColorRange', 'type': 'RGB', 'service': 'HSVColorRangeService',
+                 'combine_overlapping_aois': False}
+    h, s, v = (int(value) for value in cv2.cvtColor(np.uint8([[[220, 60, 30]]]), cv2.COLOR_BGR2HSV)[0][0])
+    options = {'hsv_configs': [{
+        'selected_color': (30, 60, 220),
+        'hsv_ranges': {'h': h / 180, 's': s / 255, 'v': v / 255,
+                       'h_minus': 10 / 180, 'h_plus': 10 / 180,
+                       's_minus': 0.2, 's_plus': 0.2, 'v_minus': 0.2, 'v_plus': 0.2},
+    }]}
+    return AnalyzeService.process_file(
+        algorithm, (255, 0, 0), 10, max_area, 5, options, os.path.join(tmpdir, 'frame.jpg'),
+        tmpdir, tmpdir, None, None, False, processing_resolution=processing_resolution)
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_reports_area_in_original_resolution_pixels(mock_fromfile, mock_imdecode, tmp_path):
+    """An 80x80 object processed at 25% is 20x20 there, and is reported as 6400 px."""
+    result = _process_blue_square(str(tmp_path), mock_fromfile, mock_imdecode, 0, 0.25)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    aoi = result.areas_of_interest[0]
+    assert aoi['area'] == 6400
+    assert aoi['center'] == pytest.approx((140, 140), abs=4)
+    assert aoi['confidence'] == 100.0
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_small_maximum_area_still_applies_at_low_resolution(mock_fromfile, mock_imdecode, tmp_path):
+    """A 50 px maximum at 10% used to round to 0, which means no limit at all."""
+    result = _process_blue_square(str(tmp_path), mock_fromfile, mock_imdecode, 50, 0.1)
+
+    assert result.error_message is None
+    assert not result.areas_of_interest

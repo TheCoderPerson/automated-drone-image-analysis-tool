@@ -15,6 +15,7 @@ import qtawesome as qta
 from algorithms.Shared.views.ColorRangeDialog import ColorRangeDialog
 import cv2
 import numpy as np
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -380,8 +381,8 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
 
         # Calculate min/max values
         # Hue: convert to degrees (0-360) for display, handle circular wrapping
-        h_min_deg = int((h_center - h_minus) * 360) % 360
-        h_max_deg = int((h_center + h_plus) * 360) % 360
+        h_min_deg = int(round((h_center - h_minus) * 360)) % 360
+        h_max_deg = int(round((h_center + h_plus) * 360)) % 360
         # Saturation and Value: use OpenCV scale (0-255) for display
         s_min = max(0, int((s_center - s_minus) * 255))
         s_max = min(255, int((s_center + s_plus) * 255))
@@ -433,15 +434,9 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
                     'v_plus': self.hsv_ranges.get('v_plus', 0.2),
                 }
             else:
-                h_range, s_range, v_range = self.get_tolerance_values()
-                initial_ranges = {
-                    'h_minus': h_range / 179.0,
-                    'h_plus': h_range / 179.0,
-                    's_minus': s_range / 255.0,
-                    's_plus': s_range / 255.0,
-                    'v_minus': v_range / 255.0,
-                    'v_plus': v_range / 255.0,
-                }
+                tolerance = self.tolerance_ranges_fractional(self.tolerance_index)
+                initial_ranges = {key: tolerance[key] for key in
+                                  ('h_minus', 'h_plus', 's_minus', 's_plus', 'v_minus', 'v_plus')}
 
             dialog = ColorRangeDialog(None, initial_hsv, initial_ranges, self)
 
@@ -523,6 +518,48 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         """Return True if this row has custom HSV ranges from the picker."""
         return self.from_hsv_picker and isinstance(self.hsv_ranges, dict)
 
+    @classmethod
+    def tolerance_ranges_fractional(cls, tolerance_index):
+        """Return a tolerance preset's widths as 0-1 fractions.
+
+        Hue widths are fractions of the full hue circle, the convention every
+        HSV settings screen and the detection services share.
+        """
+        index = max(0, min(int(tolerance_index), len(cls.TOLERANCE_PRESETS) - 1))
+        h_range, s_range, v_range = cls.TOLERANCE_PRESETS[index][1]
+        h_width = ColorUtils.cv_hue_to_fraction(h_range)
+        return {
+            'h_minus': h_width,
+            'h_plus': h_width,
+            's_minus': s_range / 255.0,
+            's_plus': s_range / 255.0,
+            'v_minus': v_range / 255.0,
+            'v_plus': v_range / 255.0,
+        }
+
+    @classmethod
+    def tolerance_index_for_ranges(cls, hsv_ranges):
+        """Return the tolerance preset matching a set of saved ranges, or None.
+
+        Settings saved before the preset index was stored only hold the ranges.
+        Those were written with hue widths as units/179, so both that and the
+        current units/180 form are recognised.
+        """
+        if not isinstance(hsv_ranges, dict):
+            return None
+        try:
+            widths = [float(hsv_ranges[key]) for key in
+                      ('h_minus', 'h_plus', 's_minus', 's_plus', 'v_minus', 'v_plus')]
+        except (KeyError, TypeError, ValueError):
+            return None
+        for index, (_label, (h_range, s_range, v_range)) in enumerate(cls.TOLERANCE_PRESETS):
+            sat_val = [s_range / 255.0, s_range / 255.0, v_range / 255.0, v_range / 255.0]
+            for hue_units in (180.0, 179.0):
+                expected = [h_range / hue_units, h_range / hue_units] + sat_val
+                if all(abs(actual - wanted) < 1e-4 for actual, wanted in zip(widths, expected)):
+                    return index
+        return None
+
     def get_hsv_ranges_fractional(self):
         """
         Get fractional HSV ranges dictionary.
@@ -531,32 +568,13 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         if self.has_hsv_ranges():
             return self.hsv_ranges
         # Derive symmetrical ranges from tolerance selection
-        h_range, s_range, v_range = self.get_tolerance_values()
-        h_f = max(0.0, min(1.0, self.color.getHsvF()[0] if self.color.getHsvF()[0] >= 0 else 0.0))
-        s_f = max(0.0, min(1.0, self.color.getHsvF()[1]))
-        v_f = max(0.0, min(1.0, self.color.getHsvF()[2]))
-
-        # Convert to fractional
-        # h_range is in OpenCV scale (0-179), convert to fractional
-        h_minus_frac = h_range / 179.0
-        h_plus_frac = h_range / 179.0
-        # s_range and v_range are in OpenCV scale (0-255), convert to fractional (0-1)
-        s_minus_frac = s_range / 255.0
-        s_plus_frac = s_range / 255.0
-        v_minus_frac = v_range / 255.0
-        v_plus_frac = v_range / 255.0
-
-        return {
-            'h_minus': h_minus_frac,
-            'h_plus': h_plus_frac,
-            's_minus': s_minus_frac,
-            's_plus': s_plus_frac,
-            'v_minus': v_minus_frac,
-            'v_plus': v_plus_frac,
-            'h': h_f,
-            's': s_f,
-            'v': v_f,
-        }
+        h_f, s_f, v_f, _ = self.color.getHsvF()
+        ranges = self.tolerance_ranges_fractional(self.tolerance_index)
+        # Qt reports hue -1 for colours with no hue (white, grey, black)
+        ranges['h'] = max(0.0, min(1.0, h_f))
+        ranges['s'] = max(0.0, min(1.0, s_f))
+        ranges['v'] = max(0.0, min(1.0, v_f))
+        return ranges
 
     def get_color_range(self):
         """Get the min and max HSV range as tuples based on tolerance."""

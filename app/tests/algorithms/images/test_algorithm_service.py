@@ -365,6 +365,29 @@ def test_transform_aois_scales_contour_and_pixels(algorithm_service):
     assert result[0]["detected_pixels"] == [(6, 8), (10, 12)]
 
 
+@pytest.mark.parametrize("scale, processing_area, original_area", [
+    (0.5, 100, 400),
+    (0.25, 37, 592),
+    (0.1, 3, 300),
+])
+def test_transform_aois_scales_area_by_the_square_of_the_scale(algorithm_service, scale, processing_area, original_area):
+    """Area is counted at processing resolution and reported at original resolution."""
+    algorithm_service.set_scale_factor(scale)
+    aois = [{"center": (10, 10), "radius": 5, "area": processing_area}]
+    result = algorithm_service.transform_aois_to_original_resolution(aois)
+    assert result[0]["area"] == original_area
+    # The input AOI is not modified
+    assert aois[0]["area"] == processing_area
+
+
+def test_transform_aois_without_area_is_left_without_one(algorithm_service):
+    algorithm_service.set_scale_factor(0.5)
+    result = algorithm_service.transform_aois_to_original_resolution(
+        [{"center": (10, 10), "radius": 5}, {"center": (10, 10), "radius": 5, "area": None}])
+    assert "area" not in result[0]
+    assert result[1]["area"] is None
+
+
 def test_transform_aois_preserves_non_geometric_fields(algorithm_service):
     algorithm_service.set_scale_factor(0.5)
     aois = [{"center": (10, 10), "radius": 5, "confidence": 0.9, "label": "hit"}]

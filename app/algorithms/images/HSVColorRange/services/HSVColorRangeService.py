@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import cv2
 from ast import literal_eval
@@ -6,6 +8,13 @@ from helpers.ColorUtils import ColorUtils
 from algorithms.AlgorithmService import AlgorithmService, AnalysisResult
 from algorithms import DetectionExpansion
 from core.services.LoggerService import LoggerService
+
+
+# Largest value _calculate_hsv_distances can produce: a hue half the circle
+# away (0.5, weighted x2) with saturation and value at opposite extremes.
+# Confidence is measured against this fixed scale so that a score means the
+# same thing in every image.
+MAX_HSV_DISTANCE = math.sqrt(2.0 * 0.5 ** 2 + 1.0 + 1.0)
 
 
 def _percent_to_u8(value):
@@ -47,95 +56,179 @@ class HSVColorRangeService(AlgorithmService):
         self.hue_expansion_sat_floor = _percent_to_u8(options.get('hue_expansion_sat_floor', 0))
         self.hue_expansion_val_floor = _percent_to_u8(options.get('hue_expansion_val_floor', 0))
 
-        self.target_color_hsv = None
-        # Store for backward compatibility
-        selected_color = self.options.get('selected_color')
-        if selected_color is not None:
-            # Ensure shape (1,1,3) for cv2.cvtColor
-            rgb_color = np.uint8([[selected_color]])
-            self.target_color_hsv = cv2.cvtColor(rgb_color, cv2.COLOR_RGB2HSV)[0][0]
-        else:
-            # Check for hsv_configs format and use first config's selected_color
-            hsv_configs = self.options.get('hsv_configs')
-            if hsv_configs:
-                if isinstance(hsv_configs, str):
-                    hsv_configs = literal_eval(hsv_configs)
-                if hsv_configs and isinstance(hsv_configs[0], dict):
-                    first_config = hsv_configs[0]
-                    selected_color = first_config.get('selected_color')
-                    if selected_color:
-                        if isinstance(selected_color, str):
-                            selected_color = literal_eval(selected_color)
-                        rgb_color = np.uint8([[selected_color]])
-                        self.target_color_hsv = cv2.cvtColor(rgb_color, cv2.COLOR_RGB2HSV)[0][0]
+        # Colour the first configured range is built around. Kept as an
+        # attribute for backward compatibility; scoring uses every configured
+        # colour (see _build_mask).
+        self.target_color_hsv = self._rgb_to_hsv(self.options.get('selected_color'))
+        if self.target_color_hsv is None:
+            hsv_configs = self._literal(self.options.get('hsv_configs'))
+            if hsv_configs and isinstance(hsv_configs[0], dict):
+                self.target_color_hsv = self._rgb_to_hsv(hsv_configs[0].get('selected_color'))
+
+    @staticmethod
+    def _literal(value):
+        """Return value, parsing it first when it was stored as a string.
+
+        Options reloaded from ADIAT_Data.xml arrive as strings.
+        """
+        if isinstance(value, str):
+            return literal_eval(value)
+        return value
+
+    @classmethod
+    def _rgb_to_hsv(cls, rgb):
+        """Convert an (r, g, b) colour to OpenCV HSV, or None when there is no usable colour."""
+        try:
+            rgb = cls._literal(rgb)
+            if rgb is None or len(rgb) < 3:
+                return None
+            pixel = np.uint8([[[int(rgb[0]), int(rgb[1]), int(rgb[2])]]])
+        except (TypeError, ValueError, SyntaxError, OverflowError):
+            return None
+        return cv2.cvtColor(pixel, cv2.COLOR_RGB2HSV)[0][0]
+
+    @staticmethod
+    def _to_bgr8(img):
+        """Return img as the 8-bit, 3-channel BGR image that HSV conversion needs.
+
+        Images are decoded unchanged, so 16-bit, greyscale and alpha-channel
+        files all reach this algorithm.
+
+        Raises:
+            ValueError: If the pixel format cannot be converted.
+        """
+        if img is None or not hasattr(img, 'dtype'):
+            raise ValueError("image data is missing")
+
+        if img.dtype == np.uint16:
+            img = cv2.convertScaleAbs(img, alpha=255.0 / 65535.0)
+        elif np.issubdtype(img.dtype, np.floating):
+            # Floating-point images hold 0-1 values.
+            img = np.clip(np.nan_to_num(img) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        elif img.dtype != np.uint8:
+            raise ValueError(f"unsupported image depth: {img.dtype}")
+
+        if img.ndim == 2:
+            return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        if img.ndim == 3 and img.shape[2] == 1:
+            return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        if img.ndim == 3 and img.shape[2] == 4:
+            return cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+        if img.ndim == 3 and img.shape[2] == 3:
+            return img
+        raise ValueError(f"unsupported image shape: {img.shape}")
 
     def _create_mask_from_hsv_ranges(self, hsv_image, hsv_ranges):
         """Create a mask from HSV range data.
 
-        Handles hue wraparound for OpenCV HSV format (H: 0-179, S/V: 0-255).
-
         Args:
-            hsv_image: Image in HSV color space as numpy array.
-            hsv_ranges: Dictionary with h, s, v, h_minus, h_plus, s_minus,
-                s_plus, v_minus, v_plus keys.
+            hsv_image: Image in OpenCV HSV color space (H: 0-179, S/V: 0-255).
+            hsv_ranges: Dictionary with the centre colour h, s, v and the range
+                widths h_minus, h_plus, s_minus, s_plus, v_minus, v_plus, all
+                as 0-1 fractions (see ColorUtils for the hue convention).
 
         Returns:
             Binary mask as numpy array (0 or 255).
         """
-        h, s, v = hsv_ranges['h'], hsv_ranges['s'], hsv_ranges['v']
-        h_minus, h_plus = hsv_ranges['h_minus'], hsv_ranges['h_plus']
-        s_minus, s_plus = hsv_ranges['s_minus'], hsv_ranges['s_plus']
-        v_minus, v_plus = hsv_ranges['v_minus'], hsv_ranges['v_plus']
+        return ColorUtils.hsv_mask_from_fraction_ranges(hsv_image, hsv_ranges)
 
-        # Calculate bounds in OpenCV format (H: 0-179, S: 0-255, V: 0-255)
-        h_center = int(h * 179)
-        s_center = int(s * 255)
-        v_center = int(v * 255)
+    def _target_for(self, selected_color, hsv_ranges):
+        """Return the OpenCV HSV colour a range is scored against.
 
-        # Calculate hue range without clamping to detect wrapping
-        # h_minus/h_plus are fractions of 360 degrees, convert to OpenCV scale (0-179)
-        h_low = h_center - int(h_minus * 179)
-        h_high = h_center + int(h_plus * 179)
-        s_low = max(0, s_center - int(s_minus * 255))
-        s_high = min(255, s_center + int(s_plus * 255))
-        v_low = max(0, v_center - int(v_minus * 255))
-        v_high = min(255, v_center + int(v_plus * 255))
+        The picked colour when there is one, otherwise the centre of the
+        range, so saved settings that carry ranges only can still be scored.
+        """
+        target = self._rgb_to_hsv(selected_color)
+        if target is None:
+            target = np.array(ColorUtils.hsv_fraction_ranges_to_cv_window(hsv_ranges)['center'], dtype=np.uint8)
+        return target
 
-        # Handle hue wrapping if necessary
-        if h_low < 0 or h_high > 179:
-            # Hue wraps around (e.g., 350° to 10° or 0° with -30 to +30)
-            # Create two masks to cover the wrapped range
-            if h_low < 0:
-                # Wraps at the lower end: convert negative to wrapped value
-                # E.g., h_low = -15 becomes 165 (180 + (-15) = 165)
-                h_low_wrapped = 180 + h_low
-                mask1 = cv2.inRange(hsv_image,
-                                    np.array([h_low_wrapped, s_low, v_low], dtype=np.uint8),
-                                    np.array([179, s_high, v_high], dtype=np.uint8))
-            else:
-                # No wrap at lower end, use normal range up to 179
-                mask1 = cv2.inRange(hsv_image,
-                                    np.array([h_low, s_low, v_low], dtype=np.uint8),
-                                    np.array([179, s_high, v_high], dtype=np.uint8))
+    @staticmethod
+    def _hsv_window_bounds(hsv_window):
+        """Convert the oldest saved format (hue in degrees, S/V in percent) to OpenCV values.
 
-            if h_high > 179:
-                # Wraps at the upper end: take modulo to get wrapped value
-                # E.g., h_high = 195 becomes 15 (195 - 180 = 15)
-                h_high_wrapped = h_high - 180
-                mask2 = cv2.inRange(hsv_image,
-                                    np.array([0, s_low, v_low], dtype=np.uint8),
-                                    np.array([h_high_wrapped, s_high, v_high], dtype=np.uint8))
-            else:
-                # No wrap at upper end, use normal range from 0
-                mask2 = cv2.inRange(hsv_image,
-                                    np.array([0, s_low, v_low], dtype=np.uint8),
-                                    np.array([h_high, s_high, v_high], dtype=np.uint8))
+        Returns:
+            tuple: (hue segments, (s_low, s_high), (v_low, v_high), target HSV).
+        """
+        h_min = min(179, int(hsv_window['h_min'] / 2))
+        h_max = min(179, int(hsv_window['h_max'] / 2))
+        s_low, s_high = int(hsv_window['s_min'] * 255 / 100), int(hsv_window['s_max'] * 255 / 100)
+        v_low, v_high = int(hsv_window['v_min'] * 255 / 100), int(hsv_window['v_max'] * 255 / 100)
 
-            return cv2.bitwise_or(mask1, mask2)
+        if hsv_window['h_min'] > hsv_window['h_max']:
+            # Hue wraps around (e.g., 350 deg to 10 deg)
+            segments = [(h_min, 179), (0, h_max)]
+            h_mid = ((h_min + h_max + ColorUtils.HUE_UNITS) // 2) % ColorUtils.HUE_UNITS
         else:
-            lower_bound = np.array([h_low, s_low, v_low], dtype=np.uint8)
-            upper_bound = np.array([h_high, s_high, v_high], dtype=np.uint8)
-            return cv2.inRange(hsv_image, lower_bound, upper_bound)
+            segments = [(h_min, h_max)]
+            h_mid = (h_min + h_max) // 2
+
+        target = np.array([h_mid, (s_low + s_high) // 2, (v_low + v_high) // 2], dtype=np.uint8)
+        return segments, (s_low, s_high), (v_low, v_high), target
+
+    def _build_mask(self, hsv_image):
+        """Build the detection mask for whichever settings format is present.
+
+        Returns:
+            tuple: (mask, targets, error_message). mask is None when the
+                settings hold nothing usable, and error_message says why.
+                targets holds one OpenCV HSV colour per configured range.
+        """
+        # Current format: a list of colours, combined with OR logic.
+        hsv_configs = self._literal(self.options.get('hsv_configs'))
+        if hsv_configs:
+            mask = None
+            targets = []
+            for hsv_config in hsv_configs:
+                if not isinstance(hsv_config, dict):
+                    continue
+                hsv_ranges = self._literal(hsv_config.get('hsv_ranges'))
+                if not hsv_ranges:
+                    continue
+                this_mask = self._create_mask_from_hsv_ranges(hsv_image, hsv_ranges)
+                mask = this_mask if mask is None else cv2.bitwise_or(mask, this_mask)
+                targets.append(self._target_for(hsv_config.get('selected_color'), hsv_ranges))
+
+            if mask is None:
+                return None, [], "No valid HSV ranges configured"
+            return mask, targets, None
+
+        # Legacy format: a single set of ranges.
+        hsv_ranges = self._literal(self.options.get('hsv_ranges'))
+        if hsv_ranges:
+            mask = self._create_mask_from_hsv_ranges(hsv_image, hsv_ranges)
+            return mask, [self._target_for(self.options.get('selected_color'), hsv_ranges)], None
+
+        # Oldest dialog format: absolute window.
+        hsv_window = self._literal(self.options.get('hsv_window'))
+        if hsv_window:
+            segments, (s_low, s_high), (v_low, v_high), window_target = self._hsv_window_bounds(hsv_window)
+            mask = None
+            for h_low, h_high in segments:
+                part = cv2.inRange(hsv_image,
+                                   np.array([h_low, s_low, v_low], dtype=np.uint8),
+                                   np.array([h_high, s_high, v_high], dtype=np.uint8))
+                mask = part if mask is None else cv2.bitwise_or(mask, part)
+            target = self.target_color_hsv if self.target_color_hsv is not None else window_target
+            return mask, [target], None
+
+        # Fallback: a colour plus symmetric thresholds.
+        if self.target_color_hsv is None:
+            return None, [], "No color selected for HSV Filter"
+
+        bounds = ColorUtils.get_hsv_color_range(
+            self.target_color_hsv,
+            self.options.get('hue_threshold', 10),
+            self.options.get('saturation_threshold', 30),
+            self.options.get('value_threshold', 30),
+        )
+        mask = None
+        for lower_bound, upper_bound in bounds:
+            part = cv2.inRange(hsv_image, lower_bound, upper_bound)
+            mask = part if mask is None else cv2.bitwise_or(mask, part)
+        if mask is None:
+            return None, [], "No valid HSV configuration found"
+        return mask, [self.target_color_hsv], None
 
     def process_image(self, img, full_path, input_dir, output_dir):
         """Process a single image to identify areas within one or more HSV color ranges.
@@ -154,118 +247,22 @@ class HSVColorRangeService(AlgorithmService):
             of interest, base contour count, and error message if any.
         """
         try:
+            img = self._to_bgr8(img)
+
             # Convert the image from BGR to HSV color space
             hsv_image = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
-            # Check if we have multiple HSV configs (new format)
-            hsv_configs = self.options.get('hsv_configs')
-            if hsv_configs:
-                # Handle string format
-                if isinstance(hsv_configs, str):
-                    hsv_configs = literal_eval(hsv_configs)
-
-                # Combine multiple HSV ranges with OR logic
-                mask = None
-                for hsv_config in hsv_configs:
-                    if isinstance(hsv_config, dict):
-                        hsv_ranges = hsv_config.get('hsv_ranges')
-                        if isinstance(hsv_ranges, str):
-                            hsv_ranges = literal_eval(hsv_ranges)
-
-                        if hsv_ranges:
-                            this_mask = self._create_mask_from_hsv_ranges(hsv_image, hsv_ranges)
-                            if mask is None:
-                                mask = this_mask
-                            else:
-                                mask = cv2.bitwise_or(mask, this_mask)
-
-                if mask is None:
-                    return AnalysisResult(full_path, error_message="No valid HSV ranges configured")
-
-                # Use first color for confidence scoring (backward compatibility)
-                if hsv_configs and isinstance(hsv_configs[0], dict):
-                    first_config = hsv_configs[0]
-                    selected_color = first_config.get('selected_color')
-                    if selected_color:
-                        if isinstance(selected_color, str):
-                            selected_color = literal_eval(selected_color)
-                        rgb_color = np.uint8([[selected_color]])
-                        self.target_color_hsv = cv2.cvtColor(rgb_color, cv2.COLOR_RGB2HSV)[0][0]
-
-            # Check if we have single HSV ranges data (legacy format)
-            elif 'hsv_ranges' in self.options and self.options.get('hsv_ranges'):
-                hsv_ranges = self.options.get('hsv_ranges')
-                if isinstance(hsv_ranges, str):
-                    hsv_ranges = literal_eval(hsv_ranges)
-
-                if hsv_ranges:
-                    mask = self._create_mask_from_hsv_ranges(hsv_image, hsv_ranges)
-
-            # Check for old HSV window data (backward compatibility)
-            elif 'hsv_window' in self.options and self.options.get('hsv_window'):
-                hsv_window = self.options.get('hsv_window')
-                # Use precise HSV ranges from the old dialog format
-                lower_bound = np.array([hsv_window['h_min'] / 2, hsv_window['s_min'] * 255 / 100,
-                                       hsv_window['v_min'] * 255 / 100], dtype=np.uint8)
-                upper_bound = np.array([hsv_window['h_max'] / 2, hsv_window['s_max'] * 255 / 100,
-                                       hsv_window['v_max'] * 255 / 100], dtype=np.uint8)
-
-                # Handle hue wrapping if necessary
-                if hsv_window['h_min'] > hsv_window['h_max']:
-                    # Hue wraps around (e.g., 350° to 10°)
-                    mask1 = cv2.inRange(hsv_image,
-                                        np.array([hsv_window['h_min'] / 2, hsv_window['s_min'] * 255 / 100,
-                                                 hsv_window['v_min'] * 255 / 100], dtype=np.uint8),
-                                        np.array([179, hsv_window['s_max'] * 255 / 100,
-                                                 hsv_window['v_max'] * 255 / 100], dtype=np.uint8))
-                    mask2 = cv2.inRange(hsv_image,
-                                        np.array([0, hsv_window['s_min'] * 255 / 100,
-                                                 hsv_window['v_min'] * 255 / 100], dtype=np.uint8),
-                                        np.array([hsv_window['h_max'] / 2, hsv_window['s_max'] * 255 / 100,
-                                                 hsv_window['v_max'] * 255 / 100], dtype=np.uint8))
-                    mask = cv2.bitwise_or(mask1, mask2)
-                else:
-                    mask = cv2.inRange(hsv_image, lower_bound, upper_bound)
-
-            else:
-                # Fallback to old method (requires target_color_hsv)
-                if self.target_color_hsv is None:
-                    return AnalysisResult(full_path, error_message="No color selected for HSV Filter")
-
-                hue_threshold = self.options.get('hue_threshold', 10)
-                saturation_threshold = self.options.get('saturation_threshold', 30)
-                value_threshold = self.options.get('value_threshold', 30)
-
-                # Use the staticmethod to get HSV bounds
-                hsv_ranges = ColorUtils.get_hsv_color_range(
-                    self.target_color_hsv, hue_threshold, saturation_threshold, value_threshold
-                )
-
-                # Create mask(s) and combine if necessary
-                mask = None
-                for lower_bound, upper_bound in hsv_ranges:
-                    this_mask = cv2.inRange(hsv_image, lower_bound, upper_bound)
-                    if mask is None:
-                        mask = this_mask
-                    else:
-                        mask = cv2.bitwise_or(mask, this_mask)
-
-            # Ensure mask is defined
+            mask, targets, error_message = self._build_mask(hsv_image)
             if mask is None:
-                return AnalysisResult(full_path, error_message="No valid HSV configuration found")
+                return AnalysisResult(full_path, error_message=error_message)
 
-            # Calculate HSV distance for confidence scoring
-            # Only calculate for detected pixels to save computation
-            hsv_distances = self._calculate_hsv_distances(hsv_image, self.target_color_hsv, mask)
+            # Distance from each detected pixel to the nearest configured colour
+            hsv_distances = self._calculate_hsv_distances(hsv_image, targets, mask)
 
             # Identify contours in the masked image
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 
             areas_of_interest, base_contour_count = self.identify_areas_of_interest(img, contours)
-
-            # Add confidence scores to AOIs based on HSV distance
-            if areas_of_interest:
-                areas_of_interest = self._add_confidence_scores(areas_of_interest, hsv_distances, mask)
 
             # Add confidence scores to AOIs based on HSV distance
             if areas_of_interest:
@@ -289,7 +286,7 @@ class HSVColorRangeService(AlgorithmService):
             return AnalysisResult(full_path, mask_path, output_dir, areas_of_interest, base_contour_count)
 
         except Exception as e:
-            self.logger.error(f"Error processing image {full_path}: {e}")
+            self.logger.error(f"Error processing image {full_path} with HSVColorRange: {e}")
             return AnalysisResult(full_path, error_message=str(e))
 
     def _apply_hue_expansion_aois(self, areas_of_interest, img_shape, hsv_image):
@@ -301,21 +298,36 @@ class HSVColorRangeService(AlgorithmService):
         through other hue-matching pixels get added. Safety-capped per AOI.
         Area is replaced with convex-hull area of the expanded pixel set.
 
+        Expansion can change what an AOI is, so the result is kept consistent:
+        - AOIs whose expanded pixels overlap are the same object and are
+          merged into one, instead of being reported once per seed.
+        - An expansion that would push an AOI past the maximum area is not
+          applied; the AOI keeps its original pixels (as on a safety-cap hit).
+        - An AOI that grew gets a centre, radius and outline that enclose its
+          new pixels.
+
         Args:
-            areas_of_interest: List of AOIs (modified in place; also returned).
+            areas_of_interest: List of AOIs (dicts are modified in place).
             img_shape: (H, W[, C]) of processing image.
             hsv_image: HxWx3 HSV image.
 
         Returns:
             (areas_of_interest, combined_mask). combined_mask is uint8 with
-            255 on every expanded pixel across all AOIs.
+            255 on every expanded pixel across all AOIs. The list can be
+            shorter than the input when AOIs were merged.
         """
         h, w = int(img_shape[0]), int(img_shape[1])
         combined_mask = np.zeros((h, w), dtype=np.uint8)
 
+        # One entry per surviving AOI, in input order. region is the AOI's
+        # pixels as (x0, y0, bool mask cropped to their bounding box), or None
+        # for an AOI that has no pixels to expand.
+        entries = []
+
         for aoi in areas_of_interest:
             original_pixels = aoi.get('detected_pixels') or []
             if not original_pixels:
+                entries.append({'aoi': aoi, 'region': None, 'seeds': 0, 'changed': False})
                 continue
 
             coords = np.asarray(original_pixels, dtype=np.int32)
@@ -325,23 +337,139 @@ class HSVColorRangeService(AlgorithmService):
 
             seed_hues = hsv_image[coords[:, 1], coords[:, 0], 0]
             mean_hue = DetectionExpansion.circular_mean_hue(seed_hues)
-            if mean_hue is None:
-                combined_mask[coords[:, 1], coords[:, 0]] = 255
-                continue
 
-            expanded_roi, (x0, y0) = self._expand_aoi_windowed(aoi, coords, mean_hue, hsv_image, h, w)
+            seed_region = self._region_from_coords(coords)
+            region = seed_region
+            if mean_hue is not None:
+                expanded_roi, origin = self._expand_aoi_windowed(aoi, coords, mean_hue, hsv_image, h, w)
+                expanded_region = self._crop_region(expanded_roi, origin)
+                if expanded_region is not None:
+                    region = expanded_region
 
-            ys2, xs2 = np.nonzero(expanded_roi)
-            if len(xs2) == 0:
+            seed_count = int(np.count_nonzero(seed_region[2]))
+            grew = int(np.count_nonzero(region[2])) > seed_count
+            if grew and self.max_area and DetectionExpansion.convex_hull_area_from_mask(region[2]) > self.max_area:
+                self.logger.warning(
+                    f"HSV hue expansion would exceed the maximum area for AOI at {aoi.get('center')}; "
+                    "keeping original selection."
+                )
+                region, grew = seed_region, False
+
+            # Pixels already claimed mean this AOI has grown into an earlier
+            # one: fold them together rather than report the object twice.
+            owners = self._overlapping_entries(entries, combined_mask, region)
+            if owners:
+                target = owners[0]
+                for other in owners[1:]:
+                    self._merge_entries(target, other)
+                    entries.remove(other)
+                self._merge_entries(target, {'aoi': aoi, 'region': region, 'seeds': seed_count})
+                region = target['region']
+            else:
+                entries.append({'aoi': aoi, 'region': region, 'seeds': seed_count, 'changed': grew})
+
+            x0, y0, roi = region
+            combined_mask[y0:y0 + roi.shape[0], x0:x0 + roi.shape[1]][roi] = 255
+
+        for entry in entries:
+            if entry['region'] is None:
                 continue
-            aoi['detected_pixels'] = np.stack([xs2 + x0, ys2 + y0], axis=1).tolist()
+            aoi = entry['aoi']
+            x0, y0, roi = entry['region']
+            ys, xs = np.nonzero(roi)
+            aoi['detected_pixels'] = np.stack([xs + x0, ys + y0], axis=1).tolist()
             # Hull area is translation-invariant, so the ROI mask suffices
-            aoi['area'] = int(round(DetectionExpansion.convex_hull_area_from_mask(expanded_roi)))
+            aoi['area'] = int(round(DetectionExpansion.convex_hull_area_from_mask(roi)))
+            if entry['changed']:
+                self._update_expanded_geometry(aoi, roi, x0, y0)
 
-            roi_view = combined_mask[y0:y0 + expanded_roi.shape[0], x0:x0 + expanded_roi.shape[1]]
-            roi_view[expanded_roi] = 255
+        expanded_aois = [entry['aoi'] for entry in entries]
+        # Centres can move, so restore the base class's top-to-bottom ordering.
+        expanded_aois.sort(key=lambda item: (item['center'][1], item['center'][0]))
+        return expanded_aois, combined_mask
 
-        return areas_of_interest, combined_mask
+    @staticmethod
+    def _region_from_coords(coords):
+        """Build a region (x0, y0, bool mask) holding exactly the given (x, y) pixels."""
+        x0, y0 = int(coords[:, 0].min()), int(coords[:, 1].min())
+        x1, y1 = int(coords[:, 0].max()), int(coords[:, 1].max())
+        roi = np.zeros((y1 - y0 + 1, x1 - x0 + 1), dtype=bool)
+        roi[coords[:, 1] - y0, coords[:, 0] - x0] = True
+        return x0, y0, roi
+
+    @staticmethod
+    def _crop_region(roi, origin):
+        """Crop a bool window to the bounding box of its True pixels.
+
+        Returns:
+            (x0, y0, bool mask), or None when the window holds no pixels.
+        """
+        ys, xs = np.nonzero(roi)
+        if len(xs) == 0:
+            return None
+        x_min, x_max, y_min, y_max = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+        cropped = roi[y_min:y_max + 1, x_min:x_max + 1].copy()
+        return origin[0] + x_min, origin[1] + y_min, cropped
+
+    @staticmethod
+    def _regions_overlap(a, b):
+        """Return True when two regions share at least one pixel."""
+        ax0, ay0, a_roi = a
+        bx0, by0, b_roi = b
+        x0, y0 = max(ax0, bx0), max(ay0, by0)
+        x1 = min(ax0 + a_roi.shape[1], bx0 + b_roi.shape[1])
+        y1 = min(ay0 + a_roi.shape[0], by0 + b_roi.shape[0])
+        if x1 <= x0 or y1 <= y0:
+            return False
+        return bool(np.any(
+            a_roi[y0 - ay0:y1 - ay0, x0 - ax0:x1 - ax0] & b_roi[y0 - by0:y1 - by0, x0 - bx0:x1 - bx0]
+        ))
+
+    def _overlapping_entries(self, entries, combined_mask, region):
+        """Return the earlier entries whose pixels the given region overlaps."""
+        x0, y0, roi = region
+        claimed = combined_mask[y0:y0 + roi.shape[0], x0:x0 + roi.shape[1]]
+        # Cheap test first: nearly every AOI overlaps nothing.
+        if not np.any(claimed[roi]):
+            return []
+        return [entry for entry in entries
+                if entry['region'] is not None and self._regions_overlap(entry['region'], region)]
+
+    def _merge_entries(self, target, other):
+        """Fold another AOI's pixels and score into target."""
+        ax0, ay0, a_roi = target['region']
+        bx0, by0, b_roi = other['region']
+        x0, y0 = min(ax0, bx0), min(ay0, by0)
+        x1 = max(ax0 + a_roi.shape[1], bx0 + b_roi.shape[1])
+        y1 = max(ay0 + a_roi.shape[0], by0 + b_roi.shape[0])
+        merged = np.zeros((y1 - y0, x1 - x0), dtype=bool)
+        merged[ay0 - y0:ay0 - y0 + a_roi.shape[0], ax0 - x0:ax0 - x0 + a_roi.shape[1]] |= a_roi
+        merged[by0 - y0:by0 - y0 + b_roi.shape[0], bx0 - x0:bx0 - x0 + b_roi.shape[1]] |= b_roi
+
+        # The merged score is the mean colour distance over both sets of
+        # original pixels, which is what one AOI covering both would have had.
+        a_aoi, b_aoi = target['aoi'], other['aoi']
+        total = target['seeds'] + other['seeds']
+        if total > 0 and 'raw_score' in a_aoi and 'raw_score' in b_aoi:
+            mean_distance = (a_aoi['raw_score'] * target['seeds'] + b_aoi['raw_score'] * other['seeds']) / total
+            a_aoi['raw_score'] = round(float(mean_distance), 3)
+            a_aoi['confidence'] = self._confidence_from_distance(mean_distance)
+
+        target['region'] = (x0, y0, merged)
+        target['seeds'] = total
+        target['changed'] = True
+
+    def _update_expanded_geometry(self, aoi, roi, x0, y0):
+        """Give an AOI a centre, radius and outline that enclose its expanded pixels."""
+        contours, _ = cv2.findContours(roi.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            return
+        outline = np.vstack([cnt.reshape(-1, 2) for cnt in contours]).astype(np.int32) + (x0, y0)
+        hull = cv2.convexHull(outline.astype(np.int32))
+        (cx, cy), radius = cv2.minEnclosingCircle(hull)
+        aoi['center'] = (int(cx), int(cy))
+        aoi['radius'] = int(radius) + self.aoi_radius
+        aoi['contour'] = hull.reshape(-1, 2).tolist()
 
     def _expand_aoi_windowed(self, aoi, coords, mean_hue, hsv_image, h, w):
         """Run one AOI's hue flood inside a bounded, growable window.
@@ -404,42 +532,62 @@ class HSVColorRangeService(AlgorithmService):
 
     def _calculate_hsv_distances(self, hsv_image, target_hsv, mask):
         """
-        Calculate HSV distance from each pixel to the target color.
+        Calculate HSV distance from each detected pixel to the nearest target color.
         Only calculates for detected pixels (where mask > 0).
 
         Args:
             hsv_image (numpy.ndarray): Image in HSV color space
-            target_hsv (numpy.ndarray): Target HSV color [H, S, V]
+            target_hsv: One target HSV color [H, S, V], or a list of them (one
+                per configured color). A pixel is scored against whichever
+                target it is closest to, so a match for the second configured
+                color is not penalised for being far from the first.
             mask (numpy.ndarray): Binary detection mask
 
         Returns:
-            numpy.ndarray: Distance values for each pixel (same shape as mask)
+            numpy.ndarray: Distance values for each pixel (same shape as mask),
+                0 where the pixel was not detected.
         """
-        # Initialize distance array
         distances = np.zeros(hsv_image.shape[:2], dtype=np.float32)
 
-        # Extract HSV channels
-        h, s, v = hsv_image[:, :, 0], hsv_image[:, :, 1], hsv_image[:, :, 2]
-        target_h, target_s, target_v = target_hsv
+        targets = np.asarray(target_hsv, dtype=np.float32)
+        if targets.size == 0:
+            return distances
+        targets = targets.reshape(-1, 3)
 
-        # Calculate hue distance (circular, 0-179 in OpenCV)
-        # Use circular distance for hue
-        h_diff = np.abs(h.astype(np.float32) - float(target_h))
-        h_diff = np.minimum(h_diff, 179 - h_diff)  # Circular distance
-        h_dist = h_diff / 179.0  # Normalize to 0-1
+        detected = mask > 0
+        pixels = hsv_image[detected].astype(np.float32)
+        if pixels.size == 0:
+            return distances
 
-        # Calculate saturation and value distances (linear, 0-255)
-        s_dist = np.abs(s.astype(np.float32) - float(target_s)) / 255.0
-        v_dist = np.abs(v.astype(np.float32) - float(target_v)) / 255.0
+        hue_units = float(ColorUtils.HUE_UNITS)
+        nearest = None
+        for target_h, target_s, target_v in targets:
+            # Hue is circular (0-179 in OpenCV, wrapping at 180)
+            h_diff = np.abs(pixels[:, 0] - target_h)
+            h_dist = np.minimum(h_diff, hue_units - h_diff) / hue_units
 
-        # Combined Euclidean distance in HSV space
-        # Weight hue more heavily as it's the primary discriminator
-        distances = np.sqrt(2.0 * h_dist**2 + s_dist**2 + v_dist**2)
+            # Saturation and value are linear (0-255)
+            s_dist = np.abs(pixels[:, 1] - target_s) / 255.0
+            v_dist = np.abs(pixels[:, 2] - target_v) / 255.0
 
-        # Only keep distances for detected pixels
-        distances = distances * (mask > 0)
+            # Combined Euclidean distance in HSV space
+            # Weight hue more heavily as it's the primary discriminator
+            distance = np.sqrt(2.0 * h_dist ** 2 + s_dist ** 2 + v_dist ** 2)
+            nearest = distance if nearest is None else np.minimum(nearest, distance)
 
+        distances[detected] = nearest
         return distances
+
+    @staticmethod
+    def _confidence_from_distance(mean_distance):
+        """Convert a mean color distance to a 0-100 confidence.
+
+        The scale is fixed: 100 is an exact match for a configured color and 0
+        is the farthest any color can be from it. A score therefore means the
+        same thing in every image and for any number of AOIs.
+        """
+        score = (1.0 - float(mean_distance) / MAX_HSV_DISTANCE) * 100.0
+        return round(max(0.0, min(100.0, score)), 1)
 
     def _add_confidence_scores(self, areas_of_interest, hsv_distances, mask):
         """
@@ -447,66 +595,39 @@ class HSVColorRangeService(AlgorithmService):
         Lower distance = better color match = higher confidence.
 
         Args:
-            areas_of_interest (list): List of AOI dictionaries
+            areas_of_interest (list): List of AOI dictionaries, with pixel
+                coordinates at processing resolution (the same resolution as
+                hsv_distances). AnalyzeService converts them to original
+                resolution only after process_image returns.
             hsv_distances (numpy.ndarray): HSV distance values for each pixel
             mask (numpy.ndarray): Binary detection mask
 
         Returns:
             list: AOIs with added confidence scores
         """
-        # Get all distances from detected pixels to find max for normalization
-        detected_distances = hsv_distances[mask > 0]
-        if len(detected_distances) == 0:
+        if not np.any(mask):
             return areas_of_interest
 
-        max_distance = np.max(detected_distances)
-        min_distance = np.min(detected_distances)
-        distance_range = max_distance - min_distance if max_distance > min_distance else 1.0
+        height, width = hsv_distances.shape[:2]
 
-        # Add confidence to each AOI
         for aoi in areas_of_interest:
+            aoi_distances = np.empty(0, dtype=np.float32)
             detected_pixels = aoi.get('detected_pixels', [])
             if len(detected_pixels) > 0:
-                # Extract distances for this AOI's pixels
-                # NOTE: detected_pixels are in ORIGINAL resolution, but hsv_distances are in PROCESSING resolution
-                # Need to transform coordinates back to processing resolution for lookup
-                aoi_distances = []
-                for pixel in detected_pixels:
-                    x_orig, y_orig = int(pixel[0]), int(pixel[1])
+                points = np.asarray(detected_pixels, dtype=np.int64).reshape(-1, 2)
+                xs, ys = points[:, 0], points[:, 1]
+                inside = (xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)
+                aoi_distances = hsv_distances[ys[inside], xs[inside]]
 
-                    # Transform back to processing resolution
-                    if self.scale_factor != 1.0:
-                        x = int(x_orig * self.scale_factor)
-                        y = int(y_orig * self.scale_factor)
-                    else:
-                        x, y = x_orig, y_orig
-
-                    if 0 <= y < hsv_distances.shape[0] and 0 <= x < hsv_distances.shape[1]:
-                        aoi_distances.append(hsv_distances[y, x])
-
-                if len(aoi_distances) > 0:
-                    # Calculate mean distance for this AOI
-                    mean_distance = np.mean(aoi_distances)
-
-                    # Normalize to 0-100 scale (INVERTED: lower distance = better match = higher confidence)
-                    normalized_score = ((max_distance - mean_distance) / distance_range) * 100.0
-
-                    # Add confidence fields to AOI
-                    aoi['confidence'] = round(normalized_score, 1)
-                    aoi['score_type'] = 'color_distance'
-                    aoi['raw_score'] = round(float(mean_distance), 3)
-                    aoi['score_method'] = 'mean'
-                else:
-                    # No valid pixels, set low confidence
-                    aoi['confidence'] = 0.0
-                    aoi['score_type'] = 'color_distance'
-                    aoi['raw_score'] = 0.0
-                    aoi['score_method'] = 'mean'
+            if aoi_distances.size > 0:
+                mean_distance = float(np.mean(aoi_distances))
+                aoi['confidence'] = self._confidence_from_distance(mean_distance)
+                aoi['raw_score'] = round(mean_distance, 3)
             else:
-                # No detected pixels, set low confidence
+                # No usable pixels, set low confidence
                 aoi['confidence'] = 0.0
-                aoi['score_type'] = 'color_distance'
                 aoi['raw_score'] = 0.0
-                aoi['score_method'] = 'mean'
+            aoi['score_type'] = 'color_distance'
+            aoi['score_method'] = 'mean'
 
         return areas_of_interest

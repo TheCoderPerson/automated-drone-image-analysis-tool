@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QSizePolicy, QColorDialog, QToolButton, QStyle,
                                QApplication)
 from .HSVColorRangeAssistant import HSVColorRangeAssistant
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 from core.views.components.HueRingSelector import HueRingSelector
 
@@ -417,14 +418,14 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
     def apply_hsv_assistant_ranges(self, ranges):
         """Apply ranges from HSV Assistant."""
         # Extract values from ranges dict
-        h_center = ranges['h_center'] / 179  # Convert from OpenCV to 0-1
+        h_center = ColorUtils.cv_hue_to_fraction(ranges['h_center']) % 1.0  # Convert from OpenCV to 0-1
         s_center = ranges['s_center'] / 255
         v_center = ranges['v_center'] / 255
 
         # Set center color
         self.h = h_center
-        self.s = s_center
-        self.v = v_center
+        self.s = max(0.0, min(1.0, s_center))
+        self.v = max(0.0, min(1.0, v_center))
 
         # Set ranges
         self.h_minus = ranges['h_minus']
@@ -577,10 +578,22 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
         if update_hex:
             rgb = self.hsv_to_rgb(self.h, self.s, self.v)
             hex_value = self.rgb_to_hex(*rgb)
-            self.hex_input.setText(hex_value)
+            self._show_hex(hex_value)
 
         self.update_display()
         self.emit_signals()
+
+    def _show_hex(self, hex_value):
+        """Show a hex value without treating it as something the user typed.
+
+        The hex field holds the colour to 8 bits per channel. Letting a
+        programmatic update feed back through on_hex_changed would snap the
+        exact centre colour to that grid, which moves the hue of dark or pale
+        colours by a degree or more.
+        """
+        self.hex_input.blockSignals(True)
+        self.hex_input.setText(hex_value)
+        self.hex_input.blockSignals(False)
 
     def update_display(self):
         """Update all visual elements."""
@@ -593,7 +606,7 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
         # Update hex input to reflect current HSV values
         rgb = self.hsv_to_rgb(self.h, self.s, self.v)
         hex_value = self.rgb_to_hex(*rgb)
-        self.hex_input.setText(hex_value)
+        self._show_hex(hex_value)
 
     def update_info_panel(self):
         """Update info panel text."""
@@ -643,13 +656,13 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
 
     def get_hsv_ranges(self):
         """Get current HSV ranges in OpenCV format (0-179, 0-255, 0-255)."""
-        h_center = int(self.h * 179)
-        s_center = int(self.s * 255)
-        v_center = int(self.v * 255)
+        h_center = ColorUtils.hue_fraction_to_cv(self.h)
+        s_center = ColorUtils.unit_fraction_to_u8(self.s)
+        v_center = ColorUtils.unit_fraction_to_u8(self.v)
 
-        h_range = int(self.h_minus * 179), int(self.h_plus * 179)
-        s_range = int(self.s_minus * 255), int(self.s_plus * 255)
-        v_range = int(self.v_minus * 255), int(self.v_plus * 255)
+        h_range = ColorUtils.hue_width_fraction_to_cv(self.h_minus), ColorUtils.hue_width_fraction_to_cv(self.h_plus)
+        s_range = ColorUtils.unit_fraction_to_u8(self.s_minus), ColorUtils.unit_fraction_to_u8(self.s_plus)
+        v_range = ColorUtils.unit_fraction_to_u8(self.v_minus), ColorUtils.unit_fraction_to_u8(self.v_plus)
 
         return {
             'center': (h_center, s_center, v_center),
@@ -660,7 +673,8 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
     def hsv_to_rgb(self, h, s, v):
         """Convert HSV to RGB (0-255 range)."""
         r, g, b = colorsys.hsv_to_rgb(h, s, v)
-        return int(r * 255), int(g * 255), int(b * 255)
+        # Round to the nearest level: truncating turned a typed #808080 into #7F7F7F
+        return int(round(r * 255)), int(round(g * 255)), int(round(b * 255))
 
     def rgb_to_hsv(self, r, g, b):
         """Convert RGB to HSV (0-1 range)."""

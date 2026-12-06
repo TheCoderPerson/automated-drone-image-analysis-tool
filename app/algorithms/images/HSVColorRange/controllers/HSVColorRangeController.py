@@ -10,6 +10,7 @@ from core.services.LoggerService import LoggerService
 from algorithms.Shared.views.ColorSelectionMenu import ColorSelectionMenu
 from core.services.color.CustomColorsService import get_custom_colors_service
 from core.services.color.RecentColorsService import get_recent_colors_service
+from helpers.ColorUtils import ColorUtils
 from helpers.IconHelper import IconHelper
 from helpers.TranslationMixin import TranslationMixin
 
@@ -233,8 +234,8 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
             }
         # Default ranges
         return {
-            'h_minus': 20 / 179,
-            'h_plus': 20 / 179,
+            'h_minus': ColorUtils.cv_hue_to_fraction(20),
+            'h_plus': ColorUtils.cv_hue_to_fraction(20),
             's_minus': 50 / 255,
             's_plus': 50 / 255,
             'v_minus': 50 / 255,
@@ -371,22 +372,13 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         if not self.color_rows:
             return
 
-        # Build HSV ranges list for viewer (multi-color mode)
-        hsv_ranges_list = []
-        for row in self.color_rows:
-            hsv_ranges = row.get_hsv_ranges()
-            rgb = row.get_rgb()
-
-            # Convert fractional ranges (0-1) to OpenCV format (0-179 for hue, 0-255 for sat/val)
-            hsv_ranges_list.append({
-                'rgb': rgb,
-                'hue_minus': int(hsv_ranges['h_minus'] * 179),  # Convert fractional to OpenCV (0-179)
-                'hue_plus': int(hsv_ranges['h_plus'] * 179),
-                'sat_minus': int(hsv_ranges['s_minus'] * 255),  # Convert fractional to OpenCV (0-255)
-                'sat_plus': int(hsv_ranges['s_plus'] * 255),
-                'val_minus': int(hsv_ranges['v_minus'] * 255),
-                'val_plus': int(hsv_ranges['v_plus'] * 255)
-            })
+        # Build HSV ranges list for viewer (multi-color mode). The rows' own
+        # fractional ranges are passed through unchanged so the viewer builds
+        # its mask with the same helper as the detection service.
+        hsv_ranges_list = [
+            {'rgb': row.get_rgb(), 'hsv_ranges': row.get_hsv_ranges()}
+            for row in self.color_rows
+        ]
 
         # Pass all colors to viewer using multi-color mode
         if hsv_ranges_list:
@@ -439,9 +431,12 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         first_hsv_ranges = first_row.get_hsv_ranges()
         options['hsv_ranges'] = first_hsv_ranges
         options['selected_color'] = first_row.get_rgb()
-        options['hue_threshold'] = int((first_hsv_ranges['h_minus'] + first_hsv_ranges['h_plus']) * 90)
-        options['saturation_threshold'] = int((first_hsv_ranges['s_minus'] + first_hsv_ranges['s_plus']) * 127)
-        options['value_threshold'] = int((first_hsv_ranges['v_minus'] + first_hsv_ranges['v_plus']) * 127)
+        options['hue_threshold'] = ColorUtils.hue_width_fraction_to_cv(
+            (first_hsv_ranges['h_minus'] + first_hsv_ranges['h_plus']) / 2)
+        options['saturation_threshold'] = ColorUtils.unit_fraction_to_u8(
+            (first_hsv_ranges['s_minus'] + first_hsv_ranges['s_plus']) / 2)
+        options['value_threshold'] = ColorUtils.unit_fraction_to_u8(
+            (first_hsv_ranges['v_minus'] + first_hsv_ranges['v_plus']) / 2)
         self._apply_expansion_options(options)
 
         return options
@@ -499,8 +494,8 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
                     if isinstance(hsv_ranges, str):
                         hsv_ranges = literal_eval(hsv_ranges)
 
-                    if selected_color:
-                        color = QColor(selected_color[0], selected_color[1], selected_color[2])
+                    color = self._color_for_config(selected_color, hsv_ranges)
+                    if color is not None:
                         self.add_color_row(color, hsv_ranges=hsv_ranges)
 
         # Fall back to legacy format: hsv_ranges
@@ -513,8 +508,8 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
             if isinstance(selected_color, str):
                 selected_color = literal_eval(selected_color)
 
-            if selected_color:
-                color = QColor(selected_color[0], selected_color[1], selected_color[2])
+            color = self._color_for_config(selected_color, hsv_ranges)
+            if color is not None:
                 self.add_color_row(color, hsv_ranges=hsv_ranges)
 
         # Fall back to older legacy format: selected_color + thresholds
@@ -525,13 +520,12 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
 
             color = QColor(selected_color[0], selected_color[1], selected_color[2])
 
-            # Get thresholds if available
-            h_minus = options.get('hue_threshold', 20)
-            h_plus = options.get('hue_threshold', 20)
-            s_minus = options.get('saturation_threshold', 50)
-            s_plus = options.get('saturation_threshold', 50)
-            v_minus = options.get('value_threshold', 50)
-            v_plus = options.get('value_threshold', 50)
+            # Thresholds are stored in OpenCV units (hue 0-179, saturation and
+            # value 0-255), which is how the service reads them. The row takes
+            # hue in OpenCV units and saturation/value as percentages.
+            h_minus = h_plus = self._legacy_threshold(options.get('hue_threshold'), 20)
+            s_minus = s_plus = self._legacy_threshold(options.get('saturation_threshold'), 50) * 100 / 255
+            v_minus = v_plus = self._legacy_threshold(options.get('value_threshold'), 50) * 100 / 255
 
             self.add_color_row(color, h_minus, h_plus, s_minus, s_plus, v_minus, v_plus)
 
@@ -544,6 +538,31 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         self._update_view_range_button()
         self._update_scroll_area()
         self._update_empty_state()
+
+    @staticmethod
+    def _legacy_threshold(value, default):
+        """Return a legacy threshold option as a non-negative number."""
+        try:
+            return max(0.0, float(value))
+        except (TypeError, ValueError):
+            return float(default)
+
+    @staticmethod
+    def _color_for_config(selected_color, hsv_ranges):
+        """Return the QColor for one saved colour entry, or None if it has none.
+
+        The picked RGB colour is used when present. Entries saved without one
+        fall back to the centre of their HSV ranges, so they still load.
+        """
+        try:
+            if selected_color:
+                return QColor(int(selected_color[0]), int(selected_color[1]), int(selected_color[2]))
+            if isinstance(hsv_ranges, dict) and all(key in hsv_ranges for key in ('h', 's', 'v')):
+                h, s, v = (min(1.0, max(0.0, float(hsv_ranges[key]))) for key in ('h', 's', 'v'))
+                return QColor.fromHsvF(h, s, v)
+        except (TypeError, ValueError, IndexError):
+            pass
+        return None
 
     def _apply_icons(self, theme):
         """
