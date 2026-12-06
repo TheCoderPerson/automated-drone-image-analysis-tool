@@ -21,6 +21,7 @@ from PySide6.QtGui import QCursor
 
 from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
+from core.services.image.AOIService import AOIService
 from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
 from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.TranslationMixin import TranslationMixin
@@ -454,11 +455,10 @@ class AOIUIComponent(TranslationMixin):
         location_label.mousePressEvent = make_location_click_handler(original_index)
         info_layout.addWidget(location_label)
 
-        # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
-
-        if is_user_created:
+        # Delete/Trash icon (only for user-created AOIs) - at the end.
+        # The same test delete_aoi applies, so the icon is offered exactly
+        # where the delete would be allowed.
+        if AOIService.is_user_created(area_of_interest):
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')
             delete_label = QLabel()
             delete_label.setCursor(Qt.PointingHandCursor)

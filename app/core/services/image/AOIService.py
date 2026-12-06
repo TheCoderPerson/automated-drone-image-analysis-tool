@@ -83,6 +83,28 @@ class AOIService:
     # Convergence threshold in meters
     CONVERGENCE_THRESHOLD_M = 1.0
 
+    @staticmethod
+    def is_user_created(aoi):
+        """True for an AOI a reviewer drew, False for one an algorithm detected.
+
+        Decided by the ``user_created`` flag alone. AOI creation sets it and
+        the result file persists it, so it is the only thing that says where
+        an AOI came from.
+
+        The viewer used to also treat a missing ``detected_pixels`` list as
+        "drawn by hand". That list is only stored for detections of 100 px or
+        fewer, so every larger algorithm detection read as manually created:
+        it grew a delete icon in the AOI list and could be removed from the
+        result, while smaller detections were correctly protected.
+
+        Args:
+            aoi (dict): AOI dictionary.
+
+        Returns:
+            bool: Whether the AOI was created manually.
+        """
+        return bool(aoi) and bool(aoi.get('user_created', False))
+
     def __init__(self, image, img_array=None, image_service=None):
         """
         Args:

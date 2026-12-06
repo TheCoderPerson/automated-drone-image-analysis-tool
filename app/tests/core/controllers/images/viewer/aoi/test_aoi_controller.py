@@ -850,12 +850,18 @@ def _confirm_delete():
     return patch.object(QMessageBox, "question", return_value=QMessageBox.Yes)
 
 
+def _drawn_by_reviewer(controller, aoi_index, image_index=0):
+    """Mark an AOI as manually created: the only kind delete_aoi removes."""
+    controller.parent.images[image_index]["areas_of_interest"][aoi_index]["user_created"] = True
+
+
 def test_delete_unflagged_aoi_shifts_later_flag_down(bulk_controller):
     """Deleting an unflagged AOI before a flagged one must re-index the flag;
     otherwise the survivor reads as unflagged and drops out of KML/CalTopo/PDF
     exports until the results are reopened."""
     bulk_controller.set_aoi_flags_bulk([(0, 1)], True)
     survivor = bulk_controller.parent.images[0]["areas_of_interest"][1]
+    _drawn_by_reviewer(bulk_controller, 0)
 
     with _confirm_delete():
         bulk_controller.delete_aoi(0)
@@ -866,12 +872,58 @@ def test_delete_unflagged_aoi_shifts_later_flag_down(bulk_controller):
 
 def test_delete_flagged_aoi_removes_its_flag(bulk_controller):
     bulk_controller.set_aoi_flags_bulk([(0, 0)], True)
+    _drawn_by_reviewer(bulk_controller, 0)
 
     with _confirm_delete():
         bulk_controller.delete_aoi(0)
 
     assert len(bulk_controller.parent.images[0]["areas_of_interest"]) == 1
     assert bulk_controller.flagged_aois == {0: set()}
+
+
+# ---------------------------------------------------------------------------
+# delete_aoi only removes AOIs the reviewer drew
+#
+# "Drawn by hand" used to be inferred from a missing detected_pixels list.
+# That list is stored only for detections of 100 px or fewer, so every larger
+# algorithm detection passed as hand-drawn and could be deleted from the result.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('detection', [
+    {"area": 1600},                                    # > 100 px: no pixel list is stored
+    {"area": 36, "detected_pixels": [[10, 10]]},       # small: the list is stored
+    {"area": 1600, "user_created": False},             # as XmlService loads it
+])
+def test_algorithm_detections_cannot_be_deleted(bulk_controller, detection):
+    from PySide6.QtWidgets import QMessageBox
+
+    aois = bulk_controller.parent.images[0]["areas_of_interest"]
+    aois[0].update(detection)
+    before = list(aois)
+
+    with patch.object(QMessageBox, "warning") as warning, \
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes) as question:
+        bulk_controller.delete_aoi(0)
+
+    assert aois == before
+    warning.assert_called_once()
+    assert warning.call_args.args[1] == "Cannot Delete AOI"
+    question.assert_not_called()
+    bulk_controller.parent.xml_service.save_xml_file.assert_not_called()
+
+
+def test_an_aoi_the_reviewer_drew_is_deleted_after_confirmation(bulk_controller):
+    from PySide6.QtWidgets import QMessageBox
+
+    aois = bulk_controller.parent.images[0]["areas_of_interest"]
+    survivor = aois[1]
+    _drawn_by_reviewer(bulk_controller, 0)
+
+    with patch.object(QMessageBox, "warning") as warning, _confirm_delete():
+        bulk_controller.delete_aoi(0)
+
+    assert aois == [survivor]
+    warning.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

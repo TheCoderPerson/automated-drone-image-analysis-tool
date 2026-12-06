@@ -2111,11 +2111,9 @@ class AOIController(TranslationMixin):
 
             aoi = image['areas_of_interest'][aoi_index]
 
-            # Only allow deletion of user-created AOIs
-            # Check if it's user-created (has user_created flag) or doesn't have detected_pixels
-            is_user_created = aoi.get('user_created', False) or 'detected_pixels' not in aoi
-
-            if not is_user_created:
+            # Only allow deletion of user-created AOIs. The flag decides, not
+            # the absence of detected_pixels (see AOIService.is_user_created).
+            if not AOIService.is_user_created(aoi):
                 QMessageBox.warning(
                     self.parent,
                     self.tr("Cannot Delete AOI"),

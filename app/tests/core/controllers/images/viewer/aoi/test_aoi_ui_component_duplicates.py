@@ -55,3 +55,25 @@ def test_flagged_and_plain_flags_unchanged(component):
     plain = component._create_bottom_info_widget(None, None, 2, set(), _aoi(component, 2))
     assert "Unflag AOI" in [label.toolTip() for label in _labels(flagged)]
     assert "Flag AOI" in [label.toolTip() for label in _labels(plain)]
+
+
+# ---------------------------------------------------------------------------
+# The delete (trash) icon is offered only on AOIs the reviewer drew. It used
+# to appear on every algorithm detection over 100 px as well, because those
+# carry no detected_pixels list and that absence was read as "hand-drawn".
+# ---------------------------------------------------------------------------
+
+def _has_delete_icon(widget):
+    return "Delete this AOI" in [label.toolTip() for label in _labels(widget)]
+
+
+@pytest.mark.parametrize('aoi, deletable', [
+    ({'center': (10, 10), 'radius': 5, 'area': 1600, 'number': 7}, False),
+    ({'center': (10, 10), 'radius': 5, 'area': 36, 'number': 7, 'detected_pixels': [[10, 10]]}, False),
+    ({'center': (10, 10), 'radius': 5, 'area': 1600, 'number': 7, 'user_created': False}, False),
+    ({'center': (10, 10), 'radius': 5, 'area': 210, 'number': 7, 'user_created': True}, True),
+])
+def test_delete_icon_is_only_offered_on_reviewer_drawn_aois(component, aoi, deletable):
+    widget = component._create_bottom_info_widget(None, None, 0, set(), aoi)
+
+    assert _has_delete_icon(widget) is deletable

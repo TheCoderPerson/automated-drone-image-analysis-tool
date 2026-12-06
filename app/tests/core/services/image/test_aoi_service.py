@@ -793,3 +793,23 @@ def test_estimate_aoi_gps_with_deferred_service_never_decodes(sample_image_data,
 
         assert result is not None
         deferred.get_image_size.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# is_user_created: who made the AOI is read from the stored flag, never
+# inferred from what else the AOI happens to carry.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('aoi, expected', [
+    ({'user_created': True}, True),
+    ({'user_created': True, 'detected_pixels': [[1, 1]]}, True),
+    ({'user_created': False}, False),
+    ({'area': 1600}, False),                               # large detection: no pixel list, no flag
+    ({'area': 36, 'detected_pixels': [[1, 1]]}, False),
+    ({}, False),
+    (None, False),
+])
+def test_is_user_created_reads_the_flag_only(aoi, expected):
+    from core.services.image.AOIService import AOIService
+
+    assert AOIService.is_user_created(aoi) is expected
