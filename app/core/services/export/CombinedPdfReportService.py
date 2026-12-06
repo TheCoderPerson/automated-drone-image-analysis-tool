@@ -33,7 +33,7 @@ from reportlab.platypus import Image, PageBreak, Paragraph, Spacer, Table, Table
 from core.services import AOIDuplicateService
 from core.services.export.PdfGeneratorService import PdfGeneratorService, PDFDocTemplate
 from core.services.export.ReviewMergeService import ReviewMergeService
-from core.services.image.WingtraDataService import attach_geotags
+from core.services.image.WingtraDataService import attach_geotags, merge_geotag_links
 from helpers.ColorUtils import ColorUtils
 from helpers.PathHelper import cross_platform_basename
 
@@ -168,6 +168,14 @@ class RunReportContext:
         )
 
 
+def _wingtra_link(record):
+    """One reviewer copy's Wingtra geotags link, or None when unreadable."""
+    try:
+        return record.xml_service.get_wingtra_geotags()
+    except Exception:  # noqa: BLE001 - a copy without a readable link has none
+        return None
+
+
 def load_run_contexts(xml_paths, position_format, distance_unit,
                       include_images_without_flagged_aois=False,
                       use_terrain_elevation=True, path_resolver=None, logger=None):
@@ -207,11 +215,15 @@ def load_run_contexts(xml_paths, position_format, distance_unit,
             )
             # The heading and altitude a viewer would read from a Wingtra
             # run's geotags CSV on open; after from_merged, so the search
-            # sees image paths the scan session has already resolved. A
-            # failure costs the run its geotags, not its place in the report.
+            # sees image paths the scan session has already resolved. Every
+            # reviewer copy's link counts - whoever loaded the geotags - not
+            # only the first copy's. A failure costs the run its geotags, not
+            # its place in the report.
             try:
-                attach_geotags(context.images, merged.xml_service.get_wingtra_geotags(),
-                               logger=logger)
+                link = merge_geotag_links(
+                    _wingtra_link(record) for record in group)
+                attach_geotags(context.images, link, logger=logger,
+                               use_terrain=use_terrain_elevation)
             except Exception as e:
                 if logger is not None:
                     logger.warning(

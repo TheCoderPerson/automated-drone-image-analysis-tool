@@ -77,6 +77,12 @@ class TeamPlanningController(TranslationMixin, QObject):
         flagged = self.viewer.aoi_controller.flagged_aois
         images = self.viewer.images
         use_terrain = getattr(self.viewer, 'use_terrain_elevation', True)
+        # The operator's custom altitude, as every other AOI surface uses it;
+        # without one AOIService falls back to a Wingtra geotag AGL, then to
+        # the image's own metadata.
+        custom_alt_ft = getattr(self.viewer, 'custom_agl_altitude_ft', None)
+        if not (isinstance(custom_alt_ft, (int, float)) and custom_alt_ft > 0):
+            custom_alt_ft = None
 
         for img_idx, aoi_indices in flagged.items():
             if img_idx >= len(images):
@@ -92,7 +98,7 @@ class TeamPlanningController(TranslationMixin, QObject):
                     continue
                 aoi = aois[aoi_idx]
                 gps = aoi_service.calculate_gps_with_custom_altitude(
-                    img, aoi, use_terrain=use_terrain,
+                    img, aoi, custom_altitude_ft=custom_alt_ft, use_terrain=use_terrain,
                 )
                 if gps is None:
                     continue

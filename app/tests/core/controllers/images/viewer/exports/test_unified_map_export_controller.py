@@ -853,9 +853,26 @@ def test_pod_image_set_uses_full_flight_when_available(controller):
     pod_images = controller._pod_image_set()
     assert [im.get('path') for im in pod_images] == ['/f/a.jpg', '/f/b.jpg', '/f/c.jpg']
     # The AOI image keeps its rich dict (bearing preserved); source-only images
-    # are minimal {path, name}.
+    # keep their own entry.
     assert pod_images[0].get('bearing') == 90
-    assert pod_images[1] == {'path': '/f/b.jpg', 'name': 'b'}
+    assert pod_images[1] == {'path': '/f/b.jpg', 'name': 'b', 'has_aoi': False}
+
+
+def test_pod_keeps_the_wingtra_geotag_of_frames_without_an_aoi(controller):
+    """A Wingtra frame has no heading or altitude of its own: dropping the
+    geotag of a frame without an AOI cost POD its footprint."""
+    controller.parent.images = [{'path': '/f/a.jpg', 'name': 'a', 'areas_of_interest': [{}]}]
+    source_only = {'path': '/f/b.jpg', 'name': 'b', 'bearing': 270.0,
+                   'geotag_pitch': -88.0, 'geotag_roll': 1.5, 'wingtra_agl_ft': 400.0}
+    controller.parent.source_images = [{'path': '/f/a.jpg', 'name': 'a'}, source_only]
+
+    pod_images = controller._pod_image_set()
+
+    assert pod_images[1]['wingtra_agl_ft'] == 400.0
+    assert pod_images[1]['bearing'] == 270.0
+    assert pod_images[1]['geotag_pitch'] == -88.0
+    # A copy: POD must not write into the viewer's own list.
+    assert pod_images[1] is not source_only
 
 
 def test_pod_image_set_falls_back_to_aoi_subset_without_source(controller):

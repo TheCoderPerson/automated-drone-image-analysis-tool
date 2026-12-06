@@ -15,6 +15,8 @@ import core.views.images.viewer.widgets.GPSMapView as gmv
 from core.controllers.images.viewer.AltitudeController import AltitudeController
 from core.controllers.images.viewer.GPSMapController import GPSMapController
 from core.controllers.images.viewer.Viewer import Viewer
+from core.services.image.ImageService import ImageService
+from core.services.image.WingtraDataService import resolve_altitude_ft
 from core.views.images.viewer.widgets.GPSMapView import GPSMapView
 
 
@@ -82,13 +84,20 @@ def test_person_size_tool_receives_the_override_in_metres():
 # ---------------------------------------------------------------------------
 
 class _RecordingAOIService:
+    """Records the altitude the marker is positioned with.
+
+    The caller passes only the operator's override; AOIService falls back to
+    the image's Wingtra AGL itself, by the same rule as resolve_altitude_ft,
+    so a geotag AGL is never mistaken for an override.
+    """
+
     altitudes = []
 
     def __init__(self, *_args, **_kwargs):
         pass
 
     def get_aoi_gps_with_metadata(self, image, aoi, aoi_index, custom_alt_ft, use_terrain=True):
-        type(self).altitudes.append(custom_alt_ft)
+        type(self).altitudes.append(resolve_altitude_ft(image, custom_alt_ft))
         return {'latitude': 38.0, 'longitude': -121.0}
 
 
@@ -127,9 +136,13 @@ class _GsdRecorder:
     """ImageService stand-in that records the altitude the FOV box asks GSD for."""
 
     altitudes = []
+    pose_kwargs = staticmethod(ImageService.pose_kwargs)
 
-    def __init__(self, path, mask_path=None, calculated_bearing=None, **_kwargs):
+    def __init__(self, path, mask_path=None, calculated_bearing=None,
+                 calculated_pitch=None, calculated_roll=None, **_kwargs):
         self.calculated_bearing = calculated_bearing
+        self.calculated_pitch = calculated_pitch
+        self.calculated_roll = calculated_roll
 
     def get_average_gsd(self, custom_altitude_ft=None):
         type(self).altitudes.append(custom_altitude_ft)

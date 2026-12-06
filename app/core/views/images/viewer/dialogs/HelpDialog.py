@@ -280,9 +280,10 @@ class HelpDialog(TranslationMixin, QDialog, Ui_HelpDialog):
                                            "images”)")),
             (self.tr("Shift + O"), self.tr("Override altitude for all images (manually set the height above "
                                            "the ground being flown over, for GSD calculations)")),
-            (self.tr("Shift + W"), self.tr("Load a Wingtra geotags CSV (camera orientation and altitude for "
-                                           "Wingtra imagery). A CSV beside the source images is offered "
-                                           "automatically when the results open")),
+            (self.tr("Shift + W"), self.tr("Load a Wingtra geotags CSV (each photo's heading, tilt and "
+                                           "altitude for Wingtra imagery). CSVs beside the source images are "
+                                           "offered automatically when the results open. Once geotags are "
+                                           "loaded, Shift + W loads another flight's CSV or removes them")),
             (self.tr("Ctrl + H"), self.tr("Open image adjustments dialog")),
             (self.tr("Ctrl + M"), self.tr("Open measure tool")),
             (self.tr("Ctrl + P"), self.tr("Open person size reference tool (requires GSD)")),

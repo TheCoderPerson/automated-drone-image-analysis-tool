@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from core.services.export.PdfGeneratorService import PdfGeneratorService
-from core.services.image.ImageService import AltitudeReadings
+from core.services.image.ImageService import AltitudeReadings, ImageService
 from helpers.FormatHelper import FormatHelper
 
 
@@ -127,3 +127,65 @@ def test_no_duplicate_lines_without_links(service):
     assert service._duplicate_metadata_lines({'number': 1, 'flagged': True}) == []
     # A link whose primary is gone is not reported
     assert service._duplicate_metadata_lines({'number': 2, 'duplicate_of': 9}) == []
+
+
+# ---------------------------------------------------------------------------
+# Image header: one altitude rule, and the geotag pose
+# ---------------------------------------------------------------------------
+
+def _header_inputs(custom_altitude_ft):
+    """Run the image header for one Wingtra frame; return the ImageService
+    constructor call and the altitude arguments it was given."""
+    import numpy as np
+    from unittest.mock import patch
+
+    viewer = MagicMock()
+    viewer.distance_unit = 'ft'
+    viewer.use_terrain_elevation = True
+    viewer.position_format = 'Lat/Long - Decimal Degrees'
+    viewer.settings = {'identifier_color': (255, 255, 0)}
+    viewer.custom_agl_altitude_ft = custom_altitude_ft
+    image = {'name': 'W.JPG', 'path': '/f/W.JPG', 'mask_path': '',
+             'bearing': 30.0, 'geotag_pitch': -85.0, 'geotag_roll': 2.0,
+             'wingtra_agl_ft': 328.084, 'areas_of_interest': [{'center': (1, 1), 'radius': 1}]}
+    service = PdfGeneratorService(viewer, images=[image])
+    checks = iter([False, True])   # stop before the first AOI's composite
+
+    with patch('core.services.export.PdfGeneratorService.ImageService') as MockIS:
+        MockIS.pose_kwargs.side_effect = ImageService.pose_kwargs
+        instance = MockIS.return_value
+        instance.img_array = np.zeros((4, 4, 3), dtype=np.uint8)
+        instance.get_camera_yaw.return_value = 30.0
+        instance.get_position.return_value = "30, -97"
+        instance.get_altitude_readings.return_value = AltitudeReadings(
+            value=100.0, unit='ft', reference=FormatHelper.ALTITUDE_REFERENCE_TERRAIN)
+        instance.get_average_gsd.return_value = 1.2
+        service._add_image_details(cancel_check=lambda: next(checks))
+        return MockIS.call_args, instance
+
+
+def test_the_header_gets_the_geotag_pose():
+    """The report's ImageService was built without the geotag heading, so a
+    Wingtra frame's orientation printed N/A and its composite was unrotated."""
+    call, _ = _header_inputs(None)
+
+    assert call.kwargs['calculated_bearing'] == 30.0
+    assert call.kwargs['calculated_pitch'] == -85.0
+    assert call.kwargs['calculated_roll'] == 2.0
+
+
+def test_the_header_gsd_uses_the_wingtra_agl_without_an_override():
+    _, instance = _header_inputs(None)
+
+    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=328.084)
+    assert instance.get_altitude_readings.call_args.kwargs['custom_altitude_ft'] is None
+    assert instance.get_altitude_readings.call_args.kwargs['terrain_agl_ft'] == 328.084
+
+
+def test_the_header_honours_the_operators_override():
+    """The report printed the geotag AGL and its GSD even where the operator
+    had corrected the altitude."""
+    _, instance = _header_inputs(500.0)
+
+    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=500.0)
+    assert instance.get_altitude_readings.call_args.kwargs['custom_altitude_ft'] == 500.0

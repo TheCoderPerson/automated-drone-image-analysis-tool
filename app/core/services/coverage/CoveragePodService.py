@@ -451,8 +451,8 @@ class CoveragePodService:
     def _build_frame_geometry(self, image, path, exif_data, xmp_data):
         svc = ImageService(path, image.get('mask_path', ''),
                            img_array=_DUMMY_IMG,
-                           calculated_bearing=image.get('bearing'),
-                           exif_data=exif_data, xmp_data=xmp_data)
+                           exif_data=exif_data, xmp_data=xmp_data,
+                           **ImageService.pose_kwargs(image))
         # Drop the dummy pixels so FrameGeometry reads image size from EXIF
         # (frames never need the decoded pixels -> skip the 20 MP decode cost).
         svc.img_array = None

@@ -269,11 +269,15 @@ class _FakeImageService:
     """Metadata stand-in: every image has geometry except those ending B.JPG."""
 
     created = []
+    pose_kwargs = staticmethod(ImageService.pose_kwargs)
 
-    def __init__(self, path, mask_path=None, calculated_bearing=None, **kwargs):
+    def __init__(self, path, mask_path=None, calculated_bearing=None,
+                 calculated_pitch=None, calculated_roll=None, **kwargs):
         type(self).created.append((path, kwargs.get('defer_load', False)))
         self.path = path
         self.calculated_bearing = calculated_bearing
+        self.calculated_pitch = calculated_pitch
+        self.calculated_roll = calculated_roll
 
     def get_average_gsd(self, custom_altitude_ft=None):
         return None if self.path.endswith('B.JPG') else 2.0

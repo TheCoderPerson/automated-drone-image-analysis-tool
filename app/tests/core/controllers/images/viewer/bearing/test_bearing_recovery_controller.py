@@ -245,3 +245,24 @@ def test_discovery_failure_degrades_to_no_suggestion(controller, tmp_path):
 
     assert result == 0
     assert MockDialog.call_args.kwargs["suggested_track"] is None
+
+
+def test_expected_wingtra_geotags_skip_recovery(controller):
+    """Wingtra imagery takes its headings from the geotags CSV offered once
+    the viewer is up; asking for a track log first is the wrong question."""
+    controller.parent.wingtra_controller.geotags_expected.return_value = True
+    images = [{'path': '/a.jpg'}]
+    with patch('core.controllers.images.viewer.bearing.BearingRecoveryController.BearingRecoveryDialog') as dialog:
+        assert controller.check_and_recover_bearings(images, MagicMock(), "/x.xml") == 0
+    dialog.assert_not_called()
+
+
+def test_a_failing_geotags_check_still_offers_recovery(controller):
+    controller.parent.wingtra_controller.geotags_expected.side_effect = RuntimeError("boom")
+    images = [{'path': '/a.jpg'}]
+    with patch('core.controllers.images.viewer.bearing.BearingRecoveryController.ImageService') as svc, \
+            patch('core.controllers.images.viewer.bearing.BearingRecoveryController.BearingRecoveryDialog') as dialog:
+        svc.return_value.get_camera_yaw.return_value = None
+        dialog.return_value.exec.return_value = 0
+        controller.check_and_recover_bearings(images, MagicMock(), "/x.xml")
+    dialog.assert_called_once()

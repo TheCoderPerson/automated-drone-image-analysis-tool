@@ -126,6 +126,8 @@ def test_pdf_report_positions_aois_with_the_override(override, expected):
 
     viewer = _Viewer(override)
     service = SimpleNamespace(viewer=viewer, _image_service_cache={})
+    # The report reads the override through its own helper.
+    service._custom_altitude_ft = lambda: PdfGeneratorService._custom_altitude_ft(service)
     with patch('core.services.export.PdfGeneratorService.AOIService', _AOIService):
         gps = PdfGeneratorService._calculate_aoi_gps(service, viewer.images[0], viewer.images[0]['areas_of_interest'][0])
 

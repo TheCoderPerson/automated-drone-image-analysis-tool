@@ -44,6 +44,7 @@ MAX_SWEEP_TILES = 400
 from core.views.images.viewer.widgets.MapTileLoader import MapTileLoader
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
+from core.services.image.WingtraDataService import resolve_altitude_ft
 from core.services.LoggerService import LoggerService
 from helpers.TranslationMixin import TranslationMixin
 from helpers.PhotogrammetryHelper import FovHomography, validate_alignment
@@ -1175,21 +1176,30 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         except Exception:
             return None
 
-    def _metadata_service(self, image_path, calculated_bearing=None):
+    def _metadata_service(self, image_path, calculated_bearing=None,
+                          calculated_pitch=None, calculated_roll=None):
         """ImageService for an image's metadata only - its pixels are never decoded.
 
         The bearing lookup and the FOV box both need the current image's
         EXIF/XMP. Building a full ImageService for each decoded the whole
         frame, twice per navigation, on the GUI thread. One deferred service
         is shared instead, and replaced when another image becomes current.
+
+        It is also replaced when the image's pitch or roll has changed (a
+        Wingtra geotags CSV loaded or removed since): the service derives and
+        caches geometry from its pose, and none of that may survive into the
+        new one.
         """
         cached = self._metadata_service_cache
         if cached is not None and cached[0] == image_path:
             service = cached[1]
-            service.calculated_bearing = calculated_bearing
-            return service
+            if (service.calculated_pitch == calculated_pitch
+                    and service.calculated_roll == calculated_roll):
+                service.calculated_bearing = calculated_bearing
+                return service
         service = ImageService(image_path, '', calculated_bearing=calculated_bearing,
-                               defer_load=True)
+                               calculated_pitch=calculated_pitch,
+                               calculated_roll=calculated_roll, defer_load=True)
         self._metadata_service_cache = (image_path, service)
         return service
 
@@ -2075,19 +2085,17 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                     self.tr("Image FOV") + "\n" + self.tr("Projection: User-aligned"))
                 return
 
-            # Get bearing and per-image AGL from the image dict if available
-            calculated_bearing = current_data.get('bearing')
-            wingtra_agl_ft = current_data.get('wingtra_agl_ft')
+            # The shared altitude rule (resolve_altitude_ft): the operator's
+            # manual override wins, else a Wingtra geotag AGL, else the
+            # image's own metadata - the order AOI geolocation uses, so the
+            # box and the AOI marker agree.
+            custom_alt = resolve_altitude_ft(current_data, self._altitude_override_ft())
 
-            # The operator's manual override wins, then the per-image AGL
-            # (e.g. Wingtra) - the order AOI geolocation uses
-            # (resolve_altitude_ft), so the box and the AOI marker agree.
-            custom_alt = self._altitude_override_ft()
-            if custom_alt is None:
-                custom_alt = wingtra_agl_ft
-
-            # Metadata only: nothing below needs the pixels
-            image_service = self._metadata_service(image_path, calculated_bearing)
+            # Metadata only: nothing below needs the pixels. Pose from the
+            # image dict: a recovered bearing, or a Wingtra geotag's heading,
+            # pitch and roll.
+            image_service = self._metadata_service(
+                image_path, **ImageService.pose_kwargs(current_data))
 
             gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
             if gsd_cm is None or gsd_cm <= 0:

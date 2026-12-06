@@ -347,3 +347,61 @@ def test_inverse_falls_back_to_relief_without_an_absolute_altitude(monkeypatch):
     adjusted = service._terrain_adjusted_altitude(coverage, _AOI_GROUND)
 
     assert adjusted == pytest.approx(110.0)
+
+
+def test_an_override_round_trips_with_a_mission_anchor_present(monkeypatch):
+    """Regression: the forward anchored an override the inverse did not.
+
+    An operator-entered altitude is height above the ground being flown over
+    (CLAUDE.md 2.11), so neither side may add the takeoff anchor to it. The
+    inverse already skipped the anchor for ``agl_is_override``; the forward
+    treated the override as ATO and placed the camera at takeoff + override.
+    Launching 30 m below the camera's cell, that is 80 m above the AOI's
+    ground where the inverse uses 110 m -- ~25% scale, far outside the crop at
+    the frame corner.
+    """
+    from core.services.image import AltitudeAnchorService as anchor_module
+    anchor_calls = []
+
+    def fake_anchor(offline_only=False, image_path=None):
+        anchor_calls.append(image_path)
+        return _DRONE_GROUND - 30.0
+
+    monkeypatch.setattr(anchor_module, 'mission_anchor_elevation', fake_anchor)
+
+    terrain = _TwoCellTerrain()
+    aoi_service = AOIService.__new__(AOIService)
+    aoi_service.logger = None
+    override_agl = _REPORTED_AGL
+
+    u, v = WIDTH - 10, HEIGHT - 10
+    initial = AOIService._calculate_ground_position(
+        DRONE_LAT, DRONE_LON, u, v, WIDTH / 2.0, HEIGHT / 2.0, WIDTH, HEIGHT,
+        FOCAL_MM, SENSOR_W_MM, SENSOR_H_MM, override_agl, -90.0, 0.0, 0.0)
+
+    # altitude_is_ato=False is what estimate_aoi_gps passes for an override;
+    # test_aoi_service covers that decision.
+    forward = aoi_service._calculate_with_terrain(
+        {'path': 'x.jpg'}, {'center': (u, v)}, DRONE_LAT, DRONE_LON,
+        initial[0], initial[1], u, v, WIDTH / 2.0, HEIGHT / 2.0, WIDTH, HEIGHT,
+        FOCAL_MM, SENSOR_W_MM, SENSOR_H_MM, override_agl, -90.0, 0.0, 0.0,
+        terrain, absolute_alt=None, precomputed_geoid=0.0, altitude_is_ato=False)
+
+    assert forward.effective_agl_m == pytest.approx(110.0)
+
+    _patch_terrain(monkeypatch, terrain)
+    service = _service()
+    service.logger = None
+    coverage = _coverage_info(0.0, -90.0, override_agl)
+    coverage['asl_altitude'] = None
+    coverage['agl_is_override'] = True
+    coverage['path'] = 'x.jpg'
+    coverage['altitude'] = service._terrain_adjusted_altitude(
+        coverage, forward.terrain_elevation_m)
+
+    assert anchor_calls == []
+    assert coverage['altitude'] == pytest.approx(forward.effective_agl_m)
+
+    back = service.gps_to_pixel(forward.latitude, forward.longitude, coverage)
+    assert back is not None
+    assert math.hypot(back[0] - u, back[1] - v) < TOLERANCE_PX

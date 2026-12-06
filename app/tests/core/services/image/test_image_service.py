@@ -1189,6 +1189,89 @@ class TestAnchoredAglResolution:
         assert ctx['altitude_anchored'] is False
         assert ctx['drone_absolute_elev_m'] == pytest.approx(384.7, abs=0.1)
 
+    def test_a_custom_altitude_is_not_anchored_to_the_takeoff_point(self, monkeypatch,
+                                                                    image_service):
+        """A custom altitude is height above the ground flown over (CLAUDE.md
+        2.11), not ATO. Valley launch at 250 m, flat ground 307.2 m here,
+        operator says 60 m: takeoff + 60 put the camera at 310 m and read
+        a 2.8 m AGL. It must take the per-frame chain, as the inverse
+        (AOINeighborService) and POD already do.
+        """
+        from core.services.image import AltitudeAnchorService as registry_module
+        anchor_calls = []
+
+        def fake_anchor(offline_only=True, image_path=None):
+            anchor_calls.append(image_path)
+            return 250.0
+
+        monkeypatch.setattr(registry_module, 'mission_anchor_elevation', fake_anchor)
+
+        image_service.get_camera_intrinsics = lambda: {
+            'focal_length_mm': 8.8, 'sensor_width_mm': 13.2,
+            'sensor_height_mm': 8.8}
+        image_service.get_camera_yaw_with_source = lambda: (0.0, 'gimbal')
+        image_service.get_camera_pitch = lambda: -90.0
+        image_service.get_gimbal_roll = lambda: 0.0
+        image_service.get_relative_altitude = lambda unit='m': 46.0
+        image_service.get_asl_altitude = lambda unit: 358.1
+
+        terrain = MagicMock()
+        terrain.enabled = True
+        terrain.get_elevation.return_value = SimpleNamespace(
+            source='terrain', elevation_m=307.2)
+        terrain.get_geoid_undulation.return_value = -26.6
+
+        custom_ft = 60.0 / 0.3048
+        with patch("core.services.image.FrameGeometry.LocationInfo.get_gps",
+                   return_value={'latitude': 30.6535, 'longitude': -97.9536}), \
+             patch("core.services.terrain.TerrainService", return_value=terrain):
+            ctx = image_service._get_projection_context(custom_altitude_ft=custom_ft)
+            # The fixture JPEG has no camera model, so the public accessor
+            # stops at building a GSDService; the iteration itself is what
+            # is under test and does not use one.
+            agl = image_service._effective_agl_at_pixel(
+                50, 50, gsd_service=None, custom_altitude_ft=custom_ft)
+
+        assert anchor_calls == []
+        assert ctx['altitude_anchored'] is False
+        assert ctx['reported_agl'] == pytest.approx(60.0, abs=0.01)
+        assert agl == pytest.approx(60.0, abs=0.1)
+
+    def test_the_images_own_altitude_still_consults_the_anchor(self, monkeypatch,
+                                                               image_service):
+        """The guard is for custom altitudes only; metadata ATO keeps the anchor."""
+        from core.services.image import AltitudeAnchorService as registry_module
+        anchor_calls = []
+
+        def fake_anchor(offline_only=True, image_path=None):
+            anchor_calls.append(image_path)
+            return 311.0
+
+        monkeypatch.setattr(registry_module, 'mission_anchor_elevation', fake_anchor)
+
+        image_service.get_camera_intrinsics = lambda: {
+            'focal_length_mm': 8.8, 'sensor_width_mm': 13.2,
+            'sensor_height_mm': 8.8}
+        image_service.get_camera_yaw_with_source = lambda: (0.0, 'gimbal')
+        image_service.get_camera_pitch = lambda: -90.0
+        image_service.get_gimbal_roll = lambda: 0.0
+        image_service.get_relative_altitude = lambda unit='m': 46.0
+        image_service.get_asl_altitude = lambda unit: 358.1
+
+        terrain = MagicMock()
+        terrain.enabled = True
+        terrain.get_elevation.return_value = SimpleNamespace(
+            source='terrain', elevation_m=307.2)
+
+        with patch("core.services.image.FrameGeometry.LocationInfo.get_gps",
+                   return_value={'latitude': 30.6535, 'longitude': -97.9536}), \
+             patch("core.services.terrain.TerrainService", return_value=terrain):
+            ctx = image_service._get_projection_context(custom_altitude_ft=0)
+
+        assert anchor_calls == [image_service.path]
+        assert ctx['altitude_anchored'] is True
+        assert ctx['drone_absolute_elev_m'] == pytest.approx(357.0)
+
 
 def test_get_image_size_reads_header_without_decoding():
     """A deferred service learns its size from the header, not a full decode."""
@@ -1358,3 +1441,53 @@ def test_load_rgb_array_raises_on_an_undecodable_file(tmp_path):
     path.write_bytes(b"not an image")
     with pytest.raises(ValueError):
         ImageService.load_rgb_array(str(path))
+
+
+# ---------------------------------------------------------------------------
+# A pose supplied from outside the image (Wingtra geotags)
+# ---------------------------------------------------------------------------
+
+def test_pose_kwargs_carry_a_geotag_pose():
+    image = {'bearing': 12.0, 'geotag_pitch': -85.0, 'geotag_roll': 3.0}
+
+    assert ImageService.pose_kwargs(image) == {
+        'calculated_bearing': 12.0, 'calculated_pitch': -85.0, 'calculated_roll': 3.0}
+    assert ImageService.pose_kwargs({'bearing': 7.0}) == {
+        'calculated_bearing': 7.0, 'calculated_pitch': None, 'calculated_roll': None}
+    assert ImageService.pose_kwargs(None)['calculated_bearing'] is None
+
+
+def test_a_supplied_pitch_and_roll_stand_in_for_missing_metadata():
+    """Wingtra imagery records no gimbal angles; omega/phi used to be dropped
+    and every footprint drawn as a perfect nadir."""
+    service, tmp_path = _service_with_gimbal(b'WINGTRA', None, None, None)
+    try:
+        service.calculated_pitch = -84.0
+        service.calculated_roll = 2.5
+        assert service.get_camera_pitch() == pytest.approx(-84.0)
+        assert service.get_gimbal_roll() == pytest.approx(2.5)
+    finally:
+        os.unlink(tmp_path)
+
+
+def test_the_images_own_pitch_and_roll_win_over_a_supplied_one():
+    service, tmp_path = _service_with_gimbal('DJI', '-60.0', '1.0', '45.0')
+    try:
+        service.calculated_pitch = -84.0
+        service.calculated_roll = 2.5
+        assert service.get_camera_pitch() == pytest.approx(-60.0)
+        assert service.get_gimbal_roll() == pytest.approx(1.0)
+    finally:
+        os.unlink(tmp_path)
+
+
+def test_the_constructor_takes_the_pose_kwargs(tmp_path):
+    path = str(tmp_path / "x.jpg")
+    cv2.imwrite(path, np.zeros((10, 10, 3), dtype=np.uint8))
+
+    service = ImageService(path, defer_load=True, **ImageService.pose_kwargs(
+        {'bearing': 30.0, 'geotag_pitch': -88.0, 'geotag_roll': -1.0}))
+
+    assert service.calculated_bearing == 30.0
+    assert service.get_camera_pitch() == pytest.approx(-88.0)
+    assert service.get_gimbal_roll() == pytest.approx(-1.0)

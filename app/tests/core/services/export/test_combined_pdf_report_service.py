@@ -252,7 +252,7 @@ class _FlatTerrain:
 
     def get_elevation(self, lat, lon):
         from types import SimpleNamespace
-        return SimpleNamespace(elevation_m=100.0, geoid_undulation_m=None, source='terrain')
+        return SimpleNamespace(elevation_m=100.0, geoid_undulation_m=-26.0, source='terrain')
 
 
 def _wingtra_run(tmp_path, link_status=None):
@@ -285,9 +285,45 @@ def test_load_run_contexts_applies_wingtra_geotags(tmp_path, link_status):
     with patch("core.services.image.WingtraDataService.TerrainService", _FlatTerrain):
         contexts = load_run_contexts([xml_path], 'Lat/Long - Decimal Degrees', 'ft')
 
+    from core.services.image.WingtraDataService import opk_to_camera_pose
     image = contexts[0].images[0]
-    assert image['bearing'] == pytest.approx(270.0)
-    assert image['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+    assert image['bearing'] == pytest.approx(opk_to_camera_pose(0.5, 1.2, 90.0)[0])
+    assert image['bearing'] == pytest.approx(270.0, abs=2.0)
+    # 350 (ellipsoidal) - (-26) geoid - 100 ground
+    assert image['wingtra_agl_ft'] == pytest.approx(276.0 * 3.28084)
+
+
+def test_load_run_contexts_reads_every_reviewer_copys_link(tmp_path):
+    """Two copies of one run: the first never loaded the geotags, the second
+    did. The second's link must count - it was the only one read before."""
+    from types import SimpleNamespace
+    from core.services.export.CombinedPdfReportService import _wingtra_link
+    from core.services.image.WingtraDataService import GEOTAGS_LOADED, merge_geotag_links
+
+    first = SimpleNamespace(xml_service=SimpleNamespace(get_wingtra_geotags=lambda: None))
+    second = SimpleNamespace(xml_service=SimpleNamespace(
+        get_wingtra_geotags=lambda: {'status': GEOTAGS_LOADED, 'csv_path': '/x/g.csv'}))
+    broken = SimpleNamespace(xml_service=None)
+
+    link = merge_geotag_links(_wingtra_link(r) for r in (first, broken, second))
+
+    assert link['status'] == GEOTAGS_LOADED
+    assert link['csv_paths'] == ['/x/g.csv']
+
+
+def test_load_run_contexts_honours_the_terrain_preference(tmp_path):
+    """Terrain elevation off in Preferences: no DEM lookups, so no AGL - but
+    the heading still applies."""
+    from core.services.export.CombinedPdfReportService import load_run_contexts
+    xml_path = _wingtra_run(tmp_path, 'loaded')
+
+    with patch("core.services.image.WingtraDataService.TerrainService", _FlatTerrain):
+        contexts = load_run_contexts([xml_path], 'Lat/Long - Decimal Degrees', 'ft',
+                                     use_terrain_elevation=False)
+
+    image = contexts[0].images[0]
+    assert 'wingtra_agl_ft' not in image
+    assert image['bearing'] == pytest.approx(270.0, abs=2.0)
 
 
 def test_load_run_contexts_respects_a_declined_link(tmp_path):

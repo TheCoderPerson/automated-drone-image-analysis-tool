@@ -10,6 +10,7 @@ from core.services.cache.BackfillCacheService import BackfillCacheService
 from core.services.SettingsService import SettingsService
 from core.services.thermal.ThermalParserService import ThermalParserService
 from core.services.image.ImageService import ImageService
+from core.services.image.WingtraDataService import resolve_altitude_ft
 from core.services.terrain.TerrainAcquisitionService import (
     TRIGGER_EXPORT,
     TRIGGER_VIEWER_OPEN,
@@ -1245,8 +1246,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 else:
                     self.similarity_controller.mark_duplicate_for_selected()
         if e.key() == Qt.Key_W and e.modifiers() == Qt.ShiftModifier:
-            # Load Wingtra CSV flight log with 'Shift+W' key
-            self.wingtra_controller.prompt_and_load_csv()
+            # Load Wingtra geotags with 'Shift+W' (or, once loaded, load
+            # another flight's or remove them)
+            self.wingtra_controller.on_shortcut()
         if e.key() == Qt.Key_A and e.modifiers() == Qt.NoModifier:
             # Open the Align Image dialog with 'A' key
             self.align_image_controller.open_dialog()
@@ -2581,10 +2583,18 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         return image_service, image_path
 
     def _person_reference_agl_override(self):
-        """Custom AGL altitude in metres for the person tool, or None."""
-        custom_ft = getattr(self, 'custom_agl_altitude_ft', None)
-        if custom_ft and custom_ft > 0:
-            return custom_ft * 0.3048
+        """AGL in metres for the person tool, or None for the image's own.
+
+        The custom altitude, else the current image's Wingtra geotag AGL -
+        the rule the GSD readout and AOI positions use, so the person
+        overlay is drawn at the scale the rest of the viewer reports.
+        """
+        images = getattr(self, 'images', None)
+        current = getattr(self, 'current_image', -1)
+        image = images[current] if images and 0 <= current < len(images) else None
+        altitude_ft = resolve_altitude_ft(image, getattr(self, 'custom_agl_altitude_ft', None))
+        if altitude_ft:
+            return altitude_ft * 0.3048
         return None
 
     def _open_person_reference_dialog(self):

@@ -17,6 +17,7 @@ from core.services.export.AOIThumbnailService import AOIThumbnailService
 from core.services.export.ZipBundleService import ZipBundleService
 from core.services.LoggerService import LoggerService
 from core.services.XmlService import XmlService
+from core.services.image.WingtraDataService import GEOTAGS_LOADED, link_csv_paths
 from core.services.image.ImageService import (
     ImageService,
     DEFAULT_AOI_CIRCLE_THICKNESS,
@@ -274,7 +275,8 @@ class ZipExportController(TranslationMixin):
 
         # The export's own copy of the document: the one export_zip took on
         # the GUI thread, or a fresh one when called without it. Never the
-        # viewer's live XmlService - _export_native_finalize rewrites paths.
+        # viewer's live XmlService - _export_native_finalize rewrites its
+        # image paths and its geotags link.
         xml_path = getattr(self.parent, 'xml_path', None)
         xml_service = self._native_xml_snapshot or self._snapshot_results_xml()
         self._native_xml_snapshot = None
@@ -300,6 +302,55 @@ class ZipExportController(TranslationMixin):
             'results_root': os.path.join(staging_root, "ADIAT_Results")
         }
         os.makedirs(self._native_ctx['results_root'], exist_ok=True)
+
+    def _stage_geotags(self, xml_service, results_root, input_dir=None, images_root=None):
+        """Bundle the Wingtra geotags CSVs the results are linked to, and point
+        the staged XML at the copies with paths relative to it.
+
+        In a native export a CSV under the input folder travels beside the
+        images it describes (so a fresh search finds it too); anything else
+        goes to ``ADIAT_Results/geotags/``. A linked CSV missing at export
+        time keeps its absolute path, so the recipient's viewer searches.
+        """
+        if xml_service is None:
+            return
+        try:
+            link = xml_service.get_wingtra_geotags()
+        except Exception:  # noqa: BLE001 - nothing to bundle
+            return
+        if not link or link.get('status') != GEOTAGS_LOADED:
+            return
+        linked = link_csv_paths(link)
+        staged_links = []
+        used = set()
+        for path in linked:
+            if not os.path.isfile(path):
+                staged_links.append(path)
+                self.logger.warning(f"ZIP export: linked Wingtra geotags CSV not found: {path}")
+                continue
+            rel_link = None
+            if images_root and input_dir:
+                try:
+                    rel = os.path.relpath(path, input_dir)
+                except ValueError:
+                    rel = None
+                if rel is not None and not os.path.isabs(rel) and rel.split(os.sep)[0] != '..':
+                    dst = os.path.join(images_root, rel)
+                    rel_link = '../images/' + rel.replace(os.sep, '/')
+            if rel_link is None:
+                name = os.path.basename(path)
+                candidate = name
+                index = 1
+                while candidate.lower() in used:
+                    index += 1
+                    candidate = f"{index}_{name}"
+                used.add(candidate.lower())
+                dst = os.path.join(results_root, 'geotags', candidate)
+                rel_link = 'geotags/' + candidate
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(path, dst)
+            staged_links.append(rel_link)
+        xml_service.set_wingtra_geotags(staged_links, GEOTAGS_LOADED, relative=False)
 
     def _export_native_copy_one(self, img, staging_root):
         ctx = getattr(self, '_native_ctx', {})
@@ -363,6 +414,9 @@ class ZipExportController(TranslationMixin):
                                 shutil.copy2(src_mask, dst_mask)
                             except Exception:
                                 pass
+
+            self._stage_geotags(xml_service, results_root, input_dir=input_dir,
+                                images_root=ctx.get('images_root'))
 
             # Save updated XML into staging root
             try:
@@ -463,6 +517,8 @@ class ZipExportController(TranslationMixin):
             if mask_attr.replace('\\', '/') != rel:
                 image_xml.set('mask_path', rel)
 
+        self._stage_geotags(xml_service, results_root)
+
         try:
             xml_service.save_xml_file(xml_dst_path)
         except Exception:
@@ -521,8 +577,7 @@ class ZipExportController(TranslationMixin):
 
         # Load image and render augmentations
         try:
-            calculated_bearing = img.get('bearing', None)
-            image_service = ImageService(src_path, img.get('mask_path', ''), calculated_bearing=calculated_bearing)
+            image_service = ImageService(src_path, img.get('mask_path', ''), **ImageService.pose_kwargs(img))
             # Before any overlay is drawn, so the close-ups show the clean pixels.
             self._export_aoi_thumbnails(img, staging_root, image_service.img_array)
             augmented = image_service.img_array

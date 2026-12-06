@@ -450,6 +450,18 @@ class PdfGeneratorService:
         text += f"{label}: {self._report_value(readings.value, unit)} | "
         return text
 
+    def _custom_altitude_ft(self):
+        """The viewer's custom altitude override in feet, or None when unset.
+
+        A combined report's stand-in viewer has no such attribute: each run
+        keeps its own metadata there.
+        """
+        value = getattr(self.viewer, 'custom_agl_altitude_ft', None)
+        try:
+            return value if value is not None and float(value) > 0 else None
+        except (TypeError, ValueError):
+            return None
+
     @staticmethod
     def _report_value(value, unit):
         """Format a metadata value for the report, or "N/A" when there isn't one.
@@ -512,8 +524,10 @@ class PdfGeneratorService:
             # Use original_path to ensure GPS/EXIF data is available
             cache_key = original_path
             if cache_key not in self._image_service_cache:
-                # Use original_path instead of image_path to ensure GPS metadata is available
-                image_service = ImageService(original_path, mask_path)
+                # Use original_path instead of image_path to ensure GPS metadata is available.
+                # The pose comes with it: a Wingtra frame's heading and tilt
+                # live in the image dict, not the file.
+                image_service = ImageService(original_path, mask_path, **ImageService.pose_kwargs(img))
                 self._image_service_cache[cache_key] = image_service
             else:
                 image_service = self._image_service_cache[cache_key]
@@ -540,15 +554,18 @@ class PdfGeneratorService:
             # which planes apply; a printed report is read away from the app,
             # so neither is left implied.
             # A Wingtra image has no altitude of its own; the per-image AGL
-            # from its geotags CSV labels it and sizes its GSD.
+            # from its geotags CSV labels it and sizes its GSD. The
+            # operator's override wins over both, as it does in the viewer.
+            override_ft = self._custom_altitude_ft()
             readings = image_service.get_altitude_readings(
                 self.viewer.distance_unit,
                 use_terrain=getattr(self.viewer, 'use_terrain_elevation', True),
+                custom_altitude_ft=override_ft,
                 offline_only=False,
                 terrain_agl_ft=wingtra_agl_ft(img))
             orientation_str = self._report_value(image_service.get_camera_yaw(), "°")
             gsd_str = self._report_value(
-                image_service.get_average_gsd(custom_altitude_ft=wingtra_agl_ft(img)), "cm/px")
+                image_service.get_average_gsd(custom_altitude_ft=resolve_altitude_ft(img, override_ft)), "cm/px")
 
             # Add image header once per image (not per AOI)
             self.story.append(Paragraph(img['name'], self.h3))
@@ -1110,9 +1127,7 @@ class PdfGeneratorService:
             aoi_service = AOIService(image_dict, img_array=img_array)
 
             # Get custom altitude if available
-            custom_alt_ft = None
-            if hasattr(self.viewer, 'custom_agl_altitude_ft') and self.viewer.custom_agl_altitude_ft and self.viewer.custom_agl_altitude_ft > 0:
-                custom_alt_ft = self.viewer.custom_agl_altitude_ft
+            custom_alt_ft = self._custom_altitude_ft()
 
             # Get terrain preference
             use_terrain = getattr(self.viewer, 'use_terrain_elevation', True)

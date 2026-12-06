@@ -217,7 +217,7 @@ class CoverageExtentService:
 
             # Metadata only: a footprint needs the frame size, never its pixels
             image_service = ImageService(image_path, image.get('mask_path', ''),
-                                         calculated_bearing=image.get('bearing'), defer_load=True)
+                                         defer_load=True, **ImageService.pose_kwargs(image))
 
             # Outward gimbal roll (e.g. WALDO ±22.5°) shifts the ground footprint
             # cross-track by h*tan(roll). >90° rolls are the DJI "inverted gimbal"

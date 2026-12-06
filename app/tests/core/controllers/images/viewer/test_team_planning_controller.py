@@ -316,3 +316,29 @@ def test_team_assignment_is_saved_through_the_shared_save_path(controller):
 def test_failed_save_does_not_raise_out_of_the_assignment(controller):
     controller.viewer.save_results.return_value = False      # reported by the save path
     controller._persist_assignment({'image_index': 0, 'aoi_index': 1, 'team': 'Alpha'})
+
+
+# ---------------------------------------------------------------------------
+# The operator's custom altitude reaches team planning
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('custom, expected', [(400.0, 400.0), (None, None), (0, None)])
+def test_build_aoi_entries_passes_the_custom_altitude(custom, expected):
+    """Team planning positioned AOIs at the metadata altitude while every
+    other surface used the operator's override."""
+    from core.controllers.images.viewer.TeamPlanningController import TeamPlanningController
+    viewer = _viewer(
+        images=[{"path": "/path/a.jpg", "areas_of_interest": [{"id": 1, "area": 100}]}],
+        flagged_aois={0: {0}},
+    )
+    viewer.custom_agl_altitude_ft = custom
+    controller = TeamPlanningController(viewer)
+
+    with patch(
+        "core.controllers.images.viewer.TeamPlanningController.AOIService"
+    ) as MockService:
+        MockService.return_value.calculate_gps_with_custom_altitude.return_value = (40.0, -75.0)
+        controller._build_aoi_entries()
+        kwargs = MockService.return_value.calculate_gps_with_custom_altitude.call_args.kwargs
+
+    assert kwargs['custom_altitude_ft'] == expected

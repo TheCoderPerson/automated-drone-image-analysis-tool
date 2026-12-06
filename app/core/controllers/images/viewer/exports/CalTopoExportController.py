@@ -790,11 +790,10 @@ class CalTopoExportController(TranslationMixin):
             # Get image GPS coordinates and metadata
             try:
                 # Create ImageService to extract EXIF data
-                calculated_bearing = image.get('bearing', None)
                 # Metadata only: pixels are decoded later, and only if the
                 # composite photo asks for them
                 image_service = ImageService(image_path, image.get('mask_path', ''),
-                                             calculated_bearing=calculated_bearing, defer_load=True)
+                                             defer_load=True, **ImageService.pose_kwargs(image))
 
                 # Get GPS from EXIF data
                 exif_data = MetaDataHelper.get_exif_data_piexif(image_path)
@@ -984,8 +983,10 @@ class CalTopoExportController(TranslationMixin):
                 continue
 
             try:
-                # Metadata only: location markers never need the decoded pixels
-                image_service = ImageService(image_path, image.get('mask_path', ''), defer_load=True)
+                # Metadata only: location markers never need the decoded pixels.
+                # The pose matters: the marker reports the camera heading.
+                image_service = ImageService(image_path, image.get('mask_path', ''), defer_load=True,
+                                             **ImageService.pose_kwargs(image))
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
 
                 if not image_gps:

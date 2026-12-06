@@ -851,3 +851,76 @@ def test_detection_radius_without_a_usable_padding_is_the_stored_radius(padding)
 @pytest.mark.parametrize("aoi", [{}, {'radius': 0}, {'radius': None}, {'radius': 'x'}, None])
 def test_detection_radius_of_an_aoi_without_a_radius_is_zero(aoi):
     assert AOIService.detection_radius_px(aoi, 15) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Wingtra geotag AGL: the altitude after the operator's override
+# ---------------------------------------------------------------------------
+
+def _run_wingtra_estimate(image_extra, anchor=None, custom_altitude_ft=None):
+    """Flat terrain at 306.2 m; the image metadata says ATO 61 m."""
+    img = {'path': 'x.jpg', 'mask_path': '', **image_extra}
+    aoi = {'center': (2640, 2400), 'radius': 20}
+    anchor_calls = []
+
+    def fake_anchor(**kwargs):
+        anchor_calls.append(kwargs)
+        return anchor
+
+    with patch('core.services.image.AOIService.ImageService') as MockIS, \
+            patch('helpers.MetaDataHelper.MetaDataHelper.get_exif_data_piexif', return_value={}), \
+            patch('helpers.LocationInfo.LocationInfo.get_gps',
+                  return_value={'latitude': 30.6537, 'longitude': -97.9521}), \
+            patch('core.services.image.AOIService._get_terrain_service',
+                  return_value=_terrain_mock(-26.5)), \
+            patch('core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+                  side_effect=fake_anchor):
+        MockIS.return_value = _image_service_mock()
+        service = AOIService(img)
+        agl_override_m = custom_altitude_ft * 0.3048 if custom_altitude_ft else None
+        result = service.estimate_aoi_gps(img, aoi, agl_override_m, use_terrain=True)
+    return result, anchor_calls
+
+
+def test_a_wingtra_agl_sizes_the_aoi_position():
+    """Wingtra imagery has no RelativeAltitude; the geotag AGL was ignored
+    and AOI positions computed from nothing."""
+    result, _ = _run_wingtra_estimate({'wingtra_agl_ft': 100.0 * 3.28084})
+
+    assert result is not None
+    assert result.effective_agl_m == pytest.approx(100.0, abs=0.5)
+
+
+def test_a_wingtra_agl_is_not_anchored_to_the_takeoff_point():
+    """The geotag AGL is already referenced to the terrain; adding a takeoff
+    anchor to it as if it were ATO would double-count the relief."""
+    _, anchor_calls = _run_wingtra_estimate({'wingtra_agl_ft': 100.0 * 3.28084}, anchor=250.0)
+
+    assert anchor_calls == []
+
+
+def test_the_operators_override_beats_the_wingtra_agl():
+    """The override was the operator's correction; the geotag used to win."""
+    result, _ = _run_wingtra_estimate({'wingtra_agl_ft': 100.0 * 3.28084},
+                                      custom_altitude_ft=150.0 * 3.28084)
+
+    assert result.effective_agl_m == pytest.approx(150.0, abs=0.5)
+
+
+def test_metadata_altitude_still_used_without_a_geotag():
+    result, anchor_calls = _run_wingtra_estimate({})
+
+    assert anchor_calls, "takeoff-relative metadata altitude consults the anchor"
+    assert abs(result.effective_agl_m - 61.0) < 6.0
+
+
+def test_the_operators_override_is_not_anchored_to_the_takeoff_point():
+    """The override is height above the ground flown over (CLAUDE.md 2.11).
+    Adding the takeoff anchor to it as if it were ATO moved the AOI by the
+    takeoff-to-frame relief, while the inverse (AOINeighborService) and POD
+    treated the same number as a true AGL."""
+    result, anchor_calls = _run_wingtra_estimate({}, anchor=250.0,
+                                                 custom_altitude_ft=150.0 * 3.28084)
+
+    assert anchor_calls == []
+    assert result.effective_agl_m == pytest.approx(150.0, abs=0.5)

@@ -25,6 +25,7 @@ from core.services.LoggerService import LoggerService
 # it refreshes the singleton's offline floor from the app preference on every
 # fetch, and two accessors would mean two places to keep that behaviour.
 from core.services.image.AOIService import AOIService, _get_terrain_service
+from core.services.image.WingtraDataService import wingtra_agl_ft
 
 
 class AOINeighborService:
@@ -82,9 +83,9 @@ class AOINeighborService:
         return ImageService(
             image['path'],
             image.get('mask_path', ''),
-            calculated_bearing=image.get('bearing'),
             exif_data=exif_data,
-            defer_load=True
+            defer_load=True,
+            **ImageService.pose_kwargs(image)
         )
 
     def get_image_coverage_info(self, image, agl_override_m=None, include_service=True):
@@ -106,10 +107,20 @@ class AOINeighborService:
             dict or None: Coverage info with center GPS, dimensions, orientation
         """
         try:
-            cache_key = (image['path'], agl_override_m, image.get('bearing'))
+            # A Wingtra geotag AGL stands in for a missing override exactly as
+            # it does in AOIService.estimate_aoi_gps - this method inverts that
+            # one, so an input honoured on one side must be on the other. It
+            # is terrain-referenced, so it is treated like an override (no
+            # takeoff anchor). The geotag pose is part of the key: removing or
+            # replacing the geotags changes yaw, pitch and roll.
+            override_given = bool(agl_override_m and agl_override_m > 0)
+            geotag_agl_ft = None if override_given else wingtra_agl_ft(image)
+            pose = ImageService.pose_kwargs(image)
+            cache_key = (image['path'], agl_override_m, pose['calculated_bearing'],
+                         pose['calculated_pitch'], pose['calculated_roll'], geotag_agl_ft)
             # Computed before remember() below closes over it: the GPS-less
             # path caches a negative result before the altitude block runs.
-            agl_is_override = bool(agl_override_m and agl_override_m > 0)
+            agl_is_override = override_given or geotag_agl_ft is not None
             cached = self._coverage_meta_cache.get(cache_key)
             # The FOV alignment can change mid-session (Align Image tool), so a
             # cache entry is only valid while the refinement it saw is current
@@ -167,8 +178,10 @@ class AOINeighborService:
             )
 
             # Get altitude
-            if agl_is_override:
+            if override_given:
                 altitude = agl_override_m
+            elif geotag_agl_ft is not None:
+                altitude = geotag_agl_ft / 3.28084
             else:
                 altitude = image_service.get_relative_altitude('m') or 0
 
@@ -745,7 +758,7 @@ class AOINeighborService:
             image_service = ImageService(
                 image['path'],
                 image.get('mask_path', ''),
-                calculated_bearing=image.get('bearing')
+                **ImageService.pose_kwargs(image)
             )
             thumbnail = self.extract_thumbnail(
                 image_service, pixel_x, pixel_y, thumbnail_radius,

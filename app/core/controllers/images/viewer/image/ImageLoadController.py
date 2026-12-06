@@ -101,7 +101,6 @@ class ImageLoadController(TranslationMixin):
             # Load image service
             image_path = image.get('path', '')
             mask_path = image.get('mask_path', '')
-            calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
 
             # The file can disappear after the results were opened (a card
             # pulled, a share dropped). Returning here used to leave the
@@ -117,7 +116,7 @@ class ImageLoadController(TranslationMixin):
                         5000, color="#F44336")
                 return
 
-            image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+            image_service = ImageService(image_path, mask_path, **ImageService.pose_kwargs(image))
 
             # Store reference to ImageService for later use
             self.parent.current_image_service = image_service
@@ -318,7 +317,6 @@ class ImageLoadController(TranslationMixin):
         image = self.parent.images[self.parent.current_image]
         image_path = image.get('path', '')
         mask_path = image.get('mask_path', '')
-        calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
 
         # Nothing of this image is on screen (its file was not available when
         # the viewer moved to it): there is nothing to redraw.
@@ -331,7 +329,7 @@ class ImageLoadController(TranslationMixin):
         # escapes ends the application. The picture on screen is still this
         # image, so it simply stays as it is.
         try:
-            image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+            image_service = ImageService(image_path, mask_path, **ImageService.pose_kwargs(image))
             image_array = image_service.img_array
             augmented_image = self._apply_augmentations(image_service, image, mask_path)
             img = QImage(qimage2ndarray.array2qimage(augmented_image))

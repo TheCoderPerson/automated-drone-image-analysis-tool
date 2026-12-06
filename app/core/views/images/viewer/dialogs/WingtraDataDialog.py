@@ -1,118 +1,112 @@
 """
-WingtraDataDialog - Dialog showing Wingtra CSV import summary.
+WingtraDataDialog - what a Wingtra geotags load matched, before it is applied.
 
-Shown after CSV is parsed, images matched, and AGL computed from terrain.
+Shown when the operator loads geotags by hand (Shift+W): the files, how many
+results and other flight frames they matched, what was skipped and why, and
+the AGL range in the operator's distance unit.
 """
 
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QGroupBox
-)
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QDialogButtonBox
 
+from core.services.image.WingtraDataService import (
+    AGL_CANCELLED, AGL_IMPLAUSIBLE, AGL_NO_GEOID, AGL_NO_TERRAIN, AGL_TERRAIN_DISABLED,
+    METERS_TO_FEET, GeotagLoadReport, summarize_errors,
+)
+from core.views.images.viewer.ui.WingtraDataDialog_ui import Ui_WingtraDataDialog
 from helpers.TranslationMixin import TranslationMixin
 
 
-class WingtraDataDialog(TranslationMixin, QDialog):
-    """Dialog showing Wingtra CSV import summary and confirmation."""
+class WingtraDataDialog(TranslationMixin, QDialog, Ui_WingtraDataDialog):
+    """Summary of a geotags load, with Apply / Cancel."""
 
-    def __init__(self, parent, matched_count: int, unmatched_csv_count: int,
-                 unmatched_images_count: int, agl_computed_count: int = 0,
-                 distance_unit: str = 'ft'):
+    def __init__(self, parent, report: GeotagLoadReport, distance_unit: str = 'ft'):
         """
-        Initialize the dialog.
-
         Args:
-            parent: Parent widget
-            matched_count: Number of successfully matched images
-            unmatched_csv_count: Number of CSV entries without matching images
-            unmatched_images_count: Number of result images without CSV data
-            agl_computed_count: Number of images with terrain-derived AGL
-            distance_unit: User's preferred distance unit ('ft' or 'm')
+            parent: Parent widget.
+            report: What the load matched (``WingtraDataService.build_load_report``).
+            distance_unit: 'ft' or 'm', for the AGL range.
         """
         super().__init__(parent)
-        self.distance_unit = distance_unit
-        self.matched_count = matched_count
-        self.unmatched_csv_count = unmatched_csv_count
-        self.unmatched_images_count = unmatched_images_count
-        self.agl_computed_count = agl_computed_count
-
-        self._setup_ui()
-
-    def _setup_ui(self):
-        """Set up the dialog UI."""
-        self.setWindowTitle(self.tr("Wingtra Data Import"))
-        self.setModal(True)
-        self.setMinimumWidth(450)
+        self.setupUi(self)
+        self._apply_translations()
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        self.distance_unit = 'm' if distance_unit == 'm' else 'ft'
+        self.report = report
+        self.buttonBox.button(QDialogButtonBox.Ok).setText(self.tr("Apply Geotags"))
+        self.buttonBox.button(QDialogButtonBox.Cancel).setText(self.tr("Cancel"))
+        self._populate()
 
-        layout = QVBoxLayout(self)
-        layout.setSpacing(15)
-        layout.setContentsMargins(20, 20, 20, 20)
+    def _populate(self):
+        report = self.report
+        self.filesValueLabel.setText("\n".join(report.files))
+        self.matchedValueLabel.setText(self.tr("{matched} of {total}").format(
+            matched=report.matched_results, total=report.result_count))
+        self.sourceOnlyValueLabel.setText(str(report.matched_source_only))
+        self.unmatchedImagesValueLabel.setText(str(report.unmatched_results))
+        self.unmatchedCsvValueLabel.setText(str(report.unmatched_csv))
+        self.ambiguousValueLabel.setText(str(report.ambiguous))
+        self.skippedValueLabel.setText(str(len(report.errors)))
+        self.replacedValueLabel.setText("\n".join(report.replaced_files))
 
-        # Summary section
-        summary_group = QGroupBox(self.tr("Import Summary"))
-        summary_layout = QVBoxLayout(summary_group)
+        self._show_row(self.summaryFormLayout, self.sourceOnlyLabel, report.matched_source_only > 0)
+        self._show_row(self.summaryFormLayout, self.ambiguousLabel, report.ambiguous > 0)
+        self._show_row(self.summaryFormLayout, self.skippedLabel, bool(report.errors))
+        self._show_row(self.summaryFormLayout, self.replacedLabel, bool(report.replaced_files))
+        self.skippedDetailsEdit.setPlainText(summarize_errors(report.errors))
+        self.skippedDetailsEdit.setVisible(bool(report.errors))
 
-        summary_text = self.tr(
-            "<b>Matched images:</b> {matched}<br>"
-            "<b>CSV entries without match:</b> {unmatched_csv}<br>"
-            "<b>Result images without CSV data:</b> {unmatched_images}"
-        ).format(
-            matched=self.matched_count,
-            unmatched_csv=self.unmatched_csv_count,
-            unmatched_images=self.unmatched_images_count,
-        )
+        agl = report.agl
+        total = agl.computed + agl.missing
+        self.aglValueLabel.setText(self.tr("{computed} of {total} images").format(
+            computed=agl.computed, total=total))
+        has_range = agl.min_m is not None and agl.max_m is not None
+        if has_range:
+            self.aglRangeValueLabel.setText(self.tr("{low} to {high} {unit}").format(
+                low=self._distance(agl.min_m), high=self._distance(agl.max_m),
+                unit=self.distance_unit))
+        self._show_row(self.altitudeFormLayout, self.aglRangeLabel, has_range)
+        issues = self.issue_lines(agl.issues)
+        self.altitudeIssuesLabel.setText("\n".join(issues))
+        self.altitudeIssuesLabel.setVisible(bool(issues))
 
-        summary_label = QLabel(summary_text)
-        summary_label.setTextFormat(Qt.RichText)
-        summary_layout.addWidget(summary_label)
-        layout.addWidget(summary_group)
+    def issue_lines(self, issues):
+        """One sentence per reason some images got no AGL."""
+        lines = []
+        count = issues.get(AGL_TERRAIN_DISABLED, 0)
+        if count:
+            lines.append(self.tr(
+                "Terrain elevation is turned off in Preferences, so no AGL was computed."))
+        count = issues.get(AGL_NO_TERRAIN, 0)
+        if count:
+            lines.append(self.tr("{count} image(s): no terrain data at their position.").format(count=count))
+        count = issues.get(AGL_NO_GEOID, 0)
+        if count:
+            lines.append(self.tr(
+                "{count} image(s): the geoid model is unavailable (offline?). Without it the "
+                "ellipsoidal CSV altitude cannot be compared with the terrain - the result "
+                "would be wrong by tens of metres - so no AGL was computed.").format(count=count))
+        count = issues.get(AGL_IMPLAUSIBLE, 0)
+        if count:
+            lines.append(self.tr(
+                "{count} image(s): the computed AGL was implausible and was discarded. Check "
+                "that the CSV altitudes are WGS84 ellipsoidal heights in metres.").format(count=count))
+        count = issues.get(AGL_CANCELLED, 0)
+        if count:
+            lines.append(self.tr("{count} image(s): the terrain lookups were cancelled.").format(count=count))
+        if lines:
+            lines.append(self.tr(
+                "Images without an AGL have no GSD or AOI positions until a custom altitude "
+                "(Shift+O) is set."))
+        return lines
 
-        # Terrain / AGL section
-        terrain_group = QGroupBox(self.tr("Altitude & GSD"))
-        terrain_layout = QVBoxLayout(terrain_group)
+    def _distance(self, meters):
+        value = meters * METERS_TO_FEET if self.distance_unit == 'ft' else meters
+        return f"{value:.0f}"
 
-        if self.agl_computed_count > 0:
-            terrain_text = self.tr(
-                "<b>AGL computed from terrain:</b> {agl_count} of {matched_count} images<br>"
-                "<br>"
-                "Per-image AGL is derived from the CSV altitude (MSL) minus "
-                "terrain elevation at each GPS location. GSD will be calculated "
-                "automatically using the camera sensor data and focal length."
-            ).format(
-                agl_count=self.agl_computed_count,
-                matched_count=self.matched_count,
-            )
-        else:
-            terrain_text = self.tr(
-                "<b>Terrain data unavailable</b> - AGL could not be computed.<br>"
-                "<br>"
-                "Orientation (yaw/pitch/roll) will still be applied from the CSV. "
-                "GSD and altitude displays require terrain data or a manual "
-                "altitude override (Shift+O) after import."
-            )
-
-        terrain_label = QLabel(terrain_text)
-        terrain_label.setTextFormat(Qt.RichText)
-        terrain_label.setWordWrap(True)
-        terrain_layout.addWidget(terrain_label)
-        layout.addWidget(terrain_group)
-
-        # Buttons
-        button_layout = QHBoxLayout()
-        button_layout.addStretch()
-
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-        self.cancel_button.clicked.connect(self.reject)
-        button_layout.addWidget(self.cancel_button)
-
-        self.ok_button = QPushButton(self.tr("Apply Wingtra Data"))
-        self.ok_button.setDefault(True)
-        self.ok_button.clicked.connect(self.accept)
-        button_layout.addWidget(self.ok_button)
-
-        layout.addLayout(button_layout)
+    @staticmethod
+    def _show_row(form_layout, label, visible):
+        form_layout.setRowVisible(label, visible)
 
     def showEvent(self, event):
         """Override showEvent to ensure dialog receives focus on macOS."""

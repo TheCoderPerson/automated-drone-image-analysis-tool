@@ -1,358 +1,348 @@
 """
-wingtra_csv_to_exif.py - Embed Wingtra CSV orientation data into image EXIF/XMP metadata.
+wingtra_csv_to_exif.py - embed Wingtra geotags into the images themselves.
 
-Reads a Wingtra geotags CSV file and writes DJI-compatible XMP tags into matching
-image files so that ADIAT can read them without loading a CSV at runtime.
+Reads a WingtraHub geotags CSV (the Pix4D omega/phi/kappa export) and writes
+each matching JPEG's pose into its own metadata, so the images carry their
+heading, tilt and position without the CSV beside them.
+
+The CSV is read, matched and converted by ADIAT's own
+``core.services.image.WingtraDataService`` and the tags are written with
+ADIAT's own XMP writer, so this script and the viewer cannot disagree about a
+pose or an altitude, and nothing external (exiftool) is needed. Run it from
+the ADIAT source tree with ADIAT's Python environment.
 
 Usage:
-    python wingtra_csv_to_exif.py <csv_file> <image_directory> [--output-dir <dir>] [--agl <meters>] [--terrain-agl]
+    python scripts/wingtra_csv_to_exif.py CSV IMAGE_DIR --output-dir OUT [options]
+    python scripts/wingtra_csv_to_exif.py CSV IMAGE_DIR --in-place [options]
 
-Arguments:
-    csv_file         Path to Wingtra geotags CSV file
-    image_directory  Directory containing Wingtra image files
-    --output-dir     Write modified images to this directory instead of modifying originals
-    --agl            Above-ground-level altitude in meters (written as RelativeAltitude)
-    --terrain-agl    Compute per-image AGL from terrain elevation data
+One of --output-dir or --in-place is required: modifying the originals is a
+decision, never a default.
+
+Options:
+    --output-dir DIR   Write modified copies to DIR; the originals are untouched.
+    --in-place         Modify the original files. There is no undo.
+    --terrain-agl      Also write each image's AGL: the CSV altitude less the
+                       geoid undulation less the terrain beneath the photo.
+    --agl METERS       Also write one AGL for every image (the height above the
+                       ground being flown over).
+
+What is written (XMP, drone-dji namespace - ADIAT reads it for any camera make):
+    GimbalYawDegree, GimbalPitchDegree, GimbalRollDegree
+        The camera's full pose from omega, phi and kappa, not kappa alone.
+    RelativeAltitude, with AltitudeType = "terrain"
+        Only with --terrain-agl or --agl. The marker tells ADIAT the value is
+        height above the terrain, not above the takeoff point (which is what
+        RelativeAltitude means in a DJI image).
+    AbsoluteAltitude, and EXIF GPSAltitude
+        The orthometric (sea-level) height, and only when the geoid model is
+        available: the CSV altitude is a WGS84 ellipsoidal height, and written
+        as "sea level" unconverted it is wrong by the local geoid undulation -
+        tens of metres. Without the geoid the camera's own values stay.
+    EXIF GPSLatitude, GPSLongitude
+        The CSV's (post-processed) position.
+
+Deliberately not written: EXIF Make - the camera's own make keeps ADIAT's
+sensor lookup, and so GSD, working - and drone-dji Flight*Degree, the
+aircraft body's attitude, which the CSV does not record.
+
+Only JPEG files are written; other formats are reported and skipped.
 """
 
 import argparse
-import csv
+import math
 import os
 import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
+
+APP_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
+import piexif  # noqa: E402 - after the app path is set up
+
+from core.services.image.WingtraDataService import (  # noqa: E402
+    MAX_REPORTED_ERRORS,
+    GeotagSource,
+    WingtraImageData,
+    assign_geotags,
+    compute_agl,
+    image_key,
+    opk_to_camera_pose,
+    parse_wingtra_csv,
+    summarize_agl,
+)
+from helpers.MetaDataHelper import DRONE_DJI_NS, XMP_ALTITUDE_TYPE_TERRAIN, MetaDataHelper  # noqa: E402
+
+IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.tif', '.tiff', '.png', '.dng', '.arw')
+WRITABLE_EXTENSIONS = ('.jpg', '.jpeg')
 
 
 @dataclass
-class WingtraImageData:
-    """Parsed orientation and position data for a single Wingtra image."""
-    image_name: str
-    latitude: float
-    longitude: float
-    altitude_asl: float  # meters
-    omega: float         # roll (degrees)
-    phi: float           # pitch (degrees)
-    kappa: float         # yaw (degrees)
-    accuracy_h: float
-    accuracy_v: float
+class ImagePlan:
+    """What will be written into one image."""
+    source_path: str
+    data: WingtraImageData
+    yaw: float
+    pitch: float
+    roll: float
+    agl_m: Optional[float] = None
+    orthometric_m: Optional[float] = None
 
 
-# Column name aliases matching WingtraDataController conventions
-COLUMN_ALIASES = {
-    'image': ['# image name', 'image name', 'image', 'image_name', 'filename', 'name', 'file'],
-    'latitude': ['latitude [decimal degrees]', 'latitude', 'lat'],
-    'longitude': ['longitude [decimal degrees]', 'longitude', 'lon', 'long'],
-    'altitude': ['altitude [meter]', 'altitude [meters]', 'altitude', 'altitude_asl', 'alt', 'elevation'],
-    'omega': ['omega [degrees]', 'omega [degree]', 'omega', 'roll'],
-    'phi': ['phi [degrees]', 'phi [degree]', 'phi', 'pitch'],
-    'kappa': ['kappa [degrees]', 'kappa [degree]', 'kappa', 'yaw', 'heading'],
-    'accuracy_h': ['accuracy horizontal [meter]', 'accuracy horizontal [meters]',
-                   'accuracy_h', 'accuracy_horizontal', 'h_accuracy', 'horizontal_accuracy'],
-    'accuracy_v': ['accuracy vertical [meter]', 'accuracy vertical [meters]',
-                   'accuracy_v', 'accuracy_vertical', 'v_accuracy', 'vertical_accuracy']
-}
+# ---------------------------------------------------------------------------
+# arguments
+# ---------------------------------------------------------------------------
 
-REQUIRED_COLUMNS = ['image', 'latitude', 'longitude', 'altitude', 'omega', 'phi', 'kappa']
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description='Embed Wingtra geotags (pose, position, optionally AGL) into JPEG metadata.')
+    parser.add_argument('csv_file', help='WingtraHub geotags CSV')
+    parser.add_argument('image_directory', help='Folder holding the images the CSV names')
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--output-dir', help='Write modified copies here; the originals are untouched')
+    target.add_argument('--in-place', action='store_true', help='Modify the original files (no undo)')
+    altitude = parser.add_mutually_exclusive_group()
+    altitude.add_argument('--terrain-agl', action='store_true',
+                          help='Write each image\'s AGL from the terrain beneath it')
+    altitude.add_argument('--agl', type=float, metavar='METERS',
+                          help='Write one AGL (metres above the ground flown over) for every image')
+    return parser
 
 
-def find_exiftool():
-    """Locate exiftool executable."""
-    # Check if bundled with ADIAT
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    app_root = os.path.dirname(script_dir)
-    bundled = os.path.join(app_root, 'app', 'external', 'exiftool.exe')
-    if os.path.exists(bundled):
-        return bundled
+# ---------------------------------------------------------------------------
+# planning: matching, pose, altitude
+# ---------------------------------------------------------------------------
 
-    # Check PATH
+def list_images(image_directory: str) -> List[dict]:
+    """Image dicts for every image file directly in *image_directory*."""
+    images = []
+    for name in sorted(os.listdir(image_directory)):
+        path = os.path.join(image_directory, name)
+        if os.path.isfile(path) and name.lower().endswith(IMAGE_EXTENSIONS):
+            images.append({'path': path, 'name': name})
+    return images
+
+
+def build_terrain_service():
+    """A terrain service for the AGL and geoid lookups, or None."""
     try:
-        result = subprocess.run(['exiftool', '-ver'], capture_output=True, text=True)
-        if result.returncode == 0:
-            return 'exiftool'
-    except FileNotFoundError:
-        pass
+        from core.services.terrain.TerrainService import TerrainService
+        try:
+            from core.services.SettingsService import SettingsService
+            return TerrainService(settings_service=SettingsService())
+        except Exception:  # noqa: BLE001 - settings are optional here
+            return TerrainService()
+    except Exception as e:  # noqa: BLE001 - reported, the pose is still written
+        print(f"Warning: terrain service unavailable ({e}); no AGL or sea-level altitude will be written.")
+        return None
 
+
+def orthometric_height(data: WingtraImageData, terrain_service) -> Optional[float]:
+    """The CSV's ellipsoidal height converted to sea level, or None without
+    a geoid undulation for the position."""
+    if terrain_service is None:
+        return None
+    try:
+        undulation = terrain_service.get_geoid_undulation(data.latitude, data.longitude)
+    except Exception:  # noqa: BLE001 - no geoid, no conversion
+        return None
+    if undulation is None or not math.isfinite(undulation):
+        return None
+    return data.altitude_asl - undulation
+
+
+def plan_images(parsed: Dict[str, WingtraImageData], csv_path: str, images: Sequence[dict],
+                terrain_service=None, terrain_agl: bool = False,
+                constant_agl: Optional[float] = None) -> Tuple[List[ImagePlan], List[str], List[str]]:
+    """Match the CSV to the images and work out every value to write.
+
+    Returns:
+        (plans, CSV names with no image, notes for the operator)
+    """
+    notes: List[str] = []
+    assignment = assign_geotags([GeotagSource(path=csv_path, rows=parsed)], images)
+    by_key = {image_key(image): image for image in images}
+    matched = [(by_key[key]['path'], data) for key, (_, data) in assignment.matches.items()]
+    unmatched = list(assignment.unmatched_csv.get(csv_path, []))
+    if assignment.ambiguous:
+        notes.append(f"{len(assignment.ambiguous)} CSV row(s) name more than one image and were skipped")
+
+    if terrain_agl:
+        rows = [data for _, data in matched]
+        compute_agl(rows, terrain_service=terrain_service)
+        summary = summarize_agl(rows)
+        notes.append(f"AGL computed for {summary.computed} of {len(rows)} image(s)")
+        for issue, count in sorted(summary.issues.items()):
+            notes.append(f"  no AGL for {count} image(s): {issue.replace('_', ' ')}")
+
+    plans = []
+    for path, data in sorted(matched):
+        yaw, pitch, roll = opk_to_camera_pose(data.omega, data.phi, data.kappa)
+        agl = constant_agl if constant_agl is not None else (data.altitude_agl if terrain_agl else None)
+        plans.append(ImagePlan(path, data, yaw, pitch, roll, agl_m=agl,
+                               orthometric_m=orthometric_height(data, terrain_service)))
+    if plans and all(plan.orthometric_m is None for plan in plans):
+        notes.append("Geoid unavailable: GPSAltitude and AbsoluteAltitude left as the camera recorded them")
+    return plans, unmatched, notes
+
+
+# ---------------------------------------------------------------------------
+# writing
+# ---------------------------------------------------------------------------
+
+def xmp_fields(plan: ImagePlan) -> List[Tuple[str, str, str]]:
+    """The drone-dji XMP fields for one image."""
+    fields = [
+        (DRONE_DJI_NS, "GimbalYawDegree", f"{plan.yaw:+.4f}"),
+        (DRONE_DJI_NS, "GimbalPitchDegree", f"{plan.pitch:+.4f}"),
+        (DRONE_DJI_NS, "GimbalRollDegree", f"{plan.roll:+.4f}"),
+    ]
+    if plan.agl_m is not None:
+        fields.append((DRONE_DJI_NS, "RelativeAltitude", f"{plan.agl_m:+.4f}"))
+        fields.append((DRONE_DJI_NS, "AltitudeType", XMP_ALTITUDE_TYPE_TERRAIN))
+    if plan.orthometric_m is not None:
+        fields.append((DRONE_DJI_NS, "AbsoluteAltitude", f"{plan.orthometric_m:+.4f}"))
+    return fields
+
+
+def _dms(value: float):
+    """Degrees as the EXIF degrees/minutes/seconds rationals."""
+    value = abs(value)
+    degrees = int(value)
+    minutes_float = (value - degrees) * 60
+    minutes = int(minutes_float)
+    seconds = round((minutes_float - minutes) * 60 * 10000)
+    if seconds >= 600000:
+        seconds -= 600000
+        minutes += 1
+    if minutes >= 60:
+        minutes -= 60
+        degrees += 1
+    return ((degrees, 1), (minutes, 1), (seconds, 10000))
+
+
+def gps_ifd_updates(plan: ImagePlan) -> dict:
+    """EXIF GPS tags for one image: position always, altitude only at sea level."""
+    data = plan.data
+    updates = {
+        piexif.GPSIFD.GPSLatitudeRef: b'N' if data.latitude >= 0 else b'S',
+        piexif.GPSIFD.GPSLatitude: _dms(data.latitude),
+        piexif.GPSIFD.GPSLongitudeRef: b'E' if data.longitude >= 0 else b'W',
+        piexif.GPSIFD.GPSLongitude: _dms(data.longitude),
+    }
+    if plan.orthometric_m is not None:
+        updates[piexif.GPSIFD.GPSAltitudeRef] = 0 if plan.orthometric_m >= 0 else 1
+        updates[piexif.GPSIFD.GPSAltitude] = (round(abs(plan.orthometric_m) * 1000), 1000)
+    return updates
+
+
+def write_image(plan: ImagePlan, target_path: str) -> Optional[str]:
+    """Write one image's tags into *target_path*.
+
+    Returns:
+        A warning when the GPS block could not be rewritten (the pose still
+        was), else None. Raises when the pose could not be written.
+    """
+    MetaDataHelper.add_xmp_fields(target_path, xmp_fields(plan))
+    try:
+        exif = piexif.load(target_path)
+        exif.setdefault('GPS', {}).update(gps_ifd_updates(plan))
+        piexif.insert(piexif.dump(exif), target_path)
+    except Exception as e:  # noqa: BLE001 - the pose is the essential part
+        return f"GPS position not updated ({e})"
     return None
 
 
-def build_column_map(fieldnames):
-    """Map actual CSV column headers to expected column names."""
-    column_map = {}
-    lower_fields = {f.lower().strip(): f for f in fieldnames}
-
-    for expected, aliases in COLUMN_ALIASES.items():
-        for alias in aliases:
-            if alias.lower() in lower_fields:
-                column_map[expected] = lower_fields[alias.lower()]
-                break
-
-    return column_map
+def target_for(plan: ImagePlan, output_dir: Optional[str]) -> str:
+    if not output_dir:
+        return plan.source_path
+    target = os.path.join(output_dir, os.path.basename(plan.source_path))
+    shutil.copy2(plan.source_path, target)
+    return target
 
 
-def parse_csv(csv_path):
-    """Parse Wingtra geotags CSV file.
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
 
-    Returns:
-        tuple: (dict of image_name -> WingtraImageData, list of errors)
-    """
-    parsed = {}
-    errors = []
+def run(argv=None) -> int:
+    args = build_parser().parse_args(argv)
 
-    try:
-        with open(csv_path, 'r', newline='', encoding='utf-8-sig') as f:
-            reader = csv.DictReader(f)
+    if not os.path.isfile(args.csv_file):
+        print(f"Error: CSV file not found: {args.csv_file}")
+        return 1
+    if not os.path.isdir(args.image_directory):
+        print(f"Error: image directory not found: {args.image_directory}")
+        return 1
+    output_dir = os.path.abspath(args.output_dir) if args.output_dir else None
+    if output_dir and os.path.normcase(output_dir) == os.path.normcase(os.path.abspath(args.image_directory)):
+        print("Error: --output-dir is the image directory; use --in-place to modify the originals")
+        return 1
+    if args.agl is not None and not args.agl > 0:
+        print("Error: --agl must be a positive number of metres")
+        return 1
 
-            if not reader.fieldnames:
-                return {}, ["CSV file has no header row"]
+    print(f"Reading {args.csv_file}")
+    parsed, errors = parse_wingtra_csv(args.csv_file)
+    for error in errors[:MAX_REPORTED_ERRORS]:
+        print(f"  skipped: {error}")
+    if len(errors) > MAX_REPORTED_ERRORS:
+        print(f"  ... and {len(errors) - MAX_REPORTED_ERRORS} more")
+    if not parsed:
+        print("Error: no usable rows in the CSV")
+        return 1
+    print(f"  {len(parsed)} usable row(s)")
 
-            column_map = build_column_map(reader.fieldnames)
-            missing = [col for col in REQUIRED_COLUMNS if col not in column_map]
-            if missing:
-                return {}, [f"Missing required columns: {', '.join(missing)}"]
+    images = list_images(args.image_directory)
+    terrain = build_terrain_service()
+    plans, unmatched, notes = plan_images(
+        parsed, os.path.abspath(args.csv_file), images, terrain_service=terrain,
+        terrain_agl=args.terrain_agl, constant_agl=args.agl)
+    for note in notes:
+        print(note)
+    if not plans:
+        print("Error: no image in the folder matches a CSV row")
+        return 1
 
-            for row_num, row in enumerate(reader, start=2):
-                try:
-                    image_name = row[column_map['image']].strip()
-                    if not image_name:
-                        continue
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+        print(f"Writing copies to {output_dir}")
+    else:
+        print("Modifying the original files")
 
-                    accuracy_h = 0.0
-                    accuracy_v = 0.0
-                    if 'accuracy_h' in column_map:
-                        try:
-                            accuracy_h = float(row[column_map['accuracy_h']])
-                        except (ValueError, KeyError):
-                            pass
-                    if 'accuracy_v' in column_map:
-                        try:
-                            accuracy_v = float(row[column_map['accuracy_v']])
-                        except (ValueError, KeyError):
-                            pass
+    written = skipped = failed = 0
+    for plan in plans:
+        name = os.path.basename(plan.source_path)
+        if not name.lower().endswith(WRITABLE_EXTENSIONS):
+            print(f"  {name}: skipped - only JPEG files are written")
+            skipped += 1
+            continue
+        try:
+            warning = write_image(plan, target_for(plan, output_dir))
+        except Exception as e:  # noqa: BLE001 - one image's failure is reported, the rest go on
+            print(f"  {name}: FAILED - {e}")
+            failed += 1
+            continue
+        agl = f" AGL={plan.agl_m:.1f} m" if plan.agl_m is not None else ""
+        print(f"  {name}: yaw={plan.yaw:.1f} pitch={plan.pitch:.1f} roll={plan.roll:.1f}{agl}")
+        if warning:
+            print(f"    warning: {warning}")
+        written += 1
 
-                    data = WingtraImageData(
-                        image_name=image_name,
-                        latitude=float(row[column_map['latitude']]),
-                        longitude=float(row[column_map['longitude']]),
-                        altitude_asl=float(row[column_map['altitude']]),
-                        omega=float(row[column_map['omega']]),
-                        phi=float(row[column_map['phi']]),
-                        kappa=float(row[column_map['kappa']]),
-                        accuracy_h=accuracy_h,
-                        accuracy_v=accuracy_v
-                    )
-                    parsed[image_name] = data
-                except (ValueError, KeyError) as e:
-                    errors.append(f"Row {row_num}: {e}")
-
-    except FileNotFoundError:
-        errors.append(f"File not found: {csv_path}")
-    except Exception as e:
-        errors.append(f"Error reading CSV: {e}")
-
-    return parsed, errors
-
-
-def normalize_yaw(kappa):
-    """Convert photogrammetric kappa (CCW) to geographic bearing (CW from North).
-
-    Kappa: 0=North, positive=CCW (photogrammetric right-hand rule)
-    Bearing: 0=North, positive=CW (geographic/DJI convention)
-    """
-    yaw = (-kappa) % 360
-    return yaw
-
-
-def convert_pitch(phi):
-    """Convert Wingtra phi (0=nadir) to DJI convention (-90=nadir).
-
-    Wingtra: 0 degrees = camera pointing straight down (nadir)
-    DJI: -90 degrees = camera pointing straight down (nadir)
-    """
-    return phi - 90.0
-
-
-def write_tags(exiftool_path, image_path, data, agl_meters=None):
-    """Write DJI-compatible XMP and EXIF tags to an image using exiftool.
-
-    Args:
-        exiftool_path: Path to exiftool executable.
-        image_path: Path to image file.
-        data: WingtraImageData for this image.
-        agl_meters: Optional above-ground-level altitude in meters.
-
-    Returns:
-        bool: True if successful.
-    """
-    yaw = normalize_yaw(data.kappa)
-    pitch = convert_pitch(data.phi)
-    roll = data.omega
-
-    args = [
-        exiftool_path,
-        '-overwrite_original',
-        # DJI XMP orientation tags
-        f'-XMP-drone-dji:GimbalYawDegree={yaw:.2f}',
-        f'-XMP-drone-dji:GimbalPitchDegree={pitch:.2f}',
-        f'-XMP-drone-dji:GimbalRollDegree={roll:.2f}',
-        f'-XMP-drone-dji:FlightYawDegree={yaw:.2f}',
-        f'-XMP-drone-dji:FlightPitchDegree={pitch:.2f}',
-        f'-XMP-drone-dji:FlightRollDegree={roll:.2f}',
-        f'-XMP-drone-dji:AbsoluteAltitude={data.altitude_asl:.2f}',
-        # Update GPS from post-processed CSV values
-        f'-GPSLatitude={abs(data.latitude):.10f}',
-        f'-GPSLatitudeRef={"N" if data.latitude >= 0 else "S"}',
-        f'-GPSLongitude={abs(data.longitude):.10f}',
-        f'-GPSLongitudeRef={"E" if data.longitude >= 0 else "W"}',
-        f'-GPSAltitude={data.altitude_asl:.2f}',
-        '-GPSAltitudeRef=0',
-        # Set Make to DJI so ADIAT recognizes the XMP namespace
-        '-Make=DJI',
-    ]
-
-    if agl_meters is not None:
-        args.append(f'-XMP-drone-dji:RelativeAltitude={agl_meters:.2f}')
-
-    args.append(image_path)
-
-    result = subprocess.run(args, capture_output=True, text=True)
-    if result.returncode != 0:
-        print(f"  ERROR: {result.stderr.strip()}")
-        return False
-    return True
-
-
-def compute_terrain_agl(parsed_data):
-    """Compute per-image AGL using terrain elevation lookup.
-
-    For each image: AGL = ASL altitude - geoid undulation - terrain elevation
-    Same logic as WingtraDataController._compute_agl_for_images().
-
-    Returns:
-        dict of image_name -> agl_meters
-    """
-    # Add app directory to path for TerrainService import
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    app_dir = os.path.join(script_dir, '..', 'app')
-    if app_dir not in sys.path:
-        sys.path.insert(0, app_dir)
-
-    from core.services.terrain.TerrainService import TerrainService
-
-    terrain = TerrainService()
-    agls = {}
-
-    for name, data in parsed_data.items():
-        result = terrain.get_elevation(data.latitude, data.longitude)
-        if result.source == 'terrain' and result.elevation_m is not None:
-            asl_orthometric = data.altitude_asl
-            if result.geoid_undulation_m is not None:
-                asl_orthometric -= result.geoid_undulation_m
-            agls[name] = max(1.0, asl_orthometric - result.elevation_m)
-
-    return agls
+    print("\nSummary:")
+    print(f"  Written: {written}")
+    if skipped:
+        print(f"  Skipped (not JPEG): {skipped}")
+    if failed:
+        print(f"  Failed: {failed}")
+    print(f"  CSV rows with no image in the folder: {len(unmatched)}")
+    return 2 if failed else 0
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description='Embed Wingtra CSV orientation data into image EXIF/XMP metadata.'
-    )
-    parser.add_argument('csv_file', help='Path to Wingtra geotags CSV file')
-    parser.add_argument('image_directory', help='Directory containing Wingtra image files')
-    parser.add_argument('--output-dir', help='Write modified images here instead of modifying originals')
-    parser.add_argument('--agl', type=float, help='Above-ground-level altitude in meters (RelativeAltitude)')
-    parser.add_argument('--terrain-agl', action='store_true',
-                        help='Compute per-image AGL from terrain elevation data')
-    args = parser.parse_args()
-
-    # Validate inputs
-    if not os.path.isfile(args.csv_file):
-        print(f"Error: CSV file not found: {args.csv_file}")
-        sys.exit(1)
-    if not os.path.isdir(args.image_directory):
-        print(f"Error: Image directory not found: {args.image_directory}")
-        sys.exit(1)
-
-    # Find exiftool
-    exiftool_path = find_exiftool()
-    if not exiftool_path:
-        print("Error: exiftool not found. Install exiftool or ensure it's in the ADIAT external directory.")
-        sys.exit(1)
-    print(f"Using exiftool: {exiftool_path}")
-
-    # Parse CSV
-    print(f"Parsing CSV: {args.csv_file}")
-    parsed, errors = parse_csv(args.csv_file)
-    if errors:
-        print("CSV parse errors:")
-        for err in errors[:10]:
-            print(f"  {err}")
-        if not parsed:
-            sys.exit(1)
-    print(f"  Parsed {len(parsed)} image entries from CSV")
-
-    # Compute per-image terrain AGL if requested
-    terrain_agls = {}
-    if args.terrain_agl:
-        print("Computing per-image terrain AGL...")
-        terrain_agls = compute_terrain_agl(parsed)
-        print(f"  Computed AGL for {len(terrain_agls)}/{len(parsed)} images")
-
-    # Find matching images in directory
-    image_files = {}
-    for f in os.listdir(args.image_directory):
-        if f.lower().endswith(('.jpg', '.jpeg', '.tif', '.tiff', '.png')):
-            image_files[f] = os.path.join(args.image_directory, f)
-            image_files[f.lower()] = os.path.join(args.image_directory, f)
-
-    matched = 0
-    unmatched = 0
-    failed = 0
-
-    # Set up output directory if specified
-    if args.output_dir:
-        os.makedirs(args.output_dir, exist_ok=True)
-        print(f"Output directory: {args.output_dir}")
-
-    print("\nProcessing images...")
-    for image_name, data in parsed.items():
-        # Try exact match, then case-insensitive
-        src_path = image_files.get(image_name) or image_files.get(image_name.lower())
-        if not src_path:
-            unmatched += 1
-            continue
-
-        # Determine target path
-        if args.output_dir:
-            target_path = os.path.join(args.output_dir, os.path.basename(src_path))
-            shutil.copy2(src_path, target_path)
-        else:
-            target_path = src_path
-
-        # Determine AGL: --agl overrides terrain-agl per-image values
-        if args.agl is not None:
-            agl = args.agl
-        else:
-            agl = terrain_agls.get(image_name)
-
-        yaw = normalize_yaw(data.kappa)
-        pitch = convert_pitch(data.phi)
-        agl_str = f" agl={agl:.1f}m" if agl is not None else ""
-        print(f"  {image_name}: yaw={yaw:.1f}° pitch={pitch:.1f}° alt={data.altitude_asl:.1f}m{agl_str}")
-
-        if write_tags(exiftool_path, target_path, data, agl):
-            matched += 1
-        else:
-            failed += 1
-
-    # Summary
-    print("\nSummary:")
-    print(f"  Modified: {matched}")
-    print(f"  Not found in directory: {unmatched}")
-    if failed:
-        print(f"  Failed: {failed}")
-    print(f"  Total CSV entries: {len(parsed)}")
+    sys.exit(run())
 
 
 if __name__ == '__main__':

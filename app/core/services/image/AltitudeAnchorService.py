@@ -522,8 +522,8 @@ class AltitudeAnchorService:
         from core.services.image.ImageService import ImageService
         svc = ImageService(path, image.get('mask_path', ''),
                            img_array=_DUMMY_IMG,
-                           calculated_bearing=image.get('bearing'),
-                           exif_data=exif_data, xmp_data=xmp_data)
+                           exif_data=exif_data, xmp_data=xmp_data,
+                           **ImageService.pose_kwargs(image))
         # Drop the dummy pixels so FrameGeometry reads image size from EXIF
         # (the anchor never needs pixels -> skip the 20 MP decode cost).
         svc.img_array = None

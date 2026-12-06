@@ -746,3 +746,128 @@ def test_export_zip_copies_the_document_before_the_worker_starts(tmp_path):
     assert seen["snapshot"] is not None
     assert seen["snapshot"] is not parent.xml_service
     assert seen["snapshot"].xml is not parent.xml_service.xml
+
+
+# ---------------------------------------------------------------------------
+# Wingtra geotags travel with the bundle
+# ---------------------------------------------------------------------------
+
+def _native_layout(tmp_path):
+    """Input imagery with its geotags CSV, and a results XML linked to it."""
+    from core.services.XmlService import XmlService
+
+    input_dir = tmp_path / "input"
+    (input_dir / "flight1").mkdir(parents=True)
+    image = input_dir / "flight1" / "DSC00001.JPG"
+    image.write_bytes(b"jpeg")
+    csv_path = input_dir / "flight1" / "geotags.csv"
+    csv_path.write_text("# image name,...\n")
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(
+        f'<data><settings input_dir="{input_dir}" output_dir="{results_dir}" algorithm="X">'
+        f'<options/></settings><images><image path="{image}" hidden="False"/></images></data>')
+    service = XmlService(str(xml_path))
+    service.set_wingtra_geotags([str(csv_path)], "loaded")
+    service.save_xml_file(str(xml_path))
+    return image, csv_path, xml_path, service
+
+
+def test_native_export_bundles_the_geotags_beside_the_images(tmp_path):
+    """The link used to name the operator's absolute path, so the recipient
+    lost the geotags and with them every footprint and AGL."""
+    from core.services.XmlService import XmlService
+
+    image, csv_path, xml_path, live = _native_layout(tmp_path)
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = live
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    images = [{'path': str(image)}]
+    controller._export_native_prepare(images, str(staging))
+    controller._export_native_copy_one(images[0], str(staging))
+    controller._export_native_finalize(str(staging))
+
+    bundled = staging / "images" / "flight1" / "geotags.csv"
+    assert bundled.exists()
+    staged = XmlService(str(staging / "ADIAT_Results" / "ADIAT_Data.xml"))
+    link = staged.get_wingtra_geotags()
+    assert link['status'] == 'loaded'
+    assert link['csv_paths'] == [str(bundled)]
+    assert 'path="../images/flight1/geotags.csv"' in (staging / "ADIAT_Results" / "ADIAT_Data.xml").read_text()
+
+
+def test_native_export_leaves_the_live_xml_alone(tmp_path):
+    """The staging rewrite used to mutate the viewer's own XmlService, so
+    the next save pointed the real results at the deleted staging folder."""
+    image, csv_path, xml_path, live = _native_layout(tmp_path)
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = live
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    images = [{'path': str(image)}]
+    controller._export_native_prepare(images, str(staging))
+    controller._export_native_finalize(str(staging))
+
+    assert live.get_images()[0]['path'] == str(image)
+    assert live.get_wingtra_geotags()['csv_paths'] == [str(csv_path)]
+    assert 'staging' not in xml_path.read_text()
+
+
+def test_results_only_export_bundles_the_geotags(tmp_path):
+    from core.services.XmlService import XmlService
+
+    image, csv_path, xml_path, live = _native_layout(tmp_path)
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    controller._export_results_only(str(staging))
+
+    bundled = staging / "ADIAT_Results" / "geotags" / "geotags.csv"
+    assert bundled.exists()
+    link = XmlService(str(staging / "ADIAT_Results" / "ADIAT_Data.xml")).get_wingtra_geotags()
+    assert link['csv_paths'] == [str(bundled)]
+    # The original is untouched.
+    assert XmlService(str(xml_path)).get_wingtra_geotags()['csv_paths'] == [str(csv_path)]
+
+
+def test_a_missing_geotags_csv_keeps_its_original_link(tmp_path):
+    image, csv_path, xml_path, live = _native_layout(tmp_path)
+    csv_path.unlink()
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    controller._export_results_only(str(staging))
+
+    from core.services.XmlService import XmlService
+    link = XmlService(str(staging / "ADIAT_Results" / "ADIAT_Data.xml")).get_wingtra_geotags()
+    assert link['csv_paths'] == [str(csv_path)]
+    assert not (staging / "ADIAT_Results" / "geotags").exists()
+
+
+def test_declined_geotags_bundle_nothing(tmp_path):
+    image, csv_path, xml_path, live = _native_layout(tmp_path)
+    live.set_wingtra_geotags([], "declined")
+    live.save_xml_file(str(xml_path))
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    controller._export_results_only(str(staging))
+
+    assert not (staging / "ADIAT_Results" / "geotags").exists()

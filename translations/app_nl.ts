@@ -2844,13 +2844,13 @@ Controleer:
     <name>CalTopoExportController</name>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="490"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1331"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1332"/>
         <source>Offline Mode Enabled</source>
         <translation>Offline-modus ingeschakeld</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="492"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1333"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1334"/>
         <source>Offline Only is turned on in Preferences:
 
 • Map tiles will not be retrieved.
@@ -2866,13 +2866,13 @@ Schakel Alleen offline uit om naar CalTopo te exporteren.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="503"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1344"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1345"/>
         <source>Nothing Selected</source>
         <translation>Niets geselecteerd</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="505"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1346"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1347"/>
         <source>Select at least one data type (flagged AOIs, drone/image locations, or coverage area) to export.</source>
         <translation>Selecteer ten minste één gegevenstype (gemarkeerde AOI&apos;s, drone-/afbeeldingslocaties of dekkingsgebied) om te exporteren.</translation>
     </message>
@@ -2988,7 +2988,7 @@ Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - E
 Open uw kaart in het CalTopo-venster voordat u op &apos;Ik ben aangemeld - Gegevens exporteren&apos; klikt.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1646"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1647"/>
         <source>Nothing could be exported to CalTopo.
 
 The reason was written to the log (adiat_logs.txt) and the console.</source>
@@ -2997,12 +2997,12 @@ The reason was written to the log (adiat_logs.txt) and the console.</source>
 De reden is vastgelegd in het logbestand (adiat_logs.txt) en de console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1655"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1656"/>
         <source>Photos uploaded: {uploaded} of {total}.</source>
         <translation>Geüploade foto&apos;s: {uploaded} van {total}.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1663"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1664"/>
         <source>Successfully exported all {total} item(s) to CalTopo.
 
 The items should now be visible on your map.</source>
@@ -3011,7 +3011,7 @@ The items should now be visible on your map.</source>
 De items zouden nu op uw kaart zichtbaar moeten zijn.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1672"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1673"/>
         <source>Exported {created} of {total} item(s) to CalTopo.{photos}
 
 Details for anything that failed were written to the log (adiat_logs.txt) and the console.</source>
@@ -3020,30 +3020,30 @@ Details for anything that failed were written to the log (adiat_logs.txt) and th
 Details over wat is mislukt, staan in het logbestand (adiat_logs.txt) en de console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1661"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1662"/>
         <source>Export Successful</source>
         <translation>Export geslaagd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1670"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1671"/>
         <source>Partial Success</source>
         <translation>Gedeeltelijk geslaagd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1644"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1645"/>
         <source>Export Failed</source>
         <translation>Export mislukt</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="721"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1411"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1606"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1412"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1607"/>
         <source>Export Error</source>
         <translation>Exportfout</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="723"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1608"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1609"/>
         <source>An error occurred during CalTopo export:
 
 {error}</source>
@@ -3052,7 +3052,7 @@ Details over wat is mislukt, staan in het logbestand (adiat_logs.txt) en de cons
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1092"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1093"/>
         <source>Coverage area: {sqkm:.3f} km² ({acres:.2f} acres)
 Area in square meters: {sqm:.0f} m²
 Number of corners: {count}</source>
@@ -3061,12 +3061,12 @@ Gebied in vierkante meter: {sqm:.0f} m²
 Aantal hoeken: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1568"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1569"/>
         <source>Exporting to CalTopo</source>
         <translation>Exporteren naar CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1299"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1300"/>
         <source>Logged Out</source>
         <translation>Afgemeld</translation>
     </message>
@@ -3084,32 +3084,32 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1300"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1301"/>
         <source>Successfully logged out from CalTopo.</source>
         <translation>Succesvol afgemeld bij CalTopo.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1459"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1460"/>
         <source>Loading CalTopo Maps</source>
         <translation>CalTopo-kaarten laden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1462"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1463"/>
         <source>Connecting to CalTopo...</source>
         <translation>Verbinden met CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1463"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1464"/>
         <source>Fetching account data and maps...</source>
         <translation>Accountgegevens en kaarten ophalen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1518"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1519"/>
         <source>Connection Error</source>
         <translation>Verbindingsfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1520"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1521"/>
         <source>An error occurred while connecting to CalTopo API:
 
 {error}</source>
@@ -3119,7 +3119,7 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="698"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1523"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1524"/>
         <source>Authentication Failed</source>
         <translation>Authenticatie mislukt</translation>
     </message>
@@ -3129,7 +3129,7 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
         <translation>Er zijn geen CalTopo-sessiecookies vastgelegd. Meld u aan en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1413"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1414"/>
         <source>An error occurred during CalTopo API export:
 
 {error}</source>
@@ -3138,7 +3138,7 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1525"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1526"/>
         <source>CalTopo did not accept these credentials.
 
 The reason was written to the log (adiat_logs.txt) and the console.
@@ -3151,12 +3151,12 @@ De reden is vastgelegd in het logbestand (adiat_logs.txt) en de console.
 Wilt u uw team-ID, referentie-ID en referentiegeheim opnieuw invoeren?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1571"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1572"/>
         <source>Exporting to CalTopo...</source>
         <translation>Exporteren naar CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1572"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1573"/>
         <source>Preparing data and exporting...</source>
         <translation>Gegevens voorbereiden en exporteren...</translation>
     </message>
@@ -5211,32 +5211,32 @@ Flag AOIs in the viewer, or check &apos;Include images without flagged AOIs&apos
         <translation>Coördinaten: {lat}, {lon}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="505"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="503"/>
         <source>No bearing info available</source>
         <translation>Geen koersinformatie beschikbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="527"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="525"/>
         <source>North-Oriented View (Rotated {angle:.1f}°)</source>
         <translation>Noord-georiënteerde weergave (gedraaid {angle:.1f}°)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="562"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="560"/>
         <source>Original bearing: {bearing:.1f}° | Rotation applied: {rotation:.1f}°</source>
         <translation>Oorspronkelijke koers: {bearing:.1f}° | Toegepaste rotatie: {rotation:.1f}°</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="572"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="570"/>
         <source>↑ NORTH</source>
         <translation>↑ NOORD</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="581"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="579"/>
         <source>Close</source>
         <translation>Sluiten</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="592"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="590"/>
         <source>Error: {error}</source>
         <translation>Fout: {error}</translation>
     </message>
@@ -6656,57 +6656,57 @@ Wilt u doorgaan?</translation>
 <context>
     <name>GPSMapController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="145"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="147"/>
         <source>No GPS data found in images</source>
         <translation>Geen GPS-gegevens gevonden in afbeeldingen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="243"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="245"/>
         <source>Downloading tiles is disabled in Offline Only mode</source>
         <translation>Tegels downloaden is uitgeschakeld in de modus alleen offline</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="334"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="336"/>
         <source>Your local USGS 3DEP tiles only partially cover this mission.</source>
         <translation>Uw lokale USGS 3DEP-tegels dekken deze missie slechts gedeeltelijk.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="337"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="339"/>
         <source>Your local USGS 3DEP tiles do not cover this mission.</source>
         <translation>Uw lokale USGS 3DEP-tegels dekken deze missie niet.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="341"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="343"/>
         <source>Local Elevation Coverage</source>
         <translation>Dekking lokale hoogtegegevens</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="343"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="345"/>
         <source>Frames outside the local tiles will use online AWS Terrain Tiles (~30 m) elevation instead. You can download 1 m tiles for this area first, or continue with the fallback.</source>
         <translation>Frames buiten de lokale tegels gebruiken in plaats daarvan online AWS Terrain Tiles-hoogte (~30 m). U kunt eerst 1 m-tegels voor dit gebied downloaden of doorgaan met de fallback.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="346"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="348"/>
         <source>Download Tiles...</source>
         <translation>Tegels downloaden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="348"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="350"/>
         <source>Continue</source>
         <translation>Doorgaan</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="396"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="398"/>
         <source>The tile downloader is unavailable</source>
         <translation>De tegeldownloader is niet beschikbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="444"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="446"/>
         <source>Download Canopy Data?</source>
         <translation>Kroongegevens downloaden?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="448"/>
         <source>No canopy-height data is configured for this mission.
 
 Download elevation and canopy tiles for this area now so the canopy overlay and terrain-aware detection coverage can use them?
@@ -6719,146 +6719,146 @@ Nu hoogte- en kroontegels voor dit gebied downloaden zodat de kroonoverlay en de
 Hiermee wordt Meta/WRI-kroonhoogte (1 m) gedownload en ingesteld als bron voor kroongegevens, waarbij een eventuele LANDFIRE-selectie wordt vervangen (LANDFIRE-tegels moeten handmatig worden toegevoegd).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="455"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="457"/>
         <source>Don&apos;t ask again</source>
         <translation>Niet meer vragen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="712"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="720"/>
         <source>Not covered — no looks</source>
         <translation>Niet gedekt — geen waarnemingen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="721"/>
         <source>Terrain occlusion</source>
         <translation>Terreinocclusie</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="714"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="722"/>
         <source>Canopy</source>
         <translation>Boomkroon</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="715"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="723"/>
         <source>Image resolution (GSD)</source>
         <translation>Beeldresolutie (GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="716"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="724"/>
         <source>None</source>
         <translation>Geen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="726"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="745"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="753"/>
         <source>Altitude basis: reported ATO (approximate over terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="962"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="970"/>
         <source>Building canopy overlay...</source>
         <translation>Kroonoverlay wordt gemaakt...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="994"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1002"/>
         <source>No canopy data covers this area</source>
         <translation>Geen kroongegevens dekken dit gebied</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1063"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1071"/>
         <source>Limiting factor: {factor}</source>
         <translation>Beperkende factor: {factor}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1102"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1115"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1110"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1123"/>
         <source>Image {n}</source>
         <translation>Afbeelding {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1103"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1118"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1111"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1126"/>
         <source>View {name}</source>
         <translation>Weergave {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1501"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1508"/>
         <source>Update AOI Location?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1502"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1509"/>
         <source>Move this AOI to {lat:.6f}, {lon:.6f}?
 
 That is {dist:.1f} m from its previous position. The corrected location is saved with the results and used for exports.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1516"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1523"/>
         <source>AOI location updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1526"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1533"/>
         <source>AOI location reset to the computed estimate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1075"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1083"/>
         <source>Find location in images</source>
         <translation>Locatie in afbeeldingen zoeken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="232"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="234"/>
         <source>EAC overlay cleared — the elevation/canopy source changed. Recalculate to refresh it.</source>
         <translation>EAC-overlay gewist — de hoogte-/bladerdakbron is gewijzigd. Herbereken om te vernieuwen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="274"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="276"/>
         <source>Calculate EAC?</source>
         <translation>EAC berekenen?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="275"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="277"/>
         <source>Coverage data is ready. Calculate the Estimated Area Coverage (EAC) heatmap for this mission now? (May take several minutes.)</source>
         <translation>De dekkingsgegevens zijn gereed. Nu de heatmap voor Geschatte Gebiedsdekking (EAC) voor deze missie berekenen? (Kan enkele minuten duren.)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="377"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="379"/>
         <source>EAC calculation is unavailable</source>
         <translation>EAC-berekening is niet beschikbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1060"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1068"/>
         <source>EAC: {eac}% (beta)   Looks: {looks}</source>
         <translation>EAC: {eac}% (beta)   Waarnemingen: {looks}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1122"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1130"/>
         <source>{name} (no flagged AOIs)</source>
         <translation>{name} (geen gemarkeerde AOI&apos;s)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1266"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1274"/>
         <source>GPS coordinate not in any images</source>
         <translation>GPS-coördinaat in geen enkele afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="736"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="744"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="738"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="746"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="739"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="747"/>
         <source>Altitude basis: takeoff elevation {elev}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7023,95 +7023,95 @@ De kaart blijft werken met gecachete tegels waar beschikbaar.</translation>
 <context>
     <name>GPSMapView</name>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1063"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1064"/>
         <source>
 {count} images at this location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1701"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1711"/>
         <source>{count} AOIs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1706"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1716"/>
         <source> (hidden)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1749"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1759"/>
         <source>Copy Data</source>
         <translation>Gegevens kopiëren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1753"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1763"/>
         <source>Reset to estimated position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1913"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1923"/>
         <source>Position corrected by user</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1914"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1924"/>
         <source>Drag to correct the location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2029"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2039"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2031"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2041"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2075"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2085"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2282"/>
         <source>Image FOV</source>
         <translation>Gezichtsveld afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2075"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2085"/>
         <source>Projection: User-aligned</source>
         <translation>Projectie: door gebruiker uitgelijnd</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2275"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2283"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation>Afmetingen: {width}x{height} pixels</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2277"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2285"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation>Gronddekking: {width} x {height}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2280"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2288"/>
         <source>GSD: {gsd} cm/px</source>
         <translation>GSD: {gsd} cm/px</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2281"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2289"/>
         <source>Bearing: {bearing}°</source>
         <translation>Koers: {bearing}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2302"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2310"/>
         <source>Projection: Raycast</source>
         <translation>Projectie: raycast</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2421"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2532"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2429"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2540"/>
         <source>Zoom FOV</source>
         <translation>Zoom-gezichtsveld</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2535"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2543"/>
         <source>Ground</source>
         <translation>Grond</translation>
     </message>
@@ -8965,264 +8965,259 @@ Kan schaduwen of donkere onbedoelde objecten detecteren.</translation>
         <translation>Shift + W</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
-        <source>Load a Wingtra geotags CSV (camera orientation and altitude for Wingtra imagery). A CSV beside the source images is offered automatically when the results open</source>
-        <translation>Een Wingtra-geotags-CSV laden (camerastand en hoogte voor Wingtra-beelden). Een CSV naast de bronafbeeldingen wordt automatisch aangeboden wanneer de resultaten worden geopend</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
         <source>Ctrl + H</source>
         <translation>Ctrl + H</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
         <source>Open image adjustments dialog</source>
         <translation>Venster voor afbeeldingsaanpassingen openen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
         <source>Ctrl + M</source>
         <translation>Ctrl + M</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
         <source>Open measure tool</source>
         <translation>Meetgereedschap openen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
         <source>Ctrl + P</source>
         <translation>Ctrl + P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
         <source>Open person size reference tool (requires GSD)</source>
         <translation>Hulpmiddel voor persoonsgrootte openen (vereist GSD)</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="136"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
         <source>Scroll Wheel</source>
         <translation>Scrollwiel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
         <source>Zoom in/out on image</source>
         <translation>In-/uitzoomen op de afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="293"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="294"/>
         <source>View &amp; Analysis Controls</source>
         <translation>Weergave en analyse</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="295"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="296"/>
         <source>Gallery Mode</source>
         <translation>Galerijmodus</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="296"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
         <source>Toggle Gallery layout (same as G key) to browse all AOIs in a grid.</source>
         <translation>Galerijweergave aan/uit (zelfde als toets G) om alle AOI&apos;s in een raster te bekijken.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="335"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="298"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
         <source>Show AOIs</source>
         <translation>AOI&apos;s tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="298"/>
         <source>Show or hide AOI circles in the viewer.</source>
         <translation>AOI-cirkels in de viewer tonen of verbergen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="298"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="299"/>
         <source>Show POIs</source>
         <translation>POI&apos;s tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="299"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
         <source>Highlight pixels of interest on the main image (same as H key).</source>
         <translation>Interessante pixels in de hoofdafbeelding markeren (zelfde als toets H).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="301"/>
         <source>GPS Map</source>
         <translation>GPS-kaart</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="301"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="302"/>
         <source>Open the interactive GPS map window to visualize image locations.</source>
         <translation>Het interactieve GPS-kaartvenster openen om de locaties van de afbeeldingen te bekijken.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="302"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="303"/>
         <source>North View</source>
         <translation>Noordweergave</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="303"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="304"/>
         <source>View the image rotated to true north based on drone heading (same as R key).</source>
         <translation>De afbeelding gedraaid naar het geografische noorden bekijken op basis van de koers van de drone (zelfde als toets R).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="304"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="305"/>
         <source>Magnify</source>
         <translation>Vergrootglas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="305"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="306"/>
         <source>Toggle the magnifying glass to inspect fine details at the cursor.</source>
         <translation>Vergrootglas aan/uit om fijne details onder de cursor te bekijken.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="306"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
         <source>Adjustments</source>
         <translation>Aanpassingen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="308"/>
         <source>Open the image adjustments dialog (exposure, highlights, shadows, clarity).</source>
         <translation>Het venster voor afbeeldingsaanpassingen openen (belichting, hooglichten, schaduwen, helderheid).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="308"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="309"/>
         <source>Measure</source>
         <translation>Meten</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="308"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="309"/>
         <source>Open the measurement tool for distance measurements.</source>
         <translation>Het meetgereedschap openen om afstanden te meten.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="309"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="310"/>
         <source>Person Size Reference</source>
         <translation>Referentie voor persoonsgrootte</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="310"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="311"/>
         <source>Drop a draggable, to-scale person silhouette on the image (standing/sitting/recumbent at adult/child/infant sizes). Requires GSD; disabled when GSD is unavailable.</source>
         <translation>Een versleepbaar, op schaal getekend silhouet van een persoon op de afbeelding plaatsen (staand/zittend/liggend, in volwassen-/kind-/babyformaat). Vereist GSD; uitgeschakeld als er geen GSD is.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="313"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="314"/>
         <source>Export &amp; Sharing</source>
         <translation>Exporteren en delen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="315"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="316"/>
         <source>Map Export</source>
         <translation>Kaartexport</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="316"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
         <source>Open the export dialog to generate KML files or upload directly to CalTopo.</source>
         <translation>Het exportvenster openen om KML-bestanden te maken of rechtstreeks naar CalTopo te uploaden.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
         <source>PDF Export</source>
         <translation>PDF-export</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
         <source>Create a PDF report with AOIs, comments, and imagery.</source>
         <translation>Een PDF-rapport maken met AOI&apos;s, opmerkingen en beelden.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="319"/>
         <source>ZIP Export</source>
         <translation>Zip-export</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="319"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="320"/>
         <source>Export images, AOI cutouts, and metadata as a ZIP archive.</source>
         <translation>Afbeeldingen, AOI-uitsneden en metadata exporteren als zip-archief.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="321"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="322"/>
         <source>Navigation &amp; Filtering</source>
         <translation>Navigatie en filteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="323"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="324"/>
         <source>Previous Image</source>
         <translation>Vorige afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="324"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
         <source>Navigate to the previous image (respects Skip Hidden).</source>
         <translation>Naar de vorige afbeelding gaan (houdt rekening met Verborgen overslaan).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
         <source>Next Image</source>
         <translation>Volgende afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
         <source>Navigate to the next image (respects Skip Hidden).</source>
         <translation>Naar de volgende afbeelding gaan (houdt rekening met Verborgen overslaan).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
         <source>Filter AOIs</source>
         <translation>AOI&apos;s filteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="328"/>
         <source>Open the AOI filter dialog to show only AOIs that match specific criteria.</source>
         <translation>Het AOI-filtervenster openen om alleen AOI&apos;s te tonen die aan bepaalde criteria voldoen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
         <source>Show Overlay</source>
         <translation>Overlay tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
         <source>Display compass, scale bar, and north arrow overlay on image</source>
         <translation>Kompas, schaalbalk en noordpijl over de afbeelding tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
         <source>Highlight Pixels</source>
         <translation>Pixels markeren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="335"/>
         <source>Toggle drawing the highlight of pixels of interest (same as H key)</source>
         <translation>Markering van interessante pixels aan/uit (zelfde als toets H)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="335"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
         <source>Display Areas of Interest (AOIs) circles on the image</source>
         <translation>Cirkels van interessegebieden (AOI&apos;s) op de afbeelding tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
         <source>Skip Hidden</source>
         <translation>Verborgen overslaan</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
         <source>Skip hidden images when navigating with arrow keys</source>
         <translation>Verborgen afbeeldingen overslaan bij navigeren met de pijltoetsen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="338"/>
         <source>Hide Image Toggle</source>
         <translation>Afbeelding verbergen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="338"/>
         <source>Toggle current image hidden/visible state</source>
         <translation>Huidige afbeelding wisselen tussen verborgen en zichtbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="341"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="342"/>
         <source>Main Image Area</source>
         <translation>Hoofdafbeelding</translation>
     </message>
@@ -9244,7 +9239,7 @@ Kan schaduwen of donkere onbedoelde objecten detecteren.</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="142"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="347"/>
         <source>Right Click</source>
         <translation>Rechterklik</translation>
     </message>
@@ -9354,257 +9349,262 @@ Kan schaduwen of donkere onbedoelde objecten detecteren.</translation>
         <translation>Beide bedieningsschema&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="343"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
+        <source>Load a Wingtra geotags CSV (each photo&apos;s heading, tilt and altitude for Wingtra imagery). CSVs beside the source images are offered automatically when the results open. Once geotags are loaded, Shift + W loads another flight&apos;s CSV or removes them</source>
+        <translation>Een Wingtra-geotags-CSV laden (koers, kanteling en hoogte van elke foto voor Wingtra-beelden). CSV&apos;s naast de bronafbeeldingen worden automatisch aangeboden wanneer de resultaten worden geopend. Zodra er geotags zijn geladen, laadt Shift + W de CSV van een andere vlucht of verwijdert het de geotags</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="344"/>
         <source>AOI Thumbnail Panel</source>
         <translation>Paneel met AOI-miniaturen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="345"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
         <source>Left Click</source>
         <translation>Linkerklik</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="345"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
         <source>Jump to that image</source>
         <translation>Naar die afbeelding springen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="347"/>
         <source>Copy AOI Data (GPS coordinates, color, etc) to clipboard</source>
         <translation>AOI-gegevens (GPS-coördinaten, kleur, enz.) naar het klembord kopiëren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="351"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="352"/>
         <source>⬍ Sort Button</source>
         <translation>⬍ Sorteerknop</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="352"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="353"/>
         <source>Sort AOIs by various criteria (color, size, and distance). &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; places AOIs that look alike and are close together on the ground next to each other; pick it again to change its distance and similarity</source>
         <translation>AOI&apos;s sorteren op verschillende criteria (kleur, grootte en afstand). &lt;b&gt;Vergelijkbaar en dichtbij (groepen)&lt;/b&gt; zet AOI&apos;s die op elkaar lijken en op de grond dicht bij elkaar liggen naast elkaar; kies het opnieuw om de afstand en gelijkenis te wijzigen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
         <source>⊙ Filter Button</source>
         <translation>⊙ Filterknop</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
         <source>Filter AOIs by status (flagged, color, and size range)</source>
         <translation>AOI&apos;s filteren op status (gemarkeerd, kleur en groottebereik)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
         <source>AOI List Item Click</source>
         <translation>Klikken op een item in de AOI-lijst</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
         <source>Select and view that AOI in the main image</source>
         <translation>Die AOI selecteren en in de hoofdafbeelding tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="361"/>
         <source>GPS Coordinates Link</source>
         <translation>Link met GPS-coördinaten</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="361"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="362"/>
         <source>Click on GPS coordinates in status bar to:</source>
         <translation>Klik op de GPS-coördinaten in de statusbalk om:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="362"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="363"/>
         <source>Copy coordinates to clipboard</source>
         <translation>de coördinaten naar het klembord te kopiëren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="363"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="364"/>
         <source>Open in Google Maps</source>
         <translation>ze te openen in Google Maps</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="364"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="365"/>
         <source>Open in CalTopo</source>
         <translation>ze te openen in CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="365"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="366"/>
         <source>Show on GPS map</source>
         <translation>ze op de GPS-kaart te tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="367"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="368"/>
         <source>Jump To Field</source>
         <translation>Veld Springen naar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="367"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="368"/>
         <source>Enter image number and press Enter to jump directly to that image</source>
         <translation>Voer het afbeeldingsnummer in en druk op Enter om direct naar die afbeelding te springen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="368"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="369"/>
         <source>Previous/Next Buttons</source>
         <translation>Knoppen Vorige/Volgende</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="369"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="370"/>
         <source>Navigate to previous/next image (respects “Skip Hidden” setting)</source>
         <translation>Naar de vorige/volgende afbeelding gaan (houdt rekening met de instelling “Verborgen overslaan”)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="373"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="374"/>
         <source>&lt;b&gt;Altitude:&lt;/b&gt; The drone&apos;s altitude, followed by the reference plane it is measured from (&lt;b&gt;ATO&lt;/b&gt; or &lt;b&gt;AGL&lt;/b&gt;). ADIAT distinguishes three reference planes and never labels one as another:</source>
         <translation>&lt;b&gt;Hoogte:&lt;/b&gt; de hoogte van de drone, gevolgd door het referentievlak waarvan deze wordt gemeten (&lt;b&gt;ATO&lt;/b&gt; of &lt;b&gt;AGL&lt;/b&gt;). ADIAT onderscheidt drie referentievlakken en geeft het ene nooit het label van het andere:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="377"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="378"/>
         <source>&lt;b&gt;ATO&lt;/b&gt; (above takeoff) &amp;mdash; height above the point the drone took off from. This is what a DJI image records, and it does not change when the terrain below the aircraft rises.</source>
         <translation>&lt;b&gt;ATO&lt;/b&gt; (boven het opstijgpunt) &amp;mdash; hoogte boven het punt waar de drone is opgestegen. Dit legt een DJI-afbeelding vast, en het verandert niet wanneer het terrein onder het toestel stijgt.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="380"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="381"/>
         <source>&lt;b&gt;AGL&lt;/b&gt; (above ground level) &amp;mdash; height above the terrain directly beneath the aircraft. Equal to ATO over flat ground, and different from it by the full terrain change everywhere else. ADIAT derives this from a DEM for live telemetry and for WALDO-processed imagery.</source>
         <translation>&lt;b&gt;AGL&lt;/b&gt; (boven maaiveld) &amp;mdash; hoogte boven het terrein recht onder het toestel. Gelijk aan ATO boven vlak terrein, en elders daarvan verschillend met het volledige hoogteverschil van het terrein. ADIAT leidt dit af uit een DEM voor live telemetrie en voor met WALDO verwerkte beelden.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="384"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="385"/>
         <source>&lt;b&gt;MSL&lt;/b&gt; (mean sea level) &amp;mdash; height above sea level, used for comparing against maps and other aircraft.</source>
         <translation>&lt;b&gt;MSL&lt;/b&gt; (gemiddeld zeeniveau) &amp;mdash; hoogte boven zeeniveau, gebruikt om te vergelijken met kaarten en andere luchtvaartuigen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="387"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="388"/>
         <source>Exports spell out which plane a number is measured from, and the live telemetry overlay shows all three with a tooltip naming where its AGL came from.</source>
         <translation>Exports vermelden voluit van welk vlak een getal is gemeten, en de overlay met live telemetrie toont alle drie met een tooltip die aangeeft waar de AGL vandaan komt.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="391"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="392"/>
         <source>The bottom status bar displays:</source>
         <translation>De statusbalk onderaan toont:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="393"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="394"/>
         <source>&lt;b&gt;GPS Coordinates:&lt;/b&gt; Latitude and longitude of current image (clickable)</source>
         <translation>&lt;b&gt;GPS-coördinaten:&lt;/b&gt; breedte- en lengtegraad van de huidige afbeelding (klikbaar)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="395"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="396"/>
         <source>&lt;b&gt;Estimated Average GSD:&lt;/b&gt; The estimated Ground Sampling Distance (cm/px) calculated from the drone&apos;s relative altitude. WARNING, may not be accurate</source>
         <translation>&lt;b&gt;Geschatte gemiddelde GSD:&lt;/b&gt; de geschatte grondbemonsteringsafstand (cm/px), berekend uit de relatieve hoogte van de drone. LET OP: mogelijk niet nauwkeurig</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="397"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="398"/>
         <source>&lt;b&gt;Color Values:&lt;/b&gt; The RGB, HSV, or temperature pixel value at the current cursor position</source>
         <translation>&lt;b&gt;Kleurwaarden:&lt;/b&gt; de RGB-, HSV- of temperatuurwaarde van de pixel onder de cursor</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="399"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="400"/>
         <source>&lt;b&gt;Drone Orientation:&lt;/b&gt; Drone bearing angle</source>
         <translation>&lt;b&gt;Oriëntatie van de drone:&lt;/b&gt; koershoek van de drone</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="404"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="405"/>
         <source>Use &lt;b&gt;Shift+F&lt;/b&gt; to quickly select AOIs without clicking on them precisely</source>
         <translation>Gebruik &lt;b&gt;Shift+F&lt;/b&gt; om AOI&apos;s snel te selecteren zonder er precies op te hoeven klikken</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="405"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="406"/>
         <source>Press &lt;b&gt;F&lt;/b&gt; to flag important AOIs for quick filtering later</source>
         <translation>Druk op &lt;b&gt;F&lt;/b&gt; om belangrijke AOI&apos;s te markeren, zodat u ze later snel kunt filteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="406"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="407"/>
         <source>Use the &lt;b&gt;magnifying glass&lt;/b&gt; to inspect fine details without zooming the entire view</source>
         <translation>Gebruik het &lt;b&gt;vergrootglas&lt;/b&gt; om fijne details te bekijken zonder de hele weergave in te zoomen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="407"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="408"/>
         <source>Left-click an AOI&apos;s document icon to add &lt;b&gt;comments&lt;/b&gt; for that AOI. Comments are exported in reports and CalTopo markers</source>
         <translation>Klik met de linkermuisknop op het documentpictogram van een AOI om &lt;b&gt;opmerkingen&lt;/b&gt; bij die AOI toe te voegen. Opmerkingen worden geëxporteerd in rapporten en CalTopo-markeringen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="409"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="410"/>
         <source>The &lt;b&gt;measure tool&lt;/b&gt; uses the estimated GSD for calculating measurements. WARNING it may not be accurate</source>
         <translation>Het &lt;b&gt;meetgereedschap&lt;/b&gt; gebruikt de geschatte GSD om metingen te berekenen. LET OP: mogelijk niet nauwkeurig</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="411"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="412"/>
         <source>Press &lt;b&gt;M&lt;/b&gt; to open the GPS map and see the spatial distribution of all images and selected AOI</source>
         <translation>Druk op &lt;b&gt;M&lt;/b&gt; om de GPS-kaart te openen en de ruimtelijke spreiding van alle afbeeldingen en de geselecteerde AOI te zien</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="413"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="414"/>
         <source>Press &lt;b&gt;R&lt;/b&gt; to view images oriented to true north based on drone heading</source>
         <translation>Druk op &lt;b&gt;R&lt;/b&gt; om afbeeldingen naar het geografische noorden gericht te bekijken op basis van de koers van de drone</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="414"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="415"/>
         <source>Press &lt;b&gt;Z&lt;/b&gt; to track a selected AOI across neighboring images - useful for verifying if a detection appears in multiple overlapping shots</source>
         <translation>Druk op &lt;b&gt;Z&lt;/b&gt; om een geselecteerde AOI in naburige afbeeldingen te volgen - handig om te controleren of een detectie in meerdere overlappende opnamen voorkomt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="416"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="417"/>
         <source>Press &lt;b&gt;Shift+Z&lt;/b&gt; (or right-click an AOI thumbnail and choose &lt;b&gt;Find Similar AOIs&lt;/b&gt;) to rank all other AOIs by visual similarity - useful for finding other detections of the same object or material</source>
         <translation>Druk op &lt;b&gt;Shift+Z&lt;/b&gt; (of klik met de rechtermuisknop op een AOI-miniatuur en kies &lt;b&gt;Vergelijkbare AOI&apos;s zoeken&lt;/b&gt;) om alle andere AOI&apos;s op visuele gelijkenis te rangschikken - handig om andere detecties van hetzelfde object of materiaal te vinden</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="419"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="420"/>
         <source>Sort by &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; to review repeat detections of the same object (or the same kind of false positive) together</source>
         <translation>Sorteer op &lt;b&gt;Vergelijkbaar en dichtbij (groepen)&lt;/b&gt; om herhaalde detecties van hetzelfde object (of hetzelfde soort fout-positief) samen te beoordelen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="421"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="422"/>
         <source>In the similar-AOI results, &lt;b&gt;check thumbnails&lt;/b&gt; to select them, then use &lt;b&gt;Flag&lt;/b&gt;, &lt;b&gt;Unflag&lt;/b&gt;, or &lt;b&gt;Comment&lt;/b&gt; to update all checked AOIs at once</source>
         <translation>Vink in de resultaten met vergelijkbare AOI&apos;s &lt;b&gt;miniaturen aan&lt;/b&gt; om ze te selecteren en gebruik daarna &lt;b&gt;Markeren&lt;/b&gt;, &lt;b&gt;Markering verwijderen&lt;/b&gt; of &lt;b&gt;Opmerking&lt;/b&gt; om alle aangevinkte AOI&apos;s in één keer bij te werken</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="423"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="424"/>
         <source>When the same object shows up in several images, flag the best view and mark the others as &lt;b&gt;duplicates&lt;/b&gt;: press &lt;b&gt;D&lt;/b&gt; on each one, or use &lt;b&gt;Mark Duplicate&lt;/b&gt; in the Shift+Z results. Duplicates show a purple flag and “#46 &amp;rarr; #12” on their number. Reports list the object once, at the flagged AOI&apos;s position, with “Also seen in” naming every duplicate&apos;s image and AOI number. Check &lt;b&gt;Hide Duplicate AOIs&lt;/b&gt; in the filter to show only the originals</source>
         <translation>Wanneer hetzelfde object in meerdere afbeeldingen voorkomt, markeer dan de beste weergave en merk de andere aan als &lt;b&gt;duplicaten&lt;/b&gt;: druk op &lt;b&gt;D&lt;/b&gt; bij elk ervan, of gebruik &lt;b&gt;Als duplicaat aanmerken&lt;/b&gt; in de resultaten van Shift+Z. Duplicaten tonen een paarse vlag en “#46 &amp;rarr; #12” bij hun nummer. Rapporten vermelden het object één keer, op de positie van de gemarkeerde AOI, met “Ook gezien in” met de afbeelding en het AOI-nummer van elk duplicaat. Vink &lt;b&gt;Dubbele AOI&apos;s verbergen&lt;/b&gt; aan in het filter om alleen de originelen te tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="432"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="433"/>
         <source>ADIAT Image Viewer Help</source>
         <translation>Help bij de afbeeldingsviewer van ADIAT</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="433"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="434"/>
         <source>⌨️ Keyboard Shortcuts</source>
         <translation>⌨️ Sneltoetsen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="434"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="435"/>
         <source>Toolbar Buttons</source>
         <translation>Knoppen op de werkbalk</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="435"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="436"/>
         <source>⚙️ Toggles and Checkboxes</source>
         <translation>⚙️ Schakelaars en selectievakjes</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="436"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="437"/>
         <source>🖱️ Mouse Controls</source>
         <translation>🖱️ Muisbediening</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="437"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="438"/>
         <source>🎯 AOI Management</source>
         <translation>🎯 AOI-beheer</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="438"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="439"/>
         <source>📍 GPS and Navigation</source>
         <translation>📍 GPS en navigatie</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="439"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="440"/>
         <source>📊 Status Bar Information</source>
         <translation>📊 Informatie in de statusbalk</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="440"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="441"/>
         <source>💡 Tips</source>
         <translation>💡 Tips</translation>
     </message>
@@ -10021,43 +10021,43 @@ li.checked::marker { content: &quot;\2612&quot;; }
 <context>
     <name>ImageLoadController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="116"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="115"/>
         <source>Image file not found: {name}</source>
         <translation>Afbeeldingsbestand niet gevonden: {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="154"/>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="244"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="153"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="243"/>
         <source>(Image {current} of {total})</source>
         <translation>(Afbeelding {current} van {total})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="240"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="239"/>
         <source>{name} (file not available)</source>
         <translation>{name} (bestand niet beschikbaar)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="286"/>
         <source>Local terrain data</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="289"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="288"/>
         <source>{provider} is not answering and no fallback terrain is available — some calculations assume flat terrain. Check the terrain settings in Preferences.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="295"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="294"/>
         <source>{provider} is not answering — using ~30 m global terrain data instead. Check the terrain settings in Preferences.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="343"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="341"/>
         <source>Image file is no longer available: {name}</source>
         <translation>Afbeeldingsbestand is niet meer beschikbaar: {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="711"/>
         <source>Error Loading Image</source>
         <translation>Fout bij laden van afbeelding</translation>
     </message>
@@ -17317,113 +17317,113 @@ Flag at least one AOI in the viewer before using Plan Verification.</source>
 Markeer ten minste één AOI in de viewer voordat u Plan-verificatie gebruikt.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="212"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="218"/>
         <source>No Team Selected</source>
         <translation>Geen team geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="213"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="219"/>
         <source>Select a target team (or &apos;Unassigned&apos;) in the list first.</source>
         <translation>Selecteer eerst een doelteam (of &apos;Niet toegewezen&apos;) in de lijst.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="221"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="227"/>
         <source>No AOIs Selected</source>
         <translation>Geen AOI&apos;s geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="223"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="229"/>
         <source>Select one or more AOIs on the map first.
 Click on markers, or use Rectangle Select for area selection.</source>
         <translation>Selecteer eerst een of meer AOI&apos;s op de kaart.
 Klik op markeringen of gebruik Rechthoek selecteren voor gebiedsselectie.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="302"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="308"/>
         <source>No AOIs</source>
         <translation>Geen AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="303"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="309"/>
         <source>Team &apos;{name}&apos; has no assigned AOIs.</source>
         <translation>Team &apos;{name}&apos; heeft geen toegewezen AOI&apos;s.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="314"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="320"/>
         <source>Save Team PDF</source>
         <translation>Team-PDF opslaan</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="316"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="322"/>
         <source>PDF files (*.pdf)</source>
         <translation>PDF-bestanden (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="328"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="334"/>
         <source>Select Export Folder</source>
         <translation>Exportmap selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="338"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="344"/>
         <source>Exporting Team PDFs</source>
         <translation>Team-PDF&apos;s exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="356"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="362"/>
         <source>Generating PDF for {name}...</source>
         <translation>PDF genereren voor {name}...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="367"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="373"/>
         <source>Generating master summary...</source>
         <translation>Hoofdsamenvatting genereren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="375"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="381"/>
         <source>Export complete</source>
         <translation>Export voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="382"/>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="388"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="434"/>
         <source>Export Error</source>
         <translation>Exportfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="383"/>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="429"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="389"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="435"/>
         <source>PDF generation failed: {error}</source>
         <translation>PDF-generatie mislukt: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="391"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="397"/>
         <source>Export Complete</source>
         <translation>Export voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="392"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="398"/>
         <source>Team PDFs saved to:
 {folder}</source>
         <translation>Team-PDF&apos;s opgeslagen in:
 {folder}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="408"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="414"/>
         <source>Generating PDF Report</source>
         <translation>PDF-rapport genereren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="416"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="422"/>
         <source>Done</source>
         <translation>Gereed</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="420"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="426"/>
         <source>Success</source>
         <translation>Geslaagd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="421"/>
+        <location filename="../app/core/controllers/images/viewer/TeamPlanningController.py" line="427"/>
         <source>PDF report generated successfully!</source>
         <translation>PDF-rapport succesvol gegenereerd!</translation>
     </message>
@@ -18722,23 +18722,23 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
 <context>
     <name>UnifiedMapExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="445"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="444"/>
         <source>No Data Selected</source>
         <translation>Geen gegevens geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="445"/>
         <source>Please select at least one type of data to export.</source>
         <translation>Selecteer ten minste één type gegevens om te exporteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="476"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="475"/>
         <source>Select folder for EAC files</source>
         <translation>Map voor EAC-bestanden selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="484"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="591"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="483"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="590"/>
         <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="892"/>
         <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="930"/>
         <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="975"/>
@@ -18746,24 +18746,24 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation>Exportfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="485"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="484"/>
         <source>An error occurred during export:
 {error}</source>
         <translation>Er is een fout opgetreden tijdens de export:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="503"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="502"/>
         <source>Save Map Export</source>
         <translation>Kaartexport opslaan</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="505"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="504"/>
         <source>KML files (*.kml);;KMZ files (*.kmz)</source>
         <translation>KML-bestanden (*.kml);;KMZ-bestanden (*.kmz)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="592"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="591"/>
         <source>Failed to export to KML:
 {error}</source>
         <translation>Exporteren naar KML mislukt:
@@ -19517,13 +19517,13 @@ Indien uitgeschakeld, wordt de originele onbewerkte afbeelding getoond.
 Gebruik om de originele afbeelding met detectieresultaten te vergelijken.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="580"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="581"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="205"/>
         <source>Show Overlay</source>
         <translation>Overlay tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1534"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1536"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -19541,7 +19541,7 @@ Toont alle AOI&apos;s van alle afbeeldingen in een rasterweergave</translation>
         <translation>AOI&apos;s tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1555"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1557"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Histogram openen</translation>
@@ -19589,7 +19589,7 @@ Toont alle AOI&apos;s van alle afbeeldingen in een rasterweergave</translation>
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2542"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2544"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Referentie voor persoonsgrootte (Ctrl+P)</translation>
@@ -19789,32 +19789,32 @@ Pick Color or Similar &amp; Nearby again to change its settings.</source>
         <translation>Openen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="166"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="167"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Geautomatiseerd drone-beeldanalyse-instrument v{version} - Gesponsord door TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="179"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="180"/>
         <source>Reading result file...</source>
         <translation>Resultaatbestand lezen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="208"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="209"/>
         <source>Checking image dimensions ({n} images)...</source>
         <translation>Afbeeldingsafmetingen controleren ({n} afbeeldingen)...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="218"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="219"/>
         <source>Validating image paths...</source>
         <translation>Afbeeldingspaden valideren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="225"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="226"/>
         <source>Load Results Failed</source>
         <translation>Laden van resultaten mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="226"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="227"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -19823,60 +19823,60 @@ The viewer will now close.</source>
 De viewer wordt nu gesloten.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="239"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="240"/>
         <source>Scanning source folder for full flight...</source>
         <translation>Bronmap scannen op volledige vlucht...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="255"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="256"/>
         <source>Initialising controllers...</source>
         <translation>Controllers initialiseren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1473"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1952"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1475"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1954"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Verborgen overslaan ({count}) </translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="296"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="297"/>
         <source>Loading detection results from {n} images...</source>
         <translation>Detectieresultaten van {n} afbeeldingen laden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="347"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="348"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Afbeeldingsmetagegevens en -informatie.
 Klik op GPS-coördinaten om te kopiëren, delen of te openen in kaarttoepassingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="388"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="389"/>
         <source>Loading first image...</source>
         <translation>Eerste afbeelding laden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="403"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="404"/>
         <source>Preparing thumbnails...</source>
         <translation>Miniaturen voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="802"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="803"/>
         <source>No Dataset</source>
         <translation>Geen dataset</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="803"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="804"/>
         <source>No dataset is currently loaded.</source>
         <translation>Er is momenteel geen dataset geladen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="810"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="811"/>
         <source>Generate Cache</source>
         <translation>Cache genereren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="811"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="812"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -19889,39 +19889,39 @@ Dit kan enkele minuten duren, afhankelijk van de grootte van de dataset.
 Doorgaan?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="825"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="826"/>
         <source>Initializing cache generation...</source>
         <translation>Cachegeneratie initialiseren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="826"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="827"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="831"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="832"/>
         <source>Generating Cache</source>
         <translation>Cache genereren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="868"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="869"/>
         <source>Error</source>
         <translation>Fout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="869"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="870"/>
         <source>Failed to start cache generation:
 {error}</source>
         <translation>Kan cachegeneratie niet starten:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="887"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="888"/>
         <source>Cache Generated</source>
         <translation>Cache gegenereerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="888"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="889"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -19934,12 +19934,12 @@ The viewer will now load thumbnails and colors much faster.</source>
 De viewer laadt nu miniaturen en kleuren veel sneller.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="920"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="921"/>
         <source>Cache Generation Error</source>
         <translation>Fout bij cachegeneratie</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="921"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="922"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -19948,12 +19948,12 @@ De viewer laadt nu miniaturen en kleuren veel sneller.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1172"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1173"/>
         <source>AOI Not Visible</source>
         <translation>AOI niet zichtbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1173"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1174"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -19962,12 +19962,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Wis of pas uw filters aan om deze AOI te selecteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1383"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1385"/>
         <source>Update Image Dimensions</source>
         <translation>Afbeeldingsafmetingen bijwerken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1384"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1386"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -19976,61 +19976,61 @@ Would you like to read dimensions from the image files and update the results fi
 Wilt u de afmetingen uit de afbeeldingsbestanden lezen en het resultatenbestand bijwerken?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1424"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1426"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Afbeeldingsafmetingen lezen ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1546"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1548"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Interessepixels tonen (H of Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1561"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1563"/>
         <source>Toggle AOI Circles</source>
         <translation>AOI-cirkels in-/uitschakelen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1568"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1570"/>
         <source>Toggle AOI Ruler</source>
         <translation>AOI-liniaal in-/uitschakelen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2148"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2150"/>
         <source>Missing Dependency</source>
         <translation>Ontbrekende afhankelijkheid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2149"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2151"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>De qimage2ndarray-module is vereist voor de opschaalfunctie.
 Installeer deze met: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2159"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2161"/>
         <source>Upscale Error</source>
         <translation>Opschaalfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2160"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2162"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Er is een fout opgetreden bij het openen van het opschaaldialoogvenster:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2546"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2548"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>Referentie voor persoonsgrootte is niet beschikbaar: geen GSD voor deze afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2679"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2689"/>
         <source>Unknown Reviewer</source>
         <translation>Onbekende beoordelaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2742"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2752"/>
         <source>Loading gallery...</source>
         <translation>Galerij laden...</translation>
     </message>
@@ -20342,97 +20342,174 @@ Installeer deze met: pip install qimage2ndarray</translation>
 <context>
     <name>WingtraDataController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="94"/>
-        <source>Select Wingtra CSV File</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="96"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="199"/>
         <source>CSV files (*.csv);;All files (*.*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="166"/>
-        <source>Empty CSV</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="167"/>
-        <source>The CSV file contains no valid data rows.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="224"/>
-        <source>Wingtra data loaded: {matched} images matched, {agl} AGL computed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="229"/>
-        <source>Wingtra data loaded: {matched} images matched</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="245"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="477"/>
         <source>Wingtra Geotags Found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="246"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="478"/>
         <source>You can also load geotags later with Shift+W.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="251"/>
-        <source>Wingtra geotags found - Load?
-
-{file}
-{matched} of {total} images in these results match.
-
-{later}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="263"/>
-        <source>{file} ({matched} of {total} images match)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="268"/>
-        <source>Wingtra geotags found - Load?
-
-More than one geotags file matches these results. Choose one, or Cancel to skip.
-
-{later}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="520"/>
         <source>Wingtra Imagery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="289"/>
-        <source>Load Wingtra GeoTag .csv file?
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="197"/>
+        <source>Select Wingtra Geotags CSV</source>
+        <translation>Wingtra-geotags-CSV selecteren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="258"/>
+        <source>{count} linked Wingtra geotags file(s) not found; press Shift+W to load them again</source>
+        <translation>{count} gekoppeld(e) Wingtra-geotagsbestand(en) niet gevonden; druk op Shift+W om ze opnieuw te laden</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="352"/>
+        <source>Wingtra geotags removed</source>
+        <translation>Wingtra-geotags verwijderd</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="410"/>
+        <source>Looking up the terrain beneath {count} images...</source>
+        <translation>Terrein onder {count} afbeeldingen opzoeken...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="411"/>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="412"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="453"/>
+        <source>Wingtra Geotags</source>
+        <translation>Wingtra-geotags</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="455"/>
+        <source>Geotags are loaded from:
+{files}
 
-These results are Wingtra imagery. Its geotags CSV supplies the camera orientation and altitude needed for accurate footprints, bearings and AGL.
+Load another geotags CSV (another flight&apos;s, or a replacement), or remove the geotags from these results?</source>
+        <translation>Geotags zijn geladen uit:
+{files}
+
+Een andere geotags-CSV laden (van een andere vlucht, of ter vervanging), of de geotags uit deze resultaten verwijderen?</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="458"/>
+        <source>Load Another CSV...</source>
+        <translation>Andere CSV laden...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="459"/>
+        <source>Remove Geotags</source>
+        <translation>Geotags verwijderen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="484"/>
+        <source>Wingtra geotags found - Load?
+
+{files}
+{matched} images of this flight match ({total} results).
+
+{later}</source>
+        <translation>Wingtra-geotags gevonden - laden?
+
+{files}
+{matched} afbeeldingen van deze vlucht komen overeen ({total} resultaten).
+
+{later}</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="499"/>
+        <source>{files} ({matched} images match)</source>
+        <translation>{files} ({matched} afbeeldingen komen overeen)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="501"/>
+        <source>Wingtra geotags found - Load?
+
+More than one geotags file names the same images. Choose which to load, or Cancel to skip.
+
+{later}</source>
+        <translation>Wingtra-geotags gevonden - laden?
+
+Meer dan één geotagsbestand noemt dezelfde afbeeldingen. Kies welk u wilt laden, of Annuleren om over te slaan.
+
+{later}</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="522"/>
+        <source>Load the Wingtra geotags CSV?
+
+These results are Wingtra imagery, which records no heading or altitude of its own. The geotags CSV exported by WingtraHub supplies each photo&apos;s orientation and altitude, needed for accurate footprints, headings, GSD and AOI positions.
 
 You can also load it later with Shift+W.</source>
-        <translation type="unfinished"></translation>
+        <translation>De Wingtra-geotags-CSV laden?
+
+Deze resultaten zijn Wingtra-beelden, die zelf geen koers of hoogte vastleggen. De geotags-CSV die WingtraHub exporteert levert de stand en hoogte van elke foto, nodig voor nauwkeurige footprints, koersen, GSD en AOI-posities.
+
+U kunt deze ook later laden met Shift+W.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="333"/>
-        <source>CSV Parse Error</source>
-        <translation type="unfinished"></translation>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="572"/>
+        <source>Wingtra geotags loaded: {matched} of {total} images matched</source>
+        <translation>Wingtra-geotags geladen: {matched} van {total} afbeeldingen gekoppeld</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="334"/>
-        <source>Failed to parse Wingtra CSV:
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="575"/>
+        <source>, {agl} with AGL</source>
+        <translation>, {agl} met AGL</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="581"/>
+        <source>{count} row(s) skipped</source>
+        <translation>{count} rij(en) overgeslagen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="583"/>
+        <source>{count} ambiguous row(s)</source>
+        <translation>{count} dubbelzinnige rij(en)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="585"/>
+        <source>{count} image(s) without AGL</source>
+        <translation>{count} afbeelding(en) zonder AGL</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="596"/>
+        <source>The CSV file contains no data rows.</source>
+        <translation>Het CSV-bestand bevat geen gegevensrijen.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="599"/>
+        <source>Wingtra geotags could not be loaded - see the log</source>
+        <translation>Wingtra-geotags konden niet worden geladen - zie het logboek</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="604"/>
+        <source>Wingtra Geotags Not Loaded</source>
+        <translation>Wingtra-geotags niet geladen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="605"/>
+        <source>The geotags CSV could not be used:
 
 {errors}</source>
-        <translation type="unfinished"></translation>
+        <translation>De geotags-CSV kon niet worden gebruikt:
+
+{errors}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="345"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="617"/>
         <source>No images in the CSV match the current results.
 
 CSV images: {csv_count}
@@ -20442,25 +20519,37 @@ Result images: {image_count}
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="351"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="623"/>
+        <source>{count} row(s) name images in more than one folder and were not applied.
+</source>
+        <translation>{count} rij(en) noemen afbeeldingen in meer dan één map en zijn niet toegepast.
+</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="626"/>
         <source>CSV examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="354"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="628"/>
         <source>Result examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="357"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="629"/>
         <source>
 Ensure image filenames in the CSV match exactly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="361"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="633"/>
+        <source>Wingtra geotags: no images matched - see the log</source>
+        <translation>Wingtra-geotags: geen afbeeldingen gekoppeld - zie het logboek</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="636"/>
         <source>No Matching Images</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20468,75 +20557,195 @@ Ensure image filenames in the CSV match exactly.</source>
 <context>
     <name>WingtraDataDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="44"/>
-        <source>Wingtra Data Import</source>
-        <translation>Wingtra-gegevensimport</translation>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="20"/>
+        <source>Wingtra Geotags</source>
+        <translation>Wingtra-geotags</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="54"/>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="32"/>
+        <source>Review what the geotags matched before applying them to these results.</source>
+        <translation>Controleer wat de geotags hebben gekoppeld voordat u ze op deze resultaten toepast.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="39"/>
         <source>Import Summary</source>
         <translation>Importsamenvatting</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="58"/>
-        <source>&lt;b&gt;Matched images:&lt;/b&gt; {matched}&lt;br&gt;&lt;b&gt;CSV entries without match:&lt;/b&gt; {unmatched_csv}&lt;br&gt;&lt;b&gt;Result images without CSV data:&lt;/b&gt; {unmatched_images}</source>
-        <translation>&lt;b&gt;Overeenkomende afbeeldingen:&lt;/b&gt; {matched}&lt;br&gt;&lt;b&gt;CSV-records zonder overeenkomst:&lt;/b&gt; {unmatched_csv}&lt;br&gt;&lt;b&gt;Resultaatafbeeldingen zonder CSV-gegevens:&lt;/b&gt; {unmatched_images}</translation>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="45"/>
+        <source>Geotags files:</source>
+        <translation>Geotagsbestanden:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="73"/>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="62"/>
+        <source>Result images matched:</source>
+        <translation>Gekoppelde resultaatafbeeldingen:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="72"/>
+        <source>Frames of the flight that produced no AOI. They get the geotags too, for coverage and EAC.</source>
+        <translation>Frames van de vlucht die geen AOI opleverden. Ook zij krijgen de geotags, voor dekking en EAC.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="75"/>
+        <source>Other flight images matched:</source>
+        <translation>Andere gekoppelde vluchtafbeeldingen:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="85"/>
+        <source>Result images without a CSV row:</source>
+        <translation>Resultaatafbeeldingen zonder CSV-rij:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="95"/>
+        <source>CSV rows without a matching image:</source>
+        <translation>CSV-rijen zonder overeenkomende afbeelding:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="105"/>
+        <source>Images in different folders share this file name and nothing says which one the row belongs to. These rows are not applied.</source>
+        <translation>Afbeeldingen in verschillende mappen hebben deze bestandsnaam en niets geeft aan bij welke de rij hoort. Deze rijen worden niet toegepast.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="108"/>
+        <source>Rows naming more than one image:</source>
+        <translation>Rijen die meer dan één afbeelding noemen:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="118"/>
+        <source>Rows skipped:</source>
+        <translation>Overgeslagen rijen:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="128"/>
+        <source>Geotags already loaded for the same images, which these replace.</source>
+        <translation>Al geladen geotags voor dezelfde afbeeldingen, die door deze worden vervangen.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="131"/>
+        <source>Replaces:</source>
+        <translation>Vervangt:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="157"/>
+        <source>Rows that could not be used. The rest of the file is applied.</source>
+        <translation>Rijen die niet konden worden gebruikt. De rest van het bestand wordt toegepast.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="170"/>
+        <source>AGL from terrain:</source>
+        <translation>AGL uit terrein:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="180"/>
+        <source>AGL range:</source>
+        <translation>AGL-bereik:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="193"/>
+        <source>Per-image AGL is the CSV altitude (a WGS84 ellipsoidal height) less the geoid undulation and the terrain elevation beneath each photo. GSD follows from it and the camera&apos;s sensor size and focal length. A custom altitude (Shift+O) overrides it.</source>
+        <translation>De AGL per afbeelding is de CSV-hoogte (een WGS84-ellipsoïdische hoogte) min de geoïde-undulatie en de terreinhoogte onder elke foto. De GSD volgt daaruit en uit de sensorgrootte en brandpuntsafstand van de camera. Een aangepaste hoogte (Shift+O) heeft voorrang.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="210"/>
+        <source>Orientation</source>
+        <translation>Oriëntatie</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="219"/>
+        <source>Each image&apos;s heading, pitch and roll come from the CSV&apos;s omega/phi/kappa and are used for image rotation, footprints and AOI positions.</source>
+        <translation>Koers, pitch en roll van elke afbeelding komen uit omega/phi/kappa van de CSV en worden gebruikt voor beeldrotatie, footprints en AOI-posities.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WingtraDataDialog.ui" line="164"/>
         <source>Altitude &amp; GSD</source>
         <translation>Hoogte &amp; GSD</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="78"/>
-        <source>&lt;b&gt;AGL computed from terrain:&lt;/b&gt; {agl_count} of {matched_count} images&lt;br&gt;&lt;br&gt;Per-image AGL is derived from the CSV altitude (MSL) minus terrain elevation at each GPS location. GSD will be calculated automatically using the camera sensor data and focal length.</source>
-        <translation type="unfinished"></translation>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="36"/>
+        <source>Apply Geotags</source>
+        <translation>Geotags toepassen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="89"/>
-        <source>&lt;b&gt;Terrain data unavailable&lt;/b&gt; - AGL could not be computed.&lt;br&gt;&lt;br&gt;Orientation (yaw/pitch/roll) will still be applied from the CSV. GSD and altitude displays require terrain data or a manual altitude override (Shift+O) after import.</source>
-        <translation>&lt;b&gt;Terreingegevens niet beschikbaar&lt;/b&gt; - AGL kon niet worden berekend.&lt;br&gt;&lt;br&gt;Oriëntatie (yaw/pitch/roll) wordt nog steeds toegepast vanuit het CSV-bestand. GSD- en hoogteweergaven vereisen terreingegevens of een handmatige hoogteoverschrijving (Shift+O) na import.</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="106"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="37"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="110"/>
-        <source>Apply Wingtra Data</source>
-        <translation>Wingtra-gegevens toepassen</translation>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="43"/>
+        <source>{matched} of {total}</source>
+        <translation>{matched} van {total}</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="61"/>
+        <source>{computed} of {total} images</source>
+        <translation>{computed} van {total} afbeeldingen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="65"/>
+        <source>{low} to {high} {unit}</source>
+        <translation>{low} tot {high} {unit}</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="79"/>
+        <source>Terrain elevation is turned off in Preferences, so no AGL was computed.</source>
+        <translation>Terreinhoogte staat uit in Voorkeuren, dus er is geen AGL berekend.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="82"/>
+        <source>{count} image(s): no terrain data at their position.</source>
+        <translation>{count} afbeelding(en): geen terreingegevens op hun positie.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="86"/>
+        <source>{count} image(s): the geoid model is unavailable (offline?). Without it the ellipsoidal CSV altitude cannot be compared with the terrain - the result would be wrong by tens of metres - so no AGL was computed.</source>
+        <translation>{count} afbeelding(en): het geoïdemodel is niet beschikbaar (offline?). Zonder dit model kan de ellipsoïdische CSV-hoogte niet met het terrein worden vergeleken - het resultaat zou tientallen meters afwijken - dus er is geen AGL berekend.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="92"/>
+        <source>{count} image(s): the computed AGL was implausible and was discarded. Check that the CSV altitudes are WGS84 ellipsoidal heights in metres.</source>
+        <translation>{count} afbeelding(en): de berekende AGL was onwaarschijnlijk en is verworpen. Controleer of de CSV-hoogten WGS84-ellipsoïdische hoogten in meters zijn.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="96"/>
+        <source>{count} image(s): the terrain lookups were cancelled.</source>
+        <translation>{count} afbeelding(en): het opzoeken van het terrein is geannuleerd.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WingtraDataDialog.py" line="99"/>
+        <source>Images without an AGL have no GSD or AOI positions until a custom altitude (Shift+O) is set.</source>
+        <translation>Afbeeldingen zonder AGL hebben geen GSD of AOI-posities totdat een aangepaste hoogte (Shift+O) is ingesteld.</translation>
     </message>
 </context>
 <context>
     <name>ZipExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="155"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="156"/>
         <source>Save Zip File</source>
         <translation>Zip-bestand opslaan</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="157"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="158"/>
         <source>Zip files (*.zip)</source>
         <translation>Zip-bestanden (*.zip)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="193"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="194"/>
         <source>No images to export</source>
         <translation>Geen afbeeldingen om te exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="606"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="661"/>
         <source>ZIP file created</source>
         <translation>Zip-bestand gemaakt</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="612"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="667"/>
         <source>Failed to generate Zip file: {error}</source>
         <translation>Kan zip-bestand niet genereren: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="633"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="688"/>
         <source>Error</source>
         <translation>Fout</translation>
     </message>
