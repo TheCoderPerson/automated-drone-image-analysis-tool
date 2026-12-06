@@ -57,6 +57,62 @@ class AlgorithmService:
         """
         self.scale_factor = scale_factor
 
+    @staticmethod
+    def processing_pixel_footprint(scale_factor):
+        """
+        Pixels of the original image that one processing-resolution pixel stands for.
+
+        Area scales with the square of the resolution: at 25% one analysed
+        pixel covers 16 image pixels, at 10% it covers 100.
+
+        Args:
+            scale_factor: Processing Resolution as a fraction (0.25 for 25%).
+
+        Returns:
+            float: 1.0 at full resolution, otherwise 1 / scale_factor^2.
+        """
+        if not scale_factor or scale_factor <= 0 or scale_factor >= 1.0:
+            return 1.0
+        return 1.0 / (scale_factor * scale_factor)
+
+    def area_at_original_resolution(self, pixel_count):
+        """
+        Convert an area counted at processing resolution to original-image pixels.
+
+        Min Area, Max Area and the area reported on every AOI are all in
+        original-image pixels whatever the Processing Resolution, so the
+        operator's limits mean the same at every resolution and every AOI
+        shown satisfies them. The limits used to be scaled down and truncated
+        instead, which let objects smaller than Min Area through, turned a
+        small Max Area into "no limit", and reported areas in analysed pixels.
+
+        Args:
+            pixel_count: Area in processing-resolution pixels.
+
+        Thermal services detect on the radiometric data at its native
+        resolution, which Processing Resolution does not change, so their
+        areas are already in the pixels the limits are given in.
+
+        Returns:
+            The area in original-image pixels; unchanged at full resolution.
+        """
+        if self.is_thermal or self.scale_factor >= 1.0:
+            return pixel_count
+        return int(round(pixel_count * self.processing_pixel_footprint(self.scale_factor)))
+
+    def area_within_limits(self, pixel_count):
+        """
+        Check a detection against Min Area and Max Area (0 or None: no maximum).
+
+        Args:
+            pixel_count: The detection's area in processing-resolution pixels.
+
+        Returns:
+            bool: True if its area in original-image pixels is within the limits.
+        """
+        area = self.area_at_original_resolution(pixel_count)
+        return area >= self.min_area and (not self.max_area or area <= self.max_area)
+
     def transform_to_original_coords(self, x, y):
         """
         Transform coordinates from processing resolution back to original resolution.
@@ -185,7 +241,7 @@ class AlgorithmService:
             cv2.drawContours(roi_mask, [cnt], -1, 255, thickness=-1, offset=(-bx, -by))
             contour_area = cv2.countNonZero(roi_mask)
 
-            if contour_area >= self.min_area and (self.max_area == 0 or contour_area <= self.max_area):
+            if self.area_within_limits(contour_area):
                 (x, y), radius = cv2.minEnclosingCircle(cnt)
                 center = (int(x), int(y))
                 radius = int(radius) + self.aoi_radius
@@ -303,6 +359,11 @@ class AlgorithmService:
             # Transform radius (radius scales linearly)
             if 'radius' in transformed_aoi:
                 transformed_aoi['radius'] = int(transformed_aoi['radius'] * inverse_scale)
+
+            # Area scales with the square, and is reported in the same
+            # original-image pixels Min/Max Area were checked in
+            if transformed_aoi.get('area') is not None:
+                transformed_aoi['area'] = self.area_at_original_resolution(transformed_aoi['area'])
 
             # Transform contour points
             if 'contour' in transformed_aoi and transformed_aoi['contour']:

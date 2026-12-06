@@ -1614,52 +1614,62 @@ Cada tirador de esquina tiene el mismo color que una esquina de la foto del dron
 <context>
     <name>AnalyzeService</name>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="151"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="132"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, or raise the resolution, to drop single-pixel detections.</source>
+        <translation>Con una Resolución de procesamiento del {percent}%, cada píxel analizado cubre {footprint} píxeles de la imagen, por lo que el Área mín. del objeto ({min_area} px) no elimina nada. Ajústela por encima de {footprint} px, o aumente la resolución, para descartar las detecciones de un solo píxel.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="138"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Max Object Area ({max_area} px) excludes every detection.</source>
+        <translation>Con una Resolución de procesamiento del {percent}%, cada píxel analizado cubre {footprint} píxeles de la imagen, por lo que el Área máx. del objeto ({max_area} px) excluye todas las detecciones.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="185"/>
         <source>Processing {count} files</source>
         <translation>Procesando {count} archivos</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="204"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="240"/>
         <source>Skipping {file} :: File is not an image</source>
         <translation>Omitiendo {file} :: El archivo no es una imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="209"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="245"/>
         <source>All {count} images queued, processing started...</source>
         <translation>Las {count} imágenes se han puesto en una fila, procesamiento iniciado...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="247"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="283"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} imágenes con {aois} áreas de interés identificadas</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="253"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="289"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Tiempo total de procesamiento: {seconds} segundos</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="256"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="292"/>
         <source>Total Images Processed: {count}</source>
         <translation>Imágenes totales procesadas: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="479"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="516"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>No se pudo procesar {file} :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="506"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="543"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} áreas de interés identificadas en {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="523"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="560"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>No se identificaron áreas de interés en {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="572"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="609"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Cancelando procesamiento de imágenes ---</translation>
     </message>

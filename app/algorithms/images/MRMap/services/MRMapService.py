@@ -178,7 +178,8 @@ class MRMapService(AlgorithmService):
 
         for y, x in zip(*np.where(pixel_anom & ~visited)):
             count, rect, pixels = self._find_connected_pixels(pixel_anom, visited, x, y, width, height)
-            if count >= self.min_area:
+            # Min Area is in original-image pixels at every Processing Resolution
+            if self.area_at_original_resolution(count) >= self.min_area:
                 merged = False
                 for i, existing in enumerate(clusters):
                     if self._rectangles_overlap(existing['rect'], rect):
@@ -316,9 +317,7 @@ class MRMapService(AlgorithmService):
         for cluster in clusters:
             pixels = cluster['pixels']
             area = len(pixels)
-            if area < self.min_area:
-                continue
-            if self.max_area > 0 and area > self.max_area:
+            if not self.area_within_limits(area):
                 continue
 
             coords = np.asarray(pixels)  # shape (N, 2), columns are (x, y)

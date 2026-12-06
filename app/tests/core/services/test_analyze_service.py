@@ -560,3 +560,116 @@ def test_assign_aoi_numbers_handles_empty_and_missing_aois():
     ]
     AnalyzeService.assign_aoi_numbers(images_with_aois)
     assert images_with_aois[1]["aois"][0]["number"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Min/Max Area at reduced Processing Resolution
+# ---------------------------------------------------------------------------
+
+_HSV_ALGORITHM = {'name': 'HSVColorRange', 'service': 'HSVColorRangeService', 'type': 'RGB',
+                  'combine_overlapping_aois': False}
+_HSV_OPTIONS = {'hsv_configs': [{'selected_color': (0, 170, 255), 'hsv_ranges': {
+    'h': 200 / 360, 's': 1.0, 'v': 1.0, 'h_minus': 0.05, 'h_plus': 0.05,
+    's_minus': 0.5, 's_plus': 0.0, 'v_minus': 0.5, 'v_plus': 0.0}}]}
+# (x, width, height) of each target-coloured block, all at y=400 on even coordinates
+_BLOCKS = {'3x3': (100, 3, 3), '4x4': (200, 4, 4), '6x6': (300, 6, 6), '10x10': (400, 10, 10),
+           '40x40': (500, 40, 40), '4x2': (600, 4, 2)}
+
+
+def _run_hsv(tmp_path, resolution, min_area, max_area):
+    """Run process_file on an image of _BLOCKS; returns {block name: reported area}."""
+    import cv2
+    img = np.full((800, 800, 3), (40, 110, 60), np.uint8)
+    for x, w, h in _BLOCKS.values():
+        img[400:400 + h, x:x + w] = (255, 170, 0)   # BGR of RGB (0, 170, 255)
+    path = str(tmp_path / 'blocks.png')
+    cv2.imwrite(path, img)
+    out = tmp_path / f'out_{resolution}_{min_area}_{max_area}'
+    out.mkdir()
+    result = AnalyzeService.process_file(_HSV_ALGORITHM, (0, 255, 0), min_area, max_area, 0, _HSV_OPTIONS,
+                                         path, str(tmp_path), str(out), None, None, False, resolution)
+    assert result.error_message is None
+    found = {}
+    for aoi in result.areas_of_interest or []:
+        name = min(_BLOCKS, key=lambda n: abs(aoi['center'][0] - _BLOCKS[n][0] - _BLOCKS[n][1] / 2))
+        found[name] = aoi['area']
+    return found
+
+
+@pytest.mark.parametrize('resolution', [1.0, 0.5, 0.25, 0.1])
+@pytest.mark.parametrize('min_area, max_area', [(10, 0), (10, 200), (20, 50)])
+def test_every_aoi_shown_satisfies_min_and_max_area(tmp_path, resolution, min_area, max_area):
+    """Reported areas are in image pixels, the units Min/Max Area are entered in."""
+    for area in _run_hsv(tmp_path, resolution, min_area, max_area).values():
+        assert area >= min_area
+        assert not max_area or area <= max_area
+
+
+def test_object_below_min_area_dropped_at_half_resolution(tmp_path):
+    """The 8-pixel bar is 2 analysed pixels at 50%. Min Area 10 used to be
+    truncated to 2 there, which kept it (shown as "Area: 2 px")."""
+    found = _run_hsv(tmp_path, 0.5, 10, 0)
+    assert '4x2' not in found
+    assert found['10x10'] == 100
+
+
+def test_small_max_area_not_turned_off_at_low_resolution(tmp_path):
+    """At 10% every detection is at least 100 image pixels. Max Area 50 used
+    to be truncated to 0 - no maximum - and let the 1600-pixel block through."""
+    assert _run_hsv(tmp_path, 0.1, 10, 50) == {}
+    assert _run_hsv(tmp_path, 0.1, 10, 200) == {'10x10': 100}
+
+
+def test_reported_area_matches_full_resolution(tmp_path):
+    full = _run_hsv(tmp_path, 1.0, 10, 0)
+    half = _run_hsv(tmp_path, 0.5, 10, 0)
+    for name in ('4x4', '6x6', '10x10', '40x40'):
+        assert half[name] == full[name]
+
+
+def _service_at(tmp_path, resolution, min_area, max_area, algorithm_type='RGB'):
+    (tmp_path / 'in').mkdir(exist_ok=True)
+    return AnalyzeService(1, {'name': 'ColorRange', 'type': algorithm_type, 'service': 'ColorRangeService'},
+                          str(tmp_path / 'in'), str(tmp_path / 'out'), (0, 255, 0), min_area, 1, 100, 5,
+                          None, None, {}, max_area, processing_resolution=resolution)
+
+
+@pytest.mark.parametrize('resolution, min_area, max_area, expected', [
+    (1.0, 10, 5, []),
+    (0.5, 10, 0, []),            # one analysed pixel is 4 image pixels: Min Area 10 works
+    (0.25, 17, 0, []),           # above the 16-pixel footprint: works
+    (0.25, 1, 0, []),            # removes nothing at any resolution
+    (0.25, 10, 0, ['Min Object Area (10 px) removes nothing']),
+    (0.25, 16, 0, ['Min Object Area (16 px) removes nothing']),
+    (0.1, 10, 50, ['Min Object Area (10 px) removes nothing', 'Max Object Area (50 px) excludes every detection']),
+    (0.1, 200, 100, []),
+])
+def test_area_limit_warnings(tmp_path, resolution, min_area, max_area, expected):
+    warnings = _service_at(tmp_path, resolution, min_area, max_area).area_limit_warnings()
+    assert len(warnings) == len(expected)
+    for warning, phrase in zip(warnings, expected):
+        assert phrase in warning
+        assert f'{int(round(resolution * 100))}% Processing Resolution' in warning
+
+
+def test_area_limit_warning_names_the_footprint(tmp_path):
+    (warning,) = _service_at(tmp_path, 0.25, 10, 0).area_limit_warnings()
+    assert 'covers 16 image pixels' in warning
+    assert 'above 16 px' in warning
+
+
+def test_no_area_limit_warning_for_thermal(tmp_path):
+    """Thermal detection runs on native radiometric data at any Processing Resolution."""
+    assert _service_at(tmp_path, 0.25, 10, 5, algorithm_type='Thermal').area_limit_warnings() == []
+
+
+def test_area_limit_warning_reaches_the_run_log(analyze_service):
+    analyze_service.processing_resolution, analyze_service.min_area = 0.25, 10
+    _write_images(analyze_service, 1)
+    messages = []
+    analyze_service.sig_msg.connect(messages.append)
+    analyze_service.process_cancel()
+
+    analyze_service.process_files()
+
+    assert any('Min Object Area (10 px) removes nothing' in m for m in messages)

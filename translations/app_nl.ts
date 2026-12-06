@@ -1614,52 +1614,62 @@ Elke hoekgreep is op kleur gekoppeld aan een hoek van de dronefoto (de kleine ge
 <context>
     <name>AnalyzeService</name>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="151"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="132"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, or raise the resolution, to drop single-pixel detections.</source>
+        <translation>Bij een verwerkingsresolutie van {percent}% beslaat elke geanalyseerde pixel {footprint} beeldpixels, dus Min. objectgebied ({min_area} px) verwijdert niets. Stel het hoger in dan {footprint} px, of verhoog de resolutie, om detecties van één pixel weg te laten.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="138"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Max Object Area ({max_area} px) excludes every detection.</source>
+        <translation>Bij een verwerkingsresolutie van {percent}% beslaat elke geanalyseerde pixel {footprint} beeldpixels, dus Max. objectgebied ({max_area} px) sluit elke detectie uit.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="185"/>
         <source>Processing {count} files</source>
         <translation>{count} bestanden verwerken</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="204"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="240"/>
         <source>Skipping {file} :: File is not an image</source>
         <translation>{file} overslaan :: Bestand is geen afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="209"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="245"/>
         <source>All {count} images queued, processing started...</source>
         <translation>Alle {count} afbeeldingen in wachtrij, verwerking gestart...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="247"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="283"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} afbeeldingen met {aois} interessegebieden geïdentificeerd</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="253"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="289"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Totale verwerkingstijd: {seconds} seconden</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="256"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="292"/>
         <source>Total Images Processed: {count}</source>
         <translation>Totaal aantal verwerkte afbeeldingen: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="479"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="516"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>Kan {file} niet verwerken :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="506"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="543"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} interessegebieden geïdentificeerd in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="523"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="560"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>Geen interessegebieden geïdentificeerd in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="572"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="609"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Beeldverwerking annuleren ---</translation>
     </message>

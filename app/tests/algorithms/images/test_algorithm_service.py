@@ -680,3 +680,85 @@ def test_representative_color_ragged_detected_pixels_falls_back():
 
     assert result is not None
     assert result['avg_rgb'] == (100, 100, 100)
+
+
+# ---------------------------------------------------------------------------
+# Min/Max Area at reduced Processing Resolution: the limits and the reported
+# area are original-image pixels at every resolution
+# ---------------------------------------------------------------------------
+
+def _block_contour(width, height):
+    """Contour of a width x height block of processing-resolution pixels."""
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[10:10 + height, 10:10 + width] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    return contours
+
+
+@pytest.mark.parametrize('scale, count, expected', [
+    (1.0, 7, 7), (0.5, 3, 12), (0.25, 1, 16), (0.1, 1, 100), (0.1, 3, 300), (0.33, 1, 9),
+])
+def test_area_at_original_resolution(algorithm_service, scale, count, expected):
+    algorithm_service.set_scale_factor(scale)
+    assert algorithm_service.area_at_original_resolution(count) == expected
+
+
+@pytest.mark.parametrize('scale, expected', [(1.0, 1.0), (0.5, 4.0), (0.25, 16.0), (0.0, 1.0), (None, 1.0)])
+def test_processing_pixel_footprint(scale, expected):
+    assert AlgorithmService.processing_pixel_footprint(scale) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('width, height, kept', [(2, 1, False), (3, 1, True)])
+def test_min_area_is_in_original_pixels_at_reduced_resolution(algorithm_service, width, height, kept):
+    """At 50% a 2-pixel detection stands for 8 image pixels, below Min Area
+    10. The limit used to be truncated to 2 instead, which kept it."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 10, 0
+    algorithm_service.set_scale_factor(0.5)
+    _, count = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(width, height))
+    assert bool(count) is kept
+
+
+def test_small_max_area_still_applies_at_low_resolution(algorithm_service):
+    """At 10% one analysed pixel stands for 100 image pixels, so Max Area 50
+    excludes it. The limit used to be truncated to 0, which means no maximum."""
+    algorithm_service.min_area, algorithm_service.max_area = 1, 50
+    algorithm_service.set_scale_factor(0.1)
+    _, count = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(1, 1))
+    assert not count
+
+
+def test_transform_reports_area_in_original_pixels(algorithm_service):
+    algorithm_service.set_scale_factor(0.25)
+    (aoi,) = algorithm_service.transform_aois_to_original_resolution([{'center': (4, 4), 'radius': 2, 'area': 3}])
+    assert aoi['area'] == 48
+
+
+def test_every_reported_area_satisfies_the_limits(algorithm_service):
+    """The "Area: N px" the viewer shows is the number the limits were checked against."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 10, 60
+    algorithm_service.set_scale_factor(0.5)
+    mask = np.zeros((60, 60), dtype=np.uint8)
+    # 1, 2, 3, 16, 15 and 20 analysed pixels: 4, 8, 12, 64, 60 and 80 image pixels
+    for i, (w, h) in enumerate([(1, 1), (2, 1), (3, 1), (4, 4), (5, 3), (4, 5)]):
+        mask[5 + 10 * i:5 + 10 * i + h, 5:5 + w] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+
+    aois, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    reported = [aoi['area'] for aoi in algorithm_service.transform_aois_to_original_resolution(aois)]
+
+    assert sorted(reported) == [12, 60]
+
+
+def test_thermal_areas_are_not_rescaled():
+    """Thermal services detect on the native radiometric data, which
+    Processing Resolution does not change."""
+    service = MockAlgorithmService('Thermal', (255, 0, 0), 10, 0, 5, False, {}, is_thermal=True)
+    service.set_scale_factor(0.5)
+
+    assert service.area_at_original_resolution(9) == 9
+    assert not service.identify_areas_of_interest((50, 50, 3), _block_contour(3, 3))[1]   # 9 < 10
+    assert service.identify_areas_of_interest((50, 50, 3), _block_contour(4, 3))[1] == 1  # 12
+    (aoi,) = service.transform_aois_to_original_resolution([{'center': (4, 4), 'radius': 2, 'area': 12}])
+    assert aoi['area'] == 12

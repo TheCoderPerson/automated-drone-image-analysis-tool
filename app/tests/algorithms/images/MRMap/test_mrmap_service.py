@@ -781,3 +781,32 @@ def test_windowed_threshold_expansion_connectivity_across_window_border():
 
     service = _expansion_service(hue_expansion=0)
     _assert_expansion_equivalent(service, aois, shape, bin_mask, None)
+
+
+def _mrmap_at_half_resolution(min_area, max_area):
+    """A 2x2 cluster at 50% Processing Resolution: 16 original-image pixels."""
+    service = MRMapService(identifier=(255, 0, 0), min_area=min_area, max_area=max_area, aoi_radius=0,
+                           combine_aois=False, options={'threshold': 95, 'segments': 1, 'window': 1,
+                                                        'colorspace': 'RGB'})
+    service.set_scale_factor(0.5)
+    pixel_anom = np.zeros((30, 30), dtype=bool)
+    pixel_anom[10:12, 10:12] = True
+    _, clusters = service._getMRMapsContours(pixel_anom)
+    aois, _ = service._build_aois_from_clusters(clusters, (30, 30, 3))
+    return service, aois
+
+
+@pytest.mark.parametrize('min_area, max_area, kept', [
+    (16, 0, True), (17, 0, False), (1, 16, True), (1, 15, False),
+])
+def test_mrmap_area_limits_are_in_original_pixels_at_reduced_resolution(min_area, max_area, kept):
+    """Min/Max Area mean image pixels at every Processing Resolution; the
+    limits used to be scaled down and truncated instead."""
+    _, aois = _mrmap_at_half_resolution(min_area, max_area)
+    assert (aois is not None) is kept
+
+
+def test_mrmap_reported_area_is_in_original_pixels():
+    service, aois = _mrmap_at_half_resolution(1, 0)
+    (aoi,) = service.transform_aois_to_original_resolution(aois)
+    assert aoi['area'] == 16
