@@ -71,6 +71,9 @@ def rig(app, qtbot):
         controller = GridReviewController(parent)
         host.grid_review_controller = controller
         yield host, host.main_image, controller
+        # Space marks cells, which arms the debounced save; disarm it before
+        # the parent goes or it fires during a later test.
+        controller._save_timer.stop()
         parent.reset_mock()
         controller.parent = None
 

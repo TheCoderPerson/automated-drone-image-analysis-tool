@@ -46,6 +46,10 @@ def controller(app):
 
         controller = GridReviewController(parent)
         yield controller
+        # A test that marks a cell leaves the debounced save armed. Disarm it
+        # before the parent goes: otherwise it fires during a later test,
+        # which pytest-qt then fails for an error that is not its own.
+        controller._save_timer.stop()
         # Break the QObject<->MagicMock reference cycle on teardown so the
         # controller is freed while QApplication is still alive.
         parent.reset_mock()
