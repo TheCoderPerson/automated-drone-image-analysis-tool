@@ -508,6 +508,160 @@ def test_failed_worker_is_recorded_and_run_continues(analyze_service, monkeypatc
 
 
 # ---------------------------------------------------------------------------
+# How a pass ended, recorded on the service and in its results file
+# ---------------------------------------------------------------------------
+
+def _results_file(service):
+    from core.services.XmlService import XmlService
+    return XmlService(os.path.join(service.output, "ADIAT_Data.xml"))
+
+
+def _no_results(tasks, *args):
+    """Stand-in for run_in_workers (a generator) that yields no results."""
+    yield from ()
+
+
+def test_finished_run_records_that_it_was_not_cancelled(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None  # a worker that returned nothing: the image failed
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 3)
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is False
+    assert analyze_service.failed_images == 3
+    assert _results_file(analyze_service).get_run_status() == {
+        'cancelled': False, 'images_total': 3, 'images_failed': 3}
+
+
+def test_cancel_mid_run_is_recorded_in_the_results_file(analyze_service, monkeypatch):
+    """A cancelled pass still writes a results file for the images it reached.
+    The file must say so: batch mode's resume otherwise takes it for a
+    finished folder and never analyzes the rest."""
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for index, (file, _) in enumerate(tasks):
+            if index == 1:
+                analyze_service.process_cancel()
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 3)
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is True
+    status = _results_file(analyze_service).get_run_status()
+    assert status['cancelled'] is True
+    assert status['images_total'] == 3
+
+
+def test_cancel_before_start_is_recorded_as_cancelled(analyze_service):
+    _write_images(analyze_service, 2)
+    analyze_service.process_cancel()
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is True
+    assert _results_file(analyze_service).get_run_status()['cancelled'] is True
+
+
+def test_cancel_after_the_last_image_is_not_a_cancelled_run(analyze_service, monkeypatch):
+    """A cancel that lands once every image is done cut nothing short."""
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None
+        analyze_service.process_cancel()
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 2)
+
+    analyze_service.process_files()
+
+    assert analyze_service.cancelled is True
+    assert analyze_service.was_cancelled is False
+    assert _results_file(analyze_service).get_run_status()['cancelled'] is False
+
+
+def test_outcome_counters_reset_between_runs(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 2)
+
+    analyze_service.process_files()
+    analyze_service.process_files()
+
+    assert analyze_service.failed_images == 2
+
+
+def test_algorithm_error_counts_as_a_failed_image(analyze_service):
+    analyze_service.ttl_images = 2
+    result = MagicMock()
+    result.error_message = "decode failed"
+    result.input_path = os.path.join(analyze_service.input, "img0.png")
+
+    analyze_service._process_complete(result)
+    analyze_service._handle_failed_image(os.path.join(analyze_service.input, "img1.png"), "timed out")
+
+    assert analyze_service.failed_images == 2
+
+
+def test_results_file_records_the_settings_needed_to_repeat_the_run(monkeypatch):
+    """Processing resolution and the AOI warning limit cannot be recovered
+    from the detections, and options equal to 0 or False must be stored as
+    themselves, or a later run seeded from this file is a different run."""
+    import core.services.AnalyzeService as analyze_module
+    monkeypatch.setattr(analyze_module, "run_in_workers", _no_results)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        input_dir = os.path.join(tmpdir, 'input')
+        os.makedirs(input_dir)
+        service = AnalyzeService(
+            id=1, algorithm={'name': 'ThermalRange', 'type': 'Thermal', 'service': 'ThermalRangeService'},
+            input=input_dir, output=os.path.join(tmpdir, 'output'), identifier_color=(0, 255, 0),
+            min_area=10, num_processes=2, max_aois=250, aoi_radius=0, histogram_reference_path=None,
+            kmeans_clusters=None, options={'minTemp': 0, 'maxTemp': 40, 'colorMap': 'White Hot'}, max_area=0,
+            processing_resolution=0.5,
+            extra_settings={'batch_input_dir': '/mission/imagery', 'batch_output_dir': '/mission/results'})
+
+        service.process_files()
+
+        settings, _ = _results_file(service).get_settings()
+        attributes, options = _results_file(service).get_raw_settings()
+
+    assert settings['processing_resolution'] == 0.5
+    assert settings['max_aois'] == 250
+    assert settings['batch_input_dir'] == '/mission/imagery'
+    assert settings['batch_output_dir'] == '/mission/results'
+    assert attributes['max_area'] == "0" and attributes['aoi_radius'] == "0"
+    assert options == {'minTemp': "0", 'maxTemp': "40", 'colorMap': "White Hot"}
+
+
+def test_single_run_results_do_not_claim_to_be_part_of_a_batch(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+    monkeypatch.setattr(analyze_module, "run_in_workers", _no_results)
+
+    analyze_service.process_files()
+
+    settings, _ = _results_file(analyze_service).get_settings()
+    assert 'batch_input_dir' not in settings
+    assert 'batch_output_dir' not in settings
+
+
+# ---------------------------------------------------------------------------
 # _setup_output_dir
 # ---------------------------------------------------------------------------
 

@@ -860,3 +860,139 @@ def test_an_aoi_drawn_in_the_viewer_reloads_as_user_created(tmp_path):
         AOIController(viewer).create_aoi_from_circle(50, 50, 10)
 
     assert _user_created_flags(path) == [False, True]
+
+
+# ---------------------------------------------------------------------------
+# Settings fidelity: zero/False values, run status, batch-run settings
+# ---------------------------------------------------------------------------
+
+def test_zero_and_false_settings_are_written_as_themselves(tmp_path):
+    """Regression: every falsy value was written as "", so a stored 0 or
+    False could not be told from "not set" and a run could not be reproduced
+    from its own results file."""
+    service = XmlService()
+    service.add_settings_to_xml(
+        max_area=0, aoi_radius=0, thermal=False, hist_ref_path=None, kmeans_clusters=None,
+        options={'minTemp': 0, 'maxTemp': 35.5, 'expand': False, 'name': '', 'unset': None})
+    path = tmp_path / "ADIAT_Data.xml"
+    service.save_xml_file(path)
+
+    attributes, options = XmlService(path).get_raw_settings()
+    assert attributes['max_area'] == "0"
+    assert attributes['aoi_radius'] == "0"
+    assert attributes['thermal'] == "False"
+    # None is still "not set".
+    assert attributes['hist_ref_path'] == ""
+    assert attributes['kmeans_clusters'] == ""
+    assert options == {'minTemp': "0", 'maxTemp': "35.5", 'expand': "False", 'name': "", 'unset': ""}
+
+    settings, _ = XmlService(path).get_settings()
+    assert settings['max_area'] == 0
+    assert settings['aoi_radius'] == 0
+    assert settings['thermal'] == "False"
+    assert settings['hist_ref_path'] == ""
+    assert settings['kmeans_clusters'] == 0
+    assert settings['options']['minTemp'] == "0"
+
+
+def test_setting_text():
+    assert XmlService.setting_text(None) == ""
+    assert XmlService.setting_text(0) == "0"
+    assert XmlService.setting_text(False) == "False"
+    assert XmlService.setting_text(0.0) == "0.0"
+    assert XmlService.setting_text("") == ""
+    assert XmlService.setting_text((1, 2)) == "(1, 2)"
+
+
+def test_settings_written_by_older_builds_still_load(tmp_path):
+    """Backward compatibility: files that stored falsy values as "" and carry
+    none of the newer attributes load exactly as they always did."""
+    path = tmp_path / "legacy.xml"
+    path.write_text(
+        '<data><settings input_dir="/in" output_dir="/out" identifier_color="(0, 255, 0)" aoi_radius="" '
+        'algorithm="ThermalRange" thermal="" num_processes="4" min_area="10" max_area="" hist_ref_path="" '
+        'kmeans_clusters=""><options><option name="minTemp" value=""/><option name="maxTemp" value="40"/>'
+        '</options></settings><images/></data>')
+
+    service = XmlService(str(path))
+    settings, image_count = service.get_settings()
+
+    assert image_count == 0
+    assert settings['max_area'] == 0
+    assert settings['aoi_radius'] == 0
+    assert settings['kmeans_clusters'] == 0
+    assert settings['thermal'] == ""
+    assert settings['options'] == {'minTemp': "", 'maxTemp': "40"}
+    # Keys for attributes the file never recorded are absent, not defaulted.
+    for key in ('processing_resolution', 'max_aois', 'batch_input_dir', 'batch_output_dir'):
+        assert key not in settings
+    assert service.get_run_status() is None
+
+
+def test_newer_settings_round_trip(tmp_path):
+    service = XmlService()
+    service.add_settings_to_xml(
+        algorithm='ColorRange', processing_resolution=0.5, max_aois=250,
+        batch_input_dir='/mission/imagery', batch_output_dir='/mission/results')
+    path = tmp_path / "ADIAT_Data.xml"
+    service.save_xml_file(path)
+
+    settings, _ = XmlService(path).get_settings()
+    assert settings['processing_resolution'] == 0.5
+    assert settings['max_aois'] == 250
+    assert settings['batch_input_dir'] == '/mission/imagery'
+    assert settings['batch_output_dir'] == '/mission/results'
+
+
+def test_unusable_newer_settings_are_ignored(tmp_path):
+    path = tmp_path / "odd.xml"
+    path.write_text('<data><settings algorithm="ColorRange" processing_resolution="fast" max_aois="many" '
+                    'batch_input_dir=""/><images/></data>')
+
+    settings, _ = XmlService(str(path)).get_settings()
+
+    for key in ('processing_resolution', 'max_aois', 'batch_input_dir', 'batch_output_dir'):
+        assert key not in settings
+
+
+def test_get_raw_settings_reports_what_the_file_holds(sample_xml):
+    attributes, options = XmlService(sample_xml).get_raw_settings()
+
+    assert attributes['algorithm'] == "some_algorithm"
+    assert attributes['kmeans_clusters'] == "None"  # as stored, not defaulted
+    assert 'aoi_radius' not in attributes            # never recorded in this file
+    assert options == {'option1': "value1", 'option2': "value2"}
+
+
+def test_get_raw_settings_without_settings_or_options(tmp_path):
+    assert XmlService().get_raw_settings() == ({}, None)
+
+    path = tmp_path / "no_options.xml"
+    path.write_text('<data><settings algorithm="ColorRange"/><images/></data>')
+    assert XmlService(str(path)).get_raw_settings() == ({'algorithm': "ColorRange"}, None)
+
+
+def test_run_status_round_trips_through_save_reload(tmp_path):
+    service = XmlService()
+    assert service.get_run_status() is None
+
+    service.set_run_status(cancelled=True, images_total=12, images_failed=3)
+    assert service.get_run_status() == {'cancelled': True, 'images_total': 12, 'images_failed': 3}
+    # Setting it again replaces the element rather than adding a second one.
+    service.set_run_status(cancelled=False, images_total=12, images_failed=0)
+    path = tmp_path / "ADIAT_Data.xml"
+    service.save_xml_file(path)
+
+    reloaded = XmlService(path)
+    assert reloaded.get_run_status() == {'cancelled': False, 'images_total': 12, 'images_failed': 0}
+    assert len(reloaded.xml.getroot().findall('run_status')) == 1
+    # The status sits beside the images; it does not disturb reading them.
+    assert reloaded.get_images() == []
+
+
+def test_malformed_run_status_is_treated_as_unrecorded(tmp_path):
+    path = tmp_path / "bad_status.xml"
+    path.write_text('<data><settings algorithm="ColorRange"/><images/>'
+                    '<run_status cancelled="False" images_total="lots" images_failed="0"/></data>')
+
+    assert XmlService(str(path)).get_run_status() is None
