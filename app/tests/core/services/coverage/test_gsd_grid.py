@@ -56,13 +56,14 @@ def test_oblique_on_axis_gsd_matches_gsdservice():
     r, c = int(round(float(rows))), int(round(float(cols)))
     assert mask[r, c]
 
-    # The kernel uses a geometric-mean closed form while GSDService does a full
-    # per-pixel ray/ground projection; they agree exactly at nadir and diverge
-    # modestly with obliquity. A ~10% band at 30 deg off-nadir is immaterial to
-    # the coarse adequacy ramp.
+    # The kernel uses a geometric-mean closed form; GSDService projects the
+    # pixel's corners to the ground and takes the side of the equal-area
+    # square - the same quantity. Until GSDService.compute_gsd measured only
+    # the step across the view, this needed a 10% band (they differed by
+    # 7.6% here); what remains is the kernel's 1 m grid sampling.
     svc = GSDService(FOCAL, SIZE, AGL, 30.0, SENSOR)
     center_cm = svc.compute_gsd(SIZE[1] // 2, SIZE[0] // 2)
-    assert gsd[r, c] == pytest.approx(center_cm, rel=0.10)
+    assert gsd[r, c] == pytest.approx(center_cm, rel=0.01)
 
 
 def test_adequacy_endpoints():
