@@ -97,17 +97,17 @@ class MapExportDialog(TranslationMixin, QDialog):
         data_group.setLayout(data_layout)
         layout.addWidget(data_group)
 
-        # Probability-of-Detection (POD) coverage
-        self.pod_group = QGroupBox(self.tr("Probability of Detection (POD)"))
+        # Estimated Area Coverage (EAC) coverage
+        self.pod_group = QGroupBox(self.tr("Estimated Area Coverage (EAC)"))
         pod_layout = QVBoxLayout()
 
-        self.include_pod = QCheckBox(self.tr("POD coverage heatmap (terrain-aware)"))
+        self.include_pod = QCheckBox(self.tr("EAC heatmap (terrain-aware)"))
         self.include_pod.setChecked(False)  # heavy compute -> opt-in
         self.include_pod.setToolTip(self.tr(
-            "Compute a terrain and canopy aware probability-of-detection raster for the whole "
+            "Compute a terrain and canopy aware Estimated Area Coverage (EAC) raster for the whole "
             "mission (all non-hidden images, independent of the selections above). KML exports "
             "embed the heatmap in the KML/KMZ as an image overlay; the GeoTIFF products "
-            "(coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also "
+            "(coverage_eac.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also "
             "written — the GeoTIFF can be imported into CalTopo Map Sheets. May take several "
             "minutes."))
 
@@ -248,19 +248,19 @@ class MapExportDialog(TranslationMixin, QDialog):
 
     def should_include_pod(self):
         """
-        Check if the POD coverage heatmap should be computed.
+        Check if the EAC heatmap should be computed.
 
         Returns:
-            bool: True if the POD pass should run and write outputs
+            bool: True if the EAC pass should run and write outputs
         """
         return self.include_pod.isChecked()
 
     def should_show_pod_on_map(self):
         """
-        Check if the POD result should be shown on the viewer map when complete.
+        Check if the EAC result should be shown on the viewer map when complete.
 
         Returns:
-            bool: True if POD is enabled and the show-on-map option is set
+            bool: True if EAC is enabled and the show-on-map option is set
         """
         return self.include_pod.isChecked() and self.show_pod_on_map.isChecked()
 

@@ -390,7 +390,7 @@ def test_show_pod_inspect_menu_builds_header_limit_and_frame_actions(app):
     texts = _menu_texts(menu)
 
     # Header: POD percent (0.6 -> 60) and look count.
-    assert any('POD' in t and '60' in t and '2' in t for t in texts)
+    assert any('EAC' in t and '60' in t and '2' in t for t in texts)
 
     # Limiting-factor line rendered via _limit_label (LIMIT_CANOPY -> "Canopy").
     label = ctrl._limit_label(LIMIT_CANOPY)
@@ -705,7 +705,7 @@ def test_pod_calculate_delegates_to_export_controller(app):
 
     ctrl.on_pod_calculate_requested()
 
-    expected = os.path.join(os.path.dirname(os.fspath(ctrl.parent.xml_path)), "coverage_pod")
+    expected = os.path.join(os.path.dirname(os.fspath(ctrl.parent.xml_path)), "coverage_eac")
     export.run_pod.assert_called_once_with(expected, show_on_map=True)
 
 

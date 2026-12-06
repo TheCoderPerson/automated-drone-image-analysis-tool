@@ -37,13 +37,13 @@ class GPSMapDialog(TranslationMixin, QDialog):
     # Signal emitted when the user asks to clear a user-corrected AOI position
     aoi_reset_requested = Signal()
 
-    # Signal emitted when the POD overlay display changes (enabled, mode, opacity 0-100)
+    # Signal emitted when the EAC overlay display changes (enabled, mode, opacity 0-100)
     pod_display_changed = Signal(bool, str, int)
 
     # Signal emitted when the user requests a DEM/canopy tile download for the mission
     canopy_download_requested = Signal()
 
-    # Signal emitted when the user requests the POD coverage calculation
+    # Signal emitted when the user requests the EAC calculation
     pod_calculate_requested = Signal()
 
     def __init__(self, parent, gps_data, current_image_index, offline_only=False):
@@ -185,18 +185,18 @@ class GPSMapDialog(TranslationMixin, QDialog):
         for action in self.overlay_actions.values():
             action.toggled.connect(self._on_overlay_toggled)
 
-        # POD coverage overlay controls (enabled once a POD result is cached).
+        # EAC overlay controls (enabled once an EAC result is cached).
         controls_layout.addSpacing(20)
-        self.pod_toggle_btn = QPushButton(self.tr("POD Overlay"))
+        self.pod_toggle_btn = QPushButton(self.tr("EAC Overlay"))
         self.pod_toggle_btn.setCheckable(True)
         self.pod_toggle_btn.setEnabled(False)
         self.pod_toggle_btn.setToolTip(self.tr(
-            "Run a map export with the POD option to generate this overlay"))
+            "Run a map export with the EAC option to generate this overlay"))
         self.pod_toggle_btn.toggled.connect(self._emit_pod_display_changed)
         controls_layout.addWidget(self.pod_toggle_btn)
 
         self.pod_mode_combo = QComboBox()
-        self.pod_mode_combo.addItem(self.tr("POD (beta)"), "pod")   # itemData = stable key
+        self.pod_mode_combo.addItem(self.tr("EAC (beta)"), "pod")   # itemData = stable key
         self.pod_mode_combo.addItem(self.tr("Look count"), "looks")
         self.pod_mode_combo.addItem(self.tr("Canopy height"), "canopy")
         self.pod_mode_combo.setEnabled(False)
@@ -208,7 +208,7 @@ class GPSMapDialog(TranslationMixin, QDialog):
         self.pod_opacity_slider.setValue(70)
         self.pod_opacity_slider.setFixedWidth(110)
         self.pod_opacity_slider.setEnabled(False)
-        self.pod_opacity_slider.setToolTip(self.tr("POD overlay opacity"))
+        self.pod_opacity_slider.setToolTip(self.tr("EAC overlay opacity"))
         self.pod_opacity_slider.valueChanged.connect(self._on_pod_opacity_changed)
         controls_layout.addWidget(self.pod_opacity_slider)
 
@@ -219,11 +219,11 @@ class GPSMapDialog(TranslationMixin, QDialog):
         controls_layout.addWidget(self.canopy_fetch_btn)
         self._apply_canopy_fetch_enabled()
 
-        # Compute the POD coverage raster for this mission without leaving the
-        # map: it feeds the POD / Look count overlay modes above.
-        self.pod_calc_btn = QPushButton(self.tr("Calculate POD"))
+        # Compute the EAC raster for this mission without leaving the
+        # map: it feeds the EAC / Look count overlay modes above.
+        self.pod_calc_btn = QPushButton(self.tr("Calculate EAC"))
         self.pod_calc_btn.setToolTip(self.tr(
-            "Compute the terrain-aware probability-of-detection heatmap for this "
+            "Compute the terrain-aware Estimated Area Coverage (EAC) heatmap for this "
             "mission (may take several minutes)"))
         self.pod_calc_btn.clicked.connect(self.pod_calculate_requested.emit)
         controls_layout.addWidget(self.pod_calc_btn)
@@ -249,11 +249,11 @@ class GPSMapDialog(TranslationMixin, QDialog):
         self.setLayout(layout)
 
     def set_pod_available(self, available):
-        """Enable/disable the POD overlay controls based on a cached result."""
+        """Enable/disable the EAC overlay controls based on a cached result."""
         self.set_overlay_availability(available, getattr(self, '_canopy_available', False))
 
     def set_overlay_availability(self, pod_available, canopy_available):
-        """Gate the overlay controls: the POD/look-count modes need a cached POD
+        """Gate the overlay controls: the EAC/look-count modes need a cached EAC
         result, while the canopy mode only needs a configured canopy source."""
         self._pod_available = bool(pod_available)
         self._canopy_available = bool(canopy_available)
@@ -283,9 +283,9 @@ class GPSMapDialog(TranslationMixin, QDialog):
             self.pod_toggle_btn.setChecked(False)
 
     def activate_pod_overlay(self, mode='pod'):
-        """Programmatically turn the overlay on after a Calculate POD run.
+        """Programmatically turn the overlay on after a Calculate EAC run.
 
-        Marks POD available, selects ``mode`` (if that mode is enabled), and
+        Marks EAC available, selects ``mode`` (if that mode is enabled), and
         checks the toggle so the button, dropdown, and slider all reflect the
         active overlay — not just the map. The overlay is painted by the
         resulting ``pod_display_changed`` emission, keeping the widgets the

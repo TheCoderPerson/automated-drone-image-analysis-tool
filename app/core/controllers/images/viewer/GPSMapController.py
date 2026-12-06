@@ -180,7 +180,7 @@ class GPSMapController(QObject):
         self._maybe_prompt_canopy_download()
 
     def _refresh_overlay_availability(self):
-        """Gate the map's overlay controls. POD/look-count need a cached POD
+        """Gate the map's overlay controls. EAC/look-count need a cached EAC
         result; the canopy mode only needs a configured canopy source."""
         if self.map_dialog is None:
             return
@@ -194,7 +194,7 @@ class GPSMapController(QObject):
             self.map_dialog.set_pod_available(pod_available)
 
     def _invalidate_stale_pod_cache(self, cache):
-        """Drop a cached POD result computed under a different terrain/canopy
+        """Drop a cached EAC result computed under a different terrain/canopy
         configuration: re-rendering it would silently show data from sources
         the user has since switched away from."""
         if cache is None or not hasattr(cache, 'is_stale'):
@@ -205,15 +205,15 @@ class GPSMapController(QObject):
             if cache.is_stale(config_fingerprint(settings)):
                 cache.invalidate()
                 self.logger.info(
-                    "POD overlay: cached result predates a terrain/canopy source "
+                    "EAC overlay: cached result predates a terrain/canopy source "
                     "change; recalculate to refresh it.")
                 if hasattr(self.parent, 'status_controller'):
                     self.parent.status_controller.show_toast(
-                        self.tr("POD overlay cleared — the elevation/canopy source "
+                        self.tr("EAC overlay cleared — the elevation/canopy source "
                                 "changed. Recalculate to refresh it."),
                         5000, color="#FFA726")
         except Exception as e:
-            self.logger.warning(f"POD staleness check failed: {e}")
+            self.logger.warning(f"EAC staleness check failed: {e}")
 
     def on_canopy_download_requested(self):
         """Run the tile-fetch flow for this mission, then refresh availability so
@@ -237,11 +237,11 @@ class GPSMapController(QObject):
         self._maybe_offer_pod_calculation()
 
     def _maybe_offer_pod_calculation(self):
-        """After a completed download, offer to compute POD right away so the
+        """After a completed download, offer to compute EAC right away so the
         download -> calculate -> overlay workflow chains without leaving the map.
 
         Only offered when the download actually finished (not dismissed or
-        cancelled) and no POD result is cached yet.
+        cancelled) and no EAC result is cached yet.
         """
         fetch = self._tile_fetch_controller
         if fetch is None or getattr(fetch, 'last_results', None) is None:
@@ -251,8 +251,8 @@ class GPSMapController(QObject):
             return
         resp = QMessageBox.question(
             self.map_dialog,
-            self.tr("Calculate POD Coverage?"),
-            self.tr("Coverage data is ready. Calculate the probability-of-detection "
+            self.tr("Calculate EAC?"),
+            self.tr("Coverage data is ready. Calculate the Estimated Area Coverage (EAC) "
                     "heatmap for this mission now? (May take several minutes.)"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes)
@@ -268,10 +268,10 @@ class GPSMapController(QObject):
         return (min(lons), min(lats), max(lons), max(lats))
 
     def _confirm_local_dem_coverage(self):
-        """Once per session before a POD run: if the active local DEM only
+        """Once per session before an EAC run: if the active local DEM only
         partially covers (or misses) the mission, say so and offer the
         download. Returns False when the user chose to download tiles first
-        (the POD run is deferred), True to proceed.
+        (the EAC run is deferred), True to proceed.
 
         Proceeding is safe either way — uncovered frames fall back to online
         AWS Terrain Tiles — so this is an offer, not a gate.
@@ -304,7 +304,7 @@ class GPSMapController(QObject):
             finally:
                 probe.close()
         except Exception as e:
-            self.logger.warning(f"POD DEM coverage check failed: {e}")
+            self.logger.warning(f"EAC DEM coverage check failed: {e}")
             return True
         if coverage == 'full':
             return True
@@ -335,12 +335,12 @@ class GPSMapController(QObject):
         return True
 
     def on_pod_calculate_requested(self):
-        """Run the POD coverage calculation from the map view.
+        """Run the EAC calculation from the map view.
 
         Delegates to the viewer's UnifiedMapExportController (the same flow as
-        Map Export's POD option) so the computation, progress dialog, result
+        Map Export's EAC option) so the computation, progress dialog, result
         cache, and overlay enablement all stay in one place. Outputs land in
-        ``<results>/coverage_pod``.
+        ``<results>/coverage_eac``.
         """
         if not self._confirm_local_dem_coverage():
             return
@@ -352,18 +352,18 @@ class GPSMapController(QObject):
                 export_controller = UnifiedMapExportController(self.parent, self.logger)
                 self.parent.unified_map_export = export_controller
             except Exception as e:
-                self.logger.error(f"GPS map: POD controller unavailable: {e}")
+                self.logger.error(f"GPS map: EAC controller unavailable: {e}")
                 self.parent.status_controller.show_toast(
-                    self.tr("POD calculation is unavailable"), 3000, color="#F44336")
+                    self.tr("EAC calculation is unavailable"), 3000, color="#F44336")
                 return
         export_controller.run_pod(self._pod_output_dir(), show_on_map=True)
 
     def _pod_output_dir(self):
-        """Default POD product folder: <results dir>/coverage_pod."""
+        """Default EAC product folder: <results dir>/coverage_eac."""
         xml_path = getattr(self.parent, 'xml_path', None)
         if isinstance(xml_path, (str, os.PathLike)) and os.fspath(xml_path):
-            return os.path.join(os.path.dirname(os.fspath(xml_path)), "coverage_pod")
-        return os.path.join(os.getcwd(), "coverage_pod")
+            return os.path.join(os.path.dirname(os.fspath(xml_path)), "coverage_eac")
+        return os.path.join(os.getcwd(), "coverage_eac")
 
     def _run_tile_fetch(self):
         """Open the Download Tiles dialog seeded with this mission's images so it
@@ -679,7 +679,7 @@ class GPSMapController(QObject):
             self.parent.current_image = image_index
             self.parent._load_image()
 
-    # ---------------- POD coverage overlay ----------------
+    # ---------------- EAC overlay ----------------
 
     def _pod_cache(self):
         return getattr(self.parent, 'pod_result_cache', None)
@@ -698,7 +698,7 @@ class GPSMapController(QObject):
         return self._limit_labels.get(code, self.tr("Unknown"))
 
     def _altitude_basis_label(self):
-        """What the cached POD run used for camera elevation, or None.
+        """What the cached EAC run used for camera elevation, or None.
 
         The takeoff elevation is the one number that reveals a GPS-altitude
         datum mismatch, which the pipeline cannot detect on its own (a constant
@@ -835,8 +835,8 @@ class GPSMapController(QObject):
         return service
 
     def _canopy_extent_spec(self):
-        """EPSG:3857 GridSpec for the canopy overlay: the cached POD grid when
-        one exists (pixel-aligned with the POD overlay), else the mission GPS
+        """EPSG:3857 GridSpec for the canopy overlay: the cached EAC grid when
+        one exists (pixel-aligned with the EAC overlay), else the mission GPS
         bounding box padded 200 m, at a resolution capped to the display size."""
         from core.services.terrain.grid import GridSpec, spec_for_bounds_wgs84, WEB_MERCATOR_CRS
 
@@ -986,7 +986,7 @@ class GPSMapController(QObject):
         """Turn the overlay on from the cached result (called after an export run).
 
         Drive the dialog's controls (via activate_pod_overlay) rather than
-        painting directly, so the POD Overlay button, mode dropdown, and
+        painting directly, so the EAC Overlay button, mode dropdown, and
         opacity slider reflect the active overlay. The widget's
         pod_display_changed emission is what paints it (see on_pod_display_changed).
         """
@@ -1031,8 +1031,8 @@ class GPSMapController(QObject):
     def _show_pod_inspect_menu(self, sample, lat, lon):
         view = self.map_dialog.map_view if self.map_dialog else None
         menu = QMenu(view)
-        hdr = menu.addAction(self.tr("POD: {pod}% (beta)   Looks: {looks}").format(
-            pod=round(sample['pod'] * 100), looks=sample['looks']))
+        hdr = menu.addAction(self.tr("EAC: {eac}% (beta)   Looks: {looks}").format(
+            eac=round(sample['pod'] * 100), looks=sample['looks']))
         hdr.setEnabled(False)
         lim = menu.addAction(self.tr("Limiting factor: {factor}").format(
             factor=self._limit_label(sample['limiting_factor'])))
@@ -1053,7 +1053,7 @@ class GPSMapController(QObject):
     def _add_frame_actions(self, menu, frames):
         """Add a menu entry per contributing frame (capped at 8).
 
-        POD may have run over the full flight, so a frame id is NOT a viewer
+        EAC may have run over the full flight, so a frame id is NOT a viewer
         index. When the result carries frame_sources, resolve id -> image
         identity and map to a viewer slot by path: frames that produced an AOI
         open in the viewer; source-only captures (imaged the cell but flagged
@@ -1149,10 +1149,10 @@ class GPSMapController(QObject):
     def on_map_gps_clicked(self, lat, lon):
         """Handle a right-click on the map.
 
-        When the POD overlay is active and the click lands on a covered cell,
-        show a cell-inspect menu (POD, look count, limiting factor, contributing
+        When the EAC overlay is active and the click lands on a covered cell,
+        show a cell-inspect menu (EAC, look count, limiting factor, contributing
         frames). Otherwise fall back to the reverse image lookup. The canopy
-        height layer shares the overlay controls but is not POD data, so
+        height layer shares the overlay controls but is not EAC data, so
         while it is the layer on screen a click is a reverse lookup.
         """
         if self._pod_overlay_enabled and self._pod_overlay_mode != 'canopy':

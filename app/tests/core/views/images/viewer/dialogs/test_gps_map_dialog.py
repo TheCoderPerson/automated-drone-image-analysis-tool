@@ -485,3 +485,35 @@ def test_left_arrow_on_the_map_moves_the_view_west(shown_dialog, qtbot):
     assert west < before
     QTest.keyClick(view, Qt.Key.Key_Right)
     assert center_lon() == pytest.approx(before, abs=1e-9)
+
+
+# ---------------------------------------------------------------------------
+# Naming: the coverage product is EAC (Estimated Area Coverage)
+# ---------------------------------------------------------------------------
+
+def _visible_strings(widget):
+    """Every label, tooltip and list entry a user can read in a widget tree."""
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QWidget
+    strings = [widget.windowTitle()]
+    for child in widget.findChildren(QWidget):
+        strings.append(child.toolTip())
+        if isinstance(child, (QAbstractButton, QLabel)):
+            strings.append(child.text())
+        if isinstance(child, QComboBox):
+            strings.extend(child.itemText(i) for i in range(child.count()))
+    return [s for s in strings if s]
+
+
+def test_overlay_controls_are_labelled_eac(dialog):
+    assert dialog.pod_toggle_btn.text() == "EAC Overlay"
+    assert dialog.pod_calc_btn.text() == "Calculate EAC"
+    assert dialog.pod_mode_combo.itemText(0) == "EAC (beta)"
+    assert "Estimated Area Coverage (EAC)" in dialog.pod_calc_btn.toolTip()
+    # The stored/emitted mode keys are unchanged, so nothing persisted breaks
+    assert _mode_keys(dialog) == ["pod", "looks", "canopy"]
+
+
+def test_no_map_dialog_text_says_pod(dialog):
+    offenders = [s for s in _visible_strings(dialog)
+                 if "POD" in s or "probability" in s.lower()]
+    assert offenders == []

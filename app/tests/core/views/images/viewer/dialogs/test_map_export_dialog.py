@@ -99,3 +99,30 @@ def test_show_pod_on_map_requires_include(app):
     dialog.show_pod_on_map.setChecked(True)
     dialog.include_pod.setChecked(False)
     assert dialog.should_show_pod_on_map() is False
+
+
+# ---------------------------------------------------------------------------
+# Naming: the coverage product is EAC (Estimated Area Coverage)
+# ---------------------------------------------------------------------------
+
+def test_coverage_option_is_labelled_eac(app):
+    dialog = MapExportDialog()
+    assert dialog.pod_group.title() == "Estimated Area Coverage (EAC)"
+    assert dialog.include_pod.text() == "EAC heatmap (terrain-aware)"
+    tooltip = dialog.include_pod.toolTip()
+    assert "Estimated Area Coverage (EAC)" in tooltip
+    assert "coverage_eac.tif" in tooltip
+
+
+def test_no_export_dialog_text_says_pod(app):
+    dialog = MapExportDialog()
+    from PySide6.QtWidgets import QAbstractButton, QGroupBox, QLabel, QWidget
+    strings = [dialog.windowTitle()]
+    for child in dialog.findChildren(QWidget):
+        strings.append(child.toolTip())
+        if isinstance(child, (QAbstractButton, QLabel)):
+            strings.append(child.text())
+        if isinstance(child, QGroupBox):
+            strings.append(child.title())
+    offenders = [s for s in strings if s and ("POD" in s or "probability" in s.lower())]
+    assert offenders == []
