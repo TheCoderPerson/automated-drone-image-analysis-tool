@@ -423,3 +423,109 @@ def test_apply_no_kml_is_a_quiet_noop(tmp_path):
     assert records[0].heading_deg == 77.0
     assert result.warnings == []
     assert result.notes == []
+
+
+# --------------------------------------------------------------------------
+# Several sorties in one opened tree: each image takes its own sortie's log
+# --------------------------------------------------------------------------
+
+def _sortie(root, flight, marks, ts0, step_s=4):
+    """<root>/<flight>_Triggers.kml with images in <root>/<flight>/batch1."""
+    batch_dir = root / flight / "batch1"
+    batch_dir.mkdir(parents=True)
+    kml = _write_kml(root / f"{flight}_Triggers.kml",
+                     [_placemark(n, lat, lon) for n, lat, lon in marks])
+    records = [_rec(f"0_{n}.jpg", lat, lon, ts0 + timedelta(seconds=step_s * j),
+                    path=str(batch_dir / f"0_{n}.jpg"))
+               for j, (n, lat, lon) in enumerate(marks)]
+    return kml, records
+
+
+def test_two_sorties_with_colliding_names_each_use_their_own_log(tmp_path):
+    # Both flights number their lanes from zero, so the trigger NAMES are
+    # identical; sortie A flies north at one site, sortie B flies south
+    # 100 km away. Previously one log was chosen for the whole set and
+    # applied by name, giving B's images A's (northbound) headings.
+    t0 = datetime(2026, 7, 23, 6, 30, 0)
+    marks_a = _lane(0, range(6), 41.0, -122.0, ascending=True)
+    southbound = _lane(0, range(6), 41.0, -122.0, ascending=False)
+    marks_b = [(n, lat + 0.9, lon) for n, lat, lon in southbound]
+    kml_a, recs_a = _sortie(tmp_path, "20260723_A", marks_a, t0)
+    kml_b, recs_b = _sortie(tmp_path, "20260723_B", marks_b, t0 + timedelta(hours=3))
+    records = recs_a + recs_b
+    for rec in records:
+        rec.heading_deg = 90.0  # deliberately wrong timestamp fallback
+
+    assignments = WaldoTriggerLogService().assign(records)
+    by_kml = {kml: {r.name for r in covered} for kml, _t, covered in assignments}
+    assert by_kml[kml_a] == {r.name for r in recs_a}
+    assert by_kml[kml_b] == {r.name for r in recs_b}
+
+    result = WaldoProcessResult()
+    WaldoMetadataService(terrain_service=None)._apply_trigger_log_headings(records, result)
+    for rec in recs_a:
+        assert rec.heading_deg == pytest.approx(0.0, abs=3.0) or \
+            rec.heading_deg == pytest.approx(360.0, abs=3.0)
+    for rec in recs_b:
+        assert rec.heading_deg == pytest.approx(180.0, abs=3.0)
+    assert sum("Trigger log" in n for n in result.notes) == 2
+
+
+def test_name_match_without_position_match_is_not_applied(tmp_path):
+    # One sortie's log; a stray image in the same folder carries a trigger
+    # name the log holds but was taken 50 km away. It must keep its own
+    # heading rather than inherit the unrelated trigger's.
+    t0 = datetime(2026, 7, 23, 6, 30, 0)
+    marks = _lane(0, range(6), 41.0, -122.0, ascending=True)
+    kml, records = _sortie(tmp_path, "20260723_A", marks, t0)
+    stray = records[2]
+    stray.lat += 0.45
+    for rec in records:
+        rec.heading_deg = 270.0
+
+    result = WaldoProcessResult()
+    WaldoMetadataService(terrain_service=None)._apply_trigger_log_headings(records, result)
+    assert stray.heading_deg == 270.0
+    others = [r for r in records if r is not stray]
+    assert all(r.heading_deg == pytest.approx(0.0, abs=3.0) or
+               r.heading_deg == pytest.approx(360.0, abs=3.0) for r in others)
+    assert any("5 of 6" in n for n in result.notes)
+
+
+def test_chronology_is_judged_per_log(tmp_path):
+    # Sortie B's log contradicts B's timestamps and must be rejected; that
+    # must not take sortie A's (consistent) log down with it.
+    t0 = datetime(2026, 7, 23, 6, 30, 0)
+    marks_a = _lane(0, range(6), 41.0, -122.0, ascending=True)
+    marks_b = [(n, lat + 0.9, lon) for n, lat, lon in marks_a]
+    _kml_a, recs_a = _sortie(tmp_path, "20260723_A", marks_a, t0)
+    _kml_b, recs_b = _sortie(tmp_path, "20260723_B", marks_b, t0 + timedelta(hours=3),
+                             step_s=-4)
+    for rec in recs_a + recs_b:
+        rec.heading_deg = 90.0
+
+    result = WaldoProcessResult()
+    WaldoMetadataService(terrain_service=None)._apply_trigger_log_headings(
+        recs_a + recs_b, result)
+    assert all(r.heading_deg == 90.0 for r in recs_b)
+    assert all(r.heading_deg != 90.0 for r in recs_a)
+    assert any("20260723_B_Triggers.kml" in w and "ignored" in w for w in result.warnings)
+
+
+def test_merged_directory_splits_between_two_logs(tmp_path):
+    # Two sorties' images copied into ONE folder (distinct names), each
+    # sortie's log beside it: both logs must be used.
+    t0 = datetime(2026, 7, 23, 6, 30, 0)
+    folder = tmp_path / "all_cards"
+    folder.mkdir()
+    marks_a = _lane(0, range(6), 41.0, -122.0, ascending=True)
+    marks_b = [(n.replace("000_00_", "000_07_"), lat + 0.9, lon)
+               for n, lat, lon in _lane(0, range(6), 41.0, -122.0, ascending=False)]
+    kml_a = _write_kml(folder / "A_Triggers.kml", [_placemark(*m) for m in marks_a])
+    kml_b = _write_kml(folder / "B_Triggers.kml", [_placemark(*m) for m in marks_b])
+    records = [_rec(f"0_{n}.jpg", lat, lon, t0 + timedelta(seconds=4 * j),
+                    path=str(folder / f"0_{n}.jpg"))
+               for j, (n, lat, lon) in enumerate(marks_a + marks_b)]
+
+    assignments = WaldoTriggerLogService().assign(records)
+    assert {kml for kml, _t, _c in assignments} == {kml_a, kml_b}

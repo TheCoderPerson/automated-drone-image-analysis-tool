@@ -1660,59 +1660,71 @@ class WaldoMetadataService:
         """Replace GPS/timestamp-derived headings with trigger-log headings.
 
         Runs AFTER derive_headings so the comparison can report how many
-        images the log corrected; the log wins wherever it matches. A log
-        whose document order contradicts the EXIF timestamps is rejected
-        (it would flip serpentine lanes instead of fixing them). Failures
-        never abort the pass - the timestamp-derived headings remain.
+        images the log corrected; the log wins wherever it matches. Each
+        image takes its heading only from the log of its own sortie, and
+        only when its trigger matches by name AND position (trigger names
+        repeat across flights). A log whose document order contradicts its
+        images' EXIF timestamps is rejected (it would flip serpentine lanes
+        instead of fixing them). Failures never abort the pass - the
+        timestamp-derived headings remain.
         """
         try:
             trigger_service = WaldoTriggerLogService()
-            found = trigger_service.discover(
+            assignments = trigger_service.assign(
                 records, extra_candidates=self.extra_trigger_kml_paths)
-            if found is None:
-                return
-            kml_path, triggers = found
-            kml_name = os.path.basename(kml_path)
-
-            chrono = WaldoTriggerLogService.chronology_fraction(triggers, records)
-            if chrono is not None and chrono < TRIGGER_MIN_CHRONOLOGY_FRACTION:
-                result.warnings.append(
-                    f"{kml_name}: trigger order disagrees with image timestamps "
-                    f"({chrono:.0%} consistent) - the log was ignored for headings."
-                )
-                return
-
-            headings = WaldoTriggerLogService.headings_by_name(triggers)
-            applied = 0
-            corrected = 0
-            for rec in records:
-                tname = WaldoTriggerLogService.image_trigger_name(rec.name)
-                heading = headings.get(tname) if tname else None
-                if heading is None:
-                    continue
-                if rec.heading_deg is not None:
-                    diff = abs((rec.heading_deg - heading + 180.0) % 360.0 - 180.0)
-                    if diff > 90.0:
-                        corrected += 1
-                        self.logger.info(
-                            f"WALDO trigger log corrected {rec.name}: "
-                            f"{rec.heading_deg:.1f} -> {heading:.1f} deg")
-                rec.heading_deg = heading
-                applied += 1
-
-            result.notes.append(
-                f"Trigger log {kml_name}: flight direction applied to "
-                f"{applied} of {len(records)} image(s)."
-            )
-            if corrected:
-                result.warnings.append(
-                    f"{kml_name}: corrected the flight direction of {corrected} "
-                    f"image(s) by more than 90 degrees (serpentine lane starts / "
-                    f"re-flown frames). AOI positions on those images were "
-                    f"unreliable in analyses run before this pass."
-                )
         except Exception as e:
-            self.logger.warning(f"WALDO trigger-log pass failed: {e}")
+            self.logger.warning(f"WALDO trigger-log discovery failed: {e}")
+            return
+        for kml_path, triggers, covered in assignments:
+            try:
+                self._apply_one_trigger_log(kml_path, triggers, covered, len(records), result)
+            except Exception as e:
+                self.logger.warning(f"WALDO trigger-log pass failed for {kml_path}: {e}")
+
+    def _apply_one_trigger_log(self, kml_path: str, triggers, covered: List[WaldoImageRecord],
+                               n_records: int, result: WaldoProcessResult):
+        """Apply one sortie's trigger log to the records it position-matched."""
+        kml_name = os.path.basename(kml_path)
+
+        # Chronology is judged on THIS log's own images only: another
+        # sortie's timestamps say nothing about this log's document order.
+        chrono = WaldoTriggerLogService.chronology_fraction(triggers, covered)
+        if chrono is not None and chrono < TRIGGER_MIN_CHRONOLOGY_FRACTION:
+            result.warnings.append(
+                f"{kml_name}: trigger order disagrees with image timestamps "
+                f"({chrono:.0%} consistent) - the log was ignored for headings."
+            )
+            return
+
+        headings = WaldoTriggerLogService.headings_by_name(triggers)
+        applied = 0
+        corrected = 0
+        for rec in covered:
+            tname = WaldoTriggerLogService.image_trigger_name(rec.name)
+            heading = headings.get(tname) if tname else None
+            if heading is None:
+                continue
+            if rec.heading_deg is not None:
+                diff = abs((rec.heading_deg - heading + 180.0) % 360.0 - 180.0)
+                if diff > 90.0:
+                    corrected += 1
+                    self.logger.info(
+                        f"WALDO trigger log corrected {rec.name}: "
+                        f"{rec.heading_deg:.1f} -> {heading:.1f} deg")
+            rec.heading_deg = heading
+            applied += 1
+
+        result.notes.append(
+            f"Trigger log {kml_name}: flight direction applied to "
+            f"{applied} of {n_records} image(s)."
+        )
+        if corrected:
+            result.warnings.append(
+                f"{kml_name}: corrected the flight direction of {corrected} "
+                f"image(s) by more than 90 degrees (serpentine lane starts / "
+                f"re-flown frames). AOI positions on those images were "
+                f"unreliable in analyses run before this pass."
+            )
 
     # ------------------------------------------------------------------
     # Public folder pipeline
