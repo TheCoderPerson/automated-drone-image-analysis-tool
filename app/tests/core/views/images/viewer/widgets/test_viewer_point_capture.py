@@ -305,6 +305,53 @@ def test_standard_capture_click_on_a_draggable_item_is_still_a_point(app, qtbot)
     assert handle.pos() == start
 
 
+class _AoiHost(_Host):
+    """A host with AOI creation armed, as the C key leaves the results viewer."""
+
+    def __init__(self):
+        self.aoi_creation_mode = True
+        self.aoi_creation_start = None
+        self.aoi_creation_current = None
+        self.aoi_creation_preview_item = None
+        self.settings = {}
+        self.exited = 0
+
+    def _exit_aoi_creation_mode(self):
+        self.exited += 1
+        self.aoi_creation_mode = False
+        self.aoi_creation_start = None
+
+
+@pytest.mark.parametrize('scheme', ['classic', 'standard'])
+def test_armed_aoi_creation_outranks_point_capture(app, qtbot, scheme):
+    """With Measure open, C then a press drew nothing in the classic scheme:
+    the press became a measurement point and creation stayed armed."""
+    host = _AoiHost()
+    viewer = QtImageViewer(host)
+    qtbot.addWidget(viewer)
+    pixmap = QPixmap(4000, 3000)
+    pixmap.fill(Qt.darkGray)
+    viewer.setImage(pixmap)
+    viewer.resize(800, 600)
+    viewer.show()
+    qtbot.waitExposed(viewer)
+    viewer.set_control_scheme(scheme)
+    points = _clicks(viewer)
+    viewer.begin_point_capture()
+
+    _press(viewer, (300, 200))
+    assert host.aoi_creation_start is not None, "the press starts the AOI"
+    _release(viewer, (300, 200))                 # too small to keep: no dialog
+
+    assert points == []
+    assert host.exited == 1, "creation is not left armed for a later click"
+    assert viewer._point_capture_active, "the tool's capture is untouched"
+
+    _press(viewer, (300, 200))
+    _release(viewer, (300, 200))
+    assert len(points) == 1, "once creation is done, clicks are points again"
+
+
 def test_standard_click_on_a_draggable_item_without_capture_goes_to_the_item(app, qtbot):
     from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
 

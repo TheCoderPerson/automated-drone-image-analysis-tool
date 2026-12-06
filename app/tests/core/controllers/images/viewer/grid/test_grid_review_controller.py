@@ -7,10 +7,11 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtWidgets import QMessageBox
 
 
-def _key_event(key, modifiers=Qt.NoModifier):
+def _key_event(key, modifiers=Qt.NoModifier, auto_repeat=False):
     event = MagicMock()
     event.key.return_value = key
     event.modifiers.return_value = modifiers
+    event.isAutoRepeat.return_value = auto_repeat
     return event
 
 
@@ -126,6 +127,32 @@ def test_space_marks_current_cell_and_advances(controller):
     # The save is debounced, not written synchronously on every mark.
     controller.parent.xml_service.save_xml_file.assert_not_called()
     assert controller._save_pending is True
+
+
+def test_held_space_advances_one_cell_per_press(controller):
+    """Auto-repeat marked a cell reviewed many times a second, on into the
+    next images: coverage recorded for cells nobody looked at."""
+    controller.activate()
+    controller.handle_key(_key_event(Qt.Key_Space))
+    for _ in range(20):
+        assert controller.handle_key(_key_event(Qt.Key_Space, auto_repeat=True)) is True
+
+    assert controller.current_cell == 1
+    assert controller.parent.images[0]['grid_review']['reviewed'] == {0}
+    controller.parent._nextImageButton_clicked.assert_not_called()
+
+
+def test_held_shift_space_retreats_one_cell_per_press(controller):
+    controller.activate()
+    controller.handle_key(_key_event(Qt.Key_Space))
+    controller.handle_key(_key_event(Qt.Key_Space))
+    assert controller.current_cell == 2
+
+    controller.handle_key(_key_event(Qt.Key_Space, Qt.ShiftModifier))
+    for _ in range(5):
+        assert controller.handle_key(_key_event(Qt.Key_Space, Qt.ShiftModifier, auto_repeat=True)) is True
+
+    assert controller.current_cell == 1
 
 
 def test_space_follows_serpentine_into_second_row(controller):

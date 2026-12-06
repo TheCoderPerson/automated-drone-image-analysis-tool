@@ -661,38 +661,37 @@ class MeasureDialog(TranslationMixin, QDialog):
         self.shadow_override_button.setVisible(False)
 
     def updateItemSizes(self):
-        """Update the sizes of all measurement items based on current zoom."""
+        """Keep the markers and the line the same size on screen at any zoom.
+
+        Only geometry and pen width change; each item keeps the colours it
+        was drawn with. Rebuilding them in the distance palette turned the
+        shadow tool's gold base disc and hollow tip ring into red discs and
+        its gold line green - harmless while zoom was locked during a
+        measurement, but zooming between the two clicks is now the normal
+        way to place them precisely.
+        """
         zoom = self.image_viewer.getZoom() if hasattr(self.image_viewer, 'getZoom') else 1.0
         radius = self.fixed_point_radius / zoom
         pen_width = self.fixed_line_width / zoom
 
-        # Update first point
-        if self.point1_item and self.first_point:
-            self.image_viewer.scene.removeItem(self.point1_item)
-            x, y = self.first_point.x(), self.first_point.y()
-            self.point1_item = QGraphicsEllipseItem(x - radius, y - radius, radius * 2, radius * 2)
-            self.point1_item.setBrush(QColor(255, 0, 0))
-            self.point1_item.setPen(QPen(QColor(255, 255, 255), pen_width))
-            self.image_viewer.scene.addItem(self.point1_item)
+        for item, point in ((self.point1_item, self.first_point),
+                            (self.point2_item, self.second_point)):
+            if item and point:
+                item.setRect(point.x() - radius, point.y() - radius, radius * 2, radius * 2)
+                # A hollow ring is drawn with a heavier outline (see
+                # _make_point_marker); keep that proportion.
+                hollow = item.brush().style() == Qt.NoBrush
+                item.setPen(self._rescaled_pen(item.pen(), pen_width * (1.5 if hollow else 1.0)))
 
-        # Update second point
-        if self.point2_item and self.second_point:
-            self.image_viewer.scene.removeItem(self.point2_item)
-            x, y = self.second_point.x(), self.second_point.y()
-            self.point2_item = QGraphicsEllipseItem(x - radius, y - radius, radius * 2, radius * 2)
-            self.point2_item.setBrush(QColor(255, 0, 0))
-            self.point2_item.setPen(QPen(QColor(255, 255, 255), pen_width))
-            self.image_viewer.scene.addItem(self.point2_item)
-
-        # Update line
         if self.line_item and self.first_point and self.second_point:
-            self.image_viewer.scene.removeItem(self.line_item)
-            self.line_item = QGraphicsLineItem(
-                self.first_point.x(), self.first_point.y(),
-                self.second_point.x(), self.second_point.y()
-            )
-            self.line_item.setPen(QPen(QColor(0, 255, 0), pen_width))
-            self.image_viewer.scene.addItem(self.line_item)
+            self.line_item.setPen(self._rescaled_pen(self.line_item.pen(), pen_width))
+
+    @staticmethod
+    def _rescaled_pen(pen, width):
+        """A copy of *pen* - colour, style and all - at *width*."""
+        rescaled = QPen(pen)
+        rescaled.setWidthF(width)
+        return rescaled
 
     def _release_viewer(self):
         """Hand the image viewer back: stop capturing clicks, drop overlays.
