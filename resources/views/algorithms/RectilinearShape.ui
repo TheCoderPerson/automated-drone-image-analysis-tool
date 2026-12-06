@@ -294,7 +294,7 @@ Raise if rock fields or talus produce many hits; lower to see weaker candidates.
           <double>5.0</double>
          </property>
          <property name="value">
-          <double>50.0</double>
+          <double>60.0</double>
          </property>
         </widget>
        </item>
@@ -352,8 +352,9 @@ Protects reviewers from floods of hits in rocky or built-up terrain.</string>
           </font>
          </property>
          <property name="toolTip">
-          <string>How far a shape may fall outside the size range before its score starts to drop.
-Raise when altitude data is uncertain or the terrain is steep.</string>
+          <string>How far a shape may fall outside the size range and still be found. Inside the range its size
+scores in full; a side this much outside scores about 60%, twice as far about 15%. At 0% only
+shapes inside the range count. Raise when altitude data is uncertain or the terrain is steep.</string>
          </property>
          <property name="suffix">
           <string>%</string>
@@ -432,7 +433,8 @@ Raise for soft or sagging targets such as tents; lower to reject more natural cl
           </font>
          </property>
          <property name="toolTip">
-          <string>Minimum brightness step across an edge (0-255 scale).
+          <string>Minimum step across an edge (0-255 scale), in brightness - or in color when Use Color Edges
+is on, where one unit of color difference (Delta E) counts as 2.55.
 Raise if grass, gravel or shadows produce many weak edges; lower for faded or dusty targets.</string>
          </property>
          <property name="decimals">
@@ -472,7 +474,9 @@ Raise if grass, gravel or shadows produce many weak edges; lower for faded or du
           </font>
          </property>
          <property name="toolTip">
-          <string>Fraction of a candidate's outline that must lie on a real edge.
+          <string>Fraction of a candidate's outline that must lie on a real edge. In addition, at least three of
+its four sides must each be backed over this fraction plus 0.2, so two parallel edges (a path, a log)
+or the corner of something larger never count as a rectangle.
 Lower for partly hidden or blurred targets; raise if rock fractures produce many hits.</string>
          </property>
          <property name="decimals">
@@ -513,7 +517,7 @@ Lower for partly hidden or blurred targets; raise if rock fractures produce many
          </property>
          <property name="toolTip">
           <string>Threshold for candidates found from edge orientation alone, used when blur or low contrast
-breaks the edges up. Raise if textured ground produces spurious hits.</string>
+breaks the edges up. Lower to find more blurred targets; raise if textured ground produces spurious hits.</string>
          </property>
          <property name="decimals">
           <number>2</number>
@@ -553,7 +557,8 @@ breaks the edges up. Raise if textured ground produces spurious hits.</string>
          </property>
          <property name="toolTip">
           <string>Smallest target size, in processing pixels, worth searching for. Images where the target
-would be smaller are skipped and logged - raise the processing resolution or fly lower.</string>
+would be smaller are not searched and are listed as errors, with the processing resolution that
+would be needed. On a tilted image only the part where the target is too small is skipped.</string>
          </property>
          <property name="suffix">
           <string> px</string>
@@ -650,6 +655,26 @@ in the output folder. Useful for tuning in new terrain; slows processing.</strin
          </property>
          <property name="checked">
           <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+       <item row="5" column="5" colspan="2">
+        <widget class="QCheckBox" name="useColorEdgesCheckBox">
+         <property name="font">
+          <font>
+           <pointsize>10</pointsize>
+          </font>
+         </property>
+         <property name="toolTip">
+          <string>Also look for edges in color, so a target that differs from the ground only in hue - a red pack
+on green grass of the same brightness - is found. Turn off on colorful, cluttered ground if it adds
+false hits; it also costs some processing time.</string>
+         </property>
+         <property name="text">
+          <string>Use Color Edges</string>
+         </property>
+         <property name="checked">
+          <bool>true</bool>
          </property>
         </widget>
        </item>

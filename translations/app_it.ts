@@ -317,34 +317,109 @@ Permissivo</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1294"/>
+        <source>AOI Location: {coordinates} {source}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1303"/>
+        <source>Error calculating location: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1642"/>
+        <source>Default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1643"/>
+        <source>Pixel Area (Smallest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1644"/>
+        <source>Pixel Area (Largest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1645"/>
+        <source>Confidence (Highest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1646"/>
+        <source>Confidence (Lowest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1647"/>
+        <source>Temperature (Lowest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1648"/>
+        <source>Temperature (Highest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1649"/>
+        <source>Color (Closest to Target)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1650"/>
+        <source>Left to Right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1651"/>
+        <source>Top to Bottom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1652"/>
         <source>Similar &amp; Nearby (Groups)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1699"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1701"/>
         <source>Temperature sorting unavailable (no thermal data)</source>
         <translation>Ordinamento per temperatura non disponibile (nessun dato termico)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2128"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2044"/>
+        <source>AOI created: Hue {hue}°, Area {area} px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2078"/>
+        <source>AOI Creation Mode: Click and drag to draw circle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2131"/>
         <source>Cannot Delete AOI</source>
         <translation>Impossibile eliminare l&apos;AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2130"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2133"/>
         <source>Only manually created AOIs can be deleted. Algorithm-detected AOIs cannot be deleted.</source>
         <translation>Solo le AOI create manualmente possono essere eliminate. Le AOI rilevate dagli algoritmi non possono essere eliminate.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2139"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2142"/>
         <source>Delete AOI</source>
         <translation>Elimina AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2141"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2144"/>
         <source>Are you sure you want to delete this AOI? This action cannot be undone.</source>
         <translation>Sei sicuro di voler eliminare questa AOI? Questa azione non può essere annullata.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2203"/>
+        <source>AOI deleted</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -433,297 +508,325 @@ Permissivo</translation>
 <context>
     <name>AOIFilterDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="76"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="81"/>
         <source>Filter AOIs</source>
         <translation>Filtra AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="93"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="98"/>
         <source>Filter Areas of Interest by flagged status, comments, color, and/or pixel area:</source>
         <translation>Filtra le Aree di Interesse per stato contrassegnato, commenti, colore e/o area in pixel:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="98"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="103"/>
         <source>Flagged AOIs</source>
         <translation>AOI Contrassegnate</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="101"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="106"/>
         <source>Show Only Flagged AOIs</source>
         <translation>Mostra solo AOI contrassegnate</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="105"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="110"/>
         <source>Only AOIs marked with a flag will be displayed</source>
         <translation>Verranno visualizzate solo le AOI contrassegnate con una bandierina</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="109"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="114"/>
         <source>Hide Duplicate AOIs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="113"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="118"/>
         <source>AOIs marked as a duplicate are hidden; the original AOI each one repeats is still shown</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="122"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="127"/>
         <source>Comment Filter</source>
         <translation>Filtro Commenti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="126"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="131"/>
         <source>Enable Comment Filter</source>
         <translation>Abilita Filtro Commenti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="133"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="138"/>
         <source>Pattern:</source>
         <translation>Modello:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="136"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="141"/>
         <source>e.g., damage or crack</source>
         <translation>es. danno o crepa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="144"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="149"/>
         <source>Case-insensitive substring match (e.g. &quot;blue&quot; matches &quot;blueface&quot;)</source>
         <translation>Corrispondenza di sottostringa, ignora maiuscole/minuscole (es. &quot;blue&quot; corrisponde a &quot;blueface&quot;)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="148"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="153"/>
         <source>Only AOIs with non-empty comments matching the pattern will be shown</source>
         <translation>Verranno mostrate solo le AOI con commenti non vuoti che corrispondono al modello</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="156"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="161"/>
         <source>Color Filter</source>
         <translation>Filtro Colore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="160"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="165"/>
         <source>Enable Color Filter</source>
         <translation>Abilita Filtro Colore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="167"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="172"/>
         <source>Show Only This Color</source>
         <translation>Mostra Solo Questo Colore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="168"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="173"/>
         <source>Exclude This Color</source>
         <translation>Escludi Questo Colore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="185"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="190"/>
         <source>Target Hue:</source>
         <translation>Tonalità Obiettivo:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="187"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="192"/>
         <source>Select Color</source>
         <translation>Seleziona Colore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="199"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="567"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="579"/>
         <source>No color selected</source>
         <translation>Nessun colore selezionato</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="207"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="212"/>
         <source>Hue Range (±):</source>
         <translation>Intervallo Tonalità (±):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="225"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="230"/>
         <source>AOIs with hue within ±range of target will be shown</source>
         <translation>Verranno mostrate le AOI con tonalità entro l&apos;intervallo ± dell&apos;obiettivo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="233"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="238"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="735"/>
         <source>Pixel Area Filter</source>
         <translation>Filtro Area Pixel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="237"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="242"/>
         <source>Enable Pixel Area Filter</source>
         <translation>Abilita Filtro Area Pixel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="244"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="249"/>
         <source>Minimum Area (px):</source>
         <translation>Area Minima (px):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="258"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="263"/>
         <source>Maximum Area (px):</source>
         <translation>Area Massima (px):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="274"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="272"/>
+        <source>No limit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="284"/>
         <source>Temperature Filter</source>
         <translation>Filtro Temperatura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="278"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="288"/>
         <source>Enable Temperature Filter</source>
         <translation>Abilita Filtro Temperatura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="299"/>
+        <source>Minimum Temperature ({unit}):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="322"/>
+        <source>Maximum Temperature ({unit}):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="344"/>
         <source>Temperature filtering unavailable (no thermal data)</source>
         <translation>Filtro temperatura non disponibile (nessun dato termico)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="347"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="359"/>
         <source>Spatial Filters</source>
         <translation>Filtri Spaziali</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="352"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="364"/>
         <source>Detection Density Heatmap</source>
         <translation>Heatmap della Densità dei Rilevamenti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="358"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="370"/>
         <source>Off</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="371"/>
         <source>Filter Hot Zones</source>
         <translation>Filtra Zone Critiche</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="360"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="372"/>
         <source>Show Hot Zones Only</source>
         <translation>Mostra Solo le Zone Critiche</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="385"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="397"/>
         <source>Threshold:</source>
         <translation>Soglia:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="403"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="415"/>
         <source>View Heatmap</source>
         <translation>Visualizza Heatmap</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="416"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="428"/>
         <source>Heatmap filtering unavailable (image dimensions not in dataset)</source>
         <translation>Filtraggio per heatmap non disponibile (dimensioni immagine non presenti nel dataset)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="429"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="441"/>
         <source>Image Mask Filter</source>
         <translation>Filtro Maschera Immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="433"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="445"/>
         <source>Enable Image Mask Filter</source>
         <translation>Abilita Filtro Maschera Immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="440"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="452"/>
         <source>Show Only Detections in Mask</source>
         <translation>Mostra Solo i Rilevamenti nella Maschera</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="441"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="453"/>
         <source>Exclude Detections in Mask</source>
         <translation>Escludi i Rilevamenti nella Maschera</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="460"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="641"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="702"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="472"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="653"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="714"/>
         <source>No mask image selected</source>
         <translation>Nessuna maschera immagine selezionata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="465"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="477"/>
         <source>Browse...</source>
         <translation>Sfoglia...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="469"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="481"/>
         <source>Clear</source>
         <translation>Cancella</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="476"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="488"/>
         <source>White regions = areas of interest. Mask is scaled to each image&apos;s dimensions.</source>
         <translation>Le aree bianche = aree di interesse. La maschera viene scalata in base alle dimensioni di ciascuna immagine.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="494"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="506"/>
         <source>Clear All Filters</source>
         <translation>Cancella Tutti i Filtri</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="500"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="512"/>
         <source>Apply</source>
         <translation>Applica</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="505"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="517"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="542"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="554"/>
         <source>Select Target Hue</source>
         <translation>Seleziona Tonalità Obiettivo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="618"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="576"/>
+        <source>Hue: {hue}°</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="630"/>
         <source>Select Mask Image</source>
         <translation>Seleziona Maschera Immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="620"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="632"/>
         <source>Images (*.png *.jpg *.jpeg *.bmp *.tiff);;All Files (*)</source>
         <translation>Immagini (*.png *.jpg *.jpeg *.bmp *.tiff);;Tutti i file (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="629"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="641"/>
         <source>Invalid Image</source>
         <translation>Immagine Non Valida</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="630"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="642"/>
         <source>Could not load the selected image. Please choose a valid image file.</source>
         <translation>Impossibile caricare l&apos;immagine selezionata. Scegli un file immagine valido.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="648"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="660"/>
         <source>AOIs in high-density zones (above threshold) will be hidden</source>
         <translation>Le AOI nelle zone ad alta densità (oltre la soglia) verranno nascoste</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="651"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="663"/>
         <source>Only AOIs in high-density zones (above threshold) will be shown</source>
         <translation>Verranno mostrate solo le AOI nelle zone ad alta densità (oltre la soglia)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="654"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="666"/>
         <source>Heatmap spatial filtering is disabled</source>
         <translation>Il filtraggio spaziale tramite heatmap è disabilitato</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="660"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="672"/>
         <source>Heatmap</source>
         <translation>Heatmap</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="661"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="673"/>
         <source>No heatmap data available. Ensure image dimensions are present in the dataset.</source>
         <translation>Nessun dato heatmap disponibile. Assicurati che le dimensioni delle immagini siano presenti nel dataset.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="736"/>
+        <source>The minimum area ({minimum} px) is larger than the maximum area ({maximum} px), so no AOI could match.
+
+Lower the minimum, raise the maximum, or set the maximum to &quot;No limit&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1194,15 +1297,15 @@ Flag the AOI you want in the report first (F), then press D on each other sighti
 <context>
     <name>AOIUIComponent</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="251"/>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="355"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="257"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="361"/>
         <source>AOI Information
 Right-click to copy data to clipboard</source>
         <translation>Informazioni AOI
 Fai clic destro per copiare i dati negli appunti</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="256"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="262"/>
         <source>
 
 Score Type: {type}
@@ -1213,33 +1316,33 @@ Tipo Punteggio: {type}
 Punteggio Grezzo: {score} ({method})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="273"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="279"/>
         <source>Duplicate of AOI #{number}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="329"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="335"/>
         <source>Confidence Score: {score:.1f}%</source>
         <translation>Punteggio di Confidenza: {score:.1f}%</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="393"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="399"/>
         <source>Duplicate of AOI #{number} (reported with it)
 Click to remove the duplicate mark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="398"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="404"/>
         <source>Unflag AOI</source>
         <translation>Rimuovi contrassegno AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="401"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="407"/>
         <source>Flag AOI</source>
         <translation>Contrassegna AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="421"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="427"/>
         <source>Comment:
 {comment}
 
@@ -1250,7 +1353,7 @@ Click to edit comment</source>
 Clicca per modificare il commento</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="434"/>
         <source>No comment yet.
 Click to add a comment for this AOI.
 
@@ -1263,52 +1366,52 @@ Usa i commenti per annotare dettagli importanti, osservazioni,
 o azioni necessarie per questo rilevamento.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="452"/>
         <source>Calculate and show GPS location for this AOI</source>
         <translation>Calcola e mostra la posizione GPS per questa AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="464"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="470"/>
         <source>Delete this AOI</source>
         <translation>Elimina questa AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="509"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="515"/>
         <source>Area</source>
         <translation>Area</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="509"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="515"/>
         <source>Areas</source>
         <translation>Aree</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="511"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="517"/>
         <source>{filtered} of {total} {label}</source>
         <translation>{filtered} di {total} {label}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="520"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="526"/>
         <source>Area of Interest</source>
         <translation>Area di Interesse</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="522"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="528"/>
         <source>Areas of Interest</source>
         <translation>Aree di Interesse</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="525"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="531"/>
         <source>{count} {label}</source>
         <translation>{count} {label}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="668"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="674"/>
         <source>Loading AOIs...</source>
         <translation>Caricamento AOI...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="709"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="715"/>
         <source>Loading AOIs... ({current}/{total})</source>
         <translation>Caricamento AOI... ({current}/{total})</translation>
     </message>
@@ -1624,42 +1727,57 @@ Ogni maniglia d&apos;angolo è abbinata per colore a un angolo della foto del dr
         <translation>Saltato {file} :: Il file non è un&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="226"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="233"/>
         <source>All {count} images queued, processing started...</source>
         <translation>Tutte le {count} immagini in coda, elaborazione avviata...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="276"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="283"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} immagini con {aois} aree di interesse identificate</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="282"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="289"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Tempo totale di elaborazione: {seconds} secondi</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="285"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="292"/>
         <source>Total Images Processed: {count}</source>
         <translation>Totale immagini elaborate: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="531"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="538"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>Impossibile elaborare {file} :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="558"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="565"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} aree di interesse identificate in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="575"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="582"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>Nessuna area di interesse identificata in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="625"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="610"/>
+        <source>Checking elevation data for this area before analysis...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="617"/>
+        <source>Downloaded {count} elevation tile(s) for this area.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="622"/>
+        <source>Elevation download skipped: {reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="673"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Annullamento elaborazione immagini ---</translation>
     </message>
@@ -1669,212 +1787,212 @@ Ogni maniglia d&apos;angolo è abbinata per colore a un angolo della foto del dr
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="488"/>
         <source>Batch input folder does not exist: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>La cartella di input dell&apos;elaborazione batch non esiste: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="495"/>
         <source>No folders containing images were found to process.</source>
-        <translation type="unfinished"></translation>
+        <translation>Non sono state trovate cartelle contenenti immagini da elaborare.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="503"/>
         <source>Batch processing started: {count} folder(s) to analyze, {skipped} already complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch avviata: {count} cartella/e da analizzare, {skipped} già completata/e</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="508"/>
         <source>Batch processing started: {count} folder(s) to analyze</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch avviata: {count} cartella/e da analizzare</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="514"/>
         <source>--- Batch processing cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione batch annullata ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="526"/>
         <source>--- Batch {index}/{total}: {folder} -- already complete, skipping ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} -- già completato, saltato ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="534"/>
         <source>--- Batch {index}/{total}: {folder} ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="552"/>
         <source>--- Batch processing finished: {succeeded} succeeded, {failed} failed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione batch terminata: {succeeded} riusciti, {failed} falliti ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="561"/>
         <source>Batch processing error: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Errore nell&apos;elaborazione batch: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="576"/>
         <source>Batch {index}/{total} complete in {duration}: {count} image(s) with areas of interest</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} completato in {duration}: {count} immagine/i con aree di interesse</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="581"/>
         <source>Batch {index}/{total}: {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total}: impossibile analizzare {failed} di {count} immagine/i</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="586"/>
         <source>Batch {index}/{total} cancelled after {duration}; it will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} annullato dopo {duration}; verrà analizzato di nuovo alla ripresa</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="591"/>
         <source>Batch {index}/{total} FAILED after {duration}: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} FALLITO dopo {duration}: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="671"/>
         <source>Analysis did not complete (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;analisi non è stata completata (consulta il registro per i dettagli).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="686"/>
         <source>No readable images were found in this folder.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna immagine leggibile trovata in questa cartella.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="689"/>
         <source>None of the {count} image(s) could be analyzed (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>Non è stato possibile analizzare nessuna delle {count} immagine/i (consulta il registro per i dettagli).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="726"/>
         <source>Batch {index}/{total} ({folder}) - folder ~{folder_eta} left, whole batch ~{total_eta} left</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} ({folder}) - ~{folder_eta} rimanenti per la cartella, ~{total_eta} in totale</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="783"/>
         <source>Could not build the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile creare il progetto del Coordinatore di Ricerca.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="793"/>
         <source>Search Coordinator project saved: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Progetto del Coordinatore di Ricerca salvato: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="796"/>
         <source>Could not save the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile salvare il progetto del Coordinatore di Ricerca.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="799"/>
         <source>Error creating Search Coordinator project: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Errore durante la creazione del progetto del Coordinatore di Ricerca: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="805"/>
         <source>[Completed] {folder} -- skipped, already complete -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Completato] {folder} -- saltato, già completato -- {count} immagine/i con AOI</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="809"/>
         <source>[Completed] {folder} ({duration}) -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Completato] {folder} ({duration}) -- {count} immagine/i con AOI</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="812"/>
         <source>; {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>; impossibile analizzare {failed} di {count} immagine/i</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="816"/>
         <source>[Cancelled] {folder} ({duration}) -- stopped part-way; will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>[Annullato] {folder} ({duration}) -- interrotto a metà; verrà analizzato di nuovo alla ripresa</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="818"/>
         <source>[Failed] {folder} ({duration})</source>
-        <translation type="unfinished"></translation>
+        <translation>[Fallito] {folder} ({duration})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="835"/>
         <source>{succeeded} succeeded, {failed} failed</source>
-        <translation type="unfinished"></translation>
+        <translation>{succeeded} riusciti, {failed} falliti</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="838"/>
         <source>, {cancelled} cancelled part-way, {not_started} not started</source>
-        <translation type="unfinished"></translation>
+        <translation>, {cancelled} annullati a metà, {not_started} non avviati</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="842"/>
         <source>ADIAT Batch Processing Summary</source>
-        <translation type="unfinished"></translation>
+        <translation>Riepilogo elaborazione batch ADIAT</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="844"/>
         <source>Date: {date}</source>
-        <translation type="unfinished"></translation>
+        <translation>Data: {date}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="845"/>
         <source>Input folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Cartella di input: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="846"/>
         <source>Output folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Cartella di output: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="847"/>
         <source>Algorithm: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation>Algoritmo: {name}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="850"/>
         <source>Status: CANCELLED before every folder was analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Stato: ANNULLATO prima che tutte le cartelle fossero analizzate</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="851"/>
         <source>Batches: {total} ({counts})</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch: {total} ({counts})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="854"/>
         <source>Images not analyzed: {count} in {folders} folder(s) that otherwise completed</source>
-        <translation type="unfinished"></translation>
+        <translation>Immagini non analizzate: {count} in {folders} cartella/e per il resto completata/e</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="857"/>
         <source>Total time: {seconds} seconds</source>
-        <translation type="unfinished"></translation>
+        <translation>Tempo totale: {seconds} secondi</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="859"/>
         <source>Search project: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Progetto di ricerca: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="861"/>
         <source>Per-folder results:</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultati per cartella:</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="869"/>
         <source>[Not started] {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>[Non avviato] {folder}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="876"/>
         <source>Batch summary written: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Riepilogo batch salvato: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="907"/>
         <source>--- Cancelling batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Annullamento elaborazione batch ---</translation>
     </message>
 </context>
 <context>
@@ -6574,142 +6692,142 @@ That is {dist:.1f} m from its previous position. The corrected location is saved
         <translation>Visualizzazione di {count} posizioni GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="127"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="129"/>
         <source>Zoom In (+)</source>
         <translation>Ingrandisci (+)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="131"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="133"/>
         <source>Zoom Out (-)</source>
         <translation>Rimpicciolisci (-)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="135"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="137"/>
         <source>Fit All (F)</source>
         <translation>Adatta Tutto (F)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="139"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="141"/>
         <source>Rotate (R)</source>
         <translation>Ruota (R)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="149"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="151"/>
         <source>Layers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="157"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="159"/>
         <source>Street Map</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="158"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="160"/>
         <source>Satellite</source>
         <translation type="unfinished">Satellite</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="159"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="161"/>
         <source>Topographic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="170"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="172"/>
         <source>Roads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="171"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="173"/>
         <source>MVUM Roads (USFS)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="172"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="174"/>
         <source>Hiking Trails (Waymarked)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="173"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="175"/>
         <source>USFS Trails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="190"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="192"/>
         <source>EAC Overlay</source>
         <translation>Sovrapposizione EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="193"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="195"/>
         <source>Run a map export with the EAC option to generate this overlay</source>
         <translation>Esegui un&apos;esportazione mappa con l&apos;opzione EAC per generare questa sovrapposizione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="199"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="201"/>
         <source>EAC (beta)</source>
         <translation>EAC (beta)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="211"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="213"/>
         <source>EAC overlay opacity</source>
         <translation>Opacità della sovrapposizione EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="224"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="226"/>
         <source>Calculate EAC</source>
         <translation>Calcola EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="225"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="227"/>
         <source>Compute the terrain-aware Estimated Area Coverage (EAC) heatmap for this mission (may take several minutes)</source>
         <translation>Calcola la heatmap della Copertura Stimata dell&apos;Area (EAC) con analisi del terreno per questa missione (può richiedere diversi minuti)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="200"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="202"/>
         <source>Look count</source>
         <translation>Numero di osservazioni</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="203"/>
         <source>Canopy height</source>
         <translation>Altezza della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="217"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="219"/>
         <source>Download Canopy Tiles</source>
         <translation>Scarica tile chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="234"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="236"/>
         <source>Click point to select • Drag to pan • Scroll to zoom • Drag AOI marker to correct its location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="243"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="245"/>
         <source>Map data © OpenStreetMap contributors, Esri, OpenTopoMap • Overlays: Esri, US Forest Service, Waymarked Trails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="328"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="330"/>
         <source>Downloading tiles is disabled in Offline Only mode</source>
         <translation>Il download delle tile è disabilitato nella modalità solo offline</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="330"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="332"/>
         <source>Download elevation and canopy-height tiles for this mission&apos;s area</source>
         <translation>Scarica le tile di elevazione e altezza della chioma per l&apos;area di questa missione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="483"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="485"/>
         <source>⚠ {error}</source>
         <translation>⚠ {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="493"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="495"/>
         <source>Map Tile Loading Issue</source>
         <translation>Problema di Caricamento Tasselli Mappa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="494"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="496"/>
         <source>{error}
 
 The map will continue to work with cached tiles where available.</source>
@@ -8472,8 +8590,8 @@ Potrebbe rilevare ombre o oggetti scuri indesiderati.</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="167"/>
-        <source>Next image</source>
-        <translation>Immagine successiva</translation>
+        <source>Next image (Gallery View: next AOI)</source>
+        <translation>Immagine successiva (vista galleria: AOI successiva)</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
@@ -8482,8 +8600,8 @@ Potrebbe rilevare ombre o oggetti scuri indesiderati.</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
-        <source>Previous image</source>
-        <translation>Immagine precedente</translation>
+        <source>Previous image (Gallery View: previous AOI)</source>
+        <translation>Immagine precedente (vista galleria: AOI precedente)</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="169"/>
@@ -8491,670 +8609,670 @@ Potrebbe rilevare ombre o oggetti scuri indesiderati.</translation>
         <translation>↑ (Freccia su) o U</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="169"/>
-        <source>Unhide/show current image</source>
-        <translation>Mostra di nuovo l&apos;immagine corrente</translation>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
+        <source>Unhide/show current image (Gallery View: ↑ opens the AOI in the row above; use U to unhide)</source>
+        <translation>Mostra di nuovo l&apos;immagine corrente (vista galleria: ↑ apre l&apos;AOI nella riga sopra; usa U per mostrarla di nuovo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="172"/>
         <source>↓ (Down Arrow) or P</source>
         <translation>↓ (Freccia giù) o P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
-        <source>Hide current image</source>
-        <translation>Nascondi l&apos;immagine corrente</translation>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="173"/>
+        <source>Hide current image (Gallery View: ↓ opens the AOI in the row below; use P to hide)</source>
+        <translation>Nascondi l&apos;immagine corrente (vista galleria: ↓ apre l&apos;AOI nella riga sotto; usa P per nasconderla)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="171"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
         <source>Shift + F</source>
         <translation>Maiusc + F</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="171"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
         <source>Select AOI at cursor position</source>
         <translation>Seleziona l&apos;AOI sotto il cursore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="172"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="175"/>
         <source>Flag/unflag currently selected AOI</source>
         <translation>Contrassegna/rimuovi il contrassegno dall&apos;AOI selezionata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="173"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="176"/>
         <source>Show north-oriented view of current image (rotated based on bearing)</source>
         <translation>Mostra l&apos;immagine corrente orientata a nord (ruotata in base alla direzione)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="177"/>
         <source>Toggle highlight pixels of interest</source>
         <translation>Attiva/disattiva l&apos;evidenziazione dei pixel di interesse</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="175"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="178"/>
         <source>Open GPS map view</source>
         <translation>Apri la vista mappa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="176"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="179"/>
         <source>Open the Align Image dialog to manually refine the image&apos;s FOV and GPS accuracy against satellite imagery</source>
         <translation>Apri la finestra Allinea immagine per affinare a mano il campo visivo e la precisione GPS dell&apos;immagine rispetto alle immagini satellitari</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="178"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="181"/>
         <source>Enter AOI creation mode</source>
         <translation>Entra nella modalità di creazione AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="179"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="182"/>
         <source>Toggle between Gallery View (all images) and Single Image View</source>
         <translation>Passa dalla vista galleria (tutte le immagini) alla vista a immagine singola e viceversa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="180"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
         <source>Upscale currently visible portion of image</source>
         <translation>Esegui l&apos;upscale della parte visibile dell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="181"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="184"/>
         <source>Track selected AOI across neighboring images (shows where AOI appears in flight path)</source>
         <translation>Segui l&apos;AOI selezionata nelle immagini vicine (mostra dove compare l&apos;AOI lungo il percorso di volo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="186"/>
         <source>Shift + Z</source>
         <translation>Maiusc + Z</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="186"/>
         <source>Find visually similar AOIs (ranks all other AOIs by color/size similarity to the selected AOI)</source>
         <translation>Trova AOI visivamente simili (ordina tutte le altre AOI per somiglianza di colore/dimensione con l&apos;AOI selezionata)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="185"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="188"/>
         <source>Mark the selected AOI as a duplicate (another sighting) of a flagged AOI - pick it from the closest, most alike matches. Press D on a duplicate to remove the mark</source>
         <translation>Segna l&apos;AOI selezionata come duplicato (un altro avvistamento) di un&apos;AOI contrassegnata: sceglila tra le corrispondenze più vicine e simili. Premi D su un duplicato per rimuovere il segno</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="188"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="191"/>
         <source>Toggle Grid Review Mode — sweep the image cell by cell at a fixed zoom. While active: Space marks the cell reviewed and advances (rolling into the next image), arrow keys move without marking, X toggles the current cell, Backspace steps back, Esc exits. Reviewed cells are saved with the results. (The grid does not appear in the north-oriented R view.)</source>
         <translation>Attiva/disattiva la revisione a griglia: scorri l&apos;immagine cella per cella con uno zoom fisso. Quando è attiva: Spazio segna la cella come revisionata e avanza (passando all&apos;immagine successiva), le frecce si spostano senza segnare, X attiva/disattiva la cella corrente, Backspace torna indietro, Esc esce. Le celle revisionate vengono salvate con i risultati. (La griglia non compare nella vista orientata a nord R.)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="193"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
         <source>Shift + S</source>
         <translation>Maiusc + S</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="193"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
         <source>Open Grid Review settings (grid size, auto-mark, 3×3 focus guide, GSD-based suggestion, and “apply this grid size to all images”)</source>
         <translation>Apri le impostazioni della revisione a griglia (dimensione della griglia, segno automatico, guida di messa a fuoco 3×3, suggerimento basato sul GSD e “applica questa dimensione della griglia a tutte le immagini”)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="199"/>
         <source>Shift + O</source>
         <translation>Maiusc + O</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="199"/>
         <source>Override altitude for all images (manually set the height above the ground being flown over, for GSD calculations)</source>
         <translation>Forza l&apos;altitudine per tutte le immagini (imposta a mano l&apos;altezza sopra il terreno sorvolato, per i calcoli del GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="198"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
         <source>Shift + W</source>
         <translation>Maiusc + W</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="198"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
         <source>Load a Wingtra geotags CSV (camera orientation and altitude for Wingtra imagery). A CSV beside the source images is offered automatically when the results open</source>
         <translation>Carica un CSV di geotag Wingtra (orientamento della fotocamera e altitudine per le immagini Wingtra). Un CSV accanto alle immagini sorgente viene proposto automaticamente all&apos;apertura dei risultati</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
         <source>Ctrl + H</source>
         <translation>Ctrl + H</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
         <source>Open image adjustments dialog</source>
         <translation>Apri la finestra delle regolazioni dell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="202"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="205"/>
         <source>Ctrl + M</source>
         <translation>Ctrl + M</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="202"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="205"/>
         <source>Open measure tool</source>
         <translation>Apri lo strumento di misura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="203"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="206"/>
         <source>Ctrl + P</source>
         <translation>Ctrl + P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="203"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="206"/>
         <source>Open person size reference tool (requires GSD)</source>
         <translation>Apri lo strumento di riferimento dimensioni persona (richiede il GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="207"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="262"/>
         <source>Scroll Wheel</source>
         <translation>Rotellina del mouse</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="207"/>
         <source>Zoom in/out on image</source>
         <translation>Ingrandisci/riduci l&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="208"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="211"/>
         <source>View &amp; Analysis Controls</source>
         <translation>Controlli di visualizzazione e analisi</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="210"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="213"/>
         <source>Gallery Mode</source>
         <translation>Modalità galleria</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="211"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="214"/>
         <source>Toggle Gallery layout (same as G key) to browse all AOIs in a grid.</source>
         <translation>Attiva/disattiva la vista galleria (come il tasto G) per scorrere tutte le AOI in una griglia.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="212"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="253"/>
         <source>Show AOIs</source>
         <translation>Mostra AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="212"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
         <source>Show or hide AOI circles in the viewer.</source>
         <translation>Mostra o nasconde i cerchi delle AOI nel visualizzatore.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="213"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="216"/>
         <source>Show POIs</source>
         <translation>Mostra POI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="214"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="217"/>
         <source>Highlight pixels of interest on the main image (same as H key).</source>
         <translation>Evidenzia i pixel di interesse nell&apos;immagine principale (come il tasto H).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="218"/>
         <source>GPS Map</source>
         <translation>Mappa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="216"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="219"/>
         <source>Open the interactive GPS map window to visualize image locations.</source>
         <translation>Apre la finestra della mappa GPS interattiva per visualizzare la posizione delle immagini.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="217"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="220"/>
         <source>North View</source>
         <translation>Vista a nord</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="218"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="221"/>
         <source>View the image rotated to true north based on drone heading (same as R key).</source>
         <translation>Mostra l&apos;immagine ruotata verso il nord geografico in base alla direzione del drone (come il tasto R).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="219"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="222"/>
         <source>Magnify</source>
         <translation>Lente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="220"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
         <source>Toggle the magnifying glass to inspect fine details at the cursor.</source>
         <translation>Attiva/disattiva la lente d&apos;ingrandimento per esaminare i dettagli sotto il cursore.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="221"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="224"/>
         <source>Adjustments</source>
         <translation>Regolazioni</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="222"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="225"/>
         <source>Open the image adjustments dialog (exposure, highlights, shadows, clarity).</source>
         <translation>Apre la finestra delle regolazioni dell&apos;immagine (esposizione, luci, ombre, nitidezza).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="226"/>
         <source>Measure</source>
         <translation>Misura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="226"/>
         <source>Open the measurement tool for distance measurements.</source>
         <translation>Apre lo strumento di misura per misurare le distanze.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="224"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="227"/>
         <source>Person Size Reference</source>
         <translation>Riferimento dimensioni persona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="225"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="228"/>
         <source>Drop a draggable, to-scale person silhouette on the image (standing/sitting/recumbent at adult/child/infant sizes). Requires GSD; disabled when GSD is unavailable.</source>
         <translation>Posiziona sull&apos;immagine una sagoma di persona in scala trascinabile (in piedi/seduta/distesa, in dimensioni adulto/bambino/neonato). Richiede il GSD; disattivato quando il GSD non è disponibile.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="228"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="231"/>
         <source>Export &amp; Sharing</source>
         <translation>Esportazione e condivisione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="230"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="233"/>
         <source>Map Export</source>
         <translation>Esportazione mappa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="231"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="234"/>
         <source>Open the export dialog to generate KML files or upload directly to CalTopo.</source>
         <translation>Apre la finestra di esportazione per generare file KML o caricare direttamente su CalTopo.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="232"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="235"/>
         <source>PDF Export</source>
         <translation>Esportazione PDF</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="232"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="235"/>
         <source>Create a PDF report with AOIs, comments, and imagery.</source>
         <translation>Crea un report PDF con AOI, commenti e immagini.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="233"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="236"/>
         <source>ZIP Export</source>
         <translation>Esportazione ZIP</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="234"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="237"/>
         <source>Export images, AOI cutouts, and metadata as a ZIP archive.</source>
         <translation>Esporta immagini, ritagli delle AOI e metadati come archivio ZIP.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="236"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="239"/>
         <source>Navigation &amp; Filtering</source>
         <translation>Navigazione e filtri</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="238"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="241"/>
         <source>Previous Image</source>
         <translation>Immagine Precedente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="239"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="242"/>
         <source>Navigate to the previous image (respects Skip Hidden).</source>
         <translation>Passa all&apos;immagine precedente (rispetta Salta Nascoste).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="240"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="243"/>
         <source>Next Image</source>
         <translation>Immagine Successiva</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="240"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="243"/>
         <source>Navigate to the next image (respects Skip Hidden).</source>
         <translation>Passa all&apos;immagine successiva (rispetta Salta Nascoste).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="241"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="244"/>
         <source>Filter AOIs</source>
         <translation>Filtra AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="242"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="245"/>
         <source>Open the AOI filter dialog to show only AOIs that match specific criteria.</source>
         <translation>Apre la finestra del filtro AOI per mostrare solo le AOI che soddisfano criteri specifici.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="247"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
         <source>Show Overlay</source>
         <translation>Mostra Overlay</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="247"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
         <source>Display compass, scale bar, and north arrow overlay on image</source>
         <translation>Mostra sull&apos;immagine bussola, barra di scala e freccia del nord</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="248"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
         <source>Highlight Pixels</source>
         <translation>Evidenzia pixel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="249"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
         <source>Toggle drawing the highlight of pixels of interest (same as H key)</source>
         <translation>Attiva/disattiva l&apos;evidenziazione dei pixel di interesse (come il tasto H)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="253"/>
         <source>Display Areas of Interest (AOIs) circles on the image</source>
         <translation>Mostra sull&apos;immagine i cerchi delle aree di interesse (AOI)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="254"/>
         <source>Skip Hidden</source>
         <translation>Salta Nascoste</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="254"/>
         <source>Skip hidden images when navigating with arrow keys</source>
         <translation>Salta le immagini nascoste durante la navigazione con le frecce</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="255"/>
         <source>Hide Image Toggle</source>
         <translation>Nascondi Immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="255"/>
         <source>Toggle current image hidden/visible state</source>
         <translation>Alterna l&apos;immagine corrente tra nascosta e visibile</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="256"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
         <source>Main Image Area</source>
         <translation>Area dell&apos;immagine principale</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="258"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
         <source>Left Click + Drag</source>
         <translation>Clic sinistro + trascinamento</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="258"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
         <source>Draw a rectangle to zoom to that section</source>
         <translation>Disegna un rettangolo per ingrandire quella zona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="262"/>
         <source>Zoom in/out</source>
         <translation>Ingrandisci/riduci</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="260"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
         <source>Middle Click</source>
         <translation>Clic centrale</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="260"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
         <source>Open magnifier</source>
         <translation>Apri la lente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="264"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="269"/>
         <source>Right Click</source>
         <translation>Clic destro</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="264"/>
         <source>Pan the image</source>
         <translation>Sposta l&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
         <source>AOI Thumbnail Panel</source>
         <translation>Pannello delle miniature AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="265"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
         <source>Left Click</source>
         <translation>Clic sinistro</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="265"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
         <source>Jump to that image</source>
         <translation>Vai a quell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="269"/>
         <source>Copy AOI Data (GPS coordinates, color, etc) to clipboard</source>
         <translation>Copia i dati dell&apos;AOI (coordinate GPS, colore, ecc.) negli appunti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="271"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="274"/>
         <source>⬍ Sort Button</source>
         <translation>⬍ Pulsante Ordina</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="272"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
         <source>Sort AOIs by various criteria (color, size, and distance). &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; places AOIs that look alike and are close together on the ground next to each other; pick it again to change its distance and similarity</source>
         <translation>Ordina le AOI secondo vari criteri (colore, dimensione e distanza). &lt;b&gt;Simili e vicine (gruppi)&lt;/b&gt; mette una accanto all&apos;altra le AOI che si somigliano e sono vicine sul terreno; selezionalo di nuovo per cambiarne distanza e somiglianza</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
         <source>⊙ Filter Button</source>
         <translation>⊙ Pulsante Filtra</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
         <source>Filter AOIs by status (flagged, color, and size range)</source>
         <translation>Filtra le AOI per stato (contrassegnate, colore e intervallo di dimensioni)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="276"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="279"/>
         <source>AOI List Item Click</source>
         <translation>Clic su un elemento dell&apos;elenco AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="276"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="279"/>
         <source>Select and view that AOI in the main image</source>
         <translation>Seleziona e mostra quell&apos;AOI nell&apos;immagine principale</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="280"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
         <source>GPS Coordinates Link</source>
         <translation>Collegamento alle coordinate GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="281"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="284"/>
         <source>Click on GPS coordinates in status bar to:</source>
         <translation>Fai clic sulle coordinate GPS nella barra di stato per:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="282"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="285"/>
         <source>Copy coordinates to clipboard</source>
         <translation>Copiare le coordinate negli appunti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
         <source>Open in Google Maps</source>
         <translation>Aprire in Google Maps</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="284"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
         <source>Open in CalTopo</source>
         <translation>Aprire in CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="285"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
         <source>Show on GPS map</source>
         <translation>Mostrarle sulla mappa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
         <source>Jump To Field</source>
         <translation>Campo Vai a</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
         <source>Enter image number and press Enter to jump directly to that image</source>
         <translation>Inserisci il numero dell&apos;immagine e premi Invio per andare direttamente a quell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="291"/>
         <source>Previous/Next Buttons</source>
         <translation>Pulsanti Precedente/Successiva</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="292"/>
         <source>Navigate to previous/next image (respects “Skip Hidden” setting)</source>
         <translation>Passa all&apos;immagine precedente/successiva (rispetta l&apos;impostazione “Salta Nascoste”)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="293"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="296"/>
         <source>&lt;b&gt;Altitude:&lt;/b&gt; The drone&apos;s altitude, followed by the reference plane it is measured from (&lt;b&gt;ATO&lt;/b&gt; or &lt;b&gt;AGL&lt;/b&gt;). ADIAT distinguishes three reference planes and never labels one as another:</source>
         <translation>&lt;b&gt;Altitudine:&lt;/b&gt; l&apos;altitudine del drone, seguita dal piano di riferimento da cui è misurata (&lt;b&gt;ATO&lt;/b&gt; o &lt;b&gt;AGL&lt;/b&gt;). ADIAT distingue tre piani di riferimento e non ne etichetta mai uno come un altro:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
         <source>&lt;b&gt;ATO&lt;/b&gt; (above takeoff) &amp;mdash; height above the point the drone took off from. This is what a DJI image records, and it does not change when the terrain below the aircraft rises.</source>
         <translation>&lt;b&gt;ATO&lt;/b&gt; (sopra il decollo) &amp;mdash; altezza sopra il punto da cui è decollato il drone. È ciò che registra un&apos;immagine DJI e non cambia quando il terreno sotto il velivolo sale.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="303"/>
         <source>&lt;b&gt;AGL&lt;/b&gt; (above ground level) &amp;mdash; height above the terrain directly beneath the aircraft. Equal to ATO over flat ground, and different from it by the full terrain change everywhere else. ADIAT derives this from a DEM for live telemetry and for WALDO-processed imagery.</source>
         <translation>&lt;b&gt;AGL&lt;/b&gt; (sopra il livello del suolo) &amp;mdash; altezza sopra il terreno direttamente sotto il velivolo. Uguale ad ATO su terreno piano e diversa da essa di tutto il dislivello del terreno altrove. ADIAT la ricava da un DEM per la telemetria in tempo reale e per le immagini elaborate con WALDO.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="304"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
         <source>&lt;b&gt;MSL&lt;/b&gt; (mean sea level) &amp;mdash; height above sea level, used for comparing against maps and other aircraft.</source>
         <translation>&lt;b&gt;MSL&lt;/b&gt; (livello medio del mare) &amp;mdash; altezza sopra il livello del mare, usata per il confronto con le mappe e con altri velivoli.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="310"/>
         <source>Exports spell out which plane a number is measured from, and the live telemetry overlay shows all three with a tooltip naming where its AGL came from.</source>
         <translation>Le esportazioni indicano per esteso da quale piano è misurato ogni valore, e l&apos;overlay della telemetria in tempo reale li mostra tutti e tre con un suggerimento che indica da dove proviene la sua AGL.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="311"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="314"/>
         <source>The bottom status bar displays:</source>
         <translation>La barra di stato in basso mostra:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="313"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="316"/>
         <source>&lt;b&gt;GPS Coordinates:&lt;/b&gt; Latitude and longitude of current image (clickable)</source>
         <translation>&lt;b&gt;Coordinate GPS:&lt;/b&gt; latitudine e longitudine dell&apos;immagine corrente (cliccabili)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="315"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
         <source>&lt;b&gt;Estimated Average GSD:&lt;/b&gt; The estimated Ground Sampling Distance (cm/px) calculated from the drone&apos;s relative altitude. WARNING, may not be accurate</source>
         <translation>&lt;b&gt;GSD medio stimato:&lt;/b&gt; la distanza di campionamento al suolo stimata (cm/px), calcolata dall&apos;altitudine relativa del drone. ATTENZIONE: potrebbe non essere precisa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="320"/>
         <source>&lt;b&gt;Color Values:&lt;/b&gt; The RGB, HSV, or temperature pixel value at the current cursor position</source>
         <translation>&lt;b&gt;Valori di colore:&lt;/b&gt; il valore RGB, HSV o di temperatura del pixel sotto il cursore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="319"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="322"/>
         <source>&lt;b&gt;Drone Orientation:&lt;/b&gt; Drone bearing angle</source>
         <translation>&lt;b&gt;Orientamento del drone:&lt;/b&gt; angolo di direzione del drone</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="324"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
         <source>Use &lt;b&gt;Shift+F&lt;/b&gt; to quickly select AOIs without clicking on them precisely</source>
         <translation>Usa &lt;b&gt;Maiusc+F&lt;/b&gt; per selezionare rapidamente le AOI senza doverci fare clic con precisione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="328"/>
         <source>Press &lt;b&gt;F&lt;/b&gt; to flag important AOIs for quick filtering later</source>
         <translation>Premi &lt;b&gt;F&lt;/b&gt; per contrassegnare le AOI importanti e filtrarle rapidamente in seguito</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="329"/>
         <source>Use the &lt;b&gt;magnifying glass&lt;/b&gt; to inspect fine details without zooming the entire view</source>
         <translation>Usa la &lt;b&gt;lente d&apos;ingrandimento&lt;/b&gt; per esaminare i dettagli senza ingrandire l&apos;intera vista</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="330"/>
         <source>Left-click an AOI&apos;s document icon to add &lt;b&gt;comments&lt;/b&gt; for that AOI. Comments are exported in reports and CalTopo markers</source>
         <translation>Fai clic sinistro sull&apos;icona del documento di un&apos;AOI per aggiungere &lt;b&gt;commenti&lt;/b&gt; a quell&apos;AOI. I commenti vengono esportati nei report e nei marcatori CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="329"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
         <source>The &lt;b&gt;measure tool&lt;/b&gt; uses the estimated GSD for calculating measurements. WARNING it may not be accurate</source>
         <translation>Lo &lt;b&gt;strumento di misura&lt;/b&gt; usa il GSD stimato per calcolare le misure. ATTENZIONE: potrebbe non essere preciso</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="331"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
         <source>Press &lt;b&gt;M&lt;/b&gt; to open the GPS map and see the spatial distribution of all images and selected AOI</source>
         <translation>Premi &lt;b&gt;M&lt;/b&gt; per aprire la mappa GPS e vedere la distribuzione spaziale di tutte le immagini e dell&apos;AOI selezionata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
         <source>Press &lt;b&gt;R&lt;/b&gt; to view images oriented to true north based on drone heading</source>
         <translation>Premi &lt;b&gt;R&lt;/b&gt; per vedere le immagini orientate al nord geografico in base alla direzione del drone</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
         <source>Press &lt;b&gt;Z&lt;/b&gt; to track a selected AOI across neighboring images - useful for verifying if a detection appears in multiple overlapping shots</source>
         <translation>Premi &lt;b&gt;Z&lt;/b&gt; per seguire un&apos;AOI selezionata nelle immagini vicine: utile per verificare se un rilevamento compare in più scatti sovrapposti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="339"/>
         <source>Press &lt;b&gt;Shift+Z&lt;/b&gt; (or right-click an AOI thumbnail and choose &lt;b&gt;Find Similar AOIs&lt;/b&gt;) to rank all other AOIs by visual similarity - useful for finding other detections of the same object or material</source>
         <translation>Premi &lt;b&gt;Maiusc+Z&lt;/b&gt; (o fai clic destro su una miniatura AOI e scegli &lt;b&gt;Trova AOI simili&lt;/b&gt;) per ordinare tutte le altre AOI per somiglianza visiva: utile per trovare altri rilevamenti dello stesso oggetto o materiale</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="339"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="342"/>
         <source>Sort by &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; to review repeat detections of the same object (or the same kind of false positive) together</source>
         <translation>Ordina per &lt;b&gt;Simili e vicine (gruppi)&lt;/b&gt; per rivedere insieme i rilevamenti ripetuti dello stesso oggetto (o dello stesso tipo di falso positivo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="341"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="344"/>
         <source>In the similar-AOI results, &lt;b&gt;check thumbnails&lt;/b&gt; to select them, then use &lt;b&gt;Flag&lt;/b&gt;, &lt;b&gt;Unflag&lt;/b&gt;, or &lt;b&gt;Comment&lt;/b&gt; to update all checked AOIs at once</source>
         <translation>Nei risultati delle AOI simili, &lt;b&gt;spunta le miniature&lt;/b&gt; per selezionarle, poi usa &lt;b&gt;Contrassegna&lt;/b&gt;, &lt;b&gt;Rimuovi contrassegno&lt;/b&gt; o &lt;b&gt;Commento&lt;/b&gt; per aggiornare insieme tutte le AOI spuntate</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="343"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
         <source>When the same object shows up in several images, flag the best view and mark the others as &lt;b&gt;duplicates&lt;/b&gt;: press &lt;b&gt;D&lt;/b&gt; on each one, or use &lt;b&gt;Mark Duplicate&lt;/b&gt; in the Shift+Z results. Duplicates show a purple flag and “#46 &amp;rarr; #12” on their number. Reports list the object once, at the flagged AOI&apos;s position, with “Also seen in” naming every duplicate&apos;s image and AOI number. Check &lt;b&gt;Hide Duplicate AOIs&lt;/b&gt; in the filter to show only the originals</source>
         <translation>Quando lo stesso oggetto compare in più immagini, contrassegna la vista migliore e segna le altre come &lt;b&gt;duplicati&lt;/b&gt;: premi &lt;b&gt;D&lt;/b&gt; su ciascuna, oppure usa &lt;b&gt;Segna duplicato&lt;/b&gt; nei risultati di Maiusc+Z. I duplicati mostrano una bandierina viola e “#46 &amp;rarr; #12” sul loro numero. I report elencano l&apos;oggetto una sola volta, nella posizione dell&apos;AOI contrassegnata, con “Visto anche in” che indica l&apos;immagine e il numero AOI di ogni duplicato. Spunta &lt;b&gt;Nascondi AOI duplicate&lt;/b&gt; nel filtro per mostrare solo gli originali</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="352"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
         <source>ADIAT Image Viewer Help</source>
         <translation>Guida al visualizzatore di immagini di ADIAT</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="353"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
         <source>⌨️ Keyboard Shortcuts</source>
         <translation>⌨️ Scorciatoie da tastiera</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="354"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
         <source>Toolbar Buttons</source>
         <translation>Pulsanti della barra degli strumenti</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="358"/>
         <source>⚙️ Toggles and Checkboxes</source>
         <translation>⚙️ Interruttori e caselle di controllo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="359"/>
         <source>🖱️ Mouse Controls</source>
         <translation>🖱️ Controlli del mouse</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
         <source>🎯 AOI Management</source>
         <translation>🎯 Gestione delle AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="358"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="361"/>
         <source>📍 GPS and Navigation</source>
         <translation>📍 GPS e navigazione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="362"/>
         <source>📊 Status Bar Information</source>
         <translation>📊 Informazioni della barra di stato</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="363"/>
         <source>💡 Tips</source>
         <translation>💡 Suggerimenti</translation>
     </message>
@@ -9607,7 +9725,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
         <translation>Il file immagine non è più disponibile: {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="678"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="708"/>
         <source>Error Loading Image</source>
         <translation>Errore durante il caricamento dell&apos;immagine</translation>
     </message>
@@ -10518,12 +10636,15 @@ Tutti i file immagine supportati in questa cartella verranno elaborati.</transla
 Every subfolder containing images is analyzed as its own batch with
 its own results, written under the Output Folder. If one folder
 fails, the remaining folders are still processed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Se attivata, la Cartella Input viene trattata come cartella principale.
+Ogni sottocartella contenente immagini viene analizzata come un batch a sé,
+con i propri risultati, scritti nella Cartella Output. Se una cartella
+non riesce, le cartelle rimanenti vengono comunque elaborate.</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="175"/>
         <source>Batch mode - analyze each subfolder of the input folder as a separate batch</source>
-        <translation type="unfinished"></translation>
+        <translation>Modalità batch - analizza ogni sottocartella dell&apos;input come batch separato</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="227"/>
@@ -10768,7 +10889,7 @@ AI PERSON DETECTOR: modello di deep learning per il rilevamento accurato di pers
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="684"/>
         <source>--- Starting batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Avvio elaborazione batch ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="688"/>
@@ -10776,292 +10897,299 @@ AI PERSON DETECTOR: modello di deep learning per il rilevamento accurato di pers
         <translation>--- Inizio elaborazione immagini ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="755"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="760"/>
         <source>--- Batch start cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Avvio batch annullato ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="816"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1167"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="825"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1176"/>
         <source>No folders containing images were found in the input folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="820"/>
-        <source>Their results, including any review flags and comments, will be deleted.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="827"/>
-        <source>Replace Existing Results?</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna cartella contenente immagini trovata nella cartella di input.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="829"/>
+        <source>Their results, including any review flags and comments, will be deleted.</source>
+        <translation>I loro risultati, compresi eventuali contrassegni di revisione e commenti, verranno eliminati.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="836"/>
+        <source>Replace Existing Results?</source>
+        <translation>Sostituire i risultati esistenti?</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="838"/>
         <source>{different} of {total} folder(s) already have results in the output folder, made with different settings or from different images. Analyzing them again replaces those results.</source>
-        <translation type="unfinished"></translation>
+        <translation>{different} di {total} cartella/e hanno già risultati nella cartella di output, ottenuti con impostazioni diverse o da immagini diverse. Analizzarle di nuovo sostituisce quei risultati.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="832"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="841"/>
         <source>Continue?</source>
-        <translation type="unfinished"></translation>
+        <translation>Continuare?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="837"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="846"/>
         <source>Batch Already Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch già completato</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="839"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="848"/>
         <source>All {total} folder(s) under the input already have finished results made with these settings in the output folder.
 
 Analyze all of them again?</source>
-        <translation type="unfinished"></translation>
+        <translation>Tutte le {total} cartelle dell&apos;input hanno già risultati completi ottenuti con queste impostazioni nella cartella di output.
+
+Analizzarle di nuovo tutte?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="845"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="854"/>
         <source>A previous batch run looks incomplete: {complete} of {total} folder(s) already have finished results made with these settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Un&apos;elaborazione batch precedente sembra incompleta: {complete} di {total} cartella/e hanno già risultati completi ottenuti con queste impostazioni.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="849"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="858"/>
         <source>Resume keeps those results and analyzes the remaining folders. Restart analyzes every folder again and deletes all existing results, including any review flags and comments.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="855"/>
-        <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="861"/>
-        <source>Resume Batch?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="863"/>
-        <source>Resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Riprendi mantiene quei risultati e analizza le cartelle rimanenti. Ricomincia analizza di nuovo tutte le cartelle ed elimina tutti i risultati esistenti, compresi eventuali contrassegni di revisione e commenti.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="864"/>
-        <source>Restart</source>
-        <translation type="unfinished"></translation>
+        <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
+        <translation>{different} cartella/e contengono risultati ottenuti con impostazioni diverse o da immagini diverse; vengono sostituiti in entrambi i casi, compresi i relativi contrassegni di revisione e commenti.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1080"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="870"/>
+        <source>Resume Batch?</source>
+        <translation>Riprendere il batch?</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="872"/>
+        <source>Resume</source>
+        <translation>Riprendi</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="873"/>
+        <source>Restart</source>
+        <translation>Ricomincia</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1089"/>
         <source>--- Image Processing Completed ---</source>
         <translation>--- Elaborazione Immagini Completata ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1084"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1093"/>
         <source>{count} images with areas of interest identified</source>
         <translation>{count} immagini con aree di interesse identificate</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1090"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1099"/>
         <source>No areas of interest identified</source>
         <translation>Nessuna area di interesse identificata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1113"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1122"/>
         <source>Batch {current} of {total}: {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {current} di {total}: {folder}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1143"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1152"/>
         <source>--- Batch Processing Cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione Batch Annullata ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1144"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1153"/>
         <source>Batch processing cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch annullata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1146"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1155"/>
         <source>--- Batch Processing Completed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione Batch Completata ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1147"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1156"/>
         <source>Batch processing complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch completata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1164"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1173"/>
         <source>Batch processing stopped because of an error:
 {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;elaborazione batch si è interrotta a causa di un errore:
+{error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1179"/>
         <source>Batch processing was cancelled.
 
 {succeeded} folder(s) finished, {cancelled} stopped part-way, {not_started} not started, {failed} failed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1175"/>
-        <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1180"/>
-        <source>Batch processing finished.
+        <translation>L&apos;elaborazione batch è stata annullata.
 
-{succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
-        <translation type="unfinished"></translation>
+{succeeded} cartella/e completata/e, {cancelled} interrotta/e a metà, {not_started} non avviata/e, {failed} fallita/e.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
-        <source>{skipped} finished folder(s) were kept from the previous run.</source>
-        <translation type="unfinished"></translation>
+        <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
+        <translation>Premi di nuovo Avvia per analizzare le cartelle rimanenti; scegli Riprendi per mantenere le cartelle completate.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1188"/>
-        <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
-        <translation type="unfinished"></translation>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1189"/>
+        <source>Batch processing finished.
+
+{succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
+        <translation>L&apos;elaborazione batch è terminata.
+
+{succeeded} cartella/e riuscita/e, {failed} cartella/e fallita/e.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
+        <source>{skipped} finished folder(s) were kept from the previous run.</source>
+        <translation>{skipped} cartella/e completata/e mantenuta/e dall&apos;esecuzione precedente.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1197"/>
+        <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
+        <translation>Impossibile analizzare {count} immagine/i in {folders} cartella/e. Consulta il registro e batch_summary.txt per i dettagli.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1202"/>
         <source>A Search Coordinator project linking every batch was created. Open it in the Search Coordinator to review all batches together, or load an individual folder&apos;s ADIAT_Data.xml to review just that batch.</source>
-        <translation type="unfinished"></translation>
+        <translation>È stato creato un progetto del Coordinatore di Ricerca che collega tutti i batch. Aprilo nel Coordinatore di Ricerca per esaminare tutti i batch insieme, oppure carica il file ADIAT_Data.xml di una singola cartella per esaminare solo quel batch.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1212"/>
         <source>Batch Processing Cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione Batch Annullata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1205"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1214"/>
         <source>Batch Processing Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione Batch Completata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1208"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1217"/>
         <source>Open Search Coordinator</source>
-        <translation type="unfinished"></translation>
+        <translation>Apri Coordinatore di Ricerca</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1227"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1907"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1930"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1960"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1976"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1992"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2008"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1236"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1916"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1939"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1969"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1985"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2001"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2017"/>
         <source>Error</source>
         <translation>Errore</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1247"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1256"/>
         <source>Open Recent Results</source>
         <translation>Apri Risultati Recenti</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1291"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1300"/>
         <source>(no results opened yet)</source>
         <translation>(nessun risultato ancora aperto)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1307"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1316"/>
         <source>This results file no longer exists:
 {path}</source>
         <translation>Questo file dei risultati non esiste più:
 {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1530"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1539"/>
         <source>Failed to load settings: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1559"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1568"/>
         <source>The selected file is not a valid XML file: {path}</source>
         <translation>Il file selezionato non è un file XML valido: {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1673"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1682"/>
         <source>These results belong to a batch run: batch mode is on and the input and output folders are set to the whole run.</source>
-        <translation type="unfinished"></translation>
+        <translation>Questi risultati appartengono a un&apos;elaborazione batch: la modalità batch è attiva e le cartelle di input e output sono impostate sull&apos;intera elaborazione.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1697"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1706"/>
         <source>Batch mode was turned off: the Image Analysis Guide sets up a single-folder analysis.</source>
-        <translation type="unfinished"></translation>
+        <translation>La modalità batch è stata disattivata: la Guida all&apos;Analisi delle Immagini imposta un&apos;analisi su una singola cartella.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1853"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1862"/>
         <source>Error Loading Results</source>
         <translation>Errore Caricamento Risultati</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1854"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1863"/>
         <source>Failed to load results file:
 {error}</source>
         <translation>Impossibile caricare il file dei risultati:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1908"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1917"/>
         <source>Failed to open Streaming Detector:
 {error}</source>
         <translation>Impossibile aprire il Rilevatore Streaming:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1931"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1940"/>
         <source>Failed to open Flight Viewer:
 {error}</source>
         <translation>Impossibile aprire il Visore voli:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1961"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1970"/>
         <source>Failed to open Search Coordinator:
 {error}</source>
         <translation>Impossibile aprire il Coordinatore di Ricerca:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1977"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1986"/>
         <source>Failed to open Help documentation:
 {error}</source>
         <translation>Impossibile aprire la documentazione di Aiuto:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1993"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2002"/>
         <source>Failed to open Community Help:
 {error}</source>
         <translation>Impossibile aprire l&apos;Aiuto della Community:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2009"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2018"/>
         <source>Failed to open YouTube Channel:
 {error}</source>
         <translation>Impossibile aprire il canale YouTube:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2089"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2098"/>
         <source> Open Search Coordinator</source>
         <translation> Apri Coordinatore di Ricerca</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2091"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2100"/>
         <source>Open the Search Coordinator to review every batch in this run.</source>
         <translation>Apri il Coordinatore di Ricerca per esaminare tutti i batch di questa esecuzione.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2097"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2106"/>
         <source>Open the Results Viewer to review detection results.</source>
         <translation>Apri il Visualizzatore Risultati per esaminare i risultati dei rilevamenti.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2184"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2193"/>
         <source>Invalid Value</source>
         <translation>Valore Non Valido</translation>
     </message>
@@ -11107,68 +11235,68 @@ Analyze all of them again?</source>
 (L&apos;area massima deve essere maggiore dell&apos;area minima)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1025"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1034"/>
         <source>Area of Interest Limit ({limit}) exceeded. Continue?</source>
         <translation>Limite Area di Interesse ({limit}) superato. Continuare?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1028"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1037"/>
         <source>Area of Interest Limit Exceeded</source>
         <translation>Limite Area di Interesse Superato</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1081"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1090"/>
         <source>Image processing complete</source>
         <translation>Elaborazione immagini completata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1324"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1333"/>
         <source>Select File</source>
         <translation>Seleziona File</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1324"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1333"/>
         <source>XML Files (*.xml);;All Files (*)</source>
         <translation>File XML (*.xml);;Tutti i File (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1345"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1354"/>
         <source>Select Results Folder</source>
         <translation>Seleziona Cartella Risultati</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1386"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1395"/>
         <source>Failed to scan folder: {error}</source>
         <translation>Impossibile scansionare la cartella: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1408"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1417"/>
         <source>No Results Found</source>
         <translation>Nessun Risultato Trovato</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1409"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1418"/>
         <source>No ADIAT_DATA.XML files were found in the selected folder.</source>
         <translation>Nessun file ADIAT_DATA.XML trovato nella cartella selezionata.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1428"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1437"/>
         <source>Failed to display results: {error}</source>
         <translation>Impossibile visualizzare i risultati: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1439"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1448"/>
         <source>Scan failed: {error}</source>
         <translation>Scansione fallita: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="983"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1487"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="992"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1496"/>
         <source>Failed to open viewer: {error}</source>
         <translation>Impossibile aprire il visualizzatore: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1512"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1521"/>
         <source>Failed to export combined results: {error}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11364,7 +11492,7 @@ Il Visualizzatore Risultati offre:
 Usa per rivedere, verificare ed esportare i risultati dell&apos;analisi.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2095"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2104"/>
         <location filename="../resources/views/images/MainWindow.ui" line="1036"/>
         <source> View Results</source>
         <translation> Visualizza Risultati</translation>
@@ -11614,7 +11742,7 @@ Fai domande, segnala problemi e suggerisci nuove funzionalità.</translation>
         <translation>Canale YouTube</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="974"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="983"/>
         <source>Could not parse XML file. Check file paths in &quot;{file_name}&quot;</source>
         <translation>Impossibile analizzare il file XML. Controlla i percorsi dei file in &quot;{file_name}&quot;</translation>
     </message>
@@ -13062,7 +13190,7 @@ Le modifiche si applicano immediatamente a tutte le finestre.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="148"/>
-        <location filename="../app/core/controllers/Preferences.py" line="484"/>
+        <location filename="../app/core/controllers/Preferences.py" line="523"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP è inattivo finché non vengono impostati entrambi i percorsi: viene usata la base AWS Terrain Tiles. Usa Scarica tile… o Sfoglia.</translation>
     </message>
@@ -13103,87 +13231,87 @@ Le modifiche si applicano immediatamente a tutte le finestre.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="340"/>
-        <location filename="../app/core/controllers/Preferences.py" line="758"/>
+        <location filename="../app/core/controllers/Preferences.py" line="797"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="490"/>
+        <location filename="../app/core/controllers/Preferences.py" line="529"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>I file 3DEP registrati non esistono più sul disco: viene usata la base AWS Terrain Tiles. Scarica di nuovo o correggi i percorsi.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="530"/>
+        <location filename="../app/core/controllers/Preferences.py" line="569"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>Seleziona CSV manifest 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="532"/>
-        <location filename="../app/core/controllers/Preferences.py" line="596"/>
+        <location filename="../app/core/controllers/Preferences.py" line="571"/>
+        <location filename="../app/core/controllers/Preferences.py" line="635"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>File CSV (*.csv);;Tutti i file (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="542"/>
+        <location filename="../app/core/controllers/Preferences.py" line="581"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Seleziona cartella tile 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="570"/>
+        <location filename="../app/core/controllers/Preferences.py" line="609"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>I file della chioma registrati non esistono più sul disco: la chioma è disattivata. Scarica di nuovo o correggi i percorsi.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="595"/>
+        <location filename="../app/core/controllers/Preferences.py" line="634"/>
         <source>Select canopy manifest CSV</source>
         <translation>Seleziona il CSV manifest della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="604"/>
+        <location filename="../app/core/controllers/Preferences.py" line="643"/>
         <source>Select canopy tiles directory</source>
         <translation>Seleziona la cartella delle tile della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="615"/>
+        <location filename="../app/core/controllers/Preferences.py" line="654"/>
         <source>Download Tiles</source>
         <translation>Scarica tile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="616"/>
+        <location filename="../app/core/controllers/Preferences.py" line="655"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>Il downloader delle tile non è disponibile:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="689"/>
+        <location filename="../app/core/controllers/Preferences.py" line="728"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} tasselli ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="681"/>
+        <location filename="../app/core/controllers/Preferences.py" line="720"/>
         <source>Not available</source>
         <translation>Non disponibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="701"/>
-        <location filename="../app/core/controllers/Preferences.py" line="709"/>
-        <location filename="../app/core/controllers/Preferences.py" line="737"/>
+        <location filename="../app/core/controllers/Preferences.py" line="740"/>
+        <location filename="../app/core/controllers/Preferences.py" line="748"/>
+        <location filename="../app/core/controllers/Preferences.py" line="776"/>
         <source>Error</source>
         <translation>Errore</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="710"/>
+        <location filename="../app/core/controllers/Preferences.py" line="749"/>
         <source>Terrain service not available.</source>
         <translation>Servizio terreno non disponibile.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="716"/>
+        <location filename="../app/core/controllers/Preferences.py" line="755"/>
         <source>Clear Terrain Cache</source>
         <translation>Cancella Cache Terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="717"/>
+        <location filename="../app/core/controllers/Preferences.py" line="756"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -13192,22 +13320,22 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Ciò richiederà il nuovo download dei tasselli quando verrà utilizzata l&apos;elevazione del terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="731"/>
+        <location filename="../app/core/controllers/Preferences.py" line="770"/>
         <source>Cache Cleared</source>
         <translation>Cache Cancellata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="732"/>
+        <location filename="../app/core/controllers/Preferences.py" line="771"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>Cancellati {count} tasselli di terreno dalla cache.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="738"/>
+        <location filename="../app/core/controllers/Preferences.py" line="777"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Impossibile cancellare la cache: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="745"/>
+        <location filename="../app/core/controllers/Preferences.py" line="784"/>
         <source>Select a Drone Sensor File</source>
         <translation>Seleziona un File Sensore Drone</translation>
     </message>
@@ -13254,7 +13382,7 @@ Ciò richiederà il nuovo download dei tasselli quando verrà utilizzata l&apos;
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="232"/>
-        <location filename="../app/core/controllers/Preferences.py" line="564"/>
+        <location filename="../app/core/controllers/Preferences.py" line="603"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>La chioma è disabilitata finché entrambi i percorsi non sono impostati — usa Scarica tile… o Sfoglia.</translation>
     </message>
@@ -13264,22 +13392,22 @@ Ciò richiederà il nuovo download dei tasselli quando verrà utilizzata l&apos;
         <translation>Scarica le tile DEM e/o chioma per un&apos;area di interesse e registrale qui. Nota: il download della chioma usa dati Meta/WRI e li registra come origine dati chioma.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="698"/>
+        <location filename="../app/core/controllers/Preferences.py" line="737"/>
         <source>N/A (local tiles)</source>
         <translation>N/D (tile locali)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="747"/>
+        <location filename="../app/core/controllers/Preferences.py" line="786"/>
         <source>CSV Files (*.csv)</source>
         <translation>File CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="773"/>
+        <location filename="../app/core/controllers/Preferences.py" line="812"/>
         <source>Restart Required</source>
         <translation>Riavvio Richiesto</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="774"/>
+        <location filename="../app/core/controllers/Preferences.py" line="813"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Riavvia l&apos;applicazione affinché le modifiche alla lingua abbiano effetto.</translation>
     </message>
@@ -14123,120 +14251,137 @@ Protects reviewers from floods of hits in rocky or built-up terrain.</source>
     </message>
     <message>
         <location filename="../resources/views/algorithms/RectilinearShape.ui" line="355"/>
-        <source>How far a shape may fall outside the size range before its score starts to drop.
-Raise when altitude data is uncertain or the terrain is steep.</source>
+        <source>How far a shape may fall outside the size range and still be found. Inside the range its size
+scores in full; a side this much outside scores about 60%, twice as far about 15%. At 0% only
+shapes inside the range count. Raise when altitude data is uncertain or the terrain is steep.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="359"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="436"/>
+        <source>Minimum step across an edge (0-255 scale), in brightness - or in color when Use Color Edges
+is on, where one unit of color difference (Delta E) counts as 2.55.
+Raise if grass, gravel or shadows produce many weak edges; lower for faded or dusty targets.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="477"/>
+        <source>Fraction of a candidate&apos;s outline that must lie on a real edge. In addition, at least three of
+its four sides must each be backed over this fraction plus 0.2, so two parallel edges (a path, a log)
+or the corner of something larger never count as a rectangle.
+Lower for partly hidden or blurred targets; raise if rock fractures produce many hits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="519"/>
+        <source>Threshold for candidates found from edge orientation alone, used when blur or low contrast
+breaks the edges up. Lower to find more blurred targets; raise if textured ground produces spurious hits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="559"/>
+        <source>Smallest target size, in processing pixels, worth searching for. Images where the target
+would be smaller are not searched and are listed as errors, with the processing resolution that
+would be needed. On a tilted image only the part where the target is too small is skipped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="669"/>
+        <source>Also look for edges in color, so a target that differs from the ground only in hue - a red pack
+on green grass of the same brightness - is found. Turn off on colorful, cluttered ground if it adds
+false hits; it also costs some processing time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="674"/>
+        <source>Use Color Edges</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="360"/>
         <source>%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="380"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="381"/>
         <source>Angle Tolerance:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="392"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="393"/>
         <source>How far from a right angle (or from parallel) two edges may be and still form a rectangle.
 Raise for soft or sagging targets such as tents; lower to reject more natural clutter.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="396"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="397"/>
         <source>°</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="423"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="424"/>
         <source>Edge Contrast:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="435"/>
-        <source>Minimum brightness step across an edge (0-255 scale).
-Raise if grass, gravel or shadows produce many weak edges; lower for faded or dusty targets.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="463"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="465"/>
         <source>Edge Support:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="475"/>
-        <source>Fraction of a candidate&apos;s outline that must lie on a real edge.
-Lower for partly hidden or blurred targets; raise if rock fractures produce many hits.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="503"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="507"/>
         <source>Min Boxiness:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="515"/>
-        <source>Threshold for candidates found from edge orientation alone, used when blur or low contrast
-breaks the edges up. Raise if textured ground produces spurious hits.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="543"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="547"/>
         <source>Min Short Side:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="555"/>
-        <source>Smallest target size, in processing pixels, worth searching for. Images where the target
-would be smaller are skipped and logged - raise the processing resolution or fly lower.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="559"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="564"/>
         <source> px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="580"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="585"/>
         <source>Fallback GSD:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="592"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="597"/>
         <source>Ground sample distance (cm per pixel at full resolution) to assume when an image has no usable
 altitude or camera metadata. Leave at None to report such images as errors instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="596"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="601"/>
         <source> cm/px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="599"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="604"/>
         <source>None</source>
         <translation type="unfinished">Nessuno</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="626"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="631"/>
         <source>Score candidates on how strongly two perpendicular edge directions dominate the area,
 and use that to find targets whose edges are too broken up to trace.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="630"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="635"/>
         <source>Use Boxiness</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="645"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="650"/>
         <source>Save an overlay per image (edges, candidates, boxiness heatmap) to a rectilinear_debug folder
 in the output folder. Useful for tuning in new terrain; slows processing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="649"/>
+        <location filename="../resources/views/algorithms/RectilinearShape.ui" line="654"/>
         <source>Write Debug Images</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14254,17 +14399,17 @@ in the output folder. Useful for tuning in new terrain; slows processing.</sourc
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="138"/>
+        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="139"/>
         <source>The minimum long side must not be larger than the maximum long side.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="140"/>
+        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="141"/>
         <source>The minimum short side must not be larger than the maximum short side.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="142"/>
+        <location filename="../app/algorithms/images/RectilinearShape/controllers/RectilinearShapeController.py" line="143"/>
         <source>The short side range must not exceed the long side range.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19020,13 +19165,13 @@ Quando disabilitato, mostra l&apos;immagine originale non elaborata.
 Usa per confrontare l&apos;immagine originale con i risultati del rilevamento.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="573"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="574"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="205"/>
         <source>Show Overlay</source>
         <translation>Mostra Overlay</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1484"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1505"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -19044,7 +19189,7 @@ Mostra tutte le AOI di tutte le immagini in una vista a griglia</translation>
         <translation>Mostra AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1505"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1526"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Apri Istogramma</translation>
@@ -19092,7 +19237,7 @@ Mostra tutte le AOI di tutte le immagini in una vista a griglia</translation>
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2376"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2483"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Riferimento dimensioni persona (Ctrl+P)</translation>
@@ -19296,32 +19441,32 @@ L&apos;ordinamento aiuta a dare priorità alla revisione di oggetti più grandi 
         <translation>Apri</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="159"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="160"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Strumento Automatico di Analisi Immagini Drone v{version} - Sponsorizzato da TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="172"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="173"/>
         <source>Reading result file...</source>
         <translation>Lettura file risultati...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="201"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="202"/>
         <source>Checking image dimensions ({n} images)...</source>
         <translation>Controllo dimensioni immagini ({n} immagini)...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="211"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="212"/>
         <source>Validating image paths...</source>
         <translation>Convalida percorsi immagini...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="218"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="219"/>
         <source>Load Results Failed</source>
         <translation>Caricamento Risultati Non Riuscito</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="219"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="220"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -19330,60 +19475,60 @@ The viewer will now close.</source>
 Il visualizzatore verrà chiuso.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="232"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="233"/>
         <source>Scanning source folder for full flight...</source>
         <translation>Scansione cartella sorgente per l&apos;intero volo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="248"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="249"/>
         <source>Initialising controllers...</source>
         <translation>Inizializzazione controller...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1423"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1812"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1444"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1893"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Salta Nascoste ({count}) </translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="289"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="290"/>
         <source>Loading detection results from {n} images...</source>
         <translation>Caricamento risultati rilevamenti da {n} immagini...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="340"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="341"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Metadati e informazioni dell&apos;immagine.
 Clicca su Coordinate GPS per copiare, condividere o aprire in applicazioni di mappatura.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="381"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="382"/>
         <source>Loading first image...</source>
         <translation>Caricamento prima immagine...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="396"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="397"/>
         <source>Preparing thumbnails...</source>
         <translation>Preparazione miniature...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="795"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="796"/>
         <source>No Dataset</source>
         <translation>Nessun Dataset</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="796"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="797"/>
         <source>No dataset is currently loaded.</source>
         <translation>Nessun dataset è attualmente caricato.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="803"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="804"/>
         <source>Generate Cache</source>
         <translation>Genera Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="804"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="805"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -19396,39 +19541,39 @@ Questo potrebbe richiedere alcuni minuti a seconda della dimensione del dataset.
 Continuare?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="818"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="819"/>
         <source>Initializing cache generation...</source>
         <translation>Inizializzazione generazione cache...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="819"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="820"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="824"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="825"/>
         <source>Generating Cache</source>
         <translation>Generazione Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="861"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="862"/>
         <source>Error</source>
         <translation>Errore</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="862"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="863"/>
         <source>Failed to start cache generation:
 {error}</source>
         <translation>Impossibile avviare la generazione della cache:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="880"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="881"/>
         <source>Cache Generated</source>
         <translation>Cache Generata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="881"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="882"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -19441,12 +19586,12 @@ Elaborate {images} immagini con {aois} AOI.
 Il visualizzatore ora caricherà miniature e colori molto più velocemente.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="913"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="914"/>
         <source>Cache Generation Error</source>
         <translation>Errore Generazione Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="914"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="915"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -19455,12 +19600,12 @@ Il visualizzatore ora caricherà miniature e colori molto più velocemente.</tra
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1122"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1143"/>
         <source>AOI Not Visible</source>
         <translation>AOI Non Visibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1123"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1144"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -19469,12 +19614,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Per selezionare questa AOI, cancella o regola i tuoi filtri.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1333"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1354"/>
         <source>Update Image Dimensions</source>
         <translation>Aggiorna Dimensioni Immagini</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1334"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1355"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -19483,61 +19628,61 @@ Would you like to read dimensions from the image files and update the results fi
 Vuoi leggere le dimensioni dai file immagine e aggiornare il file dei risultati?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1374"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1395"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Lettura dimensioni immagini ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1496"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1517"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostra Pixel di Interesse (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1511"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1532"/>
         <source>Toggle AOI Circles</source>
         <translation>Attiva/disattiva Cerchi AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1518"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1539"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostra/nascondi righello AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2001"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2089"/>
         <source>Missing Dependency</source>
         <translation>Dipendenza Mancante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2002"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2090"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>Il modulo qimage2ndarray è richiesto per la funzione di upscale.
 Installalo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2012"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2100"/>
         <source>Upscale Error</source>
         <translation>Errore di Upscale</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2013"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2101"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Si è verificato un errore durante l&apos;apertura della finestra di upscale:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2380"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2487"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>Riferimento dimensioni persona non disponibile: nessun GSD per questa immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2513"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2620"/>
         <source>Unknown Reviewer</source>
         <translation>Revisore Sconosciuto</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2576"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2683"/>
         <source>Loading gallery...</source>
         <translation>Caricamento galleria...</translation>
     </message>

@@ -2,7 +2,7 @@ import os
 import shutil
 
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
+    QApplication, QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
     QPushButton, QLineEdit, QGroupBox
 )
 from core.views.Preferences_ui import Ui_Preferences
@@ -408,14 +408,52 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         """Updates the area of interest radius setting based on the spinbox value."""
         self.parent.settings_service.set_setting('AOIRadius', self.AOIRadiusSpinBox.value())
 
+    def _open_results_viewers(self, hook_name):
+        """Return every results viewer that implements a live-apply hook.
+
+        MainWindow keeps its viewer on ``viewer``, but that is not the only
+        one that can be open: the Search Coordinator opens batches in a
+        viewer of its own, which the window that launched Preferences holds
+        no reference to. The top-level windows are swept as well so a
+        preference change reaches all of them rather than only the first.
+
+        Args:
+            hook_name (str): Name of the viewer method about to be called.
+
+        Returns:
+            list: The viewers, each once.
+        """
+        candidates = [getattr(self.parent, 'viewer', None)]
+        app = QApplication.instance()
+        if app is not None:
+            candidates.extend(app.topLevelWidgets())
+        viewers = []
+        for candidate in candidates:
+            if candidate is None or any(candidate is seen for seen in viewers):
+                continue
+            if callable(getattr(candidate, hook_name, None)):
+                viewers.append(candidate)
+        return viewers
+
+    def _push_to_results_viewers(self, hook_name, **kwargs):
+        """Call a live-apply hook on every open results viewer.
+
+        A viewer that fails to apply the change is logged and skipped: the
+        preference is already saved, and one window's redraw error must not
+        stop the others from following it.
+        """
+        for viewer in self._open_results_viewers(hook_name):
+            try:
+                getattr(viewer, hook_name)(**kwargs)
+            except Exception as e:
+                LoggerService().error(f"Error applying preference via {hook_name}: {e}")
+
     def _update_aoi_circle_thickness(self):
-        """Persist the AOI circle thickness and push it to an open viewer."""
+        """Persist the AOI circle thickness and push it to the open viewers."""
         self.parent.settings_service.set_setting(
             AOI_CIRCLE_THICKNESS_SETTING, self.AOICircleThicknessSpinBox.value())
-        # Live apply: a viewer open right now redraws its circles immediately.
-        viewer = getattr(self.parent, 'viewer', None)
-        if viewer is not None and hasattr(viewer, 'apply_aoi_circle_thickness'):
-            viewer.apply_aoi_circle_thickness()
+        # Live apply: viewers open right now redraw their circles immediately.
+        self._push_to_results_viewers('apply_aoi_circle_thickness')
 
     def _update_theme(self):
         """Store the selected theme's key and apply it."""
@@ -426,38 +464,39 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.parent.update_theme(theme)
 
     def _update_position_format(self):
-        """Store the selected position format's key."""
+        """Store the selected position format's key and push it to the open viewers."""
         position_format = self.positionFormatComboBox.currentData()
         if position_format not in PreferenceValues.POSITION_FORMATS:
             return
         self.parent.settings_service.set_setting('PositionFormat', position_format)
+        self._push_to_results_viewers('apply_display_preferences', position_format=position_format)
 
     def _update_viewer_control_scheme(self):
         """Persist the image-viewer control scheme and push it to an open viewer."""
         scheme = self.controlSchemeComboBox.currentData() or 'classic'
         self.parent.settings_service.set_setting('ViewerControlScheme', scheme)
-        # Live apply: a viewer open right now swaps controls immediately.
-        viewer = getattr(self.parent, 'viewer', None)
-        if viewer is not None and hasattr(viewer, 'apply_control_scheme'):
-            viewer.apply_control_scheme()
+        # Live apply: viewers open right now swap controls immediately.
+        self._push_to_results_viewers('apply_control_scheme')
 
     def _update_temperature_unit(self):
-        """Store the selected temperature unit's key."""
+        """Store the selected temperature unit's key and push it to the open viewers."""
         unit = self.temperatureComboBox.currentData()
         if unit not in PreferenceValues.TEMPERATURE_UNITS:
             return
         self.parent.settings_service.set_setting('TemperatureUnit', unit)
+        self._push_to_results_viewers('apply_display_preferences', temperature_unit=unit)
 
     def _update_distance_unit(self):
-        """Persist the selected distance unit and push it to an open viewer."""
+        """Store the selected distance unit's key and push it to the open viewers.
+
+        An open viewer passes it on to its Measure tool, so a measurement on
+        screen switches unit at once.
+        """
         unit = self.distanceComboBox.currentData()
         if unit not in (FormatHelper.DISTANCE_UNIT_FEET, FormatHelper.DISTANCE_UNIT_METERS):
             return
         self.parent.settings_service.set_setting('DistanceUnit', unit)
-        # Live apply: an open viewer (and its Measure tool) switches now.
-        viewer = getattr(self.parent, 'viewer', None)
-        if viewer is not None and hasattr(viewer, 'apply_distance_unit'):
-            viewer.apply_distance_unit()
+        self._push_to_results_viewers('apply_display_preferences', distance_unit=unit)
 
     def _update_offline_only(self, checked: bool):
         """Update whether the app should run without online map/CalTopo access."""

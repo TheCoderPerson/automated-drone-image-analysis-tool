@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from PySide6.QtWidgets import QWidget
 
 from core.controllers.Preferences import Preferences
 
@@ -330,7 +331,7 @@ def test_distance_unit_is_stored_by_id_not_by_label(preferences):
 def test_distance_unit_change_reaches_an_open_viewer(preferences):
     combo = preferences.distanceComboBox
     combo.setCurrentIndex(combo.findData('Meters'))
-    preferences.parent.viewer.apply_distance_unit.assert_called_once_with()
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(distance_unit='Meters')
 
 
 def test_distance_unit_change_tolerates_a_viewer_without_the_hook(preferences):
@@ -467,3 +468,149 @@ def test_unrecognised_values_fall_back_to_the_default(qtbot, setting, default, c
 
     assert getattr(dialog, combo_name).currentData() == default
     dialog.parent.settings_service.set_setting.assert_any_call(setting, default)
+
+
+# ---------------------------------------------------------------------------
+# Live apply reaches every open results viewer
+# ---------------------------------------------------------------------------
+
+class _FakeViewer(QWidget):
+    """A top-level window with the viewer's live-apply hooks."""
+
+    def __init__(self):
+        super().__init__()
+        self.thickness_calls = 0
+        self.scheme_calls = 0
+        self.display_calls = []
+
+    def apply_aoi_circle_thickness(self):
+        self.thickness_calls += 1
+
+    def apply_control_scheme(self):
+        self.scheme_calls += 1
+
+    def apply_display_preferences(self, **kwargs):
+        self.display_calls.append(kwargs)
+
+
+@pytest.fixture
+def coordinator_viewer(qtbot):
+    """A viewer the window that opened Preferences has no reference to -
+    the Search Coordinator's batch viewer."""
+    viewer = _FakeViewer()
+    qtbot.addWidget(viewer)
+    return viewer
+
+
+def test_circle_thickness_reaches_a_viewer_the_parent_does_not_hold(preferences, coordinator_viewer):
+    """Only ``parent.viewer`` used to be told, so a viewer opened from the
+    Search Coordinator kept the old thickness until it was reopened."""
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+    preferences.parent.viewer.apply_aoi_circle_thickness.assert_called_once_with()
+
+
+def test_control_scheme_reaches_a_viewer_the_parent_does_not_hold(preferences, coordinator_viewer):
+    combo = preferences.controlSchemeComboBox
+    combo.setCurrentIndex(combo.findData('standard'))
+
+    assert coordinator_viewer.scheme_calls == 1
+
+
+def test_a_viewer_is_told_once_even_when_it_is_also_the_parents_viewer(preferences, coordinator_viewer):
+    preferences.parent.viewer = coordinator_viewer
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+
+
+def test_one_viewer_failing_does_not_stop_the_others(preferences, coordinator_viewer):
+    preferences.parent.viewer.apply_aoi_circle_thickness.side_effect = RuntimeError("boom")
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+
+
+def test_windows_without_the_hook_are_left_alone(preferences, qtbot):
+    other = QWidget()
+    qtbot.addWidget(other)
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)  # must not raise
+
+    assert other not in preferences._open_results_viewers('apply_aoi_circle_thickness')
+
+
+# ---------------------------------------------------------------------------
+# Units and coordinate format are pushed to open viewers
+# ---------------------------------------------------------------------------
+
+def _other_item(combo):
+    """Index and stable key of an item other than the current one."""
+    index = (combo.currentIndex() + 1) % combo.count()
+    return index, combo.itemData(index)
+
+
+def test_distance_unit_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    """Unit changes were only saved. An open viewer kept the old unit, while
+    the AOI ruler - which read the saved value - switched on its own."""
+    index, key = _other_item(preferences.distanceComboBox)
+
+    preferences.distanceComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(distance_unit=key)
+    assert coordinator_viewer.display_calls == [{'distance_unit': key}]
+
+
+def test_temperature_unit_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    index, key = _other_item(preferences.temperatureComboBox)
+
+    preferences.temperatureComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('TemperatureUnit', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(temperature_unit=key)
+    assert coordinator_viewer.display_calls == [{'temperature_unit': key}]
+
+
+def test_position_format_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    index, key = _other_item(preferences.positionFormatComboBox)
+
+    preferences.positionFormatComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('PositionFormat', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(position_format=key)
+    assert coordinator_viewer.display_calls == [{'position_format': key}]
+
+
+def test_unit_change_without_any_viewer_still_persists(preferences):
+    preferences.parent.viewer = None
+    index, key = _other_item(preferences.distanceComboBox)
+
+    preferences.distanceComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', key)
+
+
+@pytest.mark.parametrize('combo_name, setting, labels', [
+    ('distanceComboBox', 'distance_unit', {'Meters': 'Metros', 'Feet': 'Pies'}),
+    ('temperatureComboBox', 'temperature_unit', {'Fahrenheit': 'Fahrenheit', 'Celsius': 'Celsius'}),
+    ('positionFormatComboBox', 'position_format', {
+        'Lat/Long - Decimal Degrees': 'Lat/Lon - Grados decimales',
+        'Lat/Long - Degrees, Minutes, Seconds': 'Lat/Lon - Grados, minutos, segundos',
+        'UTM': 'UTM'}),
+])
+def test_open_viewers_are_sent_the_key_not_the_translated_label(preferences, coordinator_viewer,
+                                                                combo_name, setting, labels):
+    """The viewer maps what it is sent to a unit; sent "Pies", the old check
+    (== 'Feet', else metres) switched every open viewer to metres."""
+    combo = getattr(preferences, combo_name)
+    for key, label in labels.items():
+        combo.setItemText(combo.findData(key), label)
+    index, key = _other_item(combo)
+
+    combo.setCurrentIndex(index)
+
+    assert coordinator_viewer.display_calls == [{setting: key}]

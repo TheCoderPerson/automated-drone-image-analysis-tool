@@ -69,6 +69,128 @@ def test_aoi_filter_dialog_hide_duplicates_round_trip(app):
     assert dialog.get_filters()['hide_duplicates'] is False
 
 
+# ---------------------------------------------------------------------------
+# AOIFilterDialog pixel-area filter
+# ---------------------------------------------------------------------------
+
+def _area_filter_dialog(filters=None):
+    return AOIFilterDialog(None, filters)
+
+
+def test_area_filter_opens_without_a_maximum(app):
+    """The maximum used to open at 100,000 px. Ticking the filter to set a
+    minimum therefore also dropped every AOI above 100,000 px - the largest
+    detections - with nothing on screen saying so."""
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.min_area_spin.setValue(50)
+
+    filters = dialog.get_filters()
+
+    assert filters['area_min'] == 50.0
+    assert filters['area_max'] is None
+    assert dialog.max_area_spin.text() == "No limit"
+
+
+def test_area_filter_returns_a_chosen_maximum(app):
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.max_area_spin.setValue(2500)
+
+    assert dialog.get_filters()['area_max'] == 2500.0
+
+
+def test_area_filter_accepts_areas_above_a_million_pixels(app):
+    """Both boxes were capped at 1,000,000 px; a detection in a 45 MP frame
+    can be larger than that."""
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.min_area_spin.setValue(3_000_000)
+    dialog.max_area_spin.setValue(40_000_000)
+
+    filters = dialog.get_filters()
+
+    assert filters['area_min'] == 3_000_000.0
+    assert filters['area_max'] == 40_000_000.0
+
+
+def test_area_filter_reopens_with_the_saved_range(app):
+    dialog = _area_filter_dialog({'area_min': 10.0, 'area_max': 500.0})
+
+    assert dialog.area_filter_enabled.isChecked()
+    assert dialog.get_filters()['area_min'] == 10.0
+    assert dialog.get_filters()['area_max'] == 500.0
+
+
+def test_area_filter_reopens_a_minimum_only_filter_without_a_maximum(app):
+    dialog = _area_filter_dialog({'area_min': 10.0, 'area_max': None})
+
+    assert dialog.area_filter_enabled.isChecked()
+    assert dialog.get_filters()['area_max'] is None
+
+
+def test_area_filter_off_returns_no_bounds(app):
+    dialog = _area_filter_dialog({'area_min': 10.0, 'area_max': 500.0})
+    dialog.area_filter_enabled.setChecked(False)
+
+    filters = dialog.get_filters()
+
+    assert filters['area_min'] is None
+    assert filters['area_max'] is None
+
+
+def test_area_filter_refuses_a_minimum_above_the_maximum(app):
+    """Such a range matches nothing; it used to be accepted and simply
+    emptied the AOI list and gallery."""
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.min_area_spin.setValue(900)
+    dialog.max_area_spin.setValue(100)
+
+    with patch('core.views.images.viewer.dialogs.AOIFilterDialog.QMessageBox.warning') as warning:
+        dialog.accept()
+
+    warning.assert_called_once()
+    assert dialog.result() != QDialog.Accepted
+
+
+def test_area_filter_accepts_a_valid_range(app):
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.min_area_spin.setValue(100)
+    dialog.max_area_spin.setValue(900)
+
+    with patch('core.views.images.viewer.dialogs.AOIFilterDialog.QMessageBox.warning') as warning:
+        dialog.accept()
+
+    warning.assert_not_called()
+    assert dialog.result() == QDialog.Accepted
+
+
+def test_area_filter_accepts_a_large_minimum_with_no_maximum(app):
+    dialog = _area_filter_dialog()
+    dialog.area_filter_enabled.setChecked(True)
+    dialog.min_area_spin.setValue(900)
+
+    with patch('core.views.images.viewer.dialogs.AOIFilterDialog.QMessageBox.warning') as warning:
+        dialog.accept()
+
+    warning.assert_not_called()
+    assert dialog.result() == QDialog.Accepted
+
+
+def test_area_range_is_not_checked_while_the_area_filter_is_off(app):
+    dialog = _area_filter_dialog()
+    dialog.min_area_spin.setValue(900)
+    dialog.max_area_spin.setValue(100)
+
+    with patch('core.views.images.viewer.dialogs.AOIFilterDialog.QMessageBox.warning') as warning:
+        dialog.accept()
+
+    warning.assert_not_called()
+    assert dialog.result() == QDialog.Accepted
+
+
 def test_bearing_recovery_dialog_initialization(app):
     """Test BearingRecoveryDialog initialization."""
     # Mock QMessageBox to avoid showing dialog during test

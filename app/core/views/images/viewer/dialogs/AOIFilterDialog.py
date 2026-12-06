@@ -11,6 +11,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from helpers.TranslationMixin import TranslationMixin
 
+# Upper limit of the area spin boxes. An AOI's area is a pixel count, and a
+# single frame from current sensors runs to tens of megapixels, so the old
+# 1,000,000 ceiling could not even be typed past for a large detection.
+MAX_AREA_FILTER_PX = 999_999_999
+
 
 class AOIFilterDialog(TranslationMixin, QDialog):
     """Dialog for setting color, pixel area, and spatial density filters for AOIs."""
@@ -245,7 +250,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.min_area_spin = QSpinBox()
         self.min_area_spin.setMinimum(0)
-        self.min_area_spin.setMaximum(1000000)
+        self.min_area_spin.setMaximum(MAX_AREA_FILTER_PX)
         self.min_area_spin.setValue(int(self.area_min) if self.area_min is not None else 0)
         self.min_area_spin.setSuffix(" px")
         min_layout.addWidget(self.min_area_spin)
@@ -257,10 +262,15 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         max_layout = QHBoxLayout()
         max_layout.addWidget(QLabel(self.tr("Maximum Area (px):")))
 
+        # 0 is shown as "No limit" and means exactly that. The box used to
+        # open at 100,000 px, so ticking the filter to raise the minimum
+        # also removed every AOI above 100,000 px without saying so - the
+        # largest detections, which are the ones sorted first.
         self.max_area_spin = QSpinBox()
         self.max_area_spin.setMinimum(0)
-        self.max_area_spin.setMaximum(1000000)
-        self.max_area_spin.setValue(int(self.area_max) if self.area_max is not None else 100000)
+        self.max_area_spin.setMaximum(MAX_AREA_FILTER_PX)
+        self.max_area_spin.setSpecialValueText(self.tr("No limit"))
+        self.max_area_spin.setValue(int(self.area_max) if self.area_max is not None else 0)
         self.max_area_spin.setSuffix(" px")
         max_layout.addWidget(self.max_area_spin)
         max_layout.addStretch()
@@ -285,7 +295,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Min temperature
         min_temp_layout = QHBoxLayout()
-        min_temp_layout.addWidget(QLabel(f"Minimum Temperature ({self.temperature_unit}):"))
+        min_temp_layout.addWidget(QLabel(
+            self.tr("Minimum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.min_temp_spin = QDoubleSpinBox()
         self.min_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -307,7 +318,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Max temperature
         max_temp_layout = QHBoxLayout()
-        max_temp_layout.addWidget(QLabel(f"Maximum Temperature ({self.temperature_unit}):"))
+        max_temp_layout.addWidget(QLabel(
+            self.tr("Maximum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.max_temp_spin = QDoubleSpinBox()
         self.max_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -561,7 +573,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
                     border: 1px solid gray;
                 }}
             """)
-            self.hue_label.setText(f"Hue: {self.color_hue}°")
+            self.hue_label.setText(self.tr("Hue: {hue}°").format(hue=self.color_hue))
         else:
             self.color_preview.setStyleSheet("QLabel { background-color: white; border: 1px solid gray; }")
             self.hue_label.setText(self.tr("No color selected"))
@@ -702,6 +714,35 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         self.mask_path_display.setPlaceholderText(self.tr("No mask image selected"))
         self.on_mask_filter_toggled(False)
 
+    def _selected_area_max(self):
+        """Return the maximum-area bound, or None when there is none.
+
+        Returns:
+            float | None: None when the area filter is off or the maximum is
+                left at "No limit" (0).
+        """
+        if not self.area_filter_enabled.isChecked():
+            return None
+        value = self.max_area_spin.value()
+        return float(value) if value > 0 else None
+
+    def accept(self):
+        """Apply the filters, refusing an area range nothing can satisfy."""
+        area_max = self._selected_area_max()
+        if area_max is not None and self.min_area_spin.value() > area_max:
+            QMessageBox.warning(
+                self,
+                self.tr("Pixel Area Filter"),
+                self.tr(
+                    "The minimum area ({minimum} px) is larger than the maximum area "
+                    "({maximum} px), so no AOI could match.\n\n"
+                    "Lower the minimum, raise the maximum, or set the maximum to "
+                    "\"No limit\"."
+                ).format(minimum=self.min_area_spin.value(), maximum=int(area_max))
+            )
+            return
+        super().accept()
+
     def get_filters(self):
         """Get the current filter settings.
 
@@ -758,7 +799,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
             'color_range': self.color_range if self.color_filter_enabled.isChecked() else None,
             'color_filter_mode': 'exclude' if self.color_exclude_radio.isChecked() else 'include',
             'area_min': float(self.min_area_spin.value()) if self.area_filter_enabled.isChecked() else None,
-            'area_max': float(self.max_area_spin.value()) if self.area_filter_enabled.isChecked() else None,
+            'area_max': self._selected_area_max(),
             'temperature_min': temp_min,
             'temperature_max': temp_max,
             'heatmap_mode': heatmap_mode,

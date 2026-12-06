@@ -705,11 +705,16 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             thread.started.connect(self.analyzeService.process_files)
             thread.start()
 
-            # Terrain rides along with the pass: nothing in analysis reads the
-            # DEM, so the network is idle for exactly as long as the CPU is
-            # busy - and terrain is wanted the moment the run ends, by AOI
-            # geolocation, the map and every export.
-            self._start_terrain_acquisition(input_folder=self.inputFolderLine.text())
+            # Terrain rides along with the pass when nothing in analysis reads
+            # the DEM, so the network is idle for exactly as long as the CPU
+            # is busy - and terrain is wanted the moment the run ends, by AOI
+            # geolocation, the map and every export. An algorithm that does
+            # read it (``reads_terrain`` in algorithms.conf) has AnalyzeService
+            # stock it before any image is dispatched instead, so every image
+            # is measured against the same terrain; a second download started
+            # here would race that one.
+            if not self.activeAlgorithm.get('reads_terrain'):
+                self._start_terrain_acquisition(input_folder=self.inputFolderLine.text())
 
             self._set_CancelButton(True)
         except Exception as e:
@@ -783,9 +788,13 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
 
         # Terrain for the whole run, not just the parent folder: the images
         # sit in its subfolders, which a folder scan of the parent never sees.
-        # The survey that confirmed the run already listed them.
-        self._start_terrain_acquisition(
-            images=[{'path': path} for path in batch_service.image_paths()])
+        # The survey that confirmed the run already listed them. As for a
+        # single run, an algorithm that reads the DEM is excluded: each
+        # folder's AnalyzeService stocks terrain before that folder is
+        # dispatched, and a download alongside would race it.
+        if not self.activeAlgorithm.get('reads_terrain'):
+            self._start_terrain_acquisition(
+                images=[{'path': path} for path in batch_service.image_paths()])
 
         self._set_CancelButton(True)
 

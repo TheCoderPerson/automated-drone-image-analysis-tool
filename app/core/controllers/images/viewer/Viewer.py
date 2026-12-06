@@ -72,6 +72,7 @@ from core.views.images.viewer.ui.Viewer_ui import Ui_Viewer
 from core.views.components.Toggle import Toggle
 from helpers.TranslationMixin import TranslationMixin
 from helpers.FormatHelper import FormatHelper
+from helpers.PreferenceValues import PreferenceValues
 from core.services.image.MeasurementService import MeasureContext
 from PySide6.QtWidgets import (
     QDialog, QMainWindow, QMessageBox, QListWidgetItem, QFileDialog, QApplication, QLabel,
@@ -299,7 +300,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.current_image_array = None  # Cache for the current image RGB array
         self.current_image_service = None  # Keep reference to ImageService
 
-        self.temperature_unit = 'F' if temperature_unit == 'Fahrenheit' else 'C'
+        self.temperature_unit = self._viewer_temperature_unit(temperature_unit)
         self.distance_unit = self._viewer_distance_unit(distance_unit)
         self.show_hidden = show_hidden
 
@@ -1050,10 +1051,30 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 self.gallery_controller.navigate_gallery_aoi(-1)
             else:
                 self._previousImageButton_clicked()
-        if e.key() == Qt.Key_Down or e.key() == Qt.Key_P:
-            self._hide_image_change(True)
-        if e.key() == Qt.Key_Up or e.key() == Qt.Key_U:
-            self._hide_image_change(False)
+        # Up/Down: in gallery mode the arrows walk the tile grid, exactly as
+        # Left/Right do, whichever pane has keyboard focus. They used to
+        # move the highlight when the gallery had focus and hide/unhide the
+        # image when the image pane had it - and focus moves between the two
+        # on its own (every image load hands it to the image pane), so one
+        # key press either stepped through AOIs or wrote a hidden flag to
+        # the results file. Hiding stays on P/U in both modes.
+        # No modifier check on the arrows: macOS reports KeypadModifier.
+        if e.key() == Qt.Key_Down:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(1)
+            else:
+                self._hide_image_change(True)
+        if e.key() == Qt.Key_Up:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(-1)
+            else:
+                self._hide_image_change(False)
+        # P / U hide and unhide - but only the bare keys. Ctrl+P opens the
+        # person-size reference (below); without this check it also hid the
+        # image and saved that to the results file.
+        if e.key() in (Qt.Key_P, Qt.Key_U) and not (
+                e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
+            self._hide_image_change(e.key() == Qt.Key_P)
         if e.key() == Qt.Key_G and e.modifiers() == Qt.NoModifier:
             # Toggle gallery mode with 'G' key
             if hasattr(self, 'galleryModeButton'):
@@ -1542,21 +1563,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         normalized = FormatHelper.normalize_distance_unit(stored)
         return 'ft' if normalized == FormatHelper.DISTANCE_UNIT_FEET else 'm'
 
-    def apply_distance_unit(self):
-        """Re-read the DistanceUnit setting and apply it to this viewer.
-
-        Pushed by the Preferences dialog when the user changes the unit
-        while this viewer is open. The open Measure tool and the scale bar
-        switch at once; status-bar readouts follow on the next image.
-        """
-        self.distance_unit = self._viewer_distance_unit(
-            self.settings_service.get_setting('DistanceUnit', FormatHelper.DISTANCE_UNIT_FEET))
-        dialog = getattr(self, 'measure_dialog', None)
-        if dialog is not None:
-            dialog.set_distance_unit(self.distance_unit)
-        main_image = getattr(self, 'main_image', None)
-        if main_image is not None and hasattr(self, 'overlay'):
-            self._update_scale_bar(main_image.getZoom())
+    @staticmethod
+    def _viewer_temperature_unit(stored):
+        """The viewer's 'F'/'C' for any stored TemperatureUnit spelling."""
+        normalized = PreferenceValues.normalize_temperature_unit(stored)
+        return 'C' if normalized == PreferenceValues.TEMPERATURE_CELSIUS else 'F'
 
     def apply_control_scheme(self):
         """Re-read the ViewerControlScheme setting and apply it to the viewer.
@@ -1593,6 +1604,75 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
             return
         self.image_load_controller.refresh_image_preserving_view_from_cache()
+
+    def apply_display_preferences(self, position_format=None, temperature_unit=None, distance_unit=None):
+        """Adopt a changed coordinate format or unit preference and redisplay.
+
+        Pushed by the Preferences dialog. The viewer copies these three
+        preferences when it opens, so without the push an open viewer went on
+        showing the old format until it was closed and reopened - while the
+        parts that read the stored preference directly (the altitude
+        override) had already switched, leaving one window in two units.
+
+        Args:
+            position_format (str): The stored PositionFormat key, or None
+                to leave it unchanged.
+            temperature_unit (str): The stored TemperatureUnit key
+                ('Fahrenheit' / 'Celsius'), or None to leave it unchanged.
+            distance_unit (str): The stored DistanceUnit key
+                ('Feet' / 'Meters'), or None to leave it unchanged.
+
+        Each value is normalized first, so a label an older build stored
+        (or a translated one) reads as its key. A position format that
+        names no known format is ignored rather than adopted.
+
+        Returns:
+            bool: True when a preference actually changed.
+        """
+        changed = False
+        if position_format is not None:
+            position_format = PreferenceValues.normalize_position_format(position_format)
+            if position_format is not None and position_format != getattr(self, 'position_format', None):
+                self.position_format = position_format
+                changed = True
+        if temperature_unit is not None:
+            unit = self._viewer_temperature_unit(temperature_unit)
+            if unit != getattr(self, 'temperature_unit', None):
+                self.temperature_unit = unit
+                changed = True
+        if distance_unit is not None:
+            unit = self._viewer_distance_unit(distance_unit)
+            if unit != getattr(self, 'distance_unit', None):
+                self.distance_unit = unit
+                changed = True
+                self._apply_distance_unit_to_measure_dialog()
+        if not changed:
+            return False
+
+        # A closed viewer is only hidden (MainWindow keeps it): it takes the
+        # new values but has nothing on screen to redraw.
+        if not self.isVisible():
+            return True
+        if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
+            return True
+        self.image_load_controller.refresh_display_preferences()
+        return True
+
+    def _apply_distance_unit_to_measure_dialog(self):
+        """Hand a changed distance unit to an open Measure dialog.
+
+        The dialog takes its unit when it is constructed, so one left open
+        across a preference change would keep measuring in the old unit.
+        ``set_distance_unit`` redraws whatever is on screen: the distance
+        between the two points, or the shadow-mode estimate.
+        """
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is None:
+            return
+        try:
+            dialog.set_distance_unit(self.distance_unit)
+        except Exception as e:
+            self.logger.error(f"Error applying the distance unit to the Measure dialog: {e}")
 
     def _load_initial_image(self):
         """Loads the initial image and its areas of interest."""
@@ -1807,6 +1887,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             else:
                 if image['hidden']:
                     self.hidden_image_count -= 1
+            visibility_changed = bool(image['hidden']) != bool(state)
             image['hidden'] = state
             self.skipHidden.setText(
                 self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
@@ -1814,7 +1895,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             # After the in-memory state is complete: a failed write reports to
             # the user from inside this call, and must find the viewer whole.
             self.save_results(f"{'hiding' if state else 'unhiding'} image {image.get('path', '')}")
-            if state:
+            # While hidden images are skipped their AOIs are not in the
+            # gallery either. If the hidden image owned the selected tile the
+            # gallery moves on to the tile that replaced it, which is already
+            # the "next" thing to review - so the next-image step is skipped.
+            moved_on = False
+            if visibility_changed and not self.show_hidden:
+                moved_on = self._refresh_gallery_for_hidden_change()
+            if state and not moved_on:
                 self._nextImageButton_clicked()
         else:
             self.logger.error("Image XML element is None, cannot update 'hidden' attribute.")
@@ -2031,6 +2119,25 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             state (bool): True if hidden images should be skipped, False otherwise.
         """
         self.show_hidden = not state
+        # The gallery lists AOIs from the images this setting lets through.
+        self._refresh_gallery_for_hidden_change()
+
+    def _refresh_gallery_for_hidden_change(self):
+        """Rebuild the gallery after image visibility changed.
+
+        Returns:
+            bool: True when the selected tile disappeared and the gallery
+                moved the main image to the tile that replaced it.
+        """
+        gallery_controller = getattr(self, 'gallery_controller', None)
+        if gallery_controller is None:
+            return False
+        try:
+            return bool(gallery_controller.refresh_gallery(
+                activate_replacement=bool(getattr(self, 'gallery_mode', False))))
+        except Exception as e:
+            self.logger.error(f"Could not refresh the AOI gallery after an image visibility change: {e}")
+            return False
 
     def _jumpToLine_changed(self):
         """Jumps to the specified image index when changed in the jump line input."""

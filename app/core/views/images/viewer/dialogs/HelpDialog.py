@@ -164,10 +164,13 @@ class HelpDialog(TranslationMixin, QDialog, Ui_HelpDialog):
             return f'<div class="section"><h2>{title}</h2>{body}</div>'
 
         shortcuts = _table([
-            (self.tr("→ (Right Arrow)"), self.tr("Next image")),
-            (self.tr("← (Left Arrow)"), self.tr("Previous image")),
-            (self.tr("↑ (Up Arrow) or U"), self.tr("Unhide/show current image")),
-            (self.tr("↓ (Down Arrow) or P"), self.tr("Hide current image")),
+            (self.tr("→ (Right Arrow)"), self.tr("Next image (Gallery View: next AOI)")),
+            (self.tr("← (Left Arrow)"), self.tr("Previous image (Gallery View: previous AOI)")),
+            (self.tr("↑ (Up Arrow) or U"),
+             self.tr("Unhide/show current image (Gallery View: ↑ opens the AOI in the row above; use U to "
+                     "unhide)")),
+            (self.tr("↓ (Down Arrow) or P"),
+             self.tr("Hide current image (Gallery View: ↓ opens the AOI in the row below; use P to hide)")),
             (self.tr("Shift + F"), self.tr("Select AOI at cursor position")),
             ("F", self.tr("Flag/unflag currently selected AOI")),
             ("R", self.tr("Show north-oriented view of current image (rotated based on bearing)")),

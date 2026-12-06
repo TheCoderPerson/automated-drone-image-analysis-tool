@@ -56,6 +56,8 @@ class _StandInViewer(QMainWindow):
         self.altitude_controller = _Altitude()
         self.settings_service = _Settings(DistanceUnit='Meters')
         self.ui_style_controller = MagicMock()
+        self.image_load_controller = MagicMock()
+        self.logger = MagicMock()
         self.main_image = QtImageViewer(self)
         self.setCentralWidget(self.main_image)
         image = QImage(4000, 3000, QImage.Format_RGB32)
@@ -70,8 +72,9 @@ class _StandInViewer(QMainWindow):
     _on_measure_dialog_closed = Viewer._on_measure_dialog_closed
     _get_current_image_gsd = Viewer._get_current_image_gsd
     _viewer_distance_unit = staticmethod(Viewer._viewer_distance_unit)
-    apply_distance_unit = Viewer.apply_distance_unit
-    _update_scale_bar = Viewer._update_scale_bar
+    _viewer_temperature_unit = staticmethod(Viewer._viewer_temperature_unit)
+    apply_display_preferences = Viewer.apply_display_preferences
+    _apply_distance_unit_to_measure_dialog = Viewer._apply_distance_unit_to_measure_dialog
 
     def _close_help_dialog_if_open(self):
         pass
@@ -206,28 +209,33 @@ def test_any_stored_distance_unit_spelling_is_understood(stored, unit):
 
 
 def test_a_unit_change_reaches_the_open_tool(window):
+    """Preferences pushes the new key; the measurement on screen switches unit."""
     window._open_measure_dialog()
     dialog = window.measure_dialog
     assert _measure_1000_px(dialog, window.main_image) == '15.00 m'
 
-    window.settings_service.values['DistanceUnit'] = 'Feet'
-    window.apply_distance_unit()
+    window.apply_display_preferences(distance_unit='Feet')
+
+    assert window.distance_unit == 'ft'
+    assert dialog.distance_unit == 'ft'
+    assert dialog.distance_display.text() == '49.21 ft'
+    window.image_load_controller.refresh_display_preferences.assert_called_once_with()
+
+
+def test_a_translated_label_still_reaches_the_open_tool(window):
+    """A label an older build stored ('Pies') reads as Feet, not as metres."""
+    window._open_measure_dialog()
+    dialog = window.measure_dialog
+    _measure_1000_px(dialog, window.main_image)
+
+    window.apply_display_preferences(distance_unit='Pies')
 
     assert window.distance_unit == 'ft'
     assert dialog.distance_display.text() == '49.21 ft'
 
 
-def test_a_unit_change_refreshes_the_scale_bar(window):
-    window.overlay = MagicMock()
-    window.settings_service.values['DistanceUnit'] = 'Feet'
-
-    window.apply_distance_unit()
-
-    window.overlay.update_scale_bar.assert_called_once()
-    assert window.overlay.update_scale_bar.call_args.args[2] == 'ft'
-
-
 def test_a_unit_change_with_no_tool_open(window):
-    window.settings_service.values['DistanceUnit'] = 'Meters'
-    window.apply_distance_unit()
+    window.distance_unit = 'ft'
+    assert window.apply_display_preferences(distance_unit='Meters') is True
     assert window.distance_unit == 'm'
+    window.logger.error.assert_not_called()

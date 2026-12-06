@@ -18,6 +18,7 @@ import math
 from PySide6.QtCore import QObject, QEvent, Qt
 
 from core.services.LoggerService import LoggerService
+from core.services.image.AOIService import AOIService
 from core.views.images.viewer.widgets.AOISelectionOverlay import (
     AOISelectionOverlay, build_ruler_model, ruler_angle_from_drag,
 )
@@ -97,12 +98,22 @@ class AOIOverlayController(QObject):
         ruler_model = None
         if self._ruler_visible():
             ruler_model = build_ruler_model(
-                radius, self._current_gsd_cm(), self._distance_unit()
+                self._detection_radius(aoi), self._current_gsd_cm(), self._distance_unit()
             )
         self._overlay_item.configure(
             aoi.get('center'), radius, aoi.get('number'), ruler_model
         )
         self._overlay_item.show()
+
+    def _detection_radius(self, aoi):
+        """Return the radius the ruler should measure for this AOI.
+
+        The circle on the image is the detection plus the padding the
+        analysis added; the ruler reports the detection.
+        """
+        settings = getattr(self.parent, 'settings', None)
+        padding = settings.get('aoi_radius', 0) if isinstance(settings, dict) else 0
+        return AOIService.detection_radius_px(aoi, padding)
 
     def _hide_item(self):
         """Hide the overlay item if it exists."""
@@ -292,11 +303,22 @@ class AOIOverlayController(QObject):
             return None
 
     def _distance_unit(self):
-        """Return the distance-unit preference ('Feet' or 'Meters')."""
+        """Return the distance unit the ruler should read in.
+
+        The viewer's own unit comes first: it is what the scale bar, the
+        status bar and the Measure dialog use, and Preferences pushes changes
+        to it (``Viewer.apply_display_preferences``). Reading the stored
+        preference here instead let the ruler switch units on its own while
+        everything around it stayed put. The stored preference is only the
+        fallback for a parent that carries no unit.
+        """
+        unit = getattr(self.parent, 'distance_unit', None)
+        if isinstance(unit, str) and unit:
+            return unit
         service = getattr(self.parent, 'settings_service', None)
         if service is not None:
             try:
                 return service.get_setting('DistanceUnit', 'Feet')
             except Exception:
                 pass
-        return getattr(self.parent, 'distance_unit', 'Feet')
+        return 'Feet'

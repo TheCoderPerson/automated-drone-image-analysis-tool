@@ -20,6 +20,15 @@ from core.services.HeatmapService import HeatmapService
 from .AOIGalleryModel import AOIGalleryModel
 from .GalleryUIComponent import GalleryUIComponent
 
+# Opening an AOI from the gallery frames it at this multiple of its circle's
+# diameter (a 400 px radius AOI gets a 1200 px view), so an AOI of any size
+# arrives whole with a margin of context around it.
+AOI_ZOOM_DIAMETER_FACTOR = 1.5
+
+# Zoom factor for AOIs with no usable radius (legacy files): the fixed
+# framing the gallery used for every AOI before it was sized from the radius.
+AOI_ZOOM_FALLBACK_SCALE = 6
+
 
 class GalleryController:
     """
@@ -307,10 +316,13 @@ class GalleryController:
         """
         all_aois = []
 
+        # "Skip Hidden" applies to the gallery as it does to image
+        # navigation: a hidden image's AOIs are not offered for review.
+        skip_hidden = not getattr(self.parent, 'show_hidden', True)
+
         for img_idx, image in enumerate(self.parent.images):
-            # Skip hidden images if desired (for now, show all)
-            # if image.get('hidden', False):
-            #     continue
+            if skip_hidden and image.get('hidden', False):
+                continue
 
             areas_of_interest = image.get('areas_of_interest', [])
 
@@ -759,6 +771,40 @@ class GalleryController:
 
         self._select_and_activate_aoi(target_row)
 
+    def navigate_gallery_row(self, direction):
+        """Move one row up or down in the tile grid and open that AOI.
+
+        The vertical counterpart of navigate_gallery_aoi: the tile above or
+        below the current one becomes current and is loaded, so the
+        highlighted tile and the main image always show the same AOI.
+
+        Args:
+            direction: 1 for down, -1 for up
+        """
+        row_count = self.model.rowCount()
+        if row_count == 0 or not self.ui_component or not self.ui_component.gallery_view:
+            return
+
+        current_index = self.ui_component.gallery_view.currentIndex()
+        if not current_index.isValid():
+            self._select_and_activate_aoi(0 if direction == 1 else row_count - 1)
+            return
+
+        columns = self.ui_component.column_count()
+        current_row = current_index.row()
+        target_row = current_row + direction * columns
+        if target_row < 0:
+            # Already in the top row of tiles.
+            return
+        if target_row >= row_count:
+            # The tile directly below does not exist. From any row but the
+            # last, step down to the last tile; in the last row, stay.
+            if current_row // columns == (row_count - 1) // columns:
+                return
+            target_row = row_count - 1
+
+        self._select_and_activate_aoi(target_row)
+
     def _select_and_activate_aoi(self, row):
         """Select an AOI by row index and trigger click behavior."""
         index = self.model.index(row, 0)
@@ -794,9 +840,17 @@ class GalleryController:
             # user landed on the right image, un-zoomed, with only an
             # "Error zooming to AOI" line to show for it).
             #
-            # zoomToArea(center_xy, scale) where scale 6 = 6x zoom
-            if hasattr(viewer, 'zoomToArea'):
-                viewer.zoomToArea(center, 6)
+            # The view is sized from the AOI itself. A fixed 6x zoom showed
+            # the same window for every AOI, so the largest detections -
+            # first in the default sort - opened cropped to their interior.
+            try:
+                radius = float(aoi_data.get('radius') or 0)
+            except (TypeError, ValueError):
+                radius = 0.0
+            if radius > 0 and hasattr(viewer, 'zoomToCircle'):
+                viewer.zoomToCircle(center, radius, AOI_ZOOM_DIAMETER_FACTOR)
+            elif hasattr(viewer, 'zoomToArea'):
+                viewer.zoomToArea(center, AOI_ZOOM_FALLBACK_SCALE)
             else:
                 self.logger.warning("Viewer does not have zoomToArea method")
 
@@ -827,7 +881,7 @@ class GalleryController:
             self.logger.error(f"Error zooming to AOI: {e}")
             self.logger.error(traceback.format_exc())
 
-    def refresh_gallery(self):
+    def refresh_gallery(self, activate_replacement=False):
         """Rebuild the gallery, keeping the tile the reviewer had selected.
 
         The rebuild resets the model, which clears the view's current index.
@@ -836,12 +890,35 @@ class GalleryController:
         was clicked again. The tile is found again by its AOI, not by its
         (image index, AOI index) key, so it survives an AOI before it on the
         same image being deleted.
+
+        When the selected AOI is no longer in the gallery nothing is
+        selected, unless *activate_replacement* is set.
+
+        Args:
+            activate_replacement (bool): When the selected AOI is gone, select
+                the tile that took its row and load it (image + zoom), so the
+                highlighted tile and the main image keep showing the same AOI
+                and the review carries on from the same place instead of
+                restarting at the first tile. Hiding an image while the
+                gallery is the active view uses this.
+
+        Returns:
+            bool: True when a replacement tile was activated.
         """
         selected_aoi = self._selected_aoi()
+        selected_row = self._selected_row()
         self.load_all_aois()
         if self.ui_component:
             self.ui_component.refresh_gallery()
-        self._reselect_aoi(selected_aoi)
+        if selected_aoi is None or self._reselect_aoi(selected_aoi):
+            return False
+        if not activate_replacement:
+            return False
+        row_count = self.model.rowCount()
+        if row_count == 0:
+            return False
+        self._select_and_activate_aoi(min(max(selected_row, 0), row_count - 1))
+        return True
 
     def _selected_aoi(self):
         """Return the AOI dict of the gallery's current tile, or None."""
@@ -854,15 +931,27 @@ class GalleryController:
         aoi_info = self.model.get_aoi_info(current_index)
         return aoi_info[2] if aoi_info else None
 
+    def _selected_row(self):
+        """Return the row of the gallery's current tile, or -1."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None:
+            return -1
+        return view.currentIndex().row()
+
     def _reselect_aoi(self, aoi):
-        """Make the tile showing *aoi* current again, if it is still in the gallery."""
+        """Make the tile showing *aoi* current again, if it is still in the gallery.
+
+        Returns:
+            bool: True when the AOI still has a tile and it was made current.
+        """
         view = self.ui_component.gallery_view if self.ui_component else None
         if view is None or aoi is None:
-            return
+            return False
         for row, item in enumerate(self.model.aoi_items):
             if item[2] is aoi:
                 view.setCurrentIndex(self.model.index(row, 0))
-                return
+                return True
+        return False
 
     def on_aoi_list_changed(self):
         """Rebuild the gallery after an AOI was added to or removed from an image.
