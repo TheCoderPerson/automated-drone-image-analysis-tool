@@ -123,8 +123,8 @@ class _PendingLoad:
 class WingtraDataController(TranslationMixin):
     """Controller for managing Wingtra CSV data overrides."""
 
-    #: How long a load's download may run before its progress dialog
-    #: appears: a load from a warm cache should not flash one.
+    # How long a load's download may run before its progress dialog
+    # appears: a load from a warm cache should not flash one.
     LOAD_PROGRESS_DELAY_MS = 500
 
     def __init__(self, parent_viewer):

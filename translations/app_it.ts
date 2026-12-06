@@ -1891,12 +1891,12 @@ Ogni maniglia d&apos;angolo è abbinata per colore a un angolo della foto del dr
 <context>
     <name>AnalyzeService</name>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="142"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="141"/>
         <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, or raise the resolution, to drop single-pixel detections.</source>
         <translation>Con una Risoluzione di Elaborazione del {percent}% ogni pixel analizzato copre {footprint} pixel dell&apos;immagine, quindi l&apos;Area Min Oggetto ({min_area} px) non rimuove nulla. Impostala sopra {footprint} px, o aumenta la risoluzione, per scartare i rilevamenti di un solo pixel.</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="148"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="147"/>
         <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Max Object Area ({max_area} px) excludes every detection.</source>
         <translation>Con una Risoluzione di Elaborazione del {percent}% ogni pixel analizzato copre {footprint} pixel dell&apos;immagine, quindi l&apos;Area Max Oggetto ({max_area} px) esclude ogni rilevamento.</translation>
     </message>
@@ -7023,95 +7023,95 @@ La mappa continuerà a funzionare con i tasselli memorizzati nella cache, ove di
 <context>
     <name>GPSMapView</name>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1074"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1075"/>
         <source>
 {count} images at this location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1712"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1713"/>
         <source>{count} AOIs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1717"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1718"/>
         <source> (hidden)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1760"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1761"/>
         <source>Copy Data</source>
         <translation>Copia Dati</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1764"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1765"/>
         <source>Reset to estimated position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1924"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1925"/>
         <source>Position corrected by user</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1925"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1926"/>
         <source>Drag to correct the location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2093"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2125"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2095"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2127"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2140"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2250"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2172"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2267"/>
         <source>Image FOV</source>
         <translation>FOV immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2140"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2172"/>
         <source>Projection: User-aligned</source>
         <translation>Proiezione: allineata dall&apos;utente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2251"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2268"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation>Dimensioni: {width}x{height} pixel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2253"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2270"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation>Copertura al suolo: {width} x {height}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2256"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2273"/>
         <source>GSD: {gsd} cm/px</source>
         <translation>GSD: {gsd} cm/px</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2257"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
         <source>Bearing: {bearing}°</source>
         <translation>Orientamento: {bearing}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2278"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2295"/>
         <source>Projection: Raycast</source>
         <translation>Proiezione: raycast</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2397"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2475"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2414"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2472"/>
         <source>Zoom FOV</source>
         <translation>Zoom FOV</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2478"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2475"/>
         <source>Ground</source>
         <translation>Suolo</translation>
     </message>
@@ -20397,47 +20397,66 @@ Installalo usando: pip install qimage2ndarray</translation>
 <context>
     <name>WingtraDataController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="154"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="188"/>
         <source>Select Wingtra CSV File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="156"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="190"/>
         <source>CSV files (*.csv);;All files (*.*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="226"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="267"/>
         <source>Empty CSV</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="227"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="268"/>
         <source>The CSV file contains no valid data rows.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="284"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="333"/>
         <source>Wingtra data loaded: {matched} images matched, {agl} AGL computed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="289"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="338"/>
         <source>Wingtra data loaded: {matched} images matched</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="305"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="372"/>
+        <source>Downloading elevation data for the Wingtra AGL...
+
+Skip to load the geotags now: images whose elevation data has not arrived get no AGL.</source>
+        <translation>Download dei dati di elevazione per l&apos;AGL Wingtra...
+
+Salta per caricare subito i geotag: le immagini i cui dati di elevazione non sono ancora arrivati non avranno AGL.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="375"/>
+        <source>Skip</source>
+        <translation>Salta</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="376"/>
+        <source>Wingtra Geotags</source>
+        <translation>Geotag Wingtra</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="450"/>
         <source>Wingtra Geotags Found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="306"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="451"/>
         <source>You can also load geotags later with Shift+W.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="311"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="456"/>
         <source>Wingtra geotags found - Load?
 
 {file}
@@ -20447,12 +20466,12 @@ Installalo usando: pip install qimage2ndarray</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="323"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="468"/>
         <source>{file} ({matched} of {total} images match)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="328"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="473"/>
         <source>Wingtra geotags found - Load?
 
 More than one geotags file matches these results. Choose one, or Cancel to skip.
@@ -20461,12 +20480,12 @@ More than one geotags file matches these results. Choose one, or Cancel to skip.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="347"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="492"/>
         <source>Wingtra Imagery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="349"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="494"/>
         <source>Load Wingtra GeoTag .csv file?
 
 These results are Wingtra imagery. Its geotags CSV supplies the camera orientation and altitude needed for accurate footprints, bearings and AGL.
@@ -20475,19 +20494,19 @@ You can also load it later with Shift+W.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="393"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="538"/>
         <source>CSV Parse Error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="394"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="539"/>
         <source>Failed to parse Wingtra CSV:
 
 {errors}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="405"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="550"/>
         <source>No images in the CSV match the current results.
 
 CSV images: {csv_count}
@@ -20497,25 +20516,25 @@ Result images: {image_count}
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="411"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="556"/>
         <source>CSV examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="414"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="559"/>
         <source>Result examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="417"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="562"/>
         <source>
 Ensure image filenames in the CSV match exactly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="421"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="566"/>
         <source>No Matching Images</source>
         <translation type="unfinished"></translation>
     </message>
