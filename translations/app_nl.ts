@@ -21271,7 +21271,7 @@ Installeer deze met: pip install qimage2ndarray</translation>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="262"/>
         <source>CSV files (*.csv);;All files (*.*)</source>
-        <translation type="unfinished"></translation>
+        <translation>CSV-bestanden (*.csv);;Alle bestanden (*.*)</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="260"/>
@@ -21332,12 +21332,12 @@ Een andere geotags-CSV laden (van een andere vlucht, of ter vervanging), of de g
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="697"/>
         <source>Wingtra Geotags Found</source>
-        <translation type="unfinished"></translation>
+        <translation>Wingtra-geotags gevonden</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="698"/>
         <source>You can also load geotags later with Shift+W.</source>
-        <translation type="unfinished"></translation>
+        <translation>U kunt de geotags ook later laden met Shift+W.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="704"/>
@@ -21437,7 +21437,7 @@ U kunt deze ook later laden met Shift+W.</translation>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="740"/>
         <source>Wingtra Imagery</source>
-        <translation type="unfinished"></translation>
+        <translation>Wingtra-beelden</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="837"/>
@@ -21447,7 +21447,12 @@ CSV images: {csv_count}
 Result images: {image_count}
 
 </source>
-        <translation type="unfinished"></translation>
+        <translation>Geen afbeeldingen in de CSV komen overeen met de huidige resultaten.
+
+CSV-afbeeldingen: {csv_count}
+Resultaatafbeeldingen: {image_count}
+
+</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="843"/>
@@ -21460,19 +21465,22 @@ Result images: {image_count}
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="846"/>
         <source>CSV examples: {names}
 </source>
-        <translation type="unfinished"></translation>
+        <translation>CSV-voorbeelden: {names}
+</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="848"/>
         <source>Result examples: {names}
 </source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaatvoorbeelden: {names}
+</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="849"/>
         <source>
 Ensure image filenames in the CSV match exactly.</source>
-        <translation type="unfinished"></translation>
+        <translation>
+Zorg ervoor dat de bestandsnamen van de afbeeldingen in de CSV exact overeenkomen.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="853"/>
@@ -21482,7 +21490,7 @@ Ensure image filenames in the CSV match exactly.</source>
     <message>
         <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="856"/>
         <source>No Matching Images</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen overeenkomende afbeeldingen</translation>
     </message>
 </context>
 <context>
