@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 import utm
+from PySide6.QtCore import QCoreApplication
 
 from helpers.MetaDataHelper import MetaDataHelper
 from core.services.image.AOIService import AOIService
@@ -357,12 +358,16 @@ def _diagnose_projection_failure(aoi_service, exif_data, which: str) -> str:
     if not agl or agl <= 0:
         make = _decode(exif_data.get('0th', {}).get(_PIEXIF_MAKE_TAG)) or ''
         if make.upper().startswith(('CANON', 'SONY', 'NIKON', 'FUJI')):
-            return (
-                f"Could not project the {which} click: airframe imagery "
-                "without AGL. Run Tools > WALDO Pre-Pass on this folder "
-                "first so per-image altitude and gimbal angles are written "
-                "into the XMP."
-            )
+            # There is no menu command for the pre-pass: it runs on its own
+            # when an analysis starts and when results are opened.
+            return QCoreApplication.translate(
+                "ShadowHeightEstimator",
+                "Could not project the {which} click: airframe imagery without "
+                "AGL. WALDO images get their altitude and gimbal angles from the "
+                "WALDO pre-pass, which runs when an analysis starts and when its "
+                "results are opened. Re-open these results to run it; if it already "
+                "ran, its summary lists why this image could not be stamped (for "
+                "example, no terrain data for the area).").format(which=which)
         return (
             f"Could not project the {which} click: no RelativeAltitude in "
             "XMP and no terrain-derived AGL fallback. Verify the drone "

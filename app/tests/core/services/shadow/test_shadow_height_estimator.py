@@ -528,3 +528,20 @@ def test_use_terrain_defaults_to_true(monkeypatch):
 
     assert recorded == [True, True]
     assert result.confidence in ('ok', 'warning')
+
+
+def test_airframe_without_agl_points_at_how_the_pre_pass_really_runs():
+    """The message used to send the operator to "Tools > WALDO Pre-Pass", a
+    menu that does not exist: the pre-pass runs on its own when an analysis
+    starts and when results are opened."""
+    from types import SimpleNamespace
+    from core.services.shadow.ShadowHeightEstimator import _diagnose_projection_failure
+
+    image_service = SimpleNamespace(get_camera_intrinsics=lambda: {'focal_mm': 50.0},
+                                    get_relative_altitude=lambda unit: None,
+                                    get_camera_pitch=lambda: -90.0)
+    exif = {'GPS': {1: b'N'}, '0th': {271: b'Canon'}}
+    message = _diagnose_projection_failure(SimpleNamespace(image_service=image_service), exif, "head")
+    assert "Tools >" not in message
+    assert "head click" in message
+    assert "when an analysis starts" in message and "results are opened" in message

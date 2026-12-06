@@ -4,8 +4,14 @@ ADIAT-compatible XMP gimbal/altitude/heading fields on first folder load.
 
 WALDO airframe assumptions (per user spec):
     - Two Canon EOS 5DS R DSLRs in left/right pods.
-    - Filename prefix `0_*` = left camera, `1_*` = right camera.
-    - 22.5° outward roll about the heading axis. Camera otherwise nadir.
+    - Filename prefix `0_*` = RIGHT pod camera, `1_*` = LEFT pod camera
+      (camera_label, MODEL_IMAGE_UP_OFFSET_DEG). The side is the WALDO
+      operator's (2026-05-04, with a screenshot); field imagery verified
+      each camera's stored image-top orientation, which does not depend
+      on the side. The outward-roll SIGN follows from it - cam 0 tilts to
+      plane right - so a swap would mirror every footprint and AOI across
+      the track; test_waldo_camera_side.py pins the chain end to end.
+    - 22.5° outward roll about the flight axis. Camera otherwise nadir.
     - Plane assumed roughly level UNLESS a ForeFlight track log is attached:
       apply_flight_log_attitude then composes true per-image bank/pitch into
       the stamps (see WaldoFlightLog).
@@ -199,6 +205,15 @@ class WaldoHeadingUnavailable(Exception):
 
 class WaldoCoverageError(Exception):
     """Raised when the configured DEM does not cover the image GPS location."""
+
+
+class WaldoGeoidUnavailableError(WaldoCoverageError):
+    """Raised when no geoid undulation is available at the image location.
+
+    WALDO GPS altitude is ellipsoidal and the DEM orthometric; differencing
+    them without the geoid overstates AGL by the local separation (about
+    20-30 m across CONUS) - the one direction an AGL must never err in.
+    """
 
 
 class WaldoMissingGPSError(Exception):
@@ -1089,7 +1104,6 @@ class WaldoMetadataService:
 
     AUDIT_SAMPLE_FILES = 3
     AUDIT_TZ_TOLERANCE_H = 1.75     # |stamped offset - longitude/15| beyond this is suspect
-    AUDIT_MTIME_SLACK_S = 3600.0    # claimed capture this far after file-write is impossible
     AUDIT_DAYLIGHT_BRIGHTNESS = 45  # mean pixel value that cannot be a night exposure
 
     # A file can never be written BEFORE it was captured, so any claimed
@@ -1100,7 +1114,12 @@ class WaldoMetadataService:
     # as just 28 min ahead after a ~10 h download delay). The 12-hour AM/PM
     # flip is proposed as the known-fault default and the operator confirms
     # it against the preview.
+    #
+    # ONE threshold serves the audit warning and the correction offer. The
+    # audit used its own hour of slack, so that 28-minute field case was
+    # offered a correction while the audit said nothing was wrong.
     CLOCK_AHEAD_MIN_H = 0.1
+    AUDIT_MTIME_SLACK_S = CLOCK_AHEAD_MIN_H * 3600.0  # kept for callers of the old name
 
     @staticmethod
     def _parse_offset_hours(raw) -> Optional[float]:
@@ -1173,9 +1192,9 @@ class WaldoMetadataService:
                     claimed_utc = local_dt.replace(tzinfo=timezone.utc) - timedelta(hours=offset_h)
                     mtime_utc = datetime.fromtimestamp(os.path.getmtime(path), tz=timezone.utc)
                     ahead_s = (claimed_utc - mtime_utc).total_seconds()
-                    if ahead_s > self.AUDIT_MTIME_SLACK_S:
+                    if ahead_s > self.CLOCK_AHEAD_MIN_H * 3600.0:
                         warnings.append(
-                            f"{name}: claimed capture time is {ahead_s / 3600.0:.1f}h AFTER "
+                            f"{name}: claimed capture time is {ahead_s / 60.0:.0f} min AFTER "
                             f"the file was last written - the camera clock runs ahead "
                             f"(a 12-hour AM/PM error is the usual cause)."
                         )
@@ -1627,12 +1646,19 @@ class WaldoMetadataService:
     ) -> Tuple[float, float]:
         """Return (agl_m, absolute_orthometric_m) using terrain + geoid.
 
-        Raises WaldoCoverageError when the DEM has no coverage at lat/lon.
+        Raises WaldoCoverageError when the DEM has no coverage at lat/lon,
+        and WaldoGeoidUnavailableError (a WaldoCoverageError) when the geoid
+        cannot be read there: a missing undulation used to become 0 m,
+        silently stamping an AGL too high by the geoid separation.
         """
         if self.terrain_service is None:
             raise WaldoCoverageError("No terrain service configured for WALDO pre-pass.")
 
-        geoid_undulation = self.terrain_service.get_geoid_undulation(lat, lon) or 0.0
+        geoid_undulation = self.terrain_service.get_geoid_undulation(lat, lon)
+        if geoid_undulation is None:
+            raise WaldoGeoidUnavailableError(
+                f"Geoid model unavailable at ({lat:.6f}, {lon:.6f}); without it the "
+                f"ellipsoidal GPS altitude cannot be referenced to the terrain")
         absolute_orthometric = gps_alt_ellipsoidal_m - geoid_undulation
 
         elev_result = self.terrain_service.get_elevation(lat, lon)

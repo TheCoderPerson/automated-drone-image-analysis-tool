@@ -579,6 +579,35 @@ def test_audit_flags_capture_after_file_write(tmp_path, monkeypatch):
     assert any('AFTER' in w for w in warnings)
 
 
+def test_audit_and_correction_offer_agree_on_a_clock_ahead(tmp_path, monkeypatch):
+    """The field case: a 12 h AM/PM flip read as only 28 min ahead after a
+    long download delay. The offer fired at 6 min while the audit, with its
+    own hour of slack, reported nothing wrong."""
+    import os as _os
+    waldo_module = importlib.import_module('core.services.waldo.WaldoMetadataService')
+    from datetime import datetime, timedelta, timezone as tz
+
+    def claim(minutes_ahead):
+        p = str(tmp_path / f'0_000_00_{minutes_ahead:03d}.jpg')
+        open(p, 'wb').write(b'x')
+        claimed_local = datetime.fromtimestamp(
+            _os.path.getmtime(p), tz=tz.utc) + timedelta(minutes=minutes_ahead) - timedelta(hours=8)
+        return p, claimed_local.strftime('%Y:%m:%d %H:%M:%S').encode()
+
+    monkeypatch.setattr(waldo_module.LocationInfo, 'get_gps',
+                        lambda exif_data: {'latitude': 41.3, 'longitude': -122.9})
+    monkeypatch.setattr(waldo_module, 'get_solar_position', lambda lat, lon, utc: (30.0, 120.0))
+    monkeypatch.setattr(waldo_module, 'timezone_name_for_position', lambda lat, lon: None)
+    for minutes, expect in ((28, True), (2, False)):
+        p, dt_bytes = claim(minutes)
+        monkeypatch.setattr(waldo_module.MetaDataHelper, 'get_exif_data_piexif',
+                            lambda path, b=dt_bytes: _audit_exif(b, b'-08:00'))
+        svc = WaldoMetadataService()
+        warned = any('AFTER' in w for w in svc.audit_capture_times([p]))
+        offered = svc.propose_clock_correction([p]) is not None
+        assert warned is offered is expect, (minutes, warned, offered)
+
+
 def test_audit_quiet_on_healthy_metadata(tmp_path, monkeypatch):
     """Correct offset, past capture time, sun up: no warnings."""
     import os as _os
@@ -661,3 +690,32 @@ def test_the_marker_round_trips_through_image_service(monkeypatch):
     assert service.get_altitude_reference() == \
         FormatHelper.ALTITUDE_REFERENCE_TERRAIN
     assert service.get_relative_altitude() == pytest.approx(118.4)
+
+
+def test_missing_geoid_is_an_error_not_zero():
+    """A None undulation used to become 0 m: the ellipsoidal GPS height was
+    then differenced against the orthometric DEM, stamping an AGL too high
+    by the geoid separation (~30 m here) - with no sign anything was wrong."""
+    import pytest
+    from core.services.waldo.WaldoMetadataService import (
+        WaldoCoverageError, WaldoGeoidUnavailableError)
+    from tests.core.services.waldo.waldo_fixtures import FlatTerrain
+
+    svc = WaldoMetadataService(terrain_service=FlatTerrain(elev=1000.0, n=None))
+    with pytest.raises(WaldoGeoidUnavailableError) as info:
+        svc.compute_relative_altitude_m(39.0, -120.0, 2470.0)
+    assert isinstance(info.value, WaldoCoverageError)  # reported per image by process_folder
+    assert "Geoid" in str(info.value)
+
+    # A real zero undulation is still a value.
+    agl, ortho = WaldoMetadataService(terrain_service=FlatTerrain(elev=1000.0, n=0.0)
+                                      ).compute_relative_altitude_m(39.0, -120.0, 2470.0)
+    assert (agl, ortho) == (1470.0, 2470.0)
+
+
+def test_pre_pass_reports_images_it_cannot_reference_to_the_geoid(tmp_path):
+    from tests.core.services.waldo.waldo_fixtures import FlatTerrain, make_track
+    paths = make_track(tmp_path, n=4)
+    result = WaldoMetadataService(terrain_service=FlatTerrain(n=None)).process_folder(paths)
+    assert result.processed == 0
+    assert len(result.errors) == 4 and all("Geoid" in why for _n, why in result.errors)
