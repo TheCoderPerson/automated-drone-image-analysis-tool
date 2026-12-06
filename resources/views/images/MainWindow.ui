@@ -649,7 +649,7 @@ Each algorithm has specific strengths and use cases:
 • Thermal Anomaly: Detects temperature anomalies in thermal imagery
 • Thermal Range: Temperature-based detection in thermal images
 • Matched Filter: Target-based detection using spectral matching
-• MR Map: Multi-resolution feature detection at various scales
+• MR Map: Rare-color detection for objects that stand out from the scene
 • AI Person Detector: Machine learning for detecting people
 
 Hover over the algorithm dropdown for detailed descriptions of each algorithm.</string>
@@ -779,20 +779,20 @@ Weaknesses:
 Best for: Finding specific known objects (specific vehicle color, specific clothing), when you have a target sample to match
 
 ═══════════════════════════════════════════════════
-MR MAP (Multi-Resolution Map)
+MR MAP
 ═══════════════════════════════════════════════════
-What it does: Multi-resolution feature detection at various spatial scales
+What it does: Rare-color detection - finds pixels whose color is uncommon in the image and groups them into objects
 Strengths:
-• Detects features at multiple scales simultaneously
-• Good for finding objects of varying sizes
-• Effective for complex scene analysis
-• Can detect both large and small features in one pass
+• Detects anything whose color stands out from the scene (no target sample needed)
+• Finds objects of any size or shape, down to a few pixels
+• Simple to tune (one threshold)
+• Segments can find colors that are rare locally but common elsewhere in the image
 Weaknesses:
-• More computationally intensive
-• Requires careful parameter tuning
-• Higher segment counts significantly increase processing time
-• May produce more false positives requiring filtering
-Best for: Complex scenes with varying object sizes, when target size is unknown, general feature mapping
+• Cannot detect targets whose color is common in the image (camouflage, earth tones)
+• Colorful or cluttered scenes (urban areas, mixed vegetation) produce many false positives
+• Compares color only - ignores shape and texture
+• Small or heavily downscaled images leave fewer usable threshold settings
+Best for: Unknown targets in natural scenes with a limited range of colors, a first pass for anything out of place
 
 ═══════════════════════════════════════════════════
 AI PERSON DETECTOR
