@@ -719,7 +719,9 @@ class RectilinearShapeService(AlgorithmService):
         """
         outside = 0
         for aoi in areas_of_interest:
-            area = aoi.get('area', 0)
+            # AOIs are still at processing resolution here; the batch limits
+            # are in original-image pixels
+            area = self.area_at_original_resolution(aoi.get('area', 0))
             too_small = bool(self.batch_min_area) and area < self.batch_min_area
             too_large = bool(self.batch_max_area) and area > self.batch_max_area
             if too_small or too_large:

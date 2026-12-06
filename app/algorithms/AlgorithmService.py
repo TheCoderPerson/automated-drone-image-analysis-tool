@@ -58,6 +58,147 @@ class AlgorithmService:
         """
         self.scale_factor = scale_factor
 
+    @staticmethod
+    def processing_pixel_footprint(scale_factor):
+        """
+        Pixels of the original image that one processing-resolution pixel stands for.
+
+        Area scales with the square of the resolution: at 25% one analysed
+        pixel covers 16 image pixels, at 10% it covers 100.
+
+        Args:
+            scale_factor: Processing Resolution as a fraction (0.25 for 25%).
+
+        Returns:
+            float: 1.0 at full resolution, otherwise 1 / scale_factor^2.
+        """
+        if not scale_factor or scale_factor <= 0 or scale_factor >= 1.0:
+            return 1.0
+        return 1.0 / (scale_factor * scale_factor)
+
+    def area_at_original_resolution(self, pixel_count):
+        """
+        Convert an area counted at processing resolution to original-image pixels.
+
+        Min Area, Max Area and the area reported on every AOI are all in
+        original-image pixels whatever the Processing Resolution, so the
+        operator's limits mean the same at every resolution and every AOI
+        shown satisfies them. The limits used to be scaled down and truncated
+        instead, which let objects smaller than Min Area through, turned a
+        small Max Area into "no limit", and reported areas in analysed pixels.
+
+        Args:
+            pixel_count: Area in processing-resolution pixels, or a numpy
+                array of such areas (converted element-wise, rounding the
+                same way).
+
+        Thermal services detect on the radiometric data at its native
+        resolution, which Processing Resolution does not change, so their
+        areas are already in the pixels the limits are given in.
+
+        Returns:
+            The area in original-image pixels; unchanged at full resolution.
+        """
+        if self.is_thermal or self.scale_factor >= 1.0:
+            return pixel_count
+        footprint = self.processing_pixel_footprint(self.scale_factor)
+        if isinstance(pixel_count, np.ndarray):
+            # np.rint rounds half to even, as round() does for a scalar
+            return np.rint(pixel_count * footprint).astype(np.int64)
+        return int(round(pixel_count * footprint))
+
+    def _scaled_for_processing(self):
+        """True when AOI geometry is measured at a reduced processing resolution.
+
+        Thermal services detect on the radiometric data at its native
+        resolution, which Processing Resolution does not change.
+        """
+        return not self.is_thermal and self.scale_factor < 1.0
+
+    def circle_radius(self, enclosing_radius):
+        """
+        Radius of an AOI circle at processing resolution, from its enclosing circle.
+
+        At full resolution this is the whole-pixel radius it has always been.
+        Below 100% it stays fractional: one analysed pixel is 1/scale_factor
+        image pixels, so rounding here would move the circle by that much once
+        it is scaled back to the original image.
+
+        Args:
+            enclosing_radius (float): cv2.minEnclosingCircle radius, processing pixels.
+
+        Returns:
+            int | float: The radius, in processing-resolution pixels.
+        """
+        return enclosing_radius if self._scaled_for_processing() else int(enclosing_radius)
+
+    def padded_circle_radius(self, enclosing_radius):
+        """
+        Radius of an AOI circle at processing resolution including AOI Radius.
+
+        AOI Radius is set in original-image pixels, so below 100% it is scaled
+        down with everything else measured at processing resolution. It used to
+        be added unscaled, which made both the circle padding and the distance
+        at which neighbouring AOIs merge grow as 1/resolution (5 px acted like
+        50 px at 10%).
+
+        Args:
+            enclosing_radius (float): cv2.minEnclosingCircle radius, processing pixels.
+
+        Returns:
+            int | float: The padded radius, in processing-resolution pixels.
+        """
+        if self._scaled_for_processing():
+            return enclosing_radius + self.aoi_radius * self.scale_factor
+        return int(enclosing_radius) + self.aoi_radius
+
+    def merged_circle_radius(self, contour, center, enclosing_radius, member_circles):
+        """
+        Radius of a merged AOI circle at processing resolution.
+
+        At full resolution this is the merged region's enclosing circle, as it
+        has always been. Below 100% the region is rasterised from circles
+        rounded to whole analysed pixels, so its enclosing circle can be off by
+        a whole analysed pixel (10 image pixels at 10%). Instead the radius is
+        the smallest one about ``center`` that covers every member circle.
+
+        Args:
+            contour: The merged region's contour, processing pixels.
+            center (tuple[int, int]): The merged AOI's centre, processing pixels.
+            enclosing_radius (float): cv2.minEnclosingCircle radius of the region.
+            member_circles (list): ``((cx, cy), radius)`` of each AOI circle
+                that went into the merge, processing pixels.
+
+        Returns:
+            int | float: The radius, in processing-resolution pixels.
+        """
+        if not self._scaled_for_processing():
+            return int(enclosing_radius)
+        covering = [
+            float(np.hypot(cx - center[0], cy - center[1])) + radius
+            for (cx, cy), radius in member_circles
+            if cv2.pointPolygonTest(contour, (float(cx), float(cy)), False) >= 0
+        ]
+        return max(covering) if covering else enclosing_radius
+
+    @staticmethod
+    def drawable_radius(radius):
+        """Nearest whole-pixel radius for cv2.circle (unchanged for a whole-pixel radius)."""
+        return int(np.floor(radius + 0.5))
+
+    def area_within_limits(self, pixel_count):
+        """
+        Check a detection against Min Area and Max Area (0 or None: no maximum).
+
+        Args:
+            pixel_count: The detection's area in processing-resolution pixels.
+
+        Returns:
+            bool: True if its area in original-image pixels is within the limits.
+        """
+        area = self.area_at_original_resolution(pixel_count)
+        return area >= self.min_area and (not self.max_area or area <= self.max_area)
+
     def transform_to_original_coords(self, x, y):
         """
         Transform coordinates from processing resolution back to original resolution.
@@ -175,6 +316,8 @@ class AlgorithmService:
 
         # Store original detected pixels for each valid contour
         original_pixels_mask = np.zeros((height, width), dtype=np.uint8)
+        # Each AOI circle stamped for combining, for merged_circle_radius
+        member_circles = []
 
         # First pass: filter contours and optionally mark them for combining.
         # Each contour is rasterized into a mask of just its bounding rect:
@@ -186,14 +329,15 @@ class AlgorithmService:
             cv2.drawContours(roi_mask, [cnt], -1, 255, thickness=-1, offset=(-bx, -by))
             contour_area = cv2.countNonZero(roi_mask)
 
-            if contour_area >= self.min_area and (self.max_area == 0 or contour_area <= self.max_area):
+            if self.area_within_limits(contour_area):
                 (x, y), radius = cv2.minEnclosingCircle(cnt)
                 center = (int(x), int(y))
-                radius = int(radius) + self.aoi_radius
+                radius = self.padded_circle_radius(radius)
                 base_contour_count += 1
 
                 # Add to mask for later combining
-                cv2.circle(temp_mask, center, radius, 255, -1)
+                cv2.circle(temp_mask, center, self.drawable_radius(radius), 255, -1)
+                member_circles.append((center, radius))
 
                 # Also keep track of original pixels
                 roi_slice = original_pixels_mask[by:by + bh, bx:bx + bw]
@@ -228,8 +372,7 @@ class AlgorithmService:
                 for cnt in new_contours:
                     (x, y), radius = cv2.minEnclosingCircle(cnt)
                     center = (int(x), int(y))
-                    radius = int(radius)
-                    cv2.circle(temp_mask, center, radius, 255, -1)
+                    cv2.circle(temp_mask, center, self.drawable_radius(self.circle_radius(radius)), 255, -1)
                 if len(new_contours) == len(contours):
                     contours = new_contours
                     break
@@ -243,7 +386,7 @@ class AlgorithmService:
                 cv2.drawContours(roi_mask, [cnt], -1, 255, thickness=-1, offset=(-bx, -by))
                 (x, y), radius = cv2.minEnclosingCircle(cnt)
                 center = (int(x), int(y))
-                radius = int(radius)
+                radius = self.merged_circle_radius(cnt, center, radius, member_circles)
                 # Store the contour points for drawing the boundary
                 contour_points = cnt.reshape(-1, 2).tolist()
 
@@ -304,6 +447,11 @@ class AlgorithmService:
             # Transform radius (radius scales linearly)
             if 'radius' in transformed_aoi:
                 transformed_aoi['radius'] = int(transformed_aoi['radius'] * inverse_scale)
+
+            # Area scales with the square, and is reported in the same
+            # original-image pixels Min/Max Area were checked in
+            if transformed_aoi.get('area') is not None:
+                transformed_aoi['area'] = self.area_at_original_resolution(transformed_aoi['area'])
 
             # Transform contour points
             if 'contour' in transformed_aoi and transformed_aoi['contour']:

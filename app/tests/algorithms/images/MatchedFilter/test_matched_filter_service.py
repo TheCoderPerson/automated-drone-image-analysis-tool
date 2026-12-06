@@ -179,3 +179,40 @@ def test_add_confidence_scores(matched_filter_service):
     assert 'confidence' in result[0]
     assert 'score_type' in result[0]
     assert result[0]['score_type'] == 'match'
+
+
+def _target_on_tinted_ground():
+    """A saturated red target on grey ground faintly tinted red: the ground
+    around the target shares its hue, so hue expansion has pixels to add."""
+    import cv2
+    rng = np.random.default_rng(3)
+    hsv = np.empty((200, 200, 3), np.uint8)
+    hsv[..., 0] = rng.integers(0, 4, (200, 200))
+    hsv[..., 1] = rng.integers(20, 40, (200, 200))
+    hsv[..., 2] = rng.integers(90, 120, (200, 200))
+    hsv[95:105, 95:105] = (2, 240, 230)
+    return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+
+
+def _run_with_hue_expansion(options, enabled):
+    options = dict(options, hue_expansion_enabled=enabled, hue_expansion_range=10)
+    service = MatchedFilterService((255, 0, 0), 10, 0, 5, True, options)
+    masks = []
+    service.store_mask = lambda full_path, output_path, mask, *a, **k: masks.append(mask.copy()) or 'mask.tif'
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(_target_on_tinted_ground(), os.path.join(tmpdir, 'x.png'), tmpdir, tmpdir)
+    assert result.error_message is None
+    return result.areas_of_interest, masks[0] > 0
+
+
+def test_hue_expansion_only_grows_the_highlight():
+    """Hue expansion is display only: the saved mask the viewer highlights
+    grows, the AOIs stay as detected. They used to be re-detected from the
+    grown mask, which changed their area, position and number."""
+    plain_aois, plain_mask = _run_with_hue_expansion({'color_configs': [{'selected_color': (230, 20, 20), 'match_filter_threshold': 0.3}]}, False)
+    aois, mask = _run_with_hue_expansion({'color_configs': [{'selected_color': (230, 20, 20), 'match_filter_threshold': 0.3}]}, True)
+
+    assert [aoi['area'] for aoi in plain_aois] == [100]
+    assert aois == plain_aois
+    assert (mask | ~plain_mask).all()
+    assert mask.sum() > plain_mask.sum()
