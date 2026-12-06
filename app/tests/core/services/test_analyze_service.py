@@ -282,6 +282,136 @@ def test_process_file_unknown_algorithm_service_returns_error(mock_fromfile, moc
 
 
 # ---------------------------------------------------------------------------
+# Area limits at reduced processing resolution
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('area, scale, expected', [
+    (10, 1.0, 10),
+    (10, 0.5, 2),      # 2.5 px truncates as before
+    (10, 0.25, 1),     # 0.6 px: was 0, i.e. no limit at all
+    (10, 0.1, 1),
+    (1, 0.5, 1),
+    (1000, 0.25, 62),
+    (100000, 0.1, 1000),
+])
+def test_scale_area_limit_keeps_a_set_limit_in_force(area, scale, expected):
+    assert AnalyzeService._scale_area_limit(area, scale) == expected
+
+
+@pytest.mark.parametrize('scale', [1.0, 0.5, 0.1])
+def test_scale_area_limit_leaves_an_unset_limit_unset(scale):
+    """0 means no limit; scaling must not turn it into one."""
+    assert AnalyzeService._scale_area_limit(0, scale) == 0
+
+
+class _RecordingService:
+    """Stands in for an algorithm service and records what it was built with."""
+
+    built = []
+
+    def __init__(self, identifier, min_area, max_area, aoi_radius, combine_aois, options):
+        type(self).built.append({'min_area': min_area, 'max_area': max_area})
+
+    def set_scale_factor(self, scale_factor):
+        self.scale_factor = scale_factor
+
+    def process_image(self, img, full_path, input_dir, output_dir):
+        from algorithms.AlgorithmService import AnalysisResult
+        return AnalysisResult(input_path=full_path)
+
+
+@pytest.mark.parametrize('resolution, min_area, max_area, expected', [
+    (0.25, 10, 10, (1, 1)),     # both were truncated to 0, switching both filters off
+    (0.25, 10, 0, (1, 0)),      # no maximum stays no maximum
+    (0.5, 200, 4000, (50, 1000)),
+    (1.0, 10, 500, (10, 500)),
+])
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_keeps_area_limits_at_reduced_resolution(
+        mock_fromfile, mock_imdecode, resolution, min_area, max_area, expected):
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((400, 400, 3), dtype=np.uint8)
+    _RecordingService.built = []
+
+    with patch.object(AnalyzeService, '_resolve_algorithm_service_class', return_value=_RecordingService):
+        result = AnalyzeService.process_file(
+            algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+            identifier_color=(255, 0, 0),
+            min_area=min_area,
+            max_area=max_area,
+            aoi_radius=5,
+            options={},
+            full_path='/tmp/fake.jpg',
+            input_dir='/tmp/input',
+            output_dir='/tmp/output',
+            hist_ref_path=None,
+            kmeans_clusters=None,
+            thermal=False,
+            processing_resolution=resolution,
+        )
+
+    assert result.error_message is None
+    assert len(_RecordingService.built) == 1
+    assert (_RecordingService.built[0]['min_area'], _RecordingService.built[0]['max_area']) == expected
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_reports_a_bad_mrmap_option_with_its_name(mock_fromfile, mock_imdecode):
+    """An unusable option value fails the image with an error that says
+    which option, instead of running with something else in its place."""
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((40, 40, 3), dtype=np.uint8)
+
+    result = AnalyzeService.process_file(
+        algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+        identifier_color=(255, 0, 0),
+        min_area=10,
+        max_area=0,
+        aoi_radius=5,
+        options={'colorspace': 'CMYK'},
+        full_path='/tmp/fake.jpg',
+        input_dir='/tmp/input',
+        output_dir='/tmp/output',
+        hist_ref_path=None,
+        kmeans_clusters=None,
+        thermal=False,
+        processing_resolution=1.0,
+    )
+
+    assert result.input_path == '/tmp/fake.jpg'
+    assert "colorspace" in result.error_message
+    assert "CMYK" in result.error_message
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_runs_mrmap_with_only_the_options_given(mock_fromfile, mock_imdecode):
+    """What a batch run supplies: a config naming one option, or none."""
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((40, 40, 3), dtype=np.uint8)
+
+    for options in ({}, {'threshold': '50'}):
+        result = AnalyzeService.process_file(
+            algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+            identifier_color=(255, 0, 0),
+            min_area=10,
+            max_area=0,
+            aoi_radius=5,
+            options=options,
+            full_path='/tmp/fake.jpg',
+            input_dir='/tmp/input',
+            output_dir='/tmp/output',
+            hist_ref_path=None,
+            kmeans_clusters=None,
+            thermal=False,
+            processing_resolution=1.0,
+        )
+        assert result.error_message is None
+
+
+# ---------------------------------------------------------------------------
 # _resolve_algorithm_service_class
 # ---------------------------------------------------------------------------
 

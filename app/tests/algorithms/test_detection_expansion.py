@@ -97,16 +97,18 @@ def test_hue_distance_mask_value_floor():
 def test_expand_threshold_empty_selection_returns_empty():
     expanded = np.zeros((20, 20), dtype=bool)
     rect = [5, 5, 10, 10]
-    result = expand_threshold_mrmap(expanded, rect, (20, 20))
+    result, cap_hit = expand_threshold_mrmap(expanded, rect, (20, 20))
     assert not result.any()
+    assert cap_hit is False
 
 
 def test_expand_threshold_selects_within_rectangle():
     expanded = np.zeros((20, 20), dtype=bool)
     expanded[5:10, 5:10] = True
     rect = [5, 5, 9, 9]
-    result = expand_threshold_mrmap(expanded, rect, (20, 20))
+    result, cap_hit = expand_threshold_mrmap(expanded, rect, (20, 20))
     assert result[5:10, 5:10].all()
+    assert cap_hit is False
 
 
 def test_expand_threshold_floods_connected_outside_rect():
@@ -116,7 +118,7 @@ def test_expand_threshold_floods_connected_outside_rect():
     # Connected extension outside rect
     expanded[5:8, 8:12] = True
     rect = [5, 5, 7, 7]
-    result = expand_threshold_mrmap(expanded, rect, (20, 20))
+    result, _ = expand_threshold_mrmap(expanded, rect, (20, 20))
     # All connected pixels should now be selected (8-way)
     assert result[5:8, 5:12].all()
 
@@ -127,7 +129,7 @@ def test_expand_threshold_ignores_disconnected_expansion():
     # Disconnected island elsewhere
     expanded[15:18, 15:18] = True
     rect = [5, 5, 7, 7]
-    result = expand_threshold_mrmap(expanded, rect, (20, 20))
+    result, _ = expand_threshold_mrmap(expanded, rect, (20, 20))
     assert result[5:8, 5:8].all()
     assert not result[15:18, 15:18].any()
 
@@ -136,9 +138,54 @@ def test_expand_threshold_clamps_rect_to_image_bounds():
     expanded = np.ones((10, 10), dtype=bool)
     # Rect partly outside image bounds
     rect = [5, 5, 50, 50]
-    result = expand_threshold_mrmap(expanded, rect, (10, 10))
+    result, _ = expand_threshold_mrmap(expanded, rect, (10, 10))
     # Should produce a valid mask without error
     assert result.shape == (10, 10)
+
+
+def test_expand_threshold_without_a_cap_floods_everything_connected():
+    """No cap (the default) keeps the unbounded flood."""
+    expanded = np.ones((60, 60), dtype=bool)
+    result, cap_hit = expand_threshold_mrmap(expanded, [10, 10, 12, 12], (60, 60))
+    assert result.all()
+    assert cap_hit is False
+
+
+def test_expand_threshold_cap_hit_keeps_the_in_rectangle_selection():
+    """Past the cap the flood is discarded; what stands is Phase A - every
+    qualifying pixel inside the rectangle, and nothing outside it."""
+    expanded = np.ones((60, 60), dtype=bool)
+    expanded[11, 11] = False  # one non-qualifying pixel inside the rectangle
+    result, cap_hit = expand_threshold_mrmap(expanded, [10, 10, 12, 12], (60, 60), safety_cap=100)
+
+    assert cap_hit is True
+    expected = np.zeros((60, 60), dtype=bool)
+    expected[10:13, 10:13] = True
+    expected[11, 11] = False
+    assert np.array_equal(result, expected)
+
+
+def test_expand_threshold_at_the_cap_is_not_a_hit():
+    """The cap is a maximum, not a strict bound: exactly cap pixels is fine."""
+    expanded = np.zeros((40, 40), dtype=bool)
+    expanded[10:20, 10:20] = True  # 100 connected pixels
+    result, cap_hit = expand_threshold_mrmap(expanded, [10, 10, 12, 12], (40, 40), safety_cap=100)
+    assert cap_hit is False
+    assert int(result.sum()) == 100
+
+    result, cap_hit = expand_threshold_mrmap(expanded, [10, 10, 12, 12], (40, 40), safety_cap=99)
+    assert cap_hit is True
+    assert int(result.sum()) == 9
+
+
+def test_expand_threshold_cap_counts_only_the_connected_flood():
+    """Qualifying pixels the flood cannot reach do not count toward the cap."""
+    expanded = np.zeros((60, 60), dtype=bool)
+    expanded[10:14, 10:14] = True   # 16 px reached from the rectangle
+    expanded[40:60, 40:60] = True   # 400 px island, not connected
+    result, cap_hit = expand_threshold_mrmap(expanded, [10, 10, 12, 12], (60, 60), safety_cap=50)
+    assert cap_hit is False
+    assert int(result.sum()) == 16
 
 
 # ---------------------------------------------------------------------------

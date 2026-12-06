@@ -115,7 +115,9 @@ class MRMapWizardController(QWidget, Ui_MRMapWizard, AlgorithmController):
         }
         threshold = threshold_map.get(aggr_index, 100)
 
-        # Set default segments and window (can be adjusted based on complexity)
+        # A complex scene is judged in four segments: each part of the
+        # frame against its own colors, so an object is not masked by the
+        # same color being common in a different part of the image.
         segments = 4 if complex_scene else 1
         window = 5
 
