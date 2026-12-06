@@ -27,6 +27,7 @@ import platform
 import pathlib
 from core.views.components.GroupedComboBox import GroupedComboBox
 from core.controllers.images.ImageAnalysisGuide import ImageAnalysisGuide
+from helpers.ColorUtils import ColorUtils
 from helpers.IconHelper import IconHelper
 from helpers.FormatHelper import FormatHelper
 from helpers import BuildInfo
@@ -357,23 +358,10 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         Returns:
             tuple: (R, G, B) tuple of integers in range 0-255
         """
-        if isinstance(color, QColor):
-            return (color.red(), color.green(), color.blue())
-        elif isinstance(color, (tuple, list)):
-            # Ensure all values are integers
-            return (int(color[0]), int(color[1]), int(color[2]))
-        elif isinstance(color, str):
-            # Try to parse string like "255,0,0" or "(255, 0, 0)"
-            try:
-                # Remove parentheses if present
-                color_str = color.strip('()')
-                parts = [int(x.strip()) for x in color_str.split(',')]
-                if len(parts) == 3:
-                    return tuple(parts)
-            except (ValueError, AttributeError):
-                pass
-        # Default fallback
-        return (0, 255, 0)  # Default green
+        # One parser for every screen that reads this colour (the wizard's
+        # General page uses it too), so a colour saved by one is never
+        # unreadable to the other.
+        return ColorUtils.normalize_rgb(color) or (0, 255, 0)  # Default green
 
     def _identifierButton_clicked(self):
         """
@@ -667,7 +655,12 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
 
             self.settings_service.set_setting('MinObjectArea', self.minAreaSpinBox.value())
             self.settings_service.set_setting('MaxObjectArea', self.maxAreaSpinBox.value())
-            self.settings_service.set_setting('IdentifierColor', self.identifierColor)
+            # Stored as "r,g,b", the form the wizard writes and the only one
+            # older wizard builds can read. This used to be the raw tuple,
+            # which the wizard could not parse: it silently fell back to its
+            # own default instead of the colour chosen here.
+            self.settings_service.set_setting(
+                'IdentifierColor', ColorUtils.rgb_to_setting(self._normalize_color(self.identifierColor)))
             self.settings_service.set_setting('MaxProcesses', self.maxProcessesSpinBox.value())
             self.settings_service.set_setting('ProcessingResolution', self.processingResolutionCombo.currentText())
 

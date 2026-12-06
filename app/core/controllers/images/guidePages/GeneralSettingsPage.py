@@ -13,6 +13,7 @@ from core.views.components.LabeledSlider import LabeledSlider, TextLabeledSlider
 from core.services.CPUService import CPUService
 from core.services.image.ImageService import ImageService
 from core.services.LoggerService import LoggerService
+from helpers.ColorUtils import ColorUtils
 
 
 class GeneralSettingsPage(BasePage):
@@ -75,14 +76,15 @@ class GeneralSettingsPage(BasePage):
         else:
             self.dialog.radioNormalizeNo.setChecked(True)
 
-        # Load identifier color
-        color_str = self.settings_service.get_setting('IdentifierColor', '255,0,0')
-        try:
-            r, g, b = map(int, color_str.split(','))
-            self.wizard_data['identifier_color'] = QColor(r, g, b)
+        # Load identifier color. The main window and older builds stored
+        # it as a tuple, this wizard as "r,g,b"; normalize_rgb reads both.
+        # Parsing only the string form silently dropped a colour chosen in
+        # the main window and showed this wizard's default instead.
+        stored_color = ColorUtils.normalize_rgb(
+            self.settings_service.get_setting('IdentifierColor', '255,0,0'))
+        if stored_color is not None:
+            self.wizard_data['identifier_color'] = QColor(*stored_color)
             self._update_color_preview()
-        except (ValueError, AttributeError):
-            pass
 
         # Load skip wizard preference
         skip_wizard = self.settings_service.get_setting('SkipImageAnalysisGuide', 'No')

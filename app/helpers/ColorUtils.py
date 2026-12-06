@@ -166,6 +166,63 @@ class ColorUtils:
                 for lo, hi in ColorUtils.opencv_hue_spans(h_low, h_high)]
 
     @staticmethod
+    def normalize_rgb(value):
+        """Read an RGB colour from any of the shapes ADIAT has stored one in.
+
+        The same preference has been written as a tuple, as a list (how some
+        QSettings backends hand a tuple back), as "r,g,b" and as "(r, g, b)",
+        and a colour picked in the UI arrives as a QColor. A reader that takes
+        only one of those silently ignores a colour saved by another screen.
+
+        Args:
+            value: QColor (anything with red()/green()/blue()), a sequence of
+                three numbers or numeric strings, or a string of three
+                comma-separated numbers with optional brackets.
+
+        Returns:
+            tuple[int, int, int] or None: The colour, or None when *value* is
+                not a colour: wrong shape, not numeric, or a channel outside
+                0-255.
+        """
+        if value is None or isinstance(value, bool):
+            return None
+        if all(callable(getattr(value, channel, None)) for channel in ('red', 'green', 'blue')):
+            parts = [value.red(), value.green(), value.blue()]
+        elif isinstance(value, str):
+            parts = value.strip().strip('()[]{}').split(',')
+        elif isinstance(value, (tuple, list)):
+            parts = list(value)[:3] if len(value) >= 3 else []
+        else:
+            return None
+        if len(parts) != 3:
+            return None
+        try:
+            rgb = tuple(int(float(str(part).strip())) for part in parts)
+        except (TypeError, ValueError):
+            return None
+        if any(channel < 0 or channel > 255 for channel in rgb):
+            return None
+        return rgb
+
+    @staticmethod
+    def rgb_to_setting(rgb):
+        """Spell an RGB colour the way it is stored in preferences: "r,g,b".
+
+        One spelling for every writer, and the one every build can read: the
+        wizard has only ever parsed this form.
+
+        Args:
+            rgb: Anything normalize_rgb accepts.
+
+        Returns:
+            str or None: "r,g,b", or None when *rgb* is not a colour.
+        """
+        normalized = ColorUtils.normalize_rgb(rgb)
+        if normalized is None:
+            return None
+        return ','.join(str(channel) for channel in normalized)
+
+    @staticmethod
     def parse_rgb_string(value):
         """Parse RGB values from string like '(0, 85, 255)' or similar formats.
 

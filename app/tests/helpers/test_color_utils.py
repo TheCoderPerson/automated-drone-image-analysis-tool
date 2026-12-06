@@ -289,3 +289,65 @@ def test_no_surface_hard_codes_its_own_identifier_colour_fallback():
                         offenders.append(f"{os.path.relpath(path, app_root)}:{number}")
 
     assert offenders == []
+
+
+# --------------------------------------------------------------------------- #
+#  normalize_rgb / rgb_to_setting: one reader and one writer for a colour     #
+#  kept in preferences. The main window saved a tuple and the wizard read     #
+#  only "r,g,b", so a colour chosen in one was silently ignored by the other. #
+# --------------------------------------------------------------------------- #
+
+class _FakeQColor:
+    """Stands in for QColor so this helper test needs no QApplication."""
+
+    def __init__(self, r, g, b):
+        self._rgb = (r, g, b)
+
+    def red(self):
+        return self._rgb[0]
+
+    def green(self):
+        return self._rgb[1]
+
+    def blue(self):
+        return self._rgb[2]
+
+
+@pytest.mark.parametrize('stored', [
+    (0, 85, 255),                 # the main window's tuple
+    [0, 85, 255],                 # a tuple handed back as a list
+    ['0', '85', '255'],           # ...or as a list of strings (INI-backed QSettings)
+    '0,85,255',                   # the wizard's string
+    '0, 85, 255',
+    '(0, 85, 255)',
+    '[0, 85, 255]',
+    (0, 85, 255, 128),            # an alpha channel is ignored
+    (0.0, 85.0, 255.0),
+    _FakeQColor(0, 85, 255),
+])
+def test_normalize_rgb_reads_every_stored_form(stored):
+    assert ColorUtils.normalize_rgb(stored) == (0, 85, 255)
+
+
+@pytest.mark.parametrize('not_a_color', [
+    None, '', 'red', '1,2', '1,2,3,4', (1, 2), '256,0,0', (-1, 0, 0), 'a,b,c', 12, True, {'r': 1},
+])
+def test_normalize_rgb_rejects_what_is_not_a_color(not_a_color):
+    assert ColorUtils.normalize_rgb(not_a_color) is None
+
+
+def test_black_is_a_color_not_a_missing_value():
+    assert ColorUtils.normalize_rgb((0, 0, 0)) == (0, 0, 0)
+    assert ColorUtils.rgb_to_setting((0, 0, 0)) == '0,0,0'
+
+
+@pytest.mark.parametrize('color', [(0, 85, 255), [0, 85, 255], '(0, 85, 255)', _FakeQColor(0, 85, 255)])
+def test_rgb_to_setting_writes_the_one_form_every_build_reads(color):
+    stored = ColorUtils.rgb_to_setting(color)
+
+    assert stored == '0,85,255'
+    assert ColorUtils.normalize_rgb(stored) == (0, 85, 255)
+
+
+def test_rgb_to_setting_of_a_non_color_is_none():
+    assert ColorUtils.rgb_to_setting('red') is None
