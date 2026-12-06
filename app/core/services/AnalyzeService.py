@@ -204,6 +204,13 @@ class AnalyzeService(QObject):
                         self.tr("Skipping {file} :: File is not an image").format(file=file)
                     )
 
+            # An algorithm that scales its search by terrain reads the DEM
+            # inside its workers, from the local cache only. Downloading
+            # alongside the pass would give the early images one altitude
+            # basis and the late ones another, so the area is stocked first.
+            if self.algorithm.get('reads_terrain') and tasks and not self.cancelled:
+                self._stock_terrain([file for file, _ in tasks])
+
             # Notify that images are queued and processing has started
             self.sig_msg.emit(
                 self.tr("All {count} images queued, processing started...").format(count=self.ttl_images)
@@ -525,6 +532,47 @@ class AnalyzeService(QObject):
                     percent=percent_complete,
                 )
             )
+
+    def _stock_terrain(self, image_files):
+        """Download the run's elevation data before any image is dispatched.
+
+        Only for algorithms whose config declares ``reads_terrain``. For
+        every other algorithm nothing in the pass reads the DEM, and the
+        main window downloads it alongside the run instead. Blocks this
+        (analysis) thread, never the UI; honours cancel between tiles. The
+        usual gates apply - terrain off, offline mode, automatic download
+        off, the size limit - and in every one of those cases the cache
+        does not change during the run, which is what consistency needs.
+
+        Args:
+            image_files (list[str]): Paths of the images about to be analysed.
+        """
+        try:
+            from core.services.SettingsService import SettingsService
+            from core.services.terrain.TerrainAcquisitionService import (
+                SKIP_ALREADY_TRIED, SKIP_CANCELLED, SKIP_COVERED, SKIP_NO_AREA,
+                SKIP_UNSUPPORTED, TRIGGER_ANALYSIS, TerrainAcquisitionService)
+            service = TerrainAcquisitionService(settings_service=SettingsService(), logger=self.logger)
+            if not service.enabled():
+                return
+            self.sig_msg.emit(self.tr("Checking elevation data for this area before analysis..."))
+            outcome = service.run(
+                images=[{'path': path} for path in image_files], trigger=TRIGGER_ANALYSIS,
+                cancel_check=lambda: self.cancelled,
+            )
+            if outcome.acquired:
+                self.sig_msg.emit(
+                    self.tr("Downloaded {count} elevation tile(s) for this area.").format(count=outcome.tiles_written)
+                )
+            elif outcome.skipped_reason and outcome.skipped_reason not in (
+                    SKIP_ALREADY_TRIED, SKIP_CANCELLED, SKIP_COVERED, SKIP_NO_AREA, SKIP_UNSUPPORTED):
+                self.sig_msg.emit(
+                    self.tr("Elevation download skipped: {reason}").format(reason=outcome.skipped_reason)
+                )
+        except Exception as e:
+            # Terrain refines the analysis; it must never stop it.
+            self.logger.warning(f"Elevation download before analysis of {self.input} failed; "
+                                f"continuing with the elevation data on disk: {e}")
 
     def _handle_failed_image(self, file_path, reason):
         """Record an image that could not be processed and keep the run going.

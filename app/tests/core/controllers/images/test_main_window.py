@@ -820,3 +820,55 @@ def test_wizard_options_load_into_the_selected_algorithms_widget(main_window):
     # could break.
     assert main_window.activeAlgorithm['name'] == target
     assert main_window.algorithmWidget is not None
+
+
+class _IdleAnalyzeService:
+    """An AnalyzeService that runs nothing, so starting a pass costs no work."""
+
+    def __init__(self, *args):
+        from PySide6.QtCore import QObject, Signal
+
+        class _Signals(QObject):
+            sig_msg = Signal(str)
+            sig_aois = Signal()
+            sig_done = Signal(int, int)
+            sig_progress = Signal(int, int)
+
+        self._signals = _Signals()
+        for name in ('sig_msg', 'sig_aois', 'sig_done', 'sig_progress'):
+            setattr(self, name, getattr(self._signals, name))
+
+    def moveToThread(self, thread):
+        self._signals.moveToThread(thread)
+
+    def process_files(self):
+        pass
+
+    def process_cancel(self):
+        pass
+
+
+@pytest.mark.parametrize('reads_terrain, downloads_alongside', [(True, False), (False, True)])
+def test_terrain_download_alongside_the_pass_only_when_analysis_does_not_read_it(
+        main_window, tmp_path, monkeypatch, reads_terrain, downloads_alongside):
+    """An algorithm that reads the DEM has AnalyzeService stock it before dispatch;
+    a second download started by the window would race that one."""
+    import core.controllers.images.MainWindow as main_window_module
+    monkeypatch.setattr(main_window_module, 'AnalyzeService', _IdleAnalyzeService)
+    started = MagicMock()
+    monkeypatch.setattr(main_window, '_start_terrain_acquisition', started)
+    monkeypatch.setattr(main_window.algorithmWidget, 'validate', lambda: None)
+    main_window.batchModeCheckbox.setChecked(False)
+    main_window.inputFolderLine.setText(str(tmp_path))
+    main_window.outputFolderLine.setText(str(tmp_path))
+    monkeypatch.setitem(main_window.activeAlgorithm, 'reads_terrain', reads_terrain)
+
+    main_window._startButton_clicked()
+
+    assert started.called is downloads_alongside
+
+
+def test_rectilinear_shape_is_declared_to_read_terrain(main_window):
+    """The flag lives in algorithms.conf; dropping it would bring the race back."""
+    rectilinear = next(a for a in main_window.algorithms if a['name'] == 'RectilinearShape')
+    assert rectilinear.get('reads_terrain') is True

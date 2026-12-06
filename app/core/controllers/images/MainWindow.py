@@ -710,11 +710,16 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             thread.started.connect(self.analyzeService.process_files)
             thread.start()
 
-            # Terrain rides along with the pass: nothing in analysis reads the
-            # DEM, so the network is idle for exactly as long as the CPU is
-            # busy - and terrain is wanted the moment the run ends, by AOI
-            # geolocation, the map and every export.
-            self._start_terrain_acquisition(self.inputFolderLine.text())
+            # Terrain rides along with the pass when nothing in analysis reads
+            # the DEM, so the network is idle for exactly as long as the CPU
+            # is busy - and terrain is wanted the moment the run ends, by AOI
+            # geolocation, the map and every export. An algorithm that does
+            # read it (``reads_terrain`` in algorithms.conf) has AnalyzeService
+            # stock it before any image is dispatched instead, so every image
+            # is measured against the same terrain; a second download started
+            # here would race that one.
+            if not self.activeAlgorithm.get('reads_terrain'):
+                self._start_terrain_acquisition(self.inputFolderLine.text())
 
             self._set_CancelButton(True)
         except Exception as e:

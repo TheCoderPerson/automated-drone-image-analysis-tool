@@ -14,6 +14,7 @@ service only orchestrates it.
 
 import math
 import os
+from collections import namedtuple
 from pathlib import Path
 
 import cv2
@@ -21,6 +22,7 @@ import numpy as np
 
 from algorithms.AlgorithmService import AlgorithmService, AnalysisResult
 from algorithms.Shared.services import RectilinearGeometry as geometry
+from algorithms.images.RectilinearShape.services.GroundScale import SHAPE_DISTORTION_TILT_DEG, GroundScale
 from algorithms.images.RectilinearShape.services.RectilinearPresets import normalize_options
 from core.services.LoggerService import LoggerService
 
@@ -31,6 +33,16 @@ _PRE_BLUR_SIGMA = 0.8
 
 # Rotated-rectangle IoU above which the weaker of two hypotheses is dropped.
 _NMS_IOU = 0.3
+
+# Fraction of the smaller of two hypotheses lying inside the other above
+# which the weaker is dropped, whatever their IoU. One object is one
+# detection: a lid panel, a strap or one half of a two-tone case is a
+# rectangle of plausible size in its own right, nested where IoU cannot see it.
+_NMS_CONTAINMENT = 0.7
+
+# Share of a nested hypothesis's confidence at which the rectangle around it
+# is kept in its place (see RectilinearGeometry.rotated_nms).
+_NMS_CONTAINER_SCORE_RATIO = 0.85
 
 # Ring width around a hypothesis for the contrast test, as a fraction of its short side.
 _RING_FRACTION = 0.3
@@ -63,14 +75,33 @@ _BOXINESS_TERM_FLOOR = 0.05
 # Edge-support samples per perimeter.
 _EDGE_SAMPLES = 64
 
-# Camera tilt from nadir above which GSD varies enough across the frame that
-# the size tolerance is widened by the top/bottom GSD ratio.
-_OBLIQUE_TILT_DEG = 10.0
+# Sides of a hypothesis that must each be backed by an edge. Four would lose
+# a target with one side in shadow or under brush; two is what a path, a log
+# or the corner of a building offers, and is not a rectangle.
+_MIN_SUPPORTED_SIDES = 3
+
+# How much more support each of those sides needs than the outline as a
+# whole (``min_edge_support``), and the most that can be asked of one side.
+# Measured on synthetic frames: the third-best side of a true target is
+# backed over 0.8 of its length nine times in ten, that of a rectangle
+# hallucinated from texture under 0.5 three times in four, so at the default
+# 0.45 + 0.2 the test passes 99 % of the former and 2 % of the latter.
+_SIDE_SUPPORT_MARGIN = 0.2
+_SIDE_SUPPORT_CEILING = 0.9
+
+# Measurement error of a fitted side, in pixels: rectangles are fitted to
+# blurred edges from fragments and come out a pixel or two off. Added to the
+# size range so a target exactly at a bound is not measured as outside it.
+_SIZE_SLACK_PX = 1.5
 
 # Cap on line hypotheses scored per image. Rock fields and talus can produce
 # right-angle pairs by the thousand; the cheap size score runs first, so the
 # cap only bites on pathological frames, and is logged when it does.
 _MAX_HYPOTHESES = 20000
+
+# Pixel bounds the search runs with, and which rows of the frame it covers.
+# ``row_ok`` is None when every row is searchable, else a boolean per row.
+_SearchPlan = namedtuple('_SearchPlan', ['long_max_px', 'short_min_px', 'row_ok'])
 
 
 class RectilinearShapeService(AlgorithmService):
@@ -106,6 +137,8 @@ class RectilinearShapeService(AlgorithmService):
         self.batch_max_area = max_area
         self.min_area = 0
         self.max_area = 0
+        # Why the last image had no metadata GSD, when the cause is known.
+        self._gsd_note = None
 
     def process_image(self, img, full_path, input_dir, output_dir):
         """Detect rectilinear targets in one image.
@@ -118,49 +151,40 @@ class RectilinearShapeService(AlgorithmService):
 
         Returns:
             AnalysisResult: AOIs carry ``confidence`` (0-100) and
-            ``score_type = 'shape'``; ``error_message`` is set when the image
-            has no usable GSD or processing failed.
+            ``score_type = 'shape'``. ``error_message`` is set when the image
+            could not be searched at all - no usable GSD, a target too small
+            to resolve at this processing resolution, or a failure - so that
+            an image nobody looked at is never reported as an image with
+            nothing in it.
         """
         try:
             bgr = self._to_bgr8(img)
+            self._gsd_note = None
             gsd_cm, gsd_service = self._resolve_gsd_cm(bgr, full_path)
             if gsd_cm is None or gsd_cm <= 0:
+                reason = self._gsd_note or "missing altitude or camera metadata"
                 message = (
                     f"RectilinearShape: no ground sample distance for {full_path} "
-                    "(missing altitude or camera metadata) and no fallback GSD is set"
+                    f"({reason}) and no fallback GSD is set"
                 )
                 self.logger.warning(message)
                 return AnalysisResult(full_path, error_message=message)
 
-            settings = self.settings
-            tolerance = self._effective_tolerance(settings['size_tolerance'], gsd_service, full_path)
-            long_min_px = settings['long_side_cm_min'] / gsd_cm
-            long_max_px = settings['long_side_cm_max'] / gsd_cm
-            short_min_px = settings['short_side_cm_min'] / gsd_cm
-            short_max_px = settings['short_side_cm_max'] / gsd_cm
-            self.logger.debug(
-                f"RectilinearShape: {full_path} effective GSD {gsd_cm:.2f} cm/px, "
-                f"short side {short_min_px:.1f}-{short_max_px:.1f} px, long side {long_min_px:.1f}-{long_max_px:.1f} px"
-            )
-            if short_min_px < settings['min_short_side_px']:
-                self.logger.warning(
-                    f"RectilinearShape: skipped {full_path} - the smallest target side is "
-                    f"{short_min_px:.1f} px at {gsd_cm:.2f} cm/px (processing scale {self.scale_factor:.2f}), "
-                    f"below the {settings['min_short_side_px']} px floor. Raise the processing resolution."
-                )
-                return self._empty_result(full_path, output_dir)
+            scale = self._ground_scale(gsd_cm, gsd_service, bgr.shape, full_path)
+            plan, problem = self._search_plan(scale, bgr.shape[0], full_path)
+            if plan is None:
+                self.logger.warning(f"RectilinearShape: {full_path} - {problem}")
+                return AnalysisResult(full_path, error_message=problem)
 
-            hypotheses, scores, debug_layers = self._detect(
-                bgr, gsd_cm, tolerance, (long_min_px, long_max_px, short_min_px, short_max_px)
-            )
+            hypotheses, scores, debug_layers = self._detect(bgr, scale, plan)
 
             contours = [self._contour_in_frame(r, bgr.shape) for r in hypotheses]
             areas_of_interest, base_contour_count = self.identify_areas_of_interest(bgr.shape, contours)
             if areas_of_interest:
-                self._attach_scores(areas_of_interest, hypotheses, scores)
+                self._attach_scores(areas_of_interest, hypotheses, scores, contours)
                 self._report_batch_area_disagreement(areas_of_interest, full_path)
 
-            if settings['debug_output']:
+            if self.settings['debug_output']:
                 self._write_debug_overlay(bgr, full_path, output_dir, debug_layers, hypotheses, scores)
 
             mask_path = None
@@ -203,13 +227,22 @@ class RectilinearShapeService(AlgorithmService):
     def _resolve_gsd_cm(self, img, full_path):
         """Ground sample distance at processing resolution, in cm/px.
 
-        Terrain-aware from cached DEM tiles only - a pool worker must never
-        block on a download - falling back to the takeoff-relative altitude
-        inside ImageService, then to the operator's ``fallback_gsd_cm``.
+        From the image's own metadata through ImageService - the DEM-derived
+        height above the ground photographed where terrain data is on disk
+        and the ``UseTerrainElevation`` preference allows it, else the
+        takeoff-relative altitude - falling back to the operator's
+        ``fallback_gsd_cm``.
+
+        The DEM is read from the local cache only: a pool worker must never
+        block on a download. That is safe because AnalyzeService stocks the
+        area's terrain *before* dispatching any image for an algorithm that
+        declares ``reads_terrain`` in algorithms.conf, so every image of a
+        run sees the same terrain rather than whatever a concurrent download
+        had fetched by the time its turn came.
 
         Returns:
-            tuple: (gsd_cm or None, GSDService or None). The GSD service is
-            returned so the oblique-tolerance check can reuse it.
+            tuple: (gsd_cm or None, GSDService or None). The GSD service
+            carries the camera geometry the tilt model is built from.
         """
         native_gsd = None
         exif_width = None
@@ -221,10 +254,25 @@ class RectilinearShapeService(AlgorithmService):
             scale = self.scale_factor if self.scale_factor > 0 else 1.0
             frame_size = (int(round(img.shape[1] / scale)), int(round(img.shape[0] / scale)))
             image_service = ImageService(full_path, defer_load=True)
-            gsd_service = image_service.get_gsd_service(use_terrain=True, offline_only=True, frame_size=frame_size)
+            gsd_service = image_service.get_gsd_service(
+                use_terrain=self._terrain_enabled(), offline_only=True, frame_size=frame_size)
             if gsd_service is not None:
-                native_gsd = gsd_service.compute_average_gsd()
-                exif_width = gsd_service.image[0]
+                altitude = getattr(gsd_service, 'altitude', None)
+                if altitude is None or not altitude > 0:
+                    # GSDService takes the magnitude of the scale, so a camera
+                    # 60 m *below* its takeoff point would be given the same
+                    # GSD as one 60 m above it. A takeoff-relative height at
+                    # or below zero says nothing about the height above the
+                    # ground in view (a launch from a ridge over a valley),
+                    # so the image has no metadata scale at all.
+                    self._gsd_note = (
+                        f"its altitude is {altitude} m relative to takeoff, which gives no height above the ground in view"
+                    )
+                    self.logger.warning(f"RectilinearShape: {full_path} - {self._gsd_note}; metadata GSD not used")
+                    gsd_service = None
+                else:
+                    native_gsd = gsd_service.compute_average_gsd()
+                    exif_width = gsd_service.image[0]
         except Exception as e:
             self.logger.debug(f"RectilinearShape: GSD lookup failed for {full_path}: {e}")
             gsd_service = None
@@ -241,61 +289,170 @@ class RectilinearShapeService(AlgorithmService):
             return fallback / scale, None
         return None, None
 
-    def _effective_tolerance(self, tolerance, gsd_service, full_path):
-        """Widen the size tolerance for oblique frames.
+    def _terrain_enabled(self):
+        """The operator's ``UseTerrainElevation`` preference (default on).
 
-        v1 uses one GSD per image; on an oblique frame the near and far edges
-        differ, so the tolerance grows by the bottom/top GSD ratio.
+        With it off the operator has asked for flat-terrain geometry
+        everywhere, and image scale is no exception.
+        """
+        try:
+            from core.services.SettingsService import SettingsService
+            return bool(SettingsService().get_bool_setting('UseTerrainElevation', True))
+        except Exception as e:
+            self.logger.debug(f"RectilinearShape: could not read UseTerrainElevation, assuming on: {e}")
+            return True
+
+    def _ground_scale(self, gsd_cm, gsd_service, shape, full_path):
+        """The frame's pixel-to-ground scale.
+
+        One GSD for a nadir frame or an operator-entered GSD; the perspective
+        model of GroundScale for a tilted camera, built from the geometry the
+        GSD service was constructed with and rescaled to processed pixels.
         """
         if gsd_service is None:
-            return tolerance
+            return GroundScale.uniform(gsd_cm)
         try:
             tilt = float(getattr(gsd_service, 'title_angle', 0.0) or 0.0)
-            if tilt <= _OBLIQUE_TILT_DEG:
-                return tolerance
-            width, height = gsd_service.image
-            centre_col = width / 2.0
-            top = gsd_service.compute_gsd(0, centre_col)
-            bottom = gsd_service.compute_gsd(height - 1, centre_col)
-            if not top or not bottom or top <= 0 or bottom <= 0:
-                return tolerance
-            ratio = max(top, bottom) / min(top, bottom)
-            widened = (1.0 + tolerance) * ratio - 1.0
-            self.logger.debug(
-                f"RectilinearShape: {full_path} tilt {tilt:.0f} deg, size tolerance widened to {widened:.2f}"
+            # EXIF pixels per processed pixel.
+            ratio = float(gsd_service.image[0]) / float(shape[1])
+            principal = gsd_service.principalPoint
+            scale = GroundScale.from_camera(
+                gsd_service.focal_length, gsd_service.pel_size * ratio, gsd_service.altitude, tilt,
+                (principal[0] / ratio, principal[1] / ratio),
             )
-            return widened
         except Exception as e:
-            self.logger.debug(f"RectilinearShape: oblique GSD check failed for {full_path}: {e}")
-            return tolerance
+            self.logger.debug(f"RectilinearShape: tilt model unavailable for {full_path}, using one GSD: {e}")
+            return GroundScale.uniform(gsd_cm)
+        if scale.is_uniform:
+            # Keep the GSD service's own figure for a nadir frame.
+            return GroundScale.uniform(gsd_cm)
+        if tilt > SHAPE_DISTORTION_TILT_DEG:
+            self.logger.info(
+                f"RectilinearShape: {full_path} was taken {tilt:.0f} deg off nadir. Sizes are corrected for the "
+                "tilt, but a target lying at an angle to the view direction no longer images as a rectangle "
+                "and can be missed."
+            )
+        return scale
+
+    def _search_plan(self, scale, height, full_path):
+        """Pixel bounds for the search, or why the image cannot be searched.
+
+        A target whose short side spans fewer than ``min_short_side_px``
+        pixels cannot be told from texture and is not searched for. On a
+        nadir frame that is all or nothing. On a tilted frame the far rows
+        fall below the floor first: they are excluded, and the image is
+        refused only when no row is left.
+
+        Returns:
+            tuple: (_SearchPlan, None), or (None, message) when nothing can
+            be searched. The message is shown to the operator against the
+            image's name, so it says what to change.
+        """
+        settings = self.settings
+        floor = settings['min_short_side_px']
+        short_cm = settings['short_side_cm_min']
+        rows = np.arange(1 if scale.is_uniform else height, dtype=np.float64)
+        mean_gsd = scale.row_mean_gsd_cm(rows)
+        short_px = short_cm / mean_gsd
+        searchable = short_px >= floor
+        percent = 100.0 * self.scale_factor
+        if not np.any(searchable):
+            best_px = float(np.max(short_px))
+            best_gsd = short_cm / best_px if best_px > 0 else float('inf')
+            where = "" if scale.is_uniform else " even at the nearest edge of the frame"
+            # Processing scale at which the target would just reach the floor.
+            needed = self.scale_factor * floor / best_px if best_px > 0 else float('inf')
+            if needed <= 1.0:
+                advice = f"Raise the processing resolution to at least {math.ceil(needed * 100.0)}%."
+            else:
+                advice = (
+                    f"Full resolution would give {best_px / self.scale_factor:.1f} px: fly lower, "
+                    "search for a larger target, or lower Min Short Side."
+                )
+            return None, (
+                f"not searched - the smallest target side ({short_cm:g} cm) is {best_px:.1f} px at "
+                f"{best_gsd:.2f} cm/px{where} (processing resolution {percent:.0f}%), under the {floor} px "
+                f"needed to tell a rectangle from texture. {advice}"
+            )
+
+        across, along = scale.row_gsd_cm(rows[searchable])
+        finest = float(min(across.min(), along.min()))
+        coarsest = float(max(across.max(), along.max()))
+        plan = _SearchPlan(
+            long_max_px=settings['long_side_cm_max'] / finest,
+            # Never below the floor: the far rows of a tilted frame would
+            # otherwise pull segment lengths down into texture.
+            short_min_px=max(float(floor), short_cm / coarsest),
+            row_ok=None if bool(np.all(searchable)) else searchable,
+        )
+        self.logger.debug(
+            f"RectilinearShape: {full_path} GSD {finest:.2f}-{coarsest:.2f} cm/px, "
+            f"short side from {plan.short_min_px:.1f} px, long side to {plan.long_max_px:.1f} px"
+        )
+        if plan.row_ok is not None:
+            skipped = 100.0 * (1.0 - float(np.mean(searchable)))
+            self.logger.info(
+                f"RectilinearShape: {full_path} - the farthest {skipped:.0f}% of the frame was not searched: "
+                f"the smallest target side is under {floor} px there (processing resolution {percent:.0f}%)"
+            )
+        return plan, None
 
     # ------------------------------------------------------------------
     # Detection
     # ------------------------------------------------------------------
 
-    def _detect(self, bgr, gsd_cm, tolerance, px_ranges):
+    def _detect(self, bgr, scale, plan):
         """Run segments -> hypotheses -> scoring -> suppression.
+
+        Args:
+            bgr (np.ndarray): Frame at processing resolution.
+            scale (GroundScale): Pixel-to-ground scale of the frame.
+            plan (_SearchPlan): Pixel bounds and searchable rows.
 
         Returns:
             tuple: (rects, confidences, debug_layers) for the kept hypotheses,
             highest confidence first.
         """
         settings = self.settings
-        long_min_px, long_max_px, short_min_px, short_max_px = px_ranges
+        tolerance = settings['size_tolerance']
+        long_max_px = plan.long_max_px
+        short_min_px = plan.short_min_px
         angle_tol = settings['angle_tolerance_deg']
 
         lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
         working = cv2.GaussianBlur(lab[:, :, 0], (0, 0), _PRE_BLUR_SIGMA)
-        mag, ang = geometry.compute_gradients(working)
+        # Lightness alone misses a target that differs from the ground only
+        # in colour - a red pack on green grass of the same brightness has no
+        # L edge at all. The chroma channels are brought onto the L scale and
+        # folded into both the gradient field and the segment search. A grey
+        # frame has nothing in them and skips the work.
+        chroma = []
+        if settings['use_color_edges'] and self._has_colour(lab):
+            chroma = [
+                cv2.GaussianBlur(geometry.scaled_chroma(lab[:, :, index]), (0, 0), _PRE_BLUR_SIGMA)
+                for index in (1, 2)
+            ]
+            mag, ang = geometry.compute_colour_gradients([working] + chroma)
+        else:
+            mag, ang = geometry.compute_gradients(working)
 
-        # Boxiness on a decimated grid (see RectilinearGeometry.boxiness_map).
+        # Boxiness works on a coarser copy of the frame, reduced until the
+        # shortest expected side is about _BOXINESS_CELLS_PER_SHORT_SIDE
+        # pixels. That is the scale a soft-edged target is visible at: area
+        # averaging divides the noise by the reduction factor and narrows a
+        # blurred edge by the same factor, while the step across it keeps
+        # its height. Taken at full resolution, the gradient of a blurred
+        # edge sits below the frame's own noise floor, the map is zero where
+        # the target is, and the fallback built on it never fires.
         decimation = max(1, int(short_min_px // _BOXINESS_CELLS_PER_SHORT_SIDE))
         window_px = _BOXINESS_WINDOW_FACTOR * long_max_px
-        boxiness = theta = None
+        boxiness = theta = coarse_mag = coarse_ang = None
         if settings['use_boxiness']:
-            weights = geometry.boxiness_weights(mag)
-            energy_floor = self._boxiness_energy_floor(mag)
-            boxiness, _, _, theta, energy = geometry.boxiness_map(weights, ang, window_px, energy_floor, decimation)
+            coarse_mag, coarse_ang = self._coarse_gradients([working] + chroma, decimation, mag, ang)
+            weights = geometry.boxiness_weights(coarse_mag)
+            energy_floor = self._boxiness_energy_floor(coarse_mag)
+            boxiness, _, _, theta, energy = geometry.boxiness_map(
+                weights, coarse_ang, window_px / decimation, energy_floor, 1)
             # JPEG blocking: axis-aligned and low-energy windows are halved.
             # A real axis-aligned target carries far more edge energy than
             # block artifacts, so it is unaffected.
@@ -303,23 +460,72 @@ class RectilinearShapeService(AlgorithmService):
             blocky = (axis_offset < 2.0) & (energy < 3.0 * energy_floor)
             boxiness[blocky] *= 0.5
 
-        max_len = (1.0 + tolerance) * long_max_px
+        # The pixel bounds carry the same measurement slack as the size
+        # score, or a side exactly at the top of the range would be filtered
+        # out here as a pixel too long before it was ever scored.
+        max_len = (1.0 + tolerance) * long_max_px + _SIZE_SLACK_PX
+        # Chroma is searched at half resolution once the target is large
+        # enough to stay above the pixel floor there.
+        chroma_reduction = 2 if short_min_px >= 2 * settings['min_short_side_px'] else 1
         segments = geometry.detect_segments(
-            working, 0.5 * short_min_px, max_len, settings['min_edge_contrast']
+            working, 0.5 * short_min_px, max_len, settings['min_edge_contrast'],
+            extra_channels=chroma, extra_reduction=chroma_reduction,
         )
+        # Shortest and longest side any hypothesis may have.
+        separation_range = (max(1.0, (1.0 - tolerance) * short_min_px - _SIZE_SLACK_PX), max_len)
         rects = []
         if len(segments):
             segment_hash = geometry.build_segment_hash(segments, max_len)
             join_px = max(3.0, 0.15 * short_min_px)
             rects.extend(geometry.corner_hypotheses(segments, segment_hash, angle_tol, join_px, max_len))
-            separation = ((1.0 - tolerance) * short_min_px, (1.0 + tolerance) * long_max_px)
-            rects.extend(geometry.parallel_hypotheses(segments, segment_hash, angle_tol, separation, max_len))
-        if boxiness is not None:
-            rects.extend(geometry.boxiness_hypotheses(
-                boxiness, theta, mag, ang, settings['min_boxiness'], short_min_px,
-                window_px, decimation, angle_tol, existing=rects,
-            ))
+            rects.extend(geometry.parallel_hypotheses(segments, segment_hash, angle_tol, separation_range, max_len))
 
+        fields = (scale, plan, lab, boxiness, decimation)
+        scored_rects, scored = self._score_hypotheses(rects, fields, mag, ang, 1)
+
+        if boxiness is not None:
+            # The fallback for edges too soft or broken for the line stage:
+            # rectangles fitted at boxiness peaks, on the coarse fields, and
+            # checked for edge support there too - at full resolution their
+            # edges are the ones that were too faint to find. It is held
+            # back only where the line stage produced a detection that
+            # survived scoring; an unscored pairing of two stray segments
+            # used to veto it, which on a textured frame meant everywhere.
+            fallback = geometry.boxiness_hypotheses(
+                boxiness, theta, coarse_mag, coarse_ang, settings['min_boxiness'], short_min_px / decimation,
+                window_px / decimation, 1, angle_tol,
+                existing=[self._rescaled(rect, 1.0 / decimation) for rect in scored_rects],
+                side_range_px=(separation_range[0] / decimation, separation_range[1] / decimation),
+            )
+            fallback = [self._rescaled(rect, decimation) for rect in fallback]
+            fallback_rects, fallback_scores = self._score_hypotheses(fallback, fields, coarse_mag, coarse_ang, decimation)
+            scored_rects = scored_rects + fallback_rects
+            scored = scored + fallback_scores
+
+        kept = geometry.rotated_nms(scored_rects, scored, _NMS_IOU, _NMS_CONTAINMENT, _NMS_CONTAINER_SCORE_RATIO)
+        kept = kept[:max(0, settings['max_detections_per_image'])]
+        debug_layers = {'segments': segments, 'boxiness': boxiness, 'decimation': decimation}
+        return [scored_rects[k] for k in kept], [scored[k] for k in kept], debug_layers
+
+    def _score_hypotheses(self, rects, fields, mag, ang, reduction):
+        """Score hypotheses and keep those that clear every gate.
+
+        Args:
+            rects (list[RotRect]): Hypotheses in processing-resolution pixels.
+            fields (tuple): (scale, plan, lab, boxiness, decimation).
+            mag (np.ndarray): Gradient magnitude edge support is measured on.
+            ang (np.ndarray): Its orientation field.
+            reduction (int): How much coarser than the frame those two are.
+                1 for line hypotheses; the boxiness decimation for the
+                fallback, which is fitted and checked on the coarse fields.
+
+        Returns:
+            tuple: (rects, confidences) of the survivors, in input order.
+        """
+        settings = self.settings
+        scale, plan, lab, boxiness, decimation = fields
+        tolerance = settings['size_tolerance']
+        angle_tol = settings['angle_tolerance_deg']
         ranges_cm = (
             settings['long_side_cm_min'], settings['long_side_cm_max'],
             settings['short_side_cm_min'], settings['short_side_cm_max'],
@@ -327,7 +533,7 @@ class RectilinearShapeService(AlgorithmService):
         # Cheapest score first: most pairs are the wrong size.
         sized = []
         for rect in rects:
-            s_size = geometry.size_score(rect.length * gsd_cm, rect.width * gsd_cm, ranges_cm, tolerance)
+            s_size = self._size_score(rect, scale, plan, ranges_cm, tolerance, _SIZE_SLACK_PX * reduction)
             if s_size >= 0.05:
                 sized.append((s_size, rect))
         if len(sized) > _MAX_HYPOTHESES:
@@ -340,11 +546,25 @@ class RectilinearShapeService(AlgorithmService):
         # Edge support counts pixels at half the segment contrast: the
         # Sobel peak of a blurred step is lower than the step itself.
         contrast_floor = 0.5 * settings['min_edge_contrast']
+        side_floor = min(_SIDE_SUPPORT_CEILING, settings['min_edge_support'] + _SIDE_SUPPORT_MARGIN)
         scored_rects = []
         scored = []
         for s_size, rect in sized:
-            s_edge = geometry.edge_support(rect, mag, ang, angle_tol, contrast_floor, _EDGE_SAMPLES)
+            outline = rect if reduction == 1 else self._rescaled(rect, 1.0 / reduction)
+            s_edge, sides = geometry.side_supports(outline, mag, ang, angle_tol, contrast_floor, _EDGE_SAMPLES)
             if s_edge < settings['min_edge_support']:
+                continue
+            # The pooled figure is met by two parallel edges alone - a path,
+            # a log, a fence line of the right width - and by the two sides
+            # meeting at the corner of something far too large. A rectangle
+            # has edges on at least three sides.
+            backed = [value >= side_floor for value in sides]
+            if sum(backed) < _MIN_SUPPORTED_SIDES:
+                continue
+            # Three sides can also be the end of something longer, whose
+            # edges run on where a target's would stop.
+            if sum(backed) == 3 and geometry.open_side_continues(
+                    outline, backed.index(False), mag, ang, angle_tol, contrast_floor):
                 continue
             delta_e = geometry.ring_contrast_lab(lab, rect, _RING_FRACTION)
             s_ctr = self._contrast_score(delta_e)
@@ -366,11 +586,64 @@ class RectilinearShapeService(AlgorithmService):
                 continue
             scored_rects.append(rect)
             scored.append(confidence)
+        return scored_rects, scored
 
-        kept = geometry.rotated_nms(scored_rects, scored, _NMS_IOU)
-        kept = kept[:max(0, settings['max_detections_per_image'])]
-        debug_layers = {'segments': segments, 'boxiness': boxiness, 'decimation': decimation}
-        return [scored_rects[k] for k in kept], [scored[k] for k in kept], debug_layers
+    @staticmethod
+    def _rescaled(rect, factor):
+        """``rect`` moved between the frame and a copy ``factor`` times its size.
+
+        Pixel centres are kept aligned: pixel i of a copy reduced d times
+        covers frame pixels i*d .. i*d + d - 1, whose centre is
+        (i + 0.5) * d - 0.5.
+        """
+        return geometry.RotRect(
+            (rect.cx + 0.5) * factor - 0.5, (rect.cy + 0.5) * factor - 0.5,
+            rect.length * factor, rect.width * factor, rect.angle_deg,
+        )
+
+    @staticmethod
+    def _coarse_gradients(channels, decimation, mag, ang):
+        """Gradient fields of the frame reduced ``decimation`` times by area averaging.
+
+        The full-resolution fields are returned as they are when there is
+        nothing to reduce (targets already near the pixel floor).
+        """
+        if decimation <= 1:
+            return mag, ang
+        height, width = channels[0].shape[:2]
+        size = (max(1, width // decimation), max(1, height // decimation))
+        reduced = [cv2.resize(channel, size, interpolation=cv2.INTER_AREA) for channel in channels]
+        if len(reduced) == 1:
+            return geometry.compute_gradients(reduced[0])
+        return geometry.compute_colour_gradients(reduced)
+
+    @staticmethod
+    def _size_score(rect, scale, plan, ranges_cm, tolerance, slack_px):
+        """Size score of a hypothesis from the ground scale where it lies.
+
+        Zero for a hypothesis centred in a row the plan excludes or beyond
+        the horizon.
+        """
+        if plan.row_ok is not None:
+            row = int(round(rect.cy))
+            if row < 0 or row >= len(plan.row_ok) or not plan.row_ok[row]:
+                return 0.0
+        size = scale.rect_size_cm(rect)
+        if size is None:
+            return 0.0
+        # (ground size, ground size of the measurement slack) per image side;
+        # on a tilted frame the image's long side need not be the ground's.
+        sides = sorted(
+            ((size[0], slack_px * size[0] / rect.length), (size[1], slack_px * size[1] / rect.width)),
+            reverse=True,
+        )
+        return geometry.size_score(sides[0][0], sides[1][0], ranges_cm, tolerance, (sides[0][1], sides[1][1]))
+
+    @staticmethod
+    def _has_colour(lab):
+        """True when the frame carries any chroma at all (sampled sparsely)."""
+        sample = lab[::8, ::8, 1:]
+        return bool(sample.size) and int(sample.max()) != int(sample.min())
 
     @staticmethod
     def _boxiness_energy_floor(mag):
@@ -409,17 +682,33 @@ class RectilinearShapeService(AlgorithmService):
         return corners.reshape(-1, 1, 2)
 
     @staticmethod
-    def _attach_scores(areas_of_interest, rects, scores):
-        """Give each AOI the confidence of the hypothesis whose centre is nearest.
+    def _attach_scores(areas_of_interest, rects, scores, contours=None):
+        """Give each AOI the confidence of the hypothesis it was built from.
 
-        identify_areas_of_interest re-sorts AOIs by position, so they are
-        matched back to hypotheses geometrically.
+        identify_areas_of_interest re-sorts AOIs by position, so they have to
+        be matched back. Nearest centre is not a match: two hypotheses can
+        share a centre (one inside the other, either side of the suppression
+        thresholds), and the AOI of the weaker one then reports the stronger
+        one's score. An uncombined AOI carries its hypothesis's contour
+        verbatim, so it is matched on that. A combined AOI is a merged
+        circle with no single source, and takes the best score among the
+        hypotheses centred inside it.
         """
+        by_contour = {}
+        if contours is not None:
+            for contour, score in zip(contours, scores):
+                key = tuple(map(tuple, np.asarray(contour).reshape(-1, 2).tolist()))
+                by_contour[key] = max(score, by_contour.get(key, score))
         centres = np.array([(r.cx, r.cy) for r in rects], dtype=np.float32)
+        values = np.asarray(scores, dtype=np.float32)
         for aoi in areas_of_interest:
-            cx, cy = aoi['center']
-            nearest = int(np.argmin(np.hypot(centres[:, 0] - cx, centres[:, 1] - cy)))
-            aoi['confidence'] = round(float(scores[nearest]), 1)
+            score = by_contour.get(tuple(map(tuple, aoi.get('contour') or [])))
+            if score is None:
+                cx, cy = aoi['center']
+                distance = np.hypot(centres[:, 0] - cx, centres[:, 1] - cy)
+                inside = distance <= float(aoi.get('radius', 0))
+                score = float(values[inside].max()) if np.any(inside) else float(values[int(np.argmin(distance))])
+            aoi['confidence'] = round(float(score), 1)
             aoi['score_type'] = 'shape'
 
     def _report_batch_area_disagreement(self, areas_of_interest, full_path):
@@ -442,10 +731,6 @@ class RectilinearShapeService(AlgorithmService):
                 f"area limits ({self.batch_min_area}-{self.batch_max_area} px) and were kept; "
                 "the target size preset governs this algorithm"
             )
-
-    def _empty_result(self, full_path, output_dir):
-        """A successful result with no detections."""
-        return AnalysisResult(full_path, None, output_dir, None, None)
 
     def _write_debug_overlay(self, bgr, full_path, output_dir, layers, rects, scores):
         """Write the tuning overlay: boxiness heatmap, kept segments, hypotheses.

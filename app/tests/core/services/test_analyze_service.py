@@ -378,6 +378,130 @@ def test_failed_worker_is_recorded_and_run_continues(analyze_service, monkeypatc
 
 
 # ---------------------------------------------------------------------------
+# Terrain stocked before dispatch for algorithms that read it
+# ---------------------------------------------------------------------------
+
+class _FakeAcquisition:
+    """Stands in for TerrainAcquisitionService and records what the run asked of it."""
+
+    def __init__(self, events, enabled=True, outcome=None, error=None):
+        self.events = events
+        self._enabled = enabled
+        self._outcome = outcome
+        self._error = error
+        self.calls = []
+
+    def __call__(self, settings_service=None, logger=None):
+        return self
+
+    def enabled(self):
+        return self._enabled
+
+    def run(self, images=None, trigger=None, cancel_check=None, **_):
+        self.events.append("terrain")
+        self.calls.append({'paths': sorted(image['path'] for image in images), 'trigger': trigger,
+                           'cancel_check': cancel_check})
+        if self._error is not None:
+            raise self._error
+        return self._outcome
+
+
+def _run_with_terrain(service, monkeypatch, acquisition, events, image_count=3):
+    import importlib
+    import core.services.AnalyzeService as analyze_module
+    # The terrain package re-exports the class under the module's own name,
+    # so attribute-style import would return the class, not the module.
+    terrain_module = importlib.import_module("core.services.terrain.TerrainAcquisitionService")
+
+    def fake_run_in_workers(tasks, *args):
+        events.append("dispatch")
+        for file, _ in tasks:
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    monkeypatch.setattr(terrain_module, "TerrainAcquisitionService", acquisition)
+    _write_images(service, image_count)
+    messages = []
+    service.sig_msg.connect(messages.append)
+    service.process_files()
+    return messages
+
+
+def test_terrain_is_stocked_before_any_image_is_dispatched(analyze_service, monkeypatch):
+    """Regression: an algorithm that scales its search by the DEM had early images measured
+    without terrain and late ones with it, because the download ran alongside the pass."""
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, TRIGGER_ANALYSIS
+    events = []
+    acquisition = _FakeAcquisition(events, outcome=AcquisitionOutcome(tiles_written=4))
+    analyze_service.algorithm['reads_terrain'] = True
+
+    messages = _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["terrain", "dispatch"]
+    [call] = acquisition.calls
+    assert call['trigger'] == TRIGGER_ANALYSIS
+    assert call['paths'] == sorted(os.path.join(analyze_service.input, f"img{i}.png") for i in range(3))
+    assert call['cancel_check']() is False
+    assert any("4 elevation tile" in message for message in messages)
+
+
+def test_terrain_is_not_stocked_for_algorithms_that_do_not_read_it(analyze_service, monkeypatch):
+    """The main window downloads alongside the pass for these; a second download would race it."""
+    events = []
+    acquisition = _FakeAcquisition(events)
+
+    _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["dispatch"]
+    assert acquisition.calls == []
+
+
+def test_terrain_is_not_stocked_when_acquisition_is_disabled(analyze_service, monkeypatch):
+    events = []
+    acquisition = _FakeAcquisition(events, enabled=False)
+    analyze_service.algorithm['reads_terrain'] = True
+
+    messages = _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["dispatch"]
+    assert not any("elevation" in message.lower() for message in messages)
+
+
+def test_a_failed_terrain_download_does_not_stop_the_run(analyze_service, monkeypatch):
+    events = []
+    acquisition = _FakeAcquisition(events, error=OSError("tile server unreachable"))
+    analyze_service.algorithm['reads_terrain'] = True
+    analyze_service.logger = MagicMock()
+
+    _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["terrain", "dispatch"]
+    warning = analyze_service.logger.warning.call_args.args[0]
+    assert "tile server unreachable" in warning and analyze_service.input in warning
+
+
+def test_an_uninformative_terrain_skip_is_not_reported(analyze_service, monkeypatch):
+    """Cache already covering the area is the normal case on a rerun; it is not news."""
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, SKIP_COVERED
+    analyze_service.algorithm['reads_terrain'] = True
+
+    events = []
+    covered = _FakeAcquisition(events, outcome=AcquisitionOutcome(skipped_reason=SKIP_COVERED))
+    messages = _run_with_terrain(analyze_service, monkeypatch, covered, events)
+    assert not any("skipped" in message for message in messages)
+
+
+def test_an_informative_terrain_skip_is_reported(analyze_service, monkeypatch):
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, SKIP_NO_NETWORK
+    analyze_service.algorithm['reads_terrain'] = True
+
+    events = []
+    offline = _FakeAcquisition(events, outcome=AcquisitionOutcome(skipped_reason=SKIP_NO_NETWORK))
+    messages = _run_with_terrain(analyze_service, monkeypatch, offline, events)
+    assert any(SKIP_NO_NETWORK in message for message in messages)
+
+
+# ---------------------------------------------------------------------------
 # _setup_output_dir
 # ---------------------------------------------------------------------------
 
