@@ -18,11 +18,11 @@ from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QPushButton,
+    QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QPushButton,
     QProgressBar, QWidget, QPlainTextEdit, QSpinBox, QLineEdit, QCheckBox
 )
 
-from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
 
 from core.services.waldo import (
     WaldoMetadataService,
@@ -65,7 +65,7 @@ class _ClockWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoClockCorrectionDialog(TranslationMixin, QDialog):
+class WaldoClockCorrectionDialog(WaldoWorkerDialog):
     """Confirmation + progress dialog for the WALDO clock correction."""
 
     def __init__(self, parent, service: WaldoMetadataService,
@@ -83,7 +83,6 @@ class WaldoClockCorrectionDialog(TranslationMixin, QDialog):
         self._image_paths = image_paths
         self._proposal = proposal
         self._auto_apply = auto_apply
-        self._worker: Optional[_ClockWorker] = None
         self._result: WaldoProcessResult = WaldoProcessResult()
 
         # Outcome flags the controller reads after exec():
@@ -188,12 +187,6 @@ class WaldoClockCorrectionDialog(TranslationMixin, QDialog):
         if self._auto_apply and self._worker is None:
             self._start_worker()
 
-    def closeEvent(self, event):
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(2000)
-        super().closeEvent(event)
-
     @property
     def result_data(self) -> WaldoProcessResult:
         return self._result
@@ -273,12 +266,12 @@ class WaldoClockCorrectionDialog(TranslationMixin, QDialog):
         self._status_label.setVisible(True)
         self._cancel_button.setVisible(True)
 
-        self._worker = _ClockWorker(
+        worker = _ClockWorker(
             self._service, self._image_paths,
             float(self._shift_spin.value()), tz_name, fixed_offset)
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_finished)
-        self._worker.start()
+        worker.progress.connect(self._on_progress)
+        worker.finished_with_result.connect(self._on_finished)
+        self._launch_worker(worker)
 
     def _on_decline(self):
         self.declined = True
@@ -286,8 +279,10 @@ class WaldoClockCorrectionDialog(TranslationMixin, QDialog):
         self.reject()
 
     def _on_cancel(self):
-        if self._worker is not None:
-            self._worker.cancel()
+        self._request_cancel()
+
+    def _request_cancel(self):
+        super()._request_cancel()
         self._cancel_button.setEnabled(False)
         self._cancel_button.setText(self.tr("Cancelling..."))
 

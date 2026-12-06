@@ -843,7 +843,9 @@ class WaldoMetadataService:
         spread_deg = math.degrees(math.sqrt(-2.0 * math.log(resultant)))
         return mean_deg, spread_deg
 
-    def _pair_motion_samples(self, group: List["WaldoImageRecord"]) -> List[Tuple[float, float, float]]:
+    def _pair_motion_samples(self, group: List["WaldoImageRecord"],
+                             cancel_cb: Optional[Callable[[], bool]] = None
+                             ) -> List[Tuple[float, float, float]]:
         """Per-pair orientation samples from inter-frame motion vs the track.
 
         Pairs are name-consecutive frames (spatially adjacent regardless of
@@ -869,6 +871,10 @@ class WaldoMetadataService:
         step = max(1, len(candidates) // ORIENTATION_SAMPLE_PAIRS) if candidates else 1
         samples = []
         for path_a, path_b, bearing, heading in candidates[::step][:ORIENTATION_SAMPLE_PAIRS]:
+            # Each pair decodes two full frames (~1 s on 50 MP imagery):
+            # check between pairs so a cancel is honoured promptly.
+            if cancel_cb is not None and cancel_cb():
+                return samples
             result = self._pair_orientation_sample(path_a, path_b, bearing)
             if result is not None:
                 image_up, inliers = result
@@ -876,7 +882,9 @@ class WaldoMetadataService:
         return samples
 
     def measure_image_up_orientation(self, records: List["WaldoImageRecord"],
-                                     cam_idx: int) -> Optional[Tuple[str, float]]:
+                                     cam_idx: int,
+                                     cancel_cb: Optional[Callable[[], bool]] = None
+                                     ) -> Optional[Tuple[str, float]]:
         """Measure the stored image orientation; report ONLY refutations.
 
         The inter-frame-motion measurement is too noisy on tilted fixed-wing
@@ -906,7 +914,9 @@ class WaldoMetadataService:
         if not group:
             return None
 
-        samples = self._pair_motion_samples(group)
+        samples = self._pair_motion_samples(group, cancel_cb=cancel_cb)
+        if cancel_cb is not None and cancel_cb():
+            return None
         if len(samples) < ORIENTATION_MIN_PAIRS:
             self.logger.info(
                 f"WALDO cam {cam_idx}: orientation measurement inconclusive "
@@ -1858,7 +1868,11 @@ class WaldoMetadataService:
                 result.cancelled = True
                 return result
             emit(0, 0, f"Measuring image orientation (cam {cam_idx})...")
-            orientation_by_cam[cam_idx] = self.measure_image_up_orientation(records, cam_idx)
+            orientation_by_cam[cam_idx] = self.measure_image_up_orientation(
+                records, cam_idx, cancel_cb=cancel_cb)
+            if cancel_cb():
+                result.cancelled = True
+                return result
 
         # 4. Per-image XMP synthesis
         total = len(records)

@@ -18,11 +18,11 @@ from typing import List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QProgressBar, QPlainTextEdit, QCheckBox
 )
 
-from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
 
 from core.services.waldo import WaldoMetadataService, WaldoProcessResult
 from core.services.waldo.WaldoFlightLog import (
@@ -112,7 +112,7 @@ class _ApplyWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoFlightLogDialog(TranslationMixin, QDialog):
+class WaldoFlightLogDialog(WaldoWorkerDialog):
     """Calibration + confirmation + progress dialog for the flight-log stage."""
 
     def __init__(self, parent, metadata_service: WaldoMetadataService,
@@ -133,7 +133,6 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
         self._image_paths = image_paths
         self._candidate_logs = candidate_logs
         self._auto_apply = auto_apply
-        self._worker: Optional[QThread] = None
         self._records = []
         self._track: Optional[FlightLogTrack] = None
         self._result: WaldoProcessResult = WaldoProcessResult()
@@ -207,12 +206,6 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
         if self._worker is None:
             self._start_calibration()
 
-    def closeEvent(self, event):
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(2000)
-        super().closeEvent(event)
-
     @property
     def result_data(self) -> WaldoProcessResult:
         return self._result
@@ -222,12 +215,12 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
     # ------------------------------------------------------------------
 
     def _start_calibration(self):
-        self._worker = _CalibrateWorker(
+        worker = _CalibrateWorker(
             self._metadata_service, self._flight_service,
             self._image_paths, self._candidate_logs)
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_calibrated)
-        self._worker.start()
+        worker.progress.connect(self._on_progress)
+        worker.finished_with_result.connect(self._on_calibrated)
+        self._launch_worker(worker)
 
     def _on_calibrated(self, payload: Tuple):
         fit, track, records, fail_reason = payload
@@ -306,11 +299,11 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
         self._status_label.setVisible(True)
         self._cancel_button.setVisible(True)
 
-        self._worker = _ApplyWorker(
+        worker = _ApplyWorker(
             self._metadata_service, self._records, self.fit, self._track)
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_finished)
-        self._worker.start()
+        worker.progress.connect(self._on_progress)
+        worker.finished_with_result.connect(self._on_finished)
+        self._launch_worker(worker)
 
     def _on_decline(self):
         self.declined = True
@@ -318,8 +311,10 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
         self.reject()
 
     def _on_cancel(self):
-        if self._worker is not None:
-            self._worker.cancel()
+        self._request_cancel()
+
+    def _request_cancel(self):
+        super()._request_cancel()
         self._cancel_button.setEnabled(False)
         self._cancel_button.setText(self.tr("Cancelling..."))
 

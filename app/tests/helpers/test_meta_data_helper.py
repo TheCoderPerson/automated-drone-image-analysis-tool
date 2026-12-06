@@ -494,3 +494,44 @@ def test_metadata_edit_does_not_touch_the_image_data(tmp_path):
         assert [list(t) for t in after.quantization.values()] == before_tables
         # Byte-identical, not merely similar - two edits later.
         assert after.convert('RGB').tobytes() == before_pixels
+
+
+def test_xmp_write_failure_leaves_the_original_intact(tmp_path, monkeypatch):
+    """The writers rewrite operators' ORIGINAL images: an interrupted write
+    must leave the old bytes, never a truncated JPEG, and no temp litter."""
+    import app.helpers.MetaDataHelper as mdh_module
+    path = str(tmp_path / "orig.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+    before = open(path, 'rb').read()
+
+    def boom(_fd):
+        raise OSError("disk full")
+    monkeypatch.setattr(mdh_module.os, 'fsync', boom)
+    with pytest.raises(OSError):
+        MetaDataHelper.add_xmp_fields(path, [("http://adiat.io/ns/waldo/1.0/", "Processed", "true")])
+
+    assert open(path, 'rb').read() == before
+    assert os.listdir(tmp_path) == ["orig.jpg"]
+
+
+def test_concurrent_xmp_writers_do_not_lose_fields(tmp_path):
+    """Two threads stamping one file (a cancelled stage finishing while the
+    next one starts) must not drop each other's fields."""
+    import threading
+    ns = "http://adiat.io/ns/waldo/1.0/"
+    path = str(tmp_path / "shared.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+
+    def writer(prefix):
+        for i in range(15):
+            MetaDataHelper.add_xmp_fields(path, [(ns, f"{prefix}{i}", str(i))])
+
+    threads = [threading.Thread(target=writer, args=(p,)) for p in ("A", "B")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    xmp = MetaDataHelper.get_xmp_data_merged(path)
+    for prefix in ("A", "B"):
+        for i in range(15):
+            assert xmp.get(f"{prefix}{i}") == str(i), f"{prefix}{i} lost"

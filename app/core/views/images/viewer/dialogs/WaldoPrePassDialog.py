@@ -10,11 +10,11 @@ from typing import List
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar, QWidget,
+    QVBoxLayout, QLabel, QPushButton, QProgressBar, QWidget,
     QHBoxLayout, QPlainTextEdit
 )
 
-from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
 
 from core.services.waldo import (
     WaldoMetadataService,
@@ -48,8 +48,13 @@ class _WaldoWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoPrePassDialog(TranslationMixin, QDialog):
-    """Modal dialog driving the WALDO pre-pass on a folder of images."""
+class WaldoPrePassDialog(WaldoWorkerDialog):
+    """Modal dialog driving the WALDO pre-pass on a folder of images.
+
+    Esc / close / Cancel request cancellation and the dialog closes once the
+    worker has exited (see WaldoWorkerDialog), so ``result_data`` always
+    describes what was actually written.
+    """
 
     def __init__(self, parent, service: WaldoMetadataService, image_paths: List[str]):
         if parent is not None and not isinstance(parent, QWidget):
@@ -63,7 +68,7 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         self._service = service
         self._image_paths = image_paths
         self._result: WaldoProcessResult = WaldoProcessResult()
-        self._worker: _WaldoWorker = _WaldoWorker(service, image_paths)
+        self._prepass_worker = _WaldoWorker(service, image_paths)
 
         layout = QVBoxLayout(self)
 
@@ -99,8 +104,8 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         button_row.addWidget(self._ok_button)
         layout.addLayout(button_row)
 
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_finished)
+        self._prepass_worker.progress.connect(self._on_progress)
+        self._prepass_worker.finished_with_result.connect(self._on_finished)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -110,14 +115,8 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         super().showEvent(event)
         self.activateWindow()
         self.raise_()
-        if not self._worker.isRunning():
-            self._worker.start()
-
-    def closeEvent(self, event):
-        if self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(2000)
-        super().closeEvent(event)
+        if self._worker is None:
+            self._launch_worker(self._prepass_worker)
 
     @property
     def result_data(self) -> WaldoProcessResult:
@@ -178,7 +177,10 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         self.adjustSize()
 
     def _on_cancel(self):
-        self._worker.cancel()
+        self._request_cancel()
+
+    def _request_cancel(self):
+        super()._request_cancel()
         self._cancel_button.setEnabled(False)
         self._cancel_button.setText(self.tr("Cancelling..."))
         self._current_label.setText(self.tr("Cancellation requested..."))

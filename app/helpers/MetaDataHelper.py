@@ -10,10 +10,65 @@ import shutil
 import struct
 import xml.etree.ElementTree as ET
 import sys
+import os
+import tempfile
+import threading
+from contextlib import contextmanager
 
 from helpers.PickleHelper import PickleHelper
 
 # Constant headers
+# Striped per-path locks serialising every XMP read-modify-write. Two
+# writers on one file (a cancelled pre-pass worker still finishing while the
+# next stage stamps the same images) would otherwise each read the old packet
+# and the second write would silently drop the first one's fields.
+_WRITE_LOCKS = [threading.RLock() for _ in range(64)]
+
+
+@contextmanager
+def _file_write_lock(file_path):
+    key = os.path.normcase(os.path.abspath(file_path))
+    with _WRITE_LOCKS[hash(key) % len(_WRITE_LOCKS)]:
+        yield
+
+
+def _atomic_write_bytes(destination_file, data):
+    """Replace a file's bytes atomically (temp file + rename in the same dir).
+
+    The XMP writers rewrite the operator's ORIGINAL images; an in-place
+    ``open(..., "wb")`` interrupted by a crash, power loss or a full disk
+    leaves a truncated JPEG. The rename leaves either the old file or the new
+    one. Windows refuses the rename while another process holds the file
+    open without delete sharing; that case falls back to the in-place write
+    (the previous behaviour) rather than failing the stamp.
+    """
+    directory = os.path.dirname(os.path.abspath(destination_file))
+    fd, tmp_path = tempfile.mkstemp(prefix=".adiat-xmp-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            shutil.copymode(destination_file, tmp_path)
+        except OSError:
+            pass
+        try:
+            os.replace(tmp_path, destination_file)
+            return
+        except PermissionError:
+            if os.name != "nt":
+                raise
+        with open(destination_file, "wb") as f:
+            f.write(data)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 _XMP_STD_HDR = b"http://ns.adobe.com/xap/1.0/\x00"
 _XMP_EXT_HDR = b"http://ns.adobe.com/xmp/extension/\x00"
 
@@ -772,6 +827,12 @@ class MetaDataHelper:
 
     @staticmethod
     def add_xmp_fields(destination_file: str, fields):
+        """Batch-write XMP tags; serialised per file (see _add_xmp_fields_locked)."""
+        with _file_write_lock(destination_file):
+            MetaDataHelper._add_xmp_fields_locked(destination_file, fields)
+
+    @staticmethod
+    def _add_xmp_fields_locked(destination_file: str, fields):
         """Batch variant of add_xmp_field that writes multiple small tags in a single
         parse / embed cycle. Avoids re-reading and re-embedding the JPEG once per tag.
 
@@ -866,6 +927,14 @@ class MetaDataHelper:
 
     @staticmethod
     def add_xmp_field(destination_file: str, namespace_uri: str, tag_name: str, value_str: str, threshold: int = 48000):
+        """Store one XMP tag; serialised per file (see _add_xmp_field_locked)."""
+        with _file_write_lock(destination_file):
+            MetaDataHelper._add_xmp_field_locked(
+                destination_file, namespace_uri, tag_name, value_str, threshold)
+
+    @staticmethod
+    def _add_xmp_field_locked(destination_file: str, namespace_uri: str, tag_name: str, value_str: str,
+                              threshold: int = 48000):
         """
         Store a tag either in the base XMP or the Extended XMP if it exceeds threshold.
 
@@ -985,9 +1054,15 @@ class MetaDataHelper:
             destination_file: Path to image file where Extended XMP will be embedded.
             guid: 32-character GUID string identifying the Extended XMP packet.
         """
-        with open(destination_file, "rb") as f:
-            data = f.read()
+        with _file_write_lock(destination_file):
+            with open(destination_file, "rb") as f:
+                data = f.read()
+            out = MetaDataHelper._with_extended_xmp(data, extended_xml_bytes, guid)
+            _atomic_write_bytes(destination_file, out)
 
+    @staticmethod
+    def _with_extended_xmp(data: bytes, extended_xml_bytes: bytes, guid: str) -> bytes:
+        """``data`` with the Extended XMP chunks for ``guid`` inserted."""
         total = len(extended_xml_bytes)
         # Compute max chunk per segment
         overhead = len(_XMP_EXT_HDR) + 32 + 4 + 4  # header + GUID + total_len + offset
@@ -1011,8 +1086,7 @@ class MetaDataHelper:
             out = MetaDataHelper._insert_or_replace_app1_segment(bytes(out), bytes(payload), match_header=None)
             offset += len(chunk)
 
-        with open(destination_file, "wb") as f:
-            f.write(out)
+        return bytes(out)
 
     @staticmethod
     def _parse_xmp_xml(xmp_xml):
@@ -1120,8 +1194,8 @@ class MetaDataHelper:
             destination_file: Path to image file where XMP will be embedded.
         """
         std_payload = _XMP_STD_HDR + base_xmp_xml_bytes
-        with open(destination_file, "rb") as f:
-            data = f.read()
-        new_data = MetaDataHelper._insert_or_replace_app1_segment(data, std_payload, match_header=_XMP_STD_HDR)
-        with open(destination_file, "wb") as f:
-            f.write(new_data)
+        with _file_write_lock(destination_file):
+            with open(destination_file, "rb") as f:
+                data = f.read()
+            new_data = MetaDataHelper._insert_or_replace_app1_segment(data, std_payload, match_header=_XMP_STD_HDR)
+            _atomic_write_bytes(destination_file, new_data)

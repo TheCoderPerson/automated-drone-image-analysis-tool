@@ -1,0 +1,131 @@
+"""Closing a WALDO dialog must stop its worker before the dialog goes away.
+
+Regression: Esc closed the pre-pass dialog at once while its worker kept
+rewriting images; the controller read an empty, NOT-cancelled result and
+started the clock / flight-log stages on the same files. The window close
+button waited a fixed 2 s and then abandoned the thread too.
+"""
+
+import threading
+import time
+
+from PySide6.QtCore import Qt
+
+from core.services.waldo import ClockCorrectionProposal, WaldoProcessResult
+from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
+from core.views.images.viewer.dialogs.WaldoClockCorrectionDialog import (
+    WaldoClockCorrectionDialog,
+)
+from core.views.images.viewer.dialogs.WaldoFlightLogDialog import WaldoFlightLogDialog
+from core.views.images.viewer.dialogs.WaldoPrePassDialog import WaldoPrePassDialog
+
+PATHS = ["/x/0_000_00_001.jpg", "/x/0_000_00_002.jpg"]
+
+
+class _CancellableService:
+    """Runs until told to cancel (or a safety deadline), like the real loops."""
+
+    def __init__(self):
+        self.started = threading.Event()
+        self.saw_cancel = False
+
+    def _run(self, cancel_cb):
+        self.started.set()
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            if cancel_cb and cancel_cb():
+                self.saw_cancel = True
+                break
+            time.sleep(0.005)
+        result = WaldoProcessResult()
+        result.cancelled = self.saw_cancel
+        return result
+
+    def process_folder(self, paths, progress_cb=None, cancel_cb=None):
+        return self._run(cancel_cb)
+
+    def apply_clock_correction(self, paths, face_shift_h, tz_name=None, fixed_offset_h=None,
+                               progress_cb=None, cancel_cb=None):
+        return self._run(cancel_cb)
+
+    def collect_flight_log_records(self, paths, progress_cb=None, cancel_cb=None):
+        self._run(cancel_cb)
+        return [], True
+
+
+def _proposal():
+    return ClockCorrectionProposal(
+        face_shift_h=-12, tz_name="America/Los_Angeles", fixed_offset_h=None,
+        evidence=["e"], sample_name="0_a.jpg", sample_face="2026:07:23 18:49:37",
+        sample_corrected_utc="2026-07-23 13:49:37 UTC")
+
+
+def _assert_waits_then_closes(qtbot, dlg, svc, close_action):
+    assert svc.started.wait(5)
+    close_action(dlg)
+    # Still open: the worker has been asked to stop, not abandoned.
+    assert dlg.isVisible()
+    qtbot.waitUntil(lambda: not dlg.isVisible(), timeout=5000)
+    assert svc.saw_cancel
+    assert not dlg.worker_running()
+
+
+def test_prepass_escape_cancels_and_waits_for_the_worker(qtbot):
+    svc = _CancellableService()
+    dlg = WaldoPrePassDialog(None, svc, PATHS)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    _assert_waits_then_closes(qtbot, dlg, svc, lambda d: qtbot.keyClick(d, Qt.Key_Escape))
+    # The caller now sees what really happened.
+    assert dlg.result_data.cancelled is True
+
+
+def test_prepass_window_close_cancels_and_waits_for_the_worker(qtbot):
+    svc = _CancellableService()
+    dlg = WaldoPrePassDialog(None, svc, PATHS)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    _assert_waits_then_closes(qtbot, dlg, svc, lambda d: d.close())
+    assert dlg.result_data.cancelled is True
+
+
+def test_prepass_cancel_button_shows_cancelling_and_keeps_summary(qtbot):
+    svc = _CancellableService()
+    dlg = WaldoPrePassDialog(None, svc, PATHS)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    assert svc.started.wait(5)
+    qtbot.mouseClick(dlg._cancel_button, Qt.LeftButton)
+    assert not dlg._cancel_button.isEnabled()
+    qtbot.waitUntil(lambda: dlg._ok_button.isVisible(), timeout=5000)
+    assert dlg.isVisible()          # Cancel shows the summary; only OK closes
+    assert dlg.result_data.cancelled is True
+    qtbot.mouseClick(dlg._ok_button, Qt.LeftButton)
+    qtbot.waitUntil(lambda: not dlg.isVisible(), timeout=5000)
+
+
+def test_clock_dialog_escape_during_apply_waits_for_the_worker(qtbot):
+    svc = _CancellableService()
+    dlg = WaldoClockCorrectionDialog(None, svc, PATHS, _proposal())
+    qtbot.addWidget(dlg)
+    dlg.show()
+    qtbot.mouseClick(dlg._apply_button, Qt.LeftButton)
+    _assert_waits_then_closes(qtbot, dlg, svc, lambda d: qtbot.keyClick(d, Qt.Key_Escape))
+    assert dlg.applied is False
+
+
+def test_flight_log_dialog_escape_during_calibration_waits(qtbot):
+    svc = _CancellableService()
+    dlg = WaldoFlightLogDialog(None, svc, WaldoFlightLogService(), PATHS, ["/x/log.csv"])
+    qtbot.addWidget(dlg)
+    dlg.show()
+    _assert_waits_then_closes(qtbot, dlg, svc, lambda d: qtbot.keyClick(d, Qt.Key_Escape))
+    assert dlg.applied is False
+
+
+def test_escape_without_a_worker_closes_immediately(qtbot):
+    dlg = WaldoClockCorrectionDialog(None, _CancellableService(), PATHS, _proposal())
+    qtbot.addWidget(dlg)
+    dlg.show()
+    qtbot.keyClick(dlg, Qt.Key_Escape)
+    assert not dlg.isVisible()

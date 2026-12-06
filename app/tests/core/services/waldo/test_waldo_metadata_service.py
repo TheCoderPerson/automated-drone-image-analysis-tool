@@ -397,6 +397,29 @@ def test_measurement_overrides_model_only_on_clear_contradiction(tmp_path):
     assert min(value, 360.0 - value) < 8.0
 
 
+def test_measurement_honours_cancel_between_pairs(tmp_path, monkeypatch):
+    """Each pair decodes two full frames; a cancel must not wait for all 16."""
+    service = WaldoMetadataService()
+    records = _motion_records(tmp_path, heading_deg=0.0)
+    calls = []
+    real = WaldoMetadataService._pair_orientation_sample
+
+    def counting(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(WaldoMetadataService, '_pair_orientation_sample', staticmethod(counting))
+
+    cancelled = {'now': False}
+
+    def cancel_cb():
+        if len(calls) >= 2:
+            cancelled['now'] = True
+        return cancelled['now']
+
+    assert service.measure_image_up_orientation(records, cam_idx=0, cancel_cb=cancel_cb) is None
+    assert len(calls) == 2
+
+
 def test_measurement_agreeing_with_model_defers_to_it(tmp_path):
     """When measurement and model roughly agree, the model is stamped."""
     service = WaldoMetadataService()
