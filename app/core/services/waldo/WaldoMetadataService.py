@@ -22,6 +22,7 @@ Plus a custom marker so the pre-pass doesn't re-run on already-processed images:
     waldo:ProcessorVersion = "<int>"
 """
 
+import hashlib
 import math
 import os
 import piexif
@@ -79,7 +80,20 @@ WALDO_NAMESPACE_URI = "http://adiat.io/ns/waldo/1.0/"
 # track-RELATIVE space now: the old absolute circular mean mixed opposite
 # serpentine lanes into meaningless statistics and silently fell back to
 # the (wrong, for cam 1) model.
-WALDO_PROCESSOR_VERSION = "9"
+# Version 10: every stamp records the inputs it was synthesised from
+# (waldo:SynthesisInputs - DEM provider, the trigger log that covered the
+# image, the camera's orientation decision). A stamp whose inputs no longer
+# match is restamped: before, choosing another DEM provider or finding a
+# trigger log after the first open never refreshed anything, because only
+# the version was compared. Headings and orientation are now derived from
+# the WHOLE flight even when only some images are written, so images added
+# later (or left by a cancelled pass) cannot end up with a different
+# orientation than the rest of their camera. A restamp also clears the
+# flight-log composition (signature, level-yaw baseline, FlightPitch/Roll,
+# AttitudeSource) so a remembered track log re-applies on the new
+# baseline instead of trusting the old one. v9 stamps predate both the
+# record and, for some, the AltitudeType marker.
+WALDO_PROCESSOR_VERSION = "10"
 
 DRONE_DJI_NS = "http://www.dji.com/drone-dji/1.0/"
 
@@ -107,6 +121,10 @@ FLIGHTLOG_SIGNATURE_XMP = "FlightLogSignature"
 # baseline instead of double-composing on already-composed gimbal values.
 LEVEL_YAW_XMP = "LevelYawDegree"
 LEVEL_YAW_VERSION_XMP = "LevelYawVersion"
+
+# "dem=<provider>;kml=<sha16|none>;orient=<model|measured-mode:+deg>": the
+# inputs a synthesis stamp was made from (see version 10 above).
+SYNTHESIS_INPUTS_XMP = "SynthesisInputs"
 
 # Bump to re-apply flight-log attitude on stamped datasets when this stage's
 # algorithm changes (independent of WALDO_PROCESSOR_VERSION, which would
@@ -257,7 +275,8 @@ class ClockCorrectionProposal:
 class WaldoMetadataService:
     """Pure-logic service: detection, heading derivation, XMP synthesis."""
 
-    def __init__(self, terrain_service=None, extra_trigger_kml_paths=None):
+    def __init__(self, terrain_service=None, extra_trigger_kml_paths=None,
+                 dem_id: Optional[str] = None):
         """
         Args:
             terrain_service: TerrainService for DEM-based AGL synthesis, or None.
@@ -265,9 +284,13 @@ class WaldoMetadataService:
                 trigger-log discovery (e.g. found under a results-folder scan
                 tree). Safe to over-supply: discovery validates candidates by
                 trigger-name + GPS-position match before trusting any of them.
+            dem_id: The configured DEM provider, for checking stamps without
+                building a TerrainService (synthesis_pending). Defaults to
+                the terrain service's own provider id.
         """
         self.terrain_service = terrain_service
         self.extra_trigger_kml_paths = list(extra_trigger_kml_paths or [])
+        self.dem_id = (dem_id or getattr(terrain_service, 'provider_id', None) or 'none')
         self.logger = LoggerService()
 
     # ------------------------------------------------------------------
@@ -768,6 +791,10 @@ class WaldoMetadataService:
                     (DRONE_DJI_NS, "GimbalPitchDegree", f"{-90.0:+.4f}"),
                     (DRONE_DJI_NS, "GimbalYawDegree", f"{level_yaw:+.4f}"),
                     (DRONE_DJI_NS, "GimbalRollDegree", f"{level_roll:+.4f}"),
+                    # The aircraft attitude a previous composition recorded
+                    # no longer describes how these angles were made.
+                    (DRONE_DJI_NS, "FlightPitchDegree", None),
+                    (DRONE_DJI_NS, "FlightRollDegree", None),
                     (WALDO_NAMESPACE_URI, ATTITUDE_SOURCE_XMP, ATTITUDE_SOURCE_CONSTANTS),
                 ])
                 stats['constants'] += 1
@@ -1788,8 +1815,17 @@ class WaldoMetadataService:
     # Trigger-log heading override
     # ------------------------------------------------------------------
 
+    def _trigger_assignments(self, records: List[WaldoImageRecord]):
+        """[(kml_path, triggers, covered_records)] - which log covers which image."""
+        try:
+            return WaldoTriggerLogService().assign(
+                records, extra_candidates=self.extra_trigger_kml_paths)
+        except Exception as e:
+            self.logger.warning(f"WALDO trigger-log discovery failed: {e}")
+            return []
+
     def _apply_trigger_log_headings(self, records: List[WaldoImageRecord],
-                                    result: WaldoProcessResult):
+                                    result: WaldoProcessResult, assignments=None):
         """Replace GPS/timestamp-derived headings with trigger-log headings.
 
         Runs AFTER derive_headings so the comparison can report how many
@@ -1801,13 +1837,8 @@ class WaldoMetadataService:
         instead of fixing them). Failures never abort the pass - the
         timestamp-derived headings remain.
         """
-        try:
-            trigger_service = WaldoTriggerLogService()
-            assignments = trigger_service.assign(
-                records, extra_candidates=self.extra_trigger_kml_paths)
-        except Exception as e:
-            self.logger.warning(f"WALDO trigger-log discovery failed: {e}")
-            return
+        if assignments is None:
+            assignments = self._trigger_assignments(records)
         for kml_path, triggers, covered in assignments:
             try:
                 self._apply_one_trigger_log(kml_path, triggers, covered, len(records), result)
@@ -1860,6 +1891,134 @@ class WaldoMetadataService:
             )
 
     # ------------------------------------------------------------------
+    # Synthesis inputs
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _inputs_text(dem: str, kml: str, orient: Optional[str]) -> str:
+        return f"dem={dem};kml={kml};orient={orient or '?'}"
+
+    @staticmethod
+    def _parse_inputs(text: Optional[str]) -> Dict[str, str]:
+        out: Dict[str, str] = {}
+        for part in (text or '').split(';'):
+            key, sep, value = part.partition('=')
+            if sep:
+                out[key.strip()] = value.strip()
+        return out
+
+    @staticmethod
+    def _orientation_part(orientation: Optional[Tuple[str, float]]) -> str:
+        if orientation is None:
+            return 'model'
+        mode, value = orientation
+        return f"{mode}:{float(value):+.0f}"
+
+    @staticmethod
+    def _file_signature(path: str) -> str:
+        try:
+            with open(path, 'rb') as handle:
+                return hashlib.sha256(handle.read()).hexdigest()[:16]
+        except OSError:
+            return 'unreadable'
+
+    def _scan_set(self, image_paths: List[str], result: WaldoProcessResult,
+                  emit: Callable[[int, int, str], None], cancel_cb: Callable[[], bool]):
+        """Classify every path once. Returns (records, stamps) or None if cancelled.
+
+        ``records`` covers EVERY WALDO capture, stamped or not: headings,
+        trigger-log coverage and orientation are judged on the whole flight.
+        ``stamps`` maps path -> {'inputs': {...}, 'attitude': str|None} for
+        images carrying a current-version stamp.
+        """
+        records: List[WaldoImageRecord] = []
+        stamps: Dict[str, dict] = {}
+        not_waldo: List[Tuple[str, str]] = []  # (name, why) for prefix look-alikes
+        n_paths = len(image_paths)
+        for i, path in enumerate(image_paths):
+            if cancel_cb():
+                return None
+            if i % 10 == 0 or i == n_paths - 1:
+                emit(i + 1, n_paths, f"Reading metadata {i + 1}/{n_paths}")
+            cam_idx = self.is_waldo_image(path)
+            if cam_idx is None:
+                result.skipped += 1
+                continue
+            try:
+                exif = MetaDataHelper.get_exif_data_piexif(path)
+            except Exception:
+                exif = None  # _read_record reports the read failure below
+            if exif is not None and not self.is_waldo_camera(exif):
+                make, model = self.exif_camera(exif)
+                result.skipped += 1
+                not_waldo.append((os.path.basename(path),
+                                  (f"{make} {model}".strip() or "unknown camera")))
+                continue
+            try:
+                xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
+            except Exception:
+                xmp = {}
+            if self.has_foreign_drone_xmp(xmp):
+                # Aircraft-written attitude/altitude: never overwrite it.
+                result.skipped += 1
+                not_waldo.append((os.path.basename(path), "drone XMP present"))
+                continue
+            if self._is_current_synthesis(xmp):
+                stamps[path] = {
+                    'inputs': self._parse_inputs(self._xmp_get(xmp, SYNTHESIS_INPUTS_XMP, 'waldo')),
+                    'attitude': self._xmp_get(xmp, ATTITUDE_SOURCE_XMP, 'waldo'),
+                }
+            records.append(self._read_record(path, cam_idx, exif=exif))
+
+        if not_waldo:
+            name, why = not_waldo[0]
+            result.notes.append(
+                f"{len(not_waldo)} image(s) named like WALDO captures were left "
+                f"untouched because they were not taken by a WALDO camera "
+                f"(e.g. {name}: {why})."
+            )
+            self.logger.info(
+                f"WALDO pre-pass skipped {len(not_waldo)} non-WALDO 0_/1_ image(s), "
+                f"first {name} ({why})")
+        return records, stamps
+
+    def _kml_parts(self, assignments) -> Dict[str, str]:
+        """path -> signature of the trigger log covering that image."""
+        parts: Dict[str, str] = {}
+        for kml_path, _triggers, covered in assignments:
+            sig = self._file_signature(kml_path)
+            for rec in covered:
+                parts[rec.path] = sig
+        return parts
+
+    def _stale_before_orientation(self, rec: WaldoImageRecord, stamps: Dict[str, dict],
+                                  kml_parts: Dict[str, str]) -> bool:
+        stamp = stamps.get(rec.path)
+        if stamp is None:
+            return True
+        inputs = stamp['inputs']
+        return (inputs.get('dem') != self.dem_id
+                or inputs.get('kml') != kml_parts.get(rec.path, 'none'))
+
+    def synthesis_pending(self, image_paths: List[str]) -> bool:
+        """True when any WALDO capture needs (re)synthesis.
+
+        The cheap part of process_folder's own check, for deciding whether
+        to open the pre-pass at all: version, DEM provider and trigger-log
+        coverage. (The orientation decision is only re-measured when
+        something else is being written.)
+        """
+        result = WaldoProcessResult()
+        scan = self._scan_set(image_paths, result, lambda *a: None, lambda: False)
+        records, stamps = scan
+        if not records:
+            return False
+        if any(rec.path not in stamps for rec in records):
+            return True
+        kml_parts = self._kml_parts(self._trigger_assignments(records))
+        return any(self._stale_before_orientation(rec, stamps, kml_parts) for rec in records)
+
+    # ------------------------------------------------------------------
     # Public folder pipeline
     # ------------------------------------------------------------------
 
@@ -1870,6 +2029,12 @@ class WaldoMetadataService:
         cancel_cb: Optional[Callable[[], bool]] = None,
     ) -> WaldoProcessResult:
         """Run the full WALDO synthesis pass on the given image paths.
+
+        Every WALDO capture is read, so headings, trigger-log coverage and
+        each camera's orientation come from the whole flight; only images
+        whose stamp is missing, from another version, or made from other
+        inputs (DEM provider, covering trigger log, orientation decision)
+        are written.
 
         Args:
             image_paths: Absolute paths of every image considered for the pass.
@@ -1897,66 +2062,30 @@ class WaldoMetadataService:
         # 1. Filter + classify (EXIF reads happen here; tick the bar so a long
         #    folder of 500+ images doesn't sit at 0% during this pass).
         emit(0, 0, "Reading image metadata...")
-        records: List[WaldoImageRecord] = []
-        waldo_paths: List[str] = []
-        not_waldo: List[Tuple[str, str]] = []  # (name, why) for prefix look-alikes
-        n_paths = len(image_paths)
-        for i, path in enumerate(image_paths):
-            if cancel_cb():
-                result.cancelled = True
-                return result
-            if i % 10 == 0 or i == n_paths - 1:
-                emit(i + 1, n_paths, f"Reading metadata {i + 1}/{n_paths}")
-            cam_idx = self.is_waldo_image(path)
-            if cam_idx is None:
-                result.skipped += 1
-                continue
-            try:
-                exif = MetaDataHelper.get_exif_data_piexif(path)
-            except Exception:
-                exif = None  # _read_record reports the read failure below
-            if exif is not None and not self.is_waldo_camera(exif):
-                make, model = self.exif_camera(exif)
-                result.skipped += 1
-                not_waldo.append((os.path.basename(path),
-                                  (f"{make} {model}".strip() or "unknown camera")))
-                continue
-            try:
-                xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
-            except Exception:
-                xmp = {}
-            if self.has_foreign_drone_xmp(xmp):
-                # Aircraft-written attitude/altitude: never overwrite it.
-                result.skipped += 1
-                not_waldo.append((os.path.basename(path), "drone XMP present"))
-                continue
-            waldo_paths.append(path)
-            if self._is_current_synthesis(xmp):
-                result.already_current += 1
-                continue
-            rec = self._read_record(path, cam_idx, exif=exif)
-            records.append(rec)
-
-        if not_waldo:
-            name, why = not_waldo[0]
-            result.notes.append(
-                f"{len(not_waldo)} image(s) named like WALDO captures were left "
-                f"untouched because they were not taken by a WALDO camera "
-                f"(e.g. {name}: {why})."
-            )
-            self.logger.info(
-                f"WALDO pre-pass skipped {len(not_waldo)} non-WALDO 0_/1_ image(s), "
-                f"first {name} ({why})")
+        scan = self._scan_set(image_paths, result, emit, cancel_cb)
+        if scan is None:
+            result.cancelled = True
+            return result
+        records, stamps = scan
 
         # Capture-time audit runs on every open (already-current files too):
         # a mis-set camera clock stays wrong until the operator fixes it
-        if waldo_paths:
+        if records:
             emit(0, 0, "Auditing capture-time metadata...")
-            result.warnings.extend(self.audit_capture_times(waldo_paths))
+            result.warnings.extend(self.audit_capture_times([r.path for r in records]))
             for warning in result.warnings:
                 self.logger.warning(f"WALDO time audit: {warning}")
 
         if not records:
+            return result
+
+        emit(0, 0, "Looking for WALDO trigger log (*_Triggers.kml)...")
+        assignments = self._trigger_assignments(records)
+        kml_parts = self._kml_parts(assignments)
+        stale = {rec.path for rec in records
+                 if self._stale_before_orientation(rec, stamps, kml_parts)}
+        if not stale:
+            result.already_current = len(records)
             return result
 
         # 2. Warm up terrain services so the multi-second EGM96 grid load
@@ -1978,15 +2107,18 @@ class WaldoMetadataService:
         #     trigger in CAPTURE order with its position - authoritative for
         #     flight direction where timestamp sorting fails (serpentine
         #     lane starts, frames re-flown the opposite way, clock faults).
-        emit(0, 0, "Looking for WALDO trigger log (*_Triggers.kml)...")
-        self._apply_trigger_log_headings(records, result)
+        self._apply_trigger_log_headings(records, result, assignments=assignments)
 
         # 3b. Measure the stored image orientation per camera by comparing
-        #     inter-frame content motion against the GPS track. The mounting
-        #     model is stamped unless the measurement confidently refutes it
-        #     (catches post-flight software that re-orients frames).
+        #     inter-frame content motion against the GPS track - over ALL of
+        #     the camera's frames, so a partial write uses the same decision
+        #     as the rest. The mounting model is stamped unless the
+        #     measurement confidently refutes it (catches post-flight
+        #     software that re-orients frames). Current images whose stamp
+        #     records another decision are rewritten to match.
         orientation_by_cam: Dict[int, Optional[Tuple[str, float]]] = {}
-        for cam_idx in sorted({r.cam_idx for r in records}):
+        stale_cams = sorted({r.cam_idx for r in records if r.path in stale})
+        for cam_idx in stale_cams:
             if cancel_cb():
                 result.cancelled = True
                 return result
@@ -1996,10 +2128,20 @@ class WaldoMetadataService:
             if cancel_cb():
                 result.cancelled = True
                 return result
+        orient_parts = {cam: self._orientation_part(o) for cam, o in orientation_by_cam.items()}
+        for rec in records:
+            if rec.path in stale or rec.cam_idx not in orient_parts:
+                continue
+            if stamps[rec.path]['inputs'].get('orient') != orient_parts[rec.cam_idx]:
+                stale.add(rec.path)
+
+        reset_logs = 0
+        to_write = [rec for rec in records if rec.path in stale]
+        result.already_current = len(records) - len(to_write)
 
         # 4. Per-image XMP synthesis
-        total = len(records)
-        for i, rec in enumerate(records):
+        total = len(to_write)
+        for i, rec in enumerate(to_write):
             if cancel_cb():
                 result.cancelled = True
                 break
@@ -2027,27 +2169,36 @@ class WaldoMetadataService:
                 result.errors.append((rec.name, f"AGL computation failed: {e}"))
                 continue
 
+            orientation = orientation_by_cam.get(rec.cam_idx)
             angles = self.compute_optical_axis_angles(
-                rec.heading_deg, rec.cam_idx,
-                measured_orientation=orientation_by_cam.get(rec.cam_idx)
-            )
+                rec.heading_deg, rec.cam_idx, measured_orientation=orientation)
+            inputs = self._inputs_text(self.dem_id, kml_parts.get(rec.path, 'none'),
+                                       orient_parts.get(rec.cam_idx))
 
             try:
                 self._write_synthesised_xmp(
-                    rec.path, angles, rec.heading_deg, agl_m, abs_orthometric
-                )
+                    rec.path, angles, rec.heading_deg, agl_m, abs_orthometric,
+                    inputs=inputs)
             except Exception as e:
                 result.errors.append((rec.name, f"XMP write failed: {e}"))
                 continue
 
+            if (stamps.get(rec.path) or {}).get('attitude') == ATTITUDE_SOURCE_TRACKLOG:
+                reset_logs += 1
             result.processed += 1
 
+        if reset_logs:
+            result.notes.append(
+                f"{reset_logs} image(s) carried flight-log attitude built on the "
+                f"previous synthesis; it was reset. A remembered track log is "
+                f"re-applied automatically - otherwise attach it again.")
         return result
 
     @staticmethod
     def _write_synthesised_xmp(image_path: str, angles: Dict[str, float],
                                plane_heading_deg: float,
-                               agl_m: float, abs_orthometric_m: float):
+                               agl_m: float, abs_orthometric_m: float,
+                               inputs: Optional[str] = None):
         """Write the synthesised drone-dji + waldo:Processed fields in one batch.
 
         FlightYawDegree carries the plane's true heading (drone-body direction).
@@ -2061,6 +2212,12 @@ class WaldoMetadataService:
         point in that same tag. AltitudeType records which of the two this
         is, so a downstream surface can label it correctly instead of
         guessing; nothing branches its arithmetic on the tag.
+
+        Writing a fresh synthesis also removes the flight-log composition
+        built on the previous one (signature, level-yaw baseline,
+        FlightPitch/Roll, AttitudeSource): the stage then restamps from the
+        new baseline instead of trusting a same-version baseline that no
+        longer matches the gimbal values.
         """
         flight_yaw = float(plane_heading_deg) % 360.0
         fields = [
@@ -2073,5 +2230,12 @@ class WaldoMetadataService:
             (DRONE_DJI_NS, "AbsoluteAltitude", f"{abs_orthometric_m:+.4f}"),
             (WALDO_NAMESPACE_URI, "Processed", "true"),
             (WALDO_NAMESPACE_URI, "ProcessorVersion", WALDO_PROCESSOR_VERSION),
+            (WALDO_NAMESPACE_URI, SYNTHESIS_INPUTS_XMP, inputs),
+            (WALDO_NAMESPACE_URI, FLIGHTLOG_SIGNATURE_XMP, None),
+            (WALDO_NAMESPACE_URI, LEVEL_YAW_XMP, None),
+            (WALDO_NAMESPACE_URI, LEVEL_YAW_VERSION_XMP, None),
+            (WALDO_NAMESPACE_URI, ATTITUDE_SOURCE_XMP, None),
+            (DRONE_DJI_NS, "FlightPitchDegree", None),
+            (DRONE_DJI_NS, "FlightRollDegree", None),
         ]
         MetaDataHelper.add_xmp_fields(image_path, fields)

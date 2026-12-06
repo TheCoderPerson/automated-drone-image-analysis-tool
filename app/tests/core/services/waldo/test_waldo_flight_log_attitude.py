@@ -241,3 +241,14 @@ def test_apply_restores_constants_over_stale_composition(captured_writes):
                   level_yaw_deg=180.0, existing_signature="v1|stale")
     svc.apply_flight_log_attitude([rec], _fit(), _track())
     assert math.isclose(float(_field(captured_writes, "GimbalYawDegree")), 180.0, abs_tol=1e-6)
+
+
+def test_constants_fallback_removes_stale_aircraft_attitude(captured_writes):
+    """A previous composition's FlightPitch/Roll must not survive a
+    fallback to the mount constants (they no longer describe the stamp)."""
+    svc = WaldoMetadataService()
+    svc.apply_flight_log_attitude([_record(capture_epoch=T0 + 500.0)], _fit(), _track())
+    fields = {name: value for _p, fs in captured_writes for _ns, name, value in fs}
+    assert fields["AttitudeSource"] == ATTITUDE_SOURCE_CONSTANTS
+    assert "FlightPitchDegree" in fields and fields["FlightPitchDegree"] is None
+    assert "FlightRollDegree" in fields and fields["FlightRollDegree"] is None

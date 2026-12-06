@@ -99,24 +99,33 @@ class WaldoPrePassController:
         return False
 
     def run_pre_pass_if_needed(self, images: List[dict]):
-        """Open the modal pre-pass dialog if any WALDO image is not yet processed.
+        """Open the modal pre-pass dialog if any WALDO image needs synthesis.
 
-        Returns silently if there are no WALDO images, or if every WALDO image
-        already has the current waldo:Processed marker.
+        Returns silently (after the clock / flight-log offers) when every
+        WALDO image already carries a current stamp made from the current
+        inputs.
         """
         waldo_paths: List[str] = WaldoMetadataService.waldo_capture_paths(
             [img.get('path') or '' for img in images or []])
         if not waldo_paths:
             return
 
-        # Quick scan: any WALDO image that is NOT already processed?
-        any_pending = any(not WaldoMetadataService.is_already_processed(path)
-                          for path in waldo_paths)
+        # Does any image need (re)synthesis? Not only "unstamped": a stamp
+        # made with another DEM provider, or before a trigger log was found,
+        # is stale too (WaldoMetadataService.synthesis_pending).
+        kml_candidates = self._session_kml_candidates()
+        dem_id = self._configured_dem_id()
+        detect_service = WaldoMetadataService(
+            terrain_service=None, extra_trigger_kml_paths=kml_candidates, dem_id=dem_id)
+        try:
+            any_pending = detect_service.synthesis_pending(waldo_paths)
+        except Exception as e:
+            self.logger.error(f"WaldoPrePassController: synthesis check failed - {e}")
+            any_pending = True
 
         # Detect the clock fault BEFORE any stamping: the pre-pass rewrites
         # the files, which resets their mtime and destroys the file-time
         # evidence the detection relies on.
-        detect_service = WaldoMetadataService(terrain_service=None)
         proposals = self._detect_clock_faults(detect_service, waldo_paths)
 
         if not any_pending:
@@ -137,7 +146,7 @@ class WaldoPrePassController:
 
         service = WaldoMetadataService(
             terrain_service=terrain_service,
-            extra_trigger_kml_paths=self._session_kml_candidates())
+            extra_trigger_kml_paths=kml_candidates, dem_id=dem_id)
         dialog = WaldoPrePassDialog(self.parent, service, waldo_paths)
         dialog.exec()
         result = dialog.result_data
@@ -244,6 +253,15 @@ class WaldoPrePassController:
                    dialog.declined))
         except Exception as e:
             self.logger.error(f"WaldoPrePassController: flight-log offer failed - {e}")
+
+    def _configured_dem_id(self) -> str:
+        """The DEM provider stamps are checked against (from settings)."""
+        try:
+            from core.services.terrain import TerrainService
+            return TerrainService.configured_provider_id(self.settings_service)
+        except Exception as e:
+            self.logger.warning(f"WaldoPrePassController: DEM provider lookup failed - {e}")
+            return 'none'
 
     def _session_kml_candidates(self):
         """KML files found under the results-folder scan session, if one exists.
