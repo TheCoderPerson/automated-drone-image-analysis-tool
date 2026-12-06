@@ -1,5 +1,6 @@
 import os
 import math
+import time
 from ast import literal_eval
 from datetime import datetime
 import uuid
@@ -8,6 +9,15 @@ from core.services.AOIDuplicateService import get_duplicate_of, parse_duplicate_
 from core.services.GridReviewService import GridReviewService
 from core.services.LoggerService import LoggerService
 from helpers.PathHelper import is_absolute_any_platform, canonical_path
+
+# Moving the freshly written temporary file over the results file can be
+# refused on Windows while another process holds either file open without
+# delete sharing - in practice a virus scanner looking at the file that was
+# just written. The refusal clears within moments and there is no event to
+# wait for, so the move is retried after these delays (seconds) before the
+# save falls back to writing in place. Other platforms do not have this
+# sharing rule; there a refusal is final and is not waited on.
+_REPLACE_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4) if os.name == 'nt' else ()
 
 
 class XmlService:
@@ -513,7 +523,8 @@ class XmlService:
 
         Raises:
             OSError: The file could not be written. The target is left as it
-                was before the call.
+                was before the call, unless the save had to fall back to
+                writing in place (see the two fallbacks below).
         """
         if isinstance(self.xml, ET.Element):
             mydata = ET.ElementTree(self.xml)
@@ -552,13 +563,49 @@ class XmlService:
                     os.chmod(temp_path, os.stat(target).st_mode & 0o7777)
                 except OSError:
                     pass
-            os.replace(temp_path, target)
+            moved = self._replace(temp_path, target)
         except BaseException:
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
+            self._remove_quietly(temp_path)
             raise
+
+        if not moved:
+            # The move stayed refused. Saving in place is what every earlier
+            # build did, and it beats not saving: the same refusal would
+            # otherwise come back on every review change.
+            self.logger.warning(
+                f"Could not move the saved copy over {target}; saving it in place"
+            )
+            try:
+                with open(target, "wb") as fh:
+                    mydata.write(fh)
+            finally:
+                self._remove_quietly(temp_path)
+
+    @staticmethod
+    def _replace(temp_path, target):
+        """Move *temp_path* over *target*, retrying a refusal that can pass.
+
+        Returns:
+            bool: True once moved; False if the move is still refused for
+            lack of permission after the retries. Any other error raises.
+        """
+        for delay in (*_REPLACE_RETRY_DELAYS, None):
+            try:
+                os.replace(temp_path, target)
+                return True
+            except PermissionError:
+                if delay is None:
+                    return False
+                time.sleep(delay)
+        return False
+
+    @staticmethod
+    def _remove_quietly(path):
+        """Remove a temporary file, ignoring one that is already gone or held."""
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     def get_review_metadata(self):
         """

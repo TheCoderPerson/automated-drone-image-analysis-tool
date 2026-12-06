@@ -693,6 +693,73 @@ def test_save_falls_back_to_writing_in_place_when_the_folder_refuses_new_files(s
     assert XmlService(sample_xml).get_images()[0]["hidden"] is True
 
 
+def test_save_retries_a_move_that_is_refused_for_a_moment(sample_xml, monkeypatch):
+    """Windows: a virus scanner holding the just-written temporary file makes
+    the move fail with PermissionError until it lets go."""
+    import core.services.XmlService as xml_service_module
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    real_replace = os.replace
+    attempts = []
+
+    def replace_after_two_refusals(source, destination):
+        attempts.append(source)
+        if len(attempts) <= 2:
+            raise PermissionError(13, "The process cannot access the file")
+        return real_replace(source, destination)
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", (0.05, 0.1, 0.2, 0.4))
+    monkeypatch.setattr(xml_service_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(os, "replace", replace_after_two_refusals)
+
+    service.save_xml_file(sample_xml)
+
+    assert len(attempts) == 3
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+@pytest.mark.parametrize("delays", [(), (0.05, 0.1)], ids=["no-retries", "retries-exhausted"])
+def test_save_falls_back_to_writing_in_place_when_the_move_stays_refused(sample_xml, monkeypatch, delays):
+    """A save that works the old way beats a refusal on every review change."""
+    import core.services.XmlService as xml_service_module
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    attempts = []
+
+    def always_refused(source, destination):
+        attempts.append(source)
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", delays)
+    monkeypatch.setattr(xml_service_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(os, "replace", always_refused)
+
+    service.save_xml_file(sample_xml)
+
+    assert len(attempts) == len(delays) + 1
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_move_that_fails_for_another_reason_is_not_retried(sample_xml, monkeypatch):
+    import core.services.XmlService as xml_service_module
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    attempts = []
+
+    def device_error(source, destination):
+        attempts.append(source)
+        raise OSError(5, "Input/output error")
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", (0.05, 0.1))
+    monkeypatch.setattr(os, "replace", device_error)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert len(attempts) == 1
+    assert sample_xml.read_bytes() == before
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
 def test_save_keeps_the_results_file_permissions(sample_xml):
     os.chmod(sample_xml, 0o640)
