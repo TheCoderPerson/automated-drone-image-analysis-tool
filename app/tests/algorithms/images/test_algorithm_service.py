@@ -365,6 +365,71 @@ def test_transform_aois_scales_contour_and_pixels(algorithm_service):
     assert result[0]["detected_pixels"] == [(6, 8), (10, 12)]
 
 
+@pytest.mark.parametrize('scale_factor, processing_area, original_area', [
+    (0.5, 400, 1600),
+    (0.25, 100, 1600),
+    (0.75, 900, 1600),
+])
+def test_transform_aois_scales_area_to_original_pixels(algorithm_service, scale_factor,
+                                                       processing_area, original_area):
+    """Area is a pixel count, so it grows with the square of the linear scale.
+
+    Regression: it was left at processing resolution, so a 40x40 px object
+    analyzed at 50% was reported (and filtered on in the viewer) as 400 px.
+    """
+    algorithm_service.set_scale_factor(scale_factor)
+    aois = [{"center": (10, 10), "radius": 5, "area": processing_area}]
+
+    result = algorithm_service.transform_aois_to_original_resolution(aois)
+
+    assert result[0]["area"] == original_area
+    assert isinstance(result[0]["area"], int)
+    assert aois[0]["area"] == processing_area, "the caller's AOI must not be mutated"
+
+
+def test_transform_aois_without_an_area_gains_none(algorithm_service):
+    algorithm_service.set_scale_factor(0.5)
+    result = algorithm_service.transform_aois_to_original_resolution([{"center": (10, 10), "radius": 5}])
+    assert "area" not in result[0]
+
+
+def test_reported_area_does_not_depend_on_processing_resolution(tmp_path):
+    """The same object must report the same area at 100% and at 50%.
+
+    End to end through AnalyzeService.process_file, the path a real run takes:
+    the image is downscaled, analyzed, and the AOIs are mapped back.
+    """
+    import json
+    from core.services.AnalyzeService import AnalyzeService
+    import algorithms
+
+    conf_path = os.path.join(os.path.dirname(os.path.dirname(algorithms.__file__)), 'algorithms.conf')
+    with open(conf_path, 'r', encoding='utf-8') as handle:
+        algorithm = next(a for a in json.load(handle)['algorithms'] if a['name'] == 'ColorRange')
+
+    image = np.full((200, 300, 3), 90, dtype=np.uint8)
+    image[40:80, 60:100] = (0, 0, 255)  # 40x40 = 1600 px, red in BGR
+    input_dir = tmp_path / 'in'
+    input_dir.mkdir()
+    image_path = str(input_dir / 'IMG_0001.png')
+    cv2.imwrite(image_path, image)
+    options = {'color_ranges': [{'color_range': [(200, 0, 0), (255, 40, 40)]}]}
+
+    areas = {}
+    for resolution in (1.0, 0.5):
+        output_dir = tmp_path / f'out_{resolution}'
+        output_dir.mkdir()
+        result = AnalyzeService.process_file(
+            algorithm, (255, 0, 255), 10, 0, 5, options, image_path,
+            str(input_dir), str(output_dir), None, None, False, resolution, 'IMG_0001.png')
+        assert result.error_message is None
+        assert len(result.areas_of_interest) == 1
+        areas[resolution] = result.areas_of_interest[0]['area']
+
+    assert areas[1.0] == 1600
+    assert areas[0.5] == 1600
+
+
 def test_transform_aois_preserves_non_geometric_fields(algorithm_service):
     algorithm_service.set_scale_factor(0.5)
     aois = [{"center": (10, 10), "radius": 5, "confidence": 0.9, "label": "hit"}]

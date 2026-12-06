@@ -284,7 +284,8 @@ class AlgorithmService:
             areas_of_interest: List of AOI dictionaries with coordinates at processing resolution.
 
         Returns:
-            List of AOI dictionaries with coordinates transformed to original resolution.
+            List of AOI dictionaries with coordinates and pixel area transformed to
+            original resolution.
         """
         if self.scale_factor == 1.0 or not areas_of_interest:
             return areas_of_interest
@@ -303,6 +304,15 @@ class AlgorithmService:
             # Transform radius (radius scales linearly)
             if 'radius' in transformed_aoi:
                 transformed_aoi['radius'] = int(transformed_aoi['radius'] * inverse_scale)
+
+            # Transform area. It is a pixel count, so it scales with the
+            # square of the linear factor. Left at processing resolution it
+            # under-reported every AOI (4x at 50%, 16x at 25%), in different
+            # units from the min/max area the operator entered - those are
+            # original-resolution pixels, scaled down by the caller before
+            # filtering - and from the area the viewer shows and filters on.
+            if transformed_aoi.get('area') is not None:
+                transformed_aoi['area'] = int(round(transformed_aoi['area'] * inverse_scale * inverse_scale))
 
             # Transform contour points
             if 'contour' in transformed_aoi and transformed_aoi['contour']:
