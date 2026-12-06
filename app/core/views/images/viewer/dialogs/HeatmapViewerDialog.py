@@ -113,7 +113,9 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         infoLabel = QLabel(self.tr(
             "Hot zones (colored) show high-density detection areas. "
             "Gray zones are below the threshold. "
-            "Adjust the threshold to control what counts as a hot zone."
+            "The percentile ranks AOIs by how crowded their surroundings are: "
+            "at 75%, the most crowded quarter of AOIs are in hot zones. "
+            "An AOI with no other detection nearby is never in a hot zone."
         ))
         infoLabel.setWordWrap(True)
         infoLabel.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
@@ -140,8 +142,7 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         """Handle grid resolution preset changes. Recomputes the heatmap."""
         self.gridSize = gridSize
         # Recompute with new grid size using the stored images
-        if hasattr(self.heatmapService, '_lastImages') and self.heatmapService._lastImages is not None:
-            self.heatmapService.compute_heatmap(self.heatmapService._lastImages, gridSize=gridSize)
+        self.heatmapService.set_grid_size(gridSize)
         self._renderHeatmap()
 
     def _renderHeatmap(self):
@@ -179,9 +180,12 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         gradient = np.tile(gradient.reshape(-1, 1), (1, barWidth))
         colorBar = cv2.applyColorMap(gradient, cv2.COLORMAP_JET)
 
-        # Apply threshold mask to color bar too
-        if self.threshold > 0:
-            thresholdRow = int(barHeight * (1.0 - self.threshold / 100.0))
+        # Apply threshold mask to color bar too. The percentile ranks AOIs,
+        # so the cut-off's place on the density scale comes from the service
+        # rather than from the slider position.
+        thresholdFraction = stats.get('thresholdFraction')
+        if thresholdFraction is not None and thresholdFraction > 0:
+            thresholdRow = min(barHeight - 1, max(0, int(barHeight * (1.0 - thresholdFraction))))
             dimColor = np.array([40, 40, 40], dtype=np.uint8)
             colorBar[thresholdRow:] = dimColor
             # Draw threshold line
@@ -221,9 +225,12 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         # Update stats
         plottedAois = stats['totalAois'] - stats['skippedAois']
         self.statsLabel.setText(
-            f"Images: {stats['totalImages']}  |  "
-            f"AOIs: {plottedAois}/{stats['totalAois']}  |  "
-            f"Grid: {stats['gridSize']}x{stats['gridSize']}"
+            self.tr("Images: {images}  |  AOIs: {plotted}/{total}  |  Grid: {grid}x{grid}").format(
+                images=stats['totalImages'],
+                plotted=plottedAois,
+                total=stats['totalAois'],
+                grid=stats['gridSize']
+            )
         )
 
     def get_threshold(self):

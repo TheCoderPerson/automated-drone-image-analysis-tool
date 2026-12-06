@@ -71,6 +71,19 @@ class GalleryController:
         # Heatmap service for spatial density filtering
         self.heatmap_service = HeatmapService()
 
+        # AOIs in the dataset before filtering (the "of Y" in the header).
+        self.total_aoi_count = 0
+
+        # The gallery list is rebuilt only while the gallery is on screen.
+        # A filter, sort or data change made in single-image mode sets this
+        # instead, and the rebuild happens when the gallery is next shown.
+        self._reload_pending = True
+
+        # Whether the model's thumbnail/colour caches still describe the AOI
+        # lists. They are keyed by (image index, AOI index): filter and sort
+        # changes leave them valid, creating or deleting an AOI does not.
+        self._caches_valid = False
+
         # Cache for AOIService instances per image
         self._aoi_service_cache = {}
 
@@ -127,13 +140,21 @@ class GalleryController:
 
             # Collect all AOIs from all images
             all_aois = self._collect_all_aois()
+            self.total_aoi_count = len(all_aois)
+            self._reload_pending = False
             # self.logger.debug(f"Collected {len(all_aois)} AOIs")
 
-            # Compute heatmap grid for spatial filtering
-            self.heatmap_service.compute_heatmap(self.parent.images)
+            # Make sure the density grid exists for spatial filtering. It is
+            # recomputed only when missing (first load, or after an AOI was
+            # created/deleted), which also keeps a grid resolution chosen in
+            # the heatmap viewer.
+            self.ensure_heatmap()
 
-            # Set items without triggering color calculation
-            self.model.set_aoi_items(all_aois, skip_color_calc=True)
+            # Set items without triggering color calculation. Thumbnails and
+            # colours already worked out are kept across filter/sort reloads.
+            self.model.set_aoi_items(all_aois, skip_color_calc=True,
+                                     preserve_color_cache=self._caches_valid)
+            self._caches_valid = True
             # self.logger.debug("Set AOI items in model")
 
             # Start color calculation in background with loading overlay
@@ -144,6 +165,64 @@ class GalleryController:
             # Hide overlay on error
             if hasattr(self.parent, 'hide_gallery_loading_overlay'):
                 self.parent.hide_gallery_loading_overlay()
+
+    def request_reload(self):
+        """Rebuild the gallery list now if it is on screen, otherwise later.
+
+        Rebuilding walks every AOI of every image and shows the loading
+        overlay; doing that for each filter or sort change made while the
+        reviewer is looking at a single image is wasted work they have to
+        wait through. The deferred rebuild runs in ``toggle_gallery_mode``.
+        """
+        if getattr(self.parent, 'gallery_mode', False):
+            self.load_all_aois()
+        else:
+            self._reload_pending = True
+
+    def invalidate_data(self):
+        """Discard everything derived from the AOI lists, then rebuild.
+
+        Call after an AOI is created or deleted: AOI indices have shifted, so
+        cached thumbnails and colours would be shown against the wrong AOIs,
+        and the density grid no longer matches the detections.
+        """
+        self._caches_valid = False
+        self.heatmap_service.invalidate()
+        self.request_reload()
+
+    def ensure_heatmap(self):
+        """Compute the AOI density grid if there is no current one.
+
+        Returns:
+            bool: True if a grid is available afterwards.
+        """
+        if self.heatmap_service.is_valid():
+            return True
+        images = getattr(self.parent, 'images', None)
+        if not images:
+            return False
+        try:
+            self.heatmap_service.compute_heatmap(images)
+        except Exception as e:
+            self.logger.error(f"Error computing AOI density heatmap for {len(images)} image(s): {e}")
+            return False
+        return self.heatmap_service.is_valid()
+
+    def _is_thermal_dataset(self):
+        """Whether the open results are thermal (no meaningful AOI colour)."""
+        return getattr(self.parent, 'is_thermal', False) is True
+
+    def _color_filter_applies(self):
+        """Whether the colour filter should be evaluated at all.
+
+        Thermal AOIs are described by temperature, not colour, and the
+        single-image view never had a hue for them, so the colour filter is
+        ignored on thermal results in both views rather than hiding every AOI
+        in one view and filtering by false-colour palette in the other.
+        """
+        return (self.filter_color_hue is not None and
+                self.filter_color_range is not None and
+                not self._is_thermal_dataset())
 
     def _start_color_calculation_with_progress(self, all_aois):
         """
@@ -268,9 +347,9 @@ class GalleryController:
             # Update model with filtered results (skip color calc and preserve color cache)
             self.model.set_aoi_items(filtered_aois, skip_color_calc=True, preserve_color_cache=True)
 
-            # Update count label in UI
+            # Update count label in UI ("X of Y" when a filter hides some)
             if self.ui_component:
-                self.ui_component._update_count_label(len(filtered_aois))
+                self.ui_component._update_count_label(len(filtered_aois), self.total_aoi_count)
 
                 # Ensure thumbnails are loaded for the filtered results
                 # The modelReset signal will trigger _on_model_changed which loads thumbnails
@@ -384,6 +463,8 @@ class GalleryController:
             Filtered list of tuples
         """
         filtered = []
+        color_filter_applies = self._color_filter_applies()
+        heatmap_ready = self.filter_heatmap_mode != 'off' and self.ensure_heatmap()
 
         for img_idx, aoi_idx, aoi in aoi_items:
             # Apply flag filter
@@ -404,7 +485,7 @@ class GalleryController:
                     continue
 
             # Apply color filter
-            if self.filter_color_hue is not None and self.filter_color_range is not None:
+            if color_filter_applies:
                 hue = self._get_aoi_hue(img_idx, aoi_idx)
                 if self.filter_color_mode == 'exclude':
                     # Exclude mode: remove AOIs that match the color, keep the rest
@@ -442,7 +523,7 @@ class GalleryController:
                     continue
 
             # Apply heatmap density filter
-            if self.filter_heatmap_mode != 'off' and self.heatmap_service.is_valid():
+            if heatmap_ready:
                 image = self.parent.images[img_idx] if self.parent and hasattr(self.parent, 'images') else None
                 if image:
                     imgWidth = image.get('width')
@@ -489,15 +570,18 @@ class GalleryController:
             aoi_idx: AOI index within the image
 
         Returns:
-            Hue value (0-360) or None
+            Hue value (0-360), or None when the AOI has no usable hue: no
+            colour data, a thermal dataset, or a grey/white/black AOI (whose
+            stored hue is a meaningless 0 that would otherwise match red).
         """
         try:
+            if self._is_thermal_dataset():
+                return None
+
             # Try to get from model's cached color info (fastest - already in memory)
             cache_key = (img_idx, aoi_idx)
             if hasattr(self.model, '_color_info_cache') and cache_key in self.model._color_info_cache:
-                color_info = self.model._color_info_cache[cache_key]
-                if color_info and 'hue_degrees' in color_info:
-                    return color_info['hue_degrees']
+                return AOIService.matching_hue(self.model._color_info_cache[cache_key])
 
             # Not found in cache - this shouldn't happen if pre-calculation worked
             # but return None rather than trying to calculate on-demand during filtering
@@ -570,7 +654,7 @@ class GalleryController:
         """
         self.sort_method = method
         self.sort_color_hue = color_hue
-        self.load_all_aois()  # Reload with new sort
+        self.request_reload()  # Reload with new sort (deferred while the gallery is hidden)
 
     def set_filters(self, filters):
         """
@@ -602,7 +686,7 @@ class GalleryController:
         self.filter_mask_path = filters.get('mask_filter_path')
         self.filter_mask_mode = filters.get('mask_filter_mode', 'include')
 
-        self.load_all_aois()  # Reload with new filters
+        self.request_reload()  # Reload with new filters (deferred while the gallery is hidden)
 
     def sync_filters_from_aoi_controller(self):
         """
@@ -797,8 +881,8 @@ class GalleryController:
             self.logger.error(traceback.format_exc())
 
     def refresh_gallery(self):
-        """Refresh the gallery display."""
-        self.load_all_aois()
+        """Refresh the gallery display (deferred while the gallery is hidden)."""
+        self.request_reload()
         if self.ui_component:
             self.ui_component.refresh_gallery()
 
@@ -1399,35 +1483,15 @@ class GalleryController:
                 if self.ui_component and self.ui_component.gallery_view:
                     self.ui_component.gallery_view.setFocus()
 
-                # Only sync if filters have changed
-                if hasattr(self.parent, '_last_filter_sync'):
-                    # Check if filters have changed since last sync
-                    current_filters = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
-                    if current_filters != self.parent._last_filter_sync:
-                        self.sync_filters_from_aoi_controller()
-                        self.load_all_aois()
-                        self.parent._last_filter_sync = current_filters
-                else:
-                    # First time - do sync
+                # Rebuild the list only if something changed while the
+                # gallery was hidden (or it has never been built). Every
+                # filter, sort and AOI-data change raises _reload_pending, so
+                # no filter is missed the way a hand-kept comparison of some
+                # of the settings missed comment, temperature, density and
+                # mask filters.
+                if self._reload_pending:
                     self.sync_filters_from_aoi_controller()
                     self.load_all_aois()
-                    self.parent._last_filter_sync = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
 
                 # Ensure thumbnail loading is triggered after everything is set up
                 # The model signals are already connected in set_model, so just trigger if model has data

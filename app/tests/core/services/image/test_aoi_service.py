@@ -712,3 +712,79 @@ def test_terrain_agl_equals_reported_on_flat_terrain():
     assert res is not None
     # reported 61, RTK-implied 66; both within a few metres of reported on flat ground
     assert abs(res.effective_agl_m - 61.0) < 6.0
+
+
+# ---------------------------------------------------------------------------
+# matching_hue: colorless AOIs must not be matched as red
+# ---------------------------------------------------------------------------
+
+def test_matching_hue_returns_stored_hue_for_colored_aoi():
+    assert AOIService.matching_hue({'hue_degrees': 220, 'avg_rgb': (10, 60, 200)}) == 220
+
+
+@pytest.mark.parametrize("avg_rgb", [(128, 128, 128), (255, 255, 255), (0, 0, 0), (200, 203, 198)])
+def test_matching_hue_is_none_for_gray_white_black(avg_rgb):
+    """Gray/white/black convert to hue 0, the hue of red; they have no hue."""
+    assert AOIService.matching_hue({'hue_degrees': 0, 'avg_rgb': avg_rgb}) is None
+
+
+def test_matching_hue_keeps_true_red():
+    assert AOIService.matching_hue({'hue_degrees': 0, 'avg_rgb': (200, 20, 20)}) == 0
+
+
+def test_matching_hue_without_avg_rgb_uses_hue_as_before():
+    """Result files written before avg_rgb was stored keep their behavior."""
+    assert AOIService.matching_hue({'hue_degrees': 0}) == 0
+    assert AOIService.matching_hue({'rgb': (255, 0, 0), 'hex': '#ff0000', 'hue_degrees': 12.0}) == 12.0
+
+
+@pytest.mark.parametrize("color_info", [None, {}, {'rgb': (1, 2, 3)}])
+def test_matching_hue_is_none_without_color_data(color_info):
+    assert AOIService.matching_hue(color_info) is None
+
+
+def test_matching_hue_tolerates_malformed_avg_rgb():
+    assert AOIService.matching_hue({'hue_degrees': 40, 'avg_rgb': 'not-a-color'}) == 40
+    assert AOIService.matching_hue({'hue_degrees': 40, 'avg_rgb': (1, 2)}) == 40
+
+
+def test_representative_color_of_gray_patch_has_no_matching_hue(sample_image_data):
+    """End to end: a gray AOI computed from pixels is not treated as red."""
+    gray = np.full((200, 200, 3), 128, dtype=np.uint8)
+    with patch('core.services.image.AOIService.ImageService'):
+        service = AOIService(sample_image_data, img_array=gray)
+    service.image_service = MagicMock(img_array=gray)
+
+    result = service.get_aoi_representative_color({'center': (100, 100), 'radius': 5})
+
+    assert result['hue_degrees'] == 0
+    assert result['avg_rgb'] == (128, 128, 128)
+    assert AOIService.matching_hue(result) is None
+
+
+def test_representative_color_of_red_patch_matches_red(sample_image_data):
+    red = np.zeros((200, 200, 3), dtype=np.uint8)
+    red[:, :] = [220, 10, 10]
+    with patch('core.services.image.AOIService.ImageService'):
+        service = AOIService(sample_image_data, img_array=red)
+    service.image_service = MagicMock(img_array=red)
+
+    result = service.get_aoi_representative_color({'center': (100, 100), 'radius': 5})
+
+    assert AOIService.matching_hue(result) == 0
+
+
+def test_cached_color_carries_avg_rgb_through(sample_image_data):
+    """The stored average color reaches matching_hue via the cached path."""
+    with patch('core.services.image.AOIService.ImageService'):
+        service = AOIService(sample_image_data)
+
+    aoi = {
+        'center': (100, 100),
+        'radius': 20,
+        'color_info': {'rgb': [255, 0, 0], 'hex': '#ff0000', 'hue_degrees': 0.0, 'avg_rgb': [90, 90, 90]},
+    }
+    result = service.get_cached_or_representative_color(aoi)
+
+    assert result['avg_rgb'] == (90, 90, 90)
+    assert AOIService.matching_hue(result) is None

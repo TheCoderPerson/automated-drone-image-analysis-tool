@@ -244,6 +244,8 @@ class BackfillCacheService(QObject):
                             'hex': color_result['hex'],
                             'hue_degrees': color_result['hue_degrees']
                         }
+                        if color_result.get('avg_rgb') is not None:
+                            color_info['avg_rgb'] = tuple(color_result['avg_rgb'])
                         # Store in memory cache
                         color_service.save_color_info(image_path, aoi, color_info)
                         # Track for XML update
@@ -308,6 +310,8 @@ class BackfillCacheService(QObject):
                             aoi_xml.set('color_rgb', str(color_info['rgb']))
                             aoi_xml.set('color_hex', str(color_info['hex']))
                             aoi_xml.set('color_hue', str(color_info['hue_degrees']))
+                            if color_info.get('avg_rgb') is not None:
+                                aoi_xml.set('color_avg_rgb', str(tuple(int(c) for c in color_info['avg_rgb'])))
 
             # Save updated XML
             xml_service.save_xml_file(xml_service.xml_path)

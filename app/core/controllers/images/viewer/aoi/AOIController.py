@@ -50,6 +50,9 @@ class AOIController(TranslationMixin):
 
         # AOI state
         self.selected_aoi_index = -1
+        # Image the selection was made on: an AOI index means nothing on any
+        # other image, so the selection is dropped when a different one loads.
+        self._selection_image_index = None
         self.flagged_aois = {}
         self.filter_flagged_only = False
 
@@ -77,6 +80,10 @@ class AOIController(TranslationMixin):
         # Index mapping from original AOI index to visible container index
         # This is rebuilt when thumbnails are loaded (after sorting and filtering)
         self.aoi_index_to_visible_index = {}
+
+        # The filter button's own tooltip, captured the first time an
+        # "active" tooltip replaces it so it can be put back.
+        self._filter_button_default_tooltip = None
 
         # Cache for AOIService to avoid recreating for same image
         self._cached_aoi_service = None
@@ -127,6 +134,12 @@ class AOIController(TranslationMixin):
     def initialize_from_xml(self, images):
         """Load flagged AOI information from XML data.
 
+        ``flagged_aois`` is an index of each AOI's own ``flagged`` value, keyed
+        by position in ``images``. It MUST be rebuilt whenever those positions
+        change -- the viewer does so after dropping images whose file is
+        missing -- or every flag after the change lands on the wrong image in
+        the flagged-only filter and in the PDF/KML/CalTopo exports.
+
         Args:
             images: List of image data dictionaries
         """
@@ -141,6 +154,67 @@ class AOIController(TranslationMixin):
                             if img_idx not in self.flagged_aois:
                                 self.flagged_aois[img_idx] = set()
                             self.flagged_aois[img_idx].add(aoi_idx)
+
+    def _rebuild_flagged_for_image(self, image_index):
+        """Rebuild one image's flagged-index set from its AOIs' own flags.
+
+        Used after the AOI list of an image changes shape (an AOI deleted),
+        which shifts every later index.
+
+        Args:
+            image_index (int): Index of the image whose AOIs changed.
+        """
+        images = getattr(self.parent, 'images', None) or []
+        if not (0 <= image_index < len(images)):
+            self.flagged_aois.pop(image_index, None)
+            return
+        flagged = {
+            aoi_idx
+            for aoi_idx, aoi in enumerate(images[image_index].get('areas_of_interest', []))
+            if aoi.get('flagged', False)
+        }
+        if flagged:
+            self.flagged_aois[image_index] = flagged
+        else:
+            self.flagged_aois.pop(image_index, None)
+
+    @staticmethod
+    def is_user_created_aoi(aoi):
+        """Whether an AOI was drawn by the reviewer rather than detected.
+
+        Only reviewer-drawn AOIs may be deleted. The ``user_created`` flag
+        settles it for anything drawn since the flag was introduced. AOIs
+        drawn before that carry no flag, so they are recognised by having
+        none of the data analysis attaches to a detection.
+
+        Absence of ``detected_pixels`` alone is not evidence: the result file
+        only stores the pixel list for detections of 100 pixels or fewer, so
+        every larger detection loses it on reload and used to be offered for
+        deletion.
+
+        Args:
+            aoi (dict): AOI dictionary.
+
+        Returns:
+            bool: True if the AOI is reviewer-drawn.
+        """
+        if aoi.get('user_created', False):
+            return True
+        analysis_keys = ('detected_pixels', 'contour', 'color_info', 'confidence', 'temperature')
+        return not any(aoi.get(key) is not None for key in analysis_keys)
+
+    def on_image_loading(self, image_index):
+        """Drop the AOI selection when a different image is about to load.
+
+        Reloading the same image (after creating or deleting an AOI, say)
+        keeps the selection.
+
+        Args:
+            image_index (int): Index of the image being loaded.
+        """
+        if image_index != self._selection_image_index:
+            self.selected_aoi_index = -1
+            self._selection_image_index = image_index
 
     def calculate_aoi_average_info(self, area_of_interest, is_thermal, temperature_data, temperature_unit):
         """Calculate average color or temperature for an AOI.
@@ -307,6 +381,7 @@ class AOIController(TranslationMixin):
         """
         # Set new selection (business logic)
         self.selected_aoi_index = aoi_index
+        self._selection_image_index = getattr(self.parent, 'current_image', None)
 
         # Delegate UI updates to UI component
         if self.ui_component:
@@ -478,6 +553,7 @@ class AOIController(TranslationMixin):
 
         # Check each AOI geometrically to see if cursor is within it
         # We check ALL AOIs regardless of filtering to detect if cursor is over a filtered-out AOI
+        hidden_hit = -1
         for aoi_index, aoi in enumerate(areas_of_interest):
             # Get AOI center and radius
             center = aoi['center']
@@ -490,8 +566,15 @@ class AOIController(TranslationMixin):
                 # Found an AOI at cursor position
                 # Look up visible index from mapping (built when thumbnails were loaded)
                 visible_index = self.aoi_index_to_visible_index.get(aoi_index, -1)
-                return (aoi_index, visible_index)
+                if visible_index >= 0:
+                    return (aoi_index, visible_index)
+                # Filtered out. AOIs overlap, so keep looking: a visible one
+                # under the same cursor must win over a hidden one.
+                if hidden_hit < 0:
+                    hidden_hit = aoi_index
 
+        if hidden_hit >= 0:
+            return (hidden_hit, -1)
         return (-1, -1)
 
     def save_flagged_aoi_to_xml(self, image_index, aoi_index, is_flagged):
@@ -511,17 +594,37 @@ class AOIController(TranslationMixin):
                 # Update the XML element if it exists
                 if 'xml' in aoi and aoi['xml'] is not None:
                     aoi['xml'].set('flagged', str(is_flagged))
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            # Use the xml_service save method
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
-                    else:
-                        pass
-                else:
-                    pass
+                    self._save_results_file(f"flag for AOI {aoi_index} of image {image_index}")
+
+    def _save_results_file(self, what):
+        """Write the results XML, reporting a failure instead of hiding it.
+
+        A flag or comment that silently fails to save (read-only media, a
+        dropped network share) is gone the next time the results are opened,
+        with nothing having told the reviewer.
+
+        Args:
+            what (str): What was being saved, for the log entry.
+
+        Returns:
+            bool: True if the file was saved (or there is no file to save to).
+        """
+        xml_service = getattr(self.parent, 'xml_service', None)
+        if not xml_service:
+            return True
+        xml_path = getattr(self.parent, 'xml_path', None)
+        try:
+            xml_service.save_xml_file(xml_path)
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to save {what} to results file {xml_path}: {e}")
+            status_controller = getattr(self.parent, 'status_controller', None)
+            if status_controller is not None and hasattr(status_controller, 'show_toast'):
+                status_controller.show_toast(
+                    self.tr("Could not save to the results file. The change will be lost when the viewer closes."),
+                    6000, color="#F44336"
+                )
+            return False
 
     def save_aoi_comment_to_xml(self, image_index, aoi_index, comment):
         """Save a user comment for an AOI to XML.
@@ -546,12 +649,7 @@ class AOIController(TranslationMixin):
                         if 'user_comment' in aoi['xml'].attrib:
                             del aoi['xml'].attrib['user_comment']
 
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
+                    self._save_results_file(f"comment for AOI {aoi_index} of image {image_index}")
 
     def set_aoi_flags_bulk(self, items, flagged):
         """Set the flag state on multiple AOIs with a single XML save.
@@ -631,20 +729,21 @@ class AOIController(TranslationMixin):
 
     def _save_xml_and_refresh_bulk(self, touched_images):
         """Persist bulk AOI edits with one XML save and refresh affected displays."""
-        if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-            try:
-                self.parent.xml_service.save_xml_file(self.parent.xml_path)
-            except Exception:
-                pass
+        self._save_results_file(f"bulk AOI edits on {len(touched_images)} image(s)")
 
         if getattr(self.parent, 'current_image', None) in touched_images and self.ui_component:
             self.ui_component.refresh_aoi_display()
 
-        if hasattr(self.parent, 'gallery_controller') and self.parent.gallery_controller:
+        self._refresh_gallery()
+
+    def _refresh_gallery(self):
+        """Ask the gallery to pick up changed AOI data (flags, comments)."""
+        gallery_controller = getattr(self.parent, 'gallery_controller', None)
+        if gallery_controller:
             try:
-                self.parent.gallery_controller.refresh_gallery()
-            except Exception:
-                pass
+                gallery_controller.refresh_gallery()
+            except Exception as e:
+                self.logger.error(f"Error refreshing gallery after AOI edit: {e}")
 
     def edit_aoi_comment(self, aoi_index, image_idx=None):
         """Open dialog to edit the comment for an AOI.
@@ -687,11 +786,7 @@ class AOIController(TranslationMixin):
 
             # Refresh the gallery view if it exists so the comment icon
             # state updates immediately.
-            if hasattr(self.parent, 'gallery_controller') and self.parent.gallery_controller:
-                try:
-                    self.parent.gallery_controller.refresh_gallery()
-                except Exception:
-                    pass
+            self._refresh_gallery()
 
             # Show confirmation toast
             if hasattr(self.parent, 'status_controller'):
@@ -735,6 +830,11 @@ class AOIController(TranslationMixin):
         # Refresh the AOI display to show/hide flag icon (UI component handles this)
         if self.ui_component:
             self.ui_component.refresh_aoi_display()
+
+        # The gallery's flagged-only filter decides membership from this flag,
+        # so its list is out of date now (rebuilt when the gallery is shown).
+        if self.filter_flagged_only:
+            self._refresh_gallery()
 
         # Update GPS map if it's open to reflect flagged status change
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller.map_dialog:
@@ -1129,11 +1229,13 @@ class AOIController(TranslationMixin):
             aoi: AOI dictionary
 
         Returns:
-            int: Hue value (0-360) or None if cannot be calculated
+            int: Hue value (0-360), or None when the AOI has no usable hue:
+                a thermal dataset, no colour data, or a grey/white/black AOI
+                (whose stored hue is a meaningless 0 that would match red).
         """
         try:
             # Only works for non-thermal images
-            if self.parent.is_thermal:
+            if self._is_thermal_dataset():
                 return None
 
             # Use cached AOIService for current image
@@ -1145,13 +1247,64 @@ class AOIController(TranslationMixin):
             # shown on the AOI swatch (see get_cached_or_representative_color).
             color_result = aoi_service.get_cached_or_representative_color(aoi)
 
-            if color_result:
-                return color_result['hue_degrees']
-
-            return None
+            return AOIService.matching_hue(color_result)
         except Exception as e:
             self.logger.error(f"Error getting AOI hue: {e}")
             return None
+
+    def _is_thermal_dataset(self):
+        """Whether the open results are thermal (no meaningful AOI colour)."""
+        return bool(getattr(self.parent, 'is_thermal', False))
+
+    def _color_filter_applies(self):
+        """Whether the colour filter should be evaluated at all.
+
+        Thermal AOIs are described by temperature, not colour, and have no
+        hue here, so an include-mode colour filter used to hide every AOI in
+        this view while the gallery went on filtering by false-colour
+        palette. Both views now ignore the colour filter on thermal results
+        (and the filter dialog does not offer it).
+        """
+        return (self.filter_color_hue is not None and
+                self.filter_color_range is not None and
+                not self._is_thermal_dataset())
+
+    def has_active_filters(self):
+        """Whether any filter is set that can hide AOIs.
+
+        Returns:
+            bool: True if at least one filter is in effect.
+        """
+        return bool(
+            self.filter_flagged_only
+            or self._color_filter_applies()
+            or self.filter_area_min is not None
+            or self.filter_area_max is not None
+            or self.filter_comment_pattern is not None
+            or self.filter_temperature_min is not None
+            or self.filter_temperature_max is not None
+            or self.filter_heatmap_mode != 'off'
+            or self.filter_mask_path is not None
+        )
+
+    def _heatmap_service_for_filtering(self):
+        """Return the density heatmap service, computed and ready, or None.
+
+        The grid used to exist only once the gallery had been opened (or the
+        filter dialog had happened to build it), so a density filter could do
+        nothing in the single-image view. It is built here on demand.
+        """
+        gallery_controller = getattr(self.parent, 'gallery_controller', None)
+        if gallery_controller is None:
+            return None
+        ensure = getattr(gallery_controller, 'ensure_heatmap', None)
+        if callable(ensure):
+            if ensure() is not True:
+                return None
+        heatmap_service = getattr(gallery_controller, 'heatmap_service', None)
+        if heatmap_service is None or not heatmap_service.is_valid():
+            return None
+        return heatmap_service
 
     def sort_aois_with_indices(self, areas_of_interest):
         """Sort AOIs based on current sort method, preserving original indices.
@@ -1245,6 +1398,8 @@ class AOIController(TranslationMixin):
         """
         filtered = []
         flagged_set = self.flagged_aois.get(img_idx, set())
+        color_filter_applies = self._color_filter_applies()
+        heatmap_service = self._heatmap_service_for_filtering() if self.filter_heatmap_mode != 'off' else None
 
         for original_idx, aoi in aois_with_indices:
             # Apply flag filter
@@ -1252,7 +1407,7 @@ class AOIController(TranslationMixin):
                 continue
 
             # Apply color filter
-            if self.filter_color_hue is not None and self.filter_color_range is not None:
+            if color_filter_applies:
                 hue = self.get_aoi_hue(aoi)
                 if self.filter_color_mode == 'exclude':
                     # Exclude mode: remove AOIs that match the color, keep the rest
@@ -1299,22 +1454,20 @@ class AOIController(TranslationMixin):
                     continue
 
             # Apply heatmap density filter
-            if self.filter_heatmap_mode != 'off' and hasattr(self.parent, 'gallery_controller'):
-                hs = self.parent.gallery_controller.heatmap_service
-                if hs.is_valid():
-                    image = self.parent.images[img_idx] if hasattr(self.parent, 'images') else None
-                    if image:
-                        imgWidth = image.get('width')
-                        imgHeight = image.get('height')
-                        if imgWidth and imgHeight:
-                            inHotZone = hs.is_in_hot_zone(
-                                aoi.get('center', (0, 0)), imgWidth, imgHeight,
-                                self.filter_heatmap_threshold
-                            )
-                            if self.filter_heatmap_mode == 'filter' and inHotZone:
-                                continue
-                            if self.filter_heatmap_mode == 'display' and not inHotZone:
-                                continue
+            if heatmap_service is not None:
+                image = self.parent.images[img_idx] if hasattr(self.parent, 'images') else None
+                if image:
+                    imgWidth = image.get('width')
+                    imgHeight = image.get('height')
+                    if imgWidth and imgHeight:
+                        inHotZone = heatmap_service.is_in_hot_zone(
+                            aoi.get('center', (0, 0)), imgWidth, imgHeight,
+                            self.filter_heatmap_threshold
+                        )
+                        if self.filter_heatmap_mode == 'filter' and inHotZone:
+                            continue
+                        if self.filter_heatmap_mode == 'display' and not inHotZone:
+                            continue
 
             # Apply image mask filter
             if self.filter_mask_path is not None:
@@ -1433,12 +1586,35 @@ class AOIController(TranslationMixin):
         self.filter_mask_path = new_mask_path
         self.filter_mask_mode = filters.get('mask_filter_mode', 'include')
 
+        # Show on the filter button that AOIs may be hidden
+        self._update_filter_indicator()
+
         # Refresh AOI display
         self.refresh_aoi_display()
 
         # Always sync to gallery (it's kept alive)
         if hasattr(self.parent, 'gallery_controller'):
             self.parent.gallery_controller.set_filters(filters)
+
+    def _update_filter_indicator(self):
+        """Mark the filter button while any filter is in effect.
+
+        Without it nothing on screen said a filter was on: an image showing
+        "0 Areas of Interest" looked the same as an image with none.
+        """
+        style_controller = getattr(self.parent, 'ui_style_controller', None)
+        if style_controller is not None and hasattr(style_controller, 'update_filter_button_style'):
+            style_controller.update_filter_button_style()
+
+        button = getattr(self.parent, 'filterButton', None)
+        if button is None:
+            return
+        if self._filter_button_default_tooltip is None:
+            self._filter_button_default_tooltip = button.toolTip()
+        if self.has_active_filters():
+            button.setToolTip(self.tr("Filters are active: some AOIs may be hidden. Click to change or clear them."))
+        else:
+            button.setToolTip(self._filter_button_default_tooltip)
 
     def refresh_aoi_display(self):
         """Refresh the AOI display with current sort/filter settings (delegated to UI component)."""
@@ -1676,15 +1852,11 @@ class AOIController(TranslationMixin):
         is_thermal = getattr(self.parent, 'is_thermal', False)
 
         # Get heatmap service and availability from gallery controller
-        heatmap_service = None
-        heatmap_available = False
-        if hasattr(self.parent, 'gallery_controller'):
-            gc = self.parent.gallery_controller
-            heatmap_service = gc.heatmap_service
-            # Ensure heatmap is computed even if gallery mode hasn't been entered yet
-            if not heatmap_service.is_valid() and self.parent.images:
-                heatmap_service.compute_heatmap(self.parent.images)
-            heatmap_available = heatmap_service.has_data()
+        heatmap_service = self._heatmap_service_for_filtering()
+        heatmap_available = heatmap_service is not None and heatmap_service.has_data()
+        # The heatmap viewer, reached from the dialog, changes the shared
+        # service's grid resolution as soon as one is picked.
+        previous_grid_size = heatmap_service.get_grid_size() if heatmap_service is not None else None
 
         dialog = AOIFilterDialog(self.parent, current_filters, temperature_unit, is_thermal,
                                  heatmap_available=heatmap_available, heatmap_service=heatmap_service)
@@ -1692,6 +1864,10 @@ class AOIController(TranslationMixin):
             # User clicked Apply
             filters = dialog.get_filters()
             self.set_filters(filters)
+        elif heatmap_service is not None and heatmap_service.get_grid_size() != previous_grid_size:
+            # Cancelled: put the resolution back, or the lists on screen would
+            # no longer match what the density filter computes on next refresh.
+            heatmap_service.set_grid_size(previous_grid_size)
 
     def _next_aoi_number(self):
         """Return the next unused run-wide AOI number.
@@ -1783,11 +1959,11 @@ class AOIController(TranslationMixin):
                 new_aoi['xml'] = aoi_xml
 
                 # Save XML file
-                if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                    try:
-                        self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                    except Exception as e:
-                        self.logger.error(f"Failed to save XML: {e}")
+                self._save_results_file(f"new AOI {new_aoi['number']} on image {self.parent.current_image}")
+
+            # The gallery list, its caches and the density grid were built
+            # without this AOI.
+            self._notify_aoi_structure_changed()
 
             # Show success message with hue information
             hue_degrees = int(h * 360)
@@ -1804,6 +1980,20 @@ class AOIController(TranslationMixin):
         except Exception as e:
             self.logger.error(f"Error creating AOI from circle: {e}")
             self.logger.error(traceback.format_exc())
+
+    def _notify_aoi_structure_changed(self):
+        """Tell the gallery that an AOI was added or removed.
+
+        AOI indices have shifted, so everything keyed by them (the gallery
+        list, cached thumbnails and colours) and the density heatmap is stale.
+        """
+        gallery_controller = getattr(self.parent, 'gallery_controller', None)
+        if gallery_controller is None:
+            return
+        try:
+            gallery_controller.invalidate_data()
+        except Exception as e:
+            self.logger.error(f"Error refreshing gallery data after AOI change: {e}")
 
     def enter_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
@@ -1860,10 +2050,7 @@ class AOIController(TranslationMixin):
             aoi = image['areas_of_interest'][aoi_index]
 
             # Only allow deletion of user-created AOIs
-            # Check if it's user-created (has user_created flag) or doesn't have detected_pixels
-            is_user_created = aoi.get('user_created', False) or 'detected_pixels' not in aoi
-
-            if not is_user_created:
+            if not self.is_user_created_aoi(aoi):
                 QMessageBox.warning(
                     self.parent,
                     self.tr("Cannot Delete AOI"),
@@ -1896,23 +2083,15 @@ class AOIController(TranslationMixin):
                 if image_xml is not None:
                     image_xml.remove(xml_element)
 
-            # Remove from flagged_aois if it's flagged
-            img_idx = self.parent.current_image
-            if img_idx in self.flagged_aois:
-                flagged_set = self.flagged_aois[img_idx]
-                if aoi_index in flagged_set:
-                    flagged_set.remove(aoi_index)
-                    # Decrement indices of all flagged AOIs after the deleted one
-                    new_flagged_set = set()
-                    for idx in flagged_set:
-                        if idx > aoi_index:
-                            new_flagged_set.add(idx - 1)
-                        else:
-                            new_flagged_set.add(idx)
-                    self.flagged_aois[img_idx] = new_flagged_set
-
             # Remove the AOI from the list
+            img_idx = self.parent.current_image
             image['areas_of_interest'].pop(aoi_index)
+
+            # Every later AOI just moved down one index, so the flagged index
+            # is rebuilt from the AOIs' own flags. (It used to be shifted only
+            # when the deleted AOI was itself flagged; deleting an unflagged
+            # AOI left every later flag pointing one AOI too far.)
+            self._rebuild_flagged_for_image(img_idx)
 
             # Clear selection if the deleted AOI was selected
             if self.selected_aoi_index == aoi_index:
@@ -1922,11 +2101,11 @@ class AOIController(TranslationMixin):
                 self.selected_aoi_index -= 1
 
             # Save XML file
-            if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                try:
-                    self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                except Exception as e:
-                    self.logger.error(f"Failed to save XML after AOI deletion: {e}")
+            self._save_results_file(f"deletion of AOI {aoi_index} from image {img_idx}")
+
+            # The gallery list, its caches and the density grid still
+            # describe the AOI lists as they were.
+            self._notify_aoi_structure_changed()
 
             # Show success message
             if hasattr(self.parent, 'status_controller'):

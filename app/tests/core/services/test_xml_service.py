@@ -470,3 +470,70 @@ def test_xml_path_attribute_preserved_for_legacy_cache_lookups(tmp_path):
     xml_path = _xml_with_image_path(tmp_path, r"C:\Flight1\DJI_0042.JPG")
     images = XmlService(str(xml_path)).get_images()
     assert images[0]["xml_path"] == r"C:\Flight1\DJI_0042.JPG"
+
+
+# ---------------------------------------------------------------------------
+# color_avg_rgb: optional average color beside the marker color
+# ---------------------------------------------------------------------------
+
+def test_color_avg_rgb_round_trips_through_xml(tmp_path):
+    """New format: the average color survives add_image_to_xml -> save -> reload."""
+    service = XmlService()
+    service.add_image_to_xml({
+        "path": "img.jpg",
+        "aois": [{
+            "center": (10, 10), "radius": 5, "area": 20,
+            "color_info": {"rgb": (255, 0, 0), "hex": "#ff0000", "hue_degrees": 0, "avg_rgb": (120, 121, 119)},
+        }],
+    })
+    out_path = tmp_path / "avg.xml"
+    service.save_xml_file(out_path)
+
+    color_info = XmlService(out_path).get_images()[0]["areas_of_interest"][0]["color_info"]
+    assert color_info["avg_rgb"] == (120, 121, 119)
+    assert color_info["hue_degrees"] == 0.0
+    assert color_info["hex"] == "#ff0000"
+
+
+def test_color_info_without_avg_rgb_writes_no_attribute(tmp_path):
+    service = XmlService()
+    service.add_image_to_xml({
+        "path": "img.jpg",
+        "aois": [{
+            "center": (10, 10), "radius": 5, "area": 20,
+            "color_info": {"rgb": (0, 85, 255), "hex": "#0055ff", "hue_degrees": 220},
+        }],
+    })
+    out_path = tmp_path / "no_avg.xml"
+    service.save_xml_file(out_path)
+
+    assert "color_avg_rgb" not in out_path.read_text()
+    color_info = XmlService(out_path).get_images()[0]["areas_of_interest"][0]["color_info"]
+    assert "avg_rgb" not in color_info
+
+
+def _xml_with_aoi_color_attrs(tmp_path, extra_attrs):
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text(
+        '<data><settings thermal="False"/><images><image path="a.jpg">'
+        '<areas_of_interest center="(5, 5)" radius="3" area="9" '
+        'color_rgb="(255, 0, 0)" color_hex="#ff0000" color_hue="0" ' + extra_attrs + '/>'
+        '</image></images></data>'
+    )
+    return xml_path
+
+
+def test_legacy_color_attributes_load_without_avg_rgb(tmp_path):
+    """Old format: files written before color_avg_rgb load exactly as before."""
+    xml_path = _xml_with_aoi_color_attrs(tmp_path, "")
+    color_info = XmlService(str(xml_path)).get_images()[0]["areas_of_interest"][0]["color_info"]
+    assert color_info == {"rgb": (255, 0, 0), "hex": "#ff0000", "hue_degrees": 0.0}
+
+
+@pytest.mark.parametrize("bad_value", ["garbage", "(1, 2)", "(1, 'x', 3)", ""])
+def test_malformed_color_avg_rgb_is_ignored(tmp_path, bad_value):
+    """A damaged attribute must not stop the results from loading."""
+    xml_path = _xml_with_aoi_color_attrs(tmp_path, 'color_avg_rgb="%s"' % bad_value)
+    color_info = XmlService(str(xml_path)).get_images()[0]["areas_of_interest"][0]["color_info"]
+    assert "avg_rgb" not in color_info
+    assert color_info["hue_degrees"] == 0.0

@@ -700,3 +700,512 @@ def test_thumbnail_click_with_odd_name_only_zooms(controller):
 
     controller.select_aoi.assert_not_called()
     controller.parent.main_image.zoomToArea.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Which AOIs may be deleted
+# ---------------------------------------------------------------------------
+
+def _algorithm_aoi(**extra):
+    """An algorithm detection as it reloads from a result file when it is
+    larger than 100 px: contour kept, per-pixel list not stored."""
+    aoi = _aoi(contour=[[40, 40], [60, 40], [60, 60], [40, 60]], area=400)
+    aoi.update(extra)
+    return aoi
+
+
+def test_user_created_flag_makes_aoi_deletable(controller):
+    assert controller.is_user_created_aoi(_aoi(user_created=True)) is True
+
+
+def test_large_algorithm_aoi_is_not_user_created(controller):
+    """Regression: no 'detected_pixels' was read as "drawn by the reviewer",
+    so every detection over 100 px could be deleted after a reload."""
+    aoi = _algorithm_aoi()
+    assert "detected_pixels" not in aoi
+    assert controller.is_user_created_aoi(aoi) is False
+
+
+@pytest.mark.parametrize("analysis_data", [
+    {"detected_pixels": [[1, 1]]},
+    {"color_info": {"rgb": (255, 0, 0), "hex": "#ff0000", "hue_degrees": 0}},
+    {"confidence": 81.5},
+    {"temperature": 36.6},
+])
+def test_aoi_with_analysis_data_is_not_user_created(controller, analysis_data):
+    assert controller.is_user_created_aoi(_aoi(**analysis_data)) is False
+
+
+def test_legacy_drawn_aoi_without_flag_is_still_deletable(controller):
+    """AOIs drawn before the user_created flag existed carry only geometry
+    and review fields; they must stay deletable."""
+    legacy = _aoi(number=7, flagged=True, user_comment="check this")
+    assert controller.is_user_created_aoi(legacy) is True
+
+
+def _deletion_controller(aois, flagged_aois):
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        parent = _mock_parent(images=[{"areas_of_interest": aois}])
+        parent.xml_path = "results.xml"
+        parent.xml_service = MagicMock()
+        parent.gallery_controller = MagicMock()
+        ctrl = AOIController(parent)
+    ctrl.flagged_aois = flagged_aois
+    return ctrl
+
+
+def test_delete_refuses_algorithm_aoi():
+    from PySide6.QtWidgets import QMessageBox
+    aois = [_algorithm_aoi()]
+    ctrl = _deletion_controller(aois, {})
+
+    with patch.object(QMessageBox, "warning") as warning, patch.object(QMessageBox, "question") as question:
+        ctrl.delete_aoi(0)
+
+    warning.assert_called_once()
+    question.assert_not_called()
+    assert len(aois) == 1
+    ctrl.parent.gallery_controller.invalidate_data.assert_not_called()
+
+
+def test_delete_unflagged_aoi_keeps_later_flags_on_their_aois():
+    """Regression: the flagged index was only shifted when the deleted AOI was
+    itself flagged, so deleting an unflagged AOI moved every later flag onto
+    the next AOI down (in the filter and in the PDF/KML/CalTopo exports)."""
+    from PySide6.QtWidgets import QMessageBox
+    drawn = _aoi(user_created=True, flagged=False)
+    detection_a = _algorithm_aoi(flagged=True)
+    detection_b = _algorithm_aoi(flagged=False)
+    aois = [drawn, detection_a, detection_b]
+    ctrl = _deletion_controller(aois, {0: {1}})
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+        ctrl.delete_aoi(0)
+
+    assert aois == [detection_a, detection_b]
+    assert ctrl.flagged_aois == {0: {0}}
+    ctrl.filter_flagged_only = True
+    flagged = ctrl.filter_aois_with_indices(list(enumerate(aois)), 0)
+    assert [aoi for _, aoi in flagged] == [detection_a]
+
+
+def test_delete_flagged_aoi_removes_its_flag_and_shifts_the_rest():
+    from PySide6.QtWidgets import QMessageBox
+    aois = [
+        _algorithm_aoi(flagged=True),
+        _aoi(user_created=True, flagged=True),
+        _algorithm_aoi(flagged=True),
+    ]
+    ctrl = _deletion_controller(aois, {0: {0, 1, 2}})
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+        ctrl.delete_aoi(1)
+
+    assert ctrl.flagged_aois == {0: {0, 1}}
+
+
+def test_delete_last_flagged_aoi_drops_the_image_entry():
+    from PySide6.QtWidgets import QMessageBox
+    aois = [_aoi(user_created=True, flagged=True)]
+    ctrl = _deletion_controller(aois, {0: {0}})
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+        ctrl.delete_aoi(0)
+
+    assert aois == []
+    assert ctrl.flagged_aois == {}
+
+
+def test_delete_declined_changes_nothing():
+    from PySide6.QtWidgets import QMessageBox
+    aois = [_aoi(user_created=True, flagged=True)]
+    ctrl = _deletion_controller(aois, {0: {0}})
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.No):
+        ctrl.delete_aoi(0)
+
+    assert len(aois) == 1
+    assert ctrl.flagged_aois == {0: {0}}
+    ctrl.parent.xml_service.save_xml_file.assert_not_called()
+
+
+def test_delete_tells_gallery_its_data_is_stale():
+    from PySide6.QtWidgets import QMessageBox
+    ctrl = _deletion_controller([_aoi(user_created=True)], {})
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+        ctrl.delete_aoi(0)
+
+    ctrl.parent.gallery_controller.invalidate_data.assert_called_once_with()
+    ctrl.parent.xml_service.save_xml_file.assert_called_once_with("results.xml")
+
+
+def test_create_aoi_tells_gallery_its_data_is_stale():
+    ctrl = _deletion_controller([_algorithm_aoi(number=3)], {})
+    ctrl.parent.current_image_array = np.full((100, 100, 3), 90, dtype=np.uint8)
+
+    ctrl.create_aoi_from_circle(50, 50, 10)
+
+    aois = ctrl.parent.images[0]["areas_of_interest"]
+    assert len(aois) == 2
+    assert aois[1]["user_created"] is True
+    assert aois[1]["number"] == 4
+    ctrl.parent.gallery_controller.invalidate_data.assert_called_once_with()
+
+
+def test_initialize_from_xml_replaces_stale_image_numbering(controller):
+    """The index is keyed by image position, so it must follow the list."""
+    flagged = {"areas_of_interest": [{"flagged": True, "center": (1, 1)}]}
+    missing = {"areas_of_interest": [{"flagged": False, "center": (2, 2)}]}
+    controller.initialize_from_xml([missing, flagged])
+    assert controller.flagged_aois == {1: {0}}
+
+    controller.initialize_from_xml([flagged])  # 'missing' dropped from the list
+    assert controller.flagged_aois == {0: {0}}
+
+
+# ---------------------------------------------------------------------------
+# Colour filter: thermal datasets and colourless AOIs
+# ---------------------------------------------------------------------------
+
+def _color_service():
+    """AOIService stand-in returning each AOI's stored color_info."""
+    service = MagicMock()
+    service.get_cached_or_representative_color.side_effect = lambda aoi: aoi.get("color_info")
+    return service
+
+
+def _colored(hue, avg_rgb):
+    return _aoi(color_info={"rgb": (0, 0, 0), "hex": "#000000", "hue_degrees": hue, "avg_rgb": avg_rgb})
+
+
+def test_get_aoi_hue_is_none_for_gray_aoi(controller):
+    controller._get_aoi_service = MagicMock(return_value=_color_service())
+    assert controller.get_aoi_hue(_colored(0, (128, 128, 128))) is None
+    assert controller.get_aoi_hue(_colored(0, (210, 15, 15))) == 0
+
+
+def test_color_filter_for_red_no_longer_matches_gray(controller):
+    """Regression: gray/white/black AOIs have hue 0 and counted as red."""
+    controller._get_aoi_service = MagicMock(return_value=_color_service())
+    red, gray, blue = _colored(0, (210, 15, 15)), _colored(0, (128, 128, 128)), _colored(220, (10, 60, 200))
+    items = list(enumerate([red, gray, blue]))
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 30
+
+    controller.filter_color_mode = "include"
+    assert [a for _, a in controller.filter_aois_with_indices(items, 0)] == [red]
+
+    controller.filter_color_mode = "exclude"
+    assert [a for _, a in controller.filter_aois_with_indices(items, 0)] == [gray, blue]
+
+
+def test_color_filter_is_ignored_on_thermal_results():
+    """Regression: on thermal results an include-mode colour filter hid every
+    AOI in the single-image list (thermal AOIs have no hue here)."""
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        ctrl = AOIController(_mock_parent(is_thermal=True))
+    ctrl._get_aoi_service = MagicMock(return_value=_color_service())
+    aois = [_colored(0, (210, 15, 15)), _colored(220, (10, 60, 200))]
+    ctrl.filter_color_hue = 0
+    ctrl.filter_color_range = 30
+
+    for mode in ("include", "exclude"):
+        ctrl.filter_color_mode = mode
+        assert len(ctrl.filter_aois_with_indices(list(enumerate(aois)), 0)) == 2
+
+    assert ctrl.get_aoi_hue(aois[0]) is None
+    assert ctrl.has_active_filters() is False
+
+
+# ---------------------------------------------------------------------------
+# Density (heatmap) filter in the single-image view
+# ---------------------------------------------------------------------------
+
+def _density_setup():
+    """AOIController + real GalleryController sharing one parent and dataset."""
+    cluster = [_aoi(center=(500 + (i % 5) * 4, 400 + (i // 5) * 4)) for i in range(20)]
+    lone = [_aoi(center=c) for c in [(60, 60), (940, 60), (60, 740), (940, 740)]]
+    parent = _mock_parent(images=[{"width": 1000, "height": 800, "areas_of_interest": cluster + lone}])
+    parent.alternative_cache_dir = None
+    parent.xml_path = None
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"), \
+            patch("core.controllers.images.viewer.gallery.GalleryController.GalleryUIComponent"), \
+            patch("core.controllers.images.viewer.gallery.GalleryController.AOIGalleryModel"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        from core.controllers.images.viewer.gallery.GalleryController import GalleryController
+        ctrl = AOIController(parent)
+        parent.gallery_controller = GalleryController(parent)
+    return ctrl, cluster, lone
+
+
+def test_density_filter_works_before_the_gallery_was_ever_opened():
+    """The grid is built on demand; it used to exist only after a gallery load."""
+    ctrl, cluster, lone = _density_setup()
+    heatmap = ctrl.parent.gallery_controller.heatmap_service
+    assert heatmap.is_valid() is False
+    items = list(enumerate(cluster + lone))
+
+    ctrl.filter_heatmap_mode = "display"
+    ctrl.filter_heatmap_threshold = 0
+    shown = [a for _, a in ctrl.filter_aois_with_indices(items, 0)]
+
+    assert heatmap.is_valid() is True
+    assert shown == cluster
+
+
+def test_density_filter_hides_only_part_of_the_cluster_at_default_threshold():
+    """Regression: at the default 75 % "Filter Hot Zones" hid every AOI."""
+    ctrl, cluster, lone = _density_setup()
+    items = list(enumerate(cluster + lone))
+
+    ctrl.filter_heatmap_mode = "filter"
+    ctrl.filter_heatmap_threshold = 75
+    kept = [a for _, a in ctrl.filter_aois_with_indices(items, 0)]
+
+    assert all(aoi in kept for aoi in lone)
+    assert 0 < len(kept) - len(lone) < len(cluster)
+
+
+def test_density_filter_does_nothing_without_a_usable_heatmap(controller):
+    """A gallery controller that cannot provide a grid must not hide AOIs."""
+    controller.parent.images = [{"width": 100, "height": 100, "areas_of_interest": []}]
+    controller.filter_heatmap_mode = "display"
+    aois = [_aoi(), _aoi()]
+    assert len(controller.filter_aois_with_indices(list(enumerate(aois)), 0)) == 2
+
+
+def test_cancelled_filter_dialog_restores_heatmap_grid_size():
+    """The heatmap viewer changes the shared grid immediately; Cancel undoes it."""
+    ctrl, _, _ = _density_setup()
+    heatmap = ctrl.parent.gallery_controller.heatmap_service
+    ctrl.set_filters = MagicMock()
+
+    def cancelled_after_changing_resolution(*args, **kwargs):
+        dialog = MagicMock()
+        dialog.exec.side_effect = lambda: heatmap.set_grid_size(400) or False
+        return dialog
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIFilterDialog",
+               side_effect=cancelled_after_changing_resolution):
+        ctrl.open_filter_dialog()
+
+    assert heatmap.get_grid_size() == 200
+    ctrl.set_filters.assert_not_called()
+
+
+def test_applied_filter_dialog_keeps_heatmap_grid_size():
+    ctrl, _, _ = _density_setup()
+    heatmap = ctrl.parent.gallery_controller.heatmap_service
+    ctrl.set_filters = MagicMock()
+
+    def applied_after_changing_resolution(*args, **kwargs):
+        dialog = MagicMock()
+        dialog.exec.side_effect = lambda: heatmap.set_grid_size(400) or True
+        dialog.get_filters.return_value = {"heatmap_mode": "filter"}
+        return dialog
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIFilterDialog",
+               side_effect=applied_after_changing_resolution) as dialog_cls:
+        ctrl.open_filter_dialog()
+
+    assert heatmap.get_grid_size() == 400
+    ctrl.set_filters.assert_called_once_with({"heatmap_mode": "filter"})
+    assert dialog_cls.call_args.kwargs["heatmap_available"] is True
+    assert dialog_cls.call_args.kwargs["heatmap_service"] is heatmap
+
+
+# ---------------------------------------------------------------------------
+# find_aoi_at_position with overlapping AOIs
+# ---------------------------------------------------------------------------
+
+def test_find_aoi_prefers_visible_aoi_over_hidden_one(controller):
+    """Regression: with a filtered-out AOI listed first, Shift+F over a
+    visible AOI at the same spot reported "hidden" and did nothing."""
+    controller.parent.images = [{"areas_of_interest": [
+        _aoi(center=(50, 50), radius=10),   # filtered out
+        _aoi(center=(52, 50), radius=10),   # visible
+    ]}]
+    controller.aoi_index_to_visible_index = {1: 0}
+    assert controller.find_aoi_at_position(51, 50) == (1, 0)
+
+
+def test_find_aoi_reports_hidden_only_when_nothing_visible_is_there(controller):
+    controller.parent.images = [{"areas_of_interest": [
+        _aoi(center=(50, 50), radius=10),
+        _aoi(center=(52, 50), radius=10),
+    ]}]
+    controller.aoi_index_to_visible_index = {}
+    assert controller.find_aoi_at_position(51, 50) == (0, -1)
+
+
+# ---------------------------------------------------------------------------
+# Saving flags/comments: failures are reported, not swallowed
+# ---------------------------------------------------------------------------
+
+def test_failed_flag_save_is_logged_and_shown(bulk_controller):
+    bulk_controller.logger = MagicMock()
+    bulk_controller.parent.xml_service.save_xml_file.side_effect = OSError("read-only file system")
+
+    bulk_controller.save_flagged_aoi_to_xml(0, 1, True)
+
+    # The in-memory change stands; the failure is surfaced.
+    assert bulk_controller.parent.images[0]["areas_of_interest"][1]["flagged"] is True
+    message = bulk_controller.logger.error.call_args.args[0]
+    assert "results.xml" in message and "AOI 1 of image 0" in message and "read-only" in message
+    bulk_controller.parent.status_controller.show_toast.assert_called_once()
+
+
+def test_failed_comment_save_is_logged_and_shown(bulk_controller):
+    bulk_controller.logger = MagicMock()
+    bulk_controller.parent.xml_service.save_xml_file.side_effect = OSError("disk full")
+
+    bulk_controller.save_aoi_comment_to_xml(1, 0, "possible subject")
+
+    assert "comment for AOI 0 of image 1" in bulk_controller.logger.error.call_args.args[0]
+    bulk_controller.parent.status_controller.show_toast.assert_called_once()
+
+
+def test_successful_save_shows_no_error(bulk_controller):
+    bulk_controller.logger = MagicMock()
+
+    assert bulk_controller._save_results_file("flag for AOI 0 of image 0") is True
+
+    bulk_controller.parent.xml_service.save_xml_file.assert_called_once_with("results.xml")
+    bulk_controller.logger.error.assert_not_called()
+    bulk_controller.parent.status_controller.show_toast.assert_not_called()
+
+
+def test_failed_bulk_save_is_reported_once(bulk_controller):
+    bulk_controller.logger = MagicMock()
+    bulk_controller.parent.xml_service.save_xml_file.side_effect = OSError("gone")
+
+    applied = bulk_controller.set_aoi_flags_bulk([(0, 0), (0, 1), (1, 0)], True)
+
+    assert applied == 3
+    assert bulk_controller.logger.error.call_count == 1
+    assert "bulk AOI edits on 2 image(s)" in bulk_controller.logger.error.call_args.args[0]
+
+
+# ---------------------------------------------------------------------------
+# Selection belongs to one image
+# ---------------------------------------------------------------------------
+
+def test_selection_is_dropped_when_a_different_image_loads(controller):
+    """Regression: the selected index carried over to the next image, so F
+    flagged whichever AOI had the same index there."""
+    controller.parent.images = [{"areas_of_interest": [_aoi(), _aoi()]}, {"areas_of_interest": [_aoi(), _aoi()]}]
+    controller.parent.current_image = 0
+    controller.select_aoi(1, -1)
+    assert controller.selected_aoi_index == 1
+
+    controller.parent.current_image = 1
+    controller.on_image_loading(1)
+
+    assert controller.selected_aoi_index == -1
+
+
+def test_selection_survives_reload_of_the_same_image(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi(), _aoi()]}]
+    controller.parent.current_image = 0
+    controller.select_aoi(1, -1)
+
+    controller.on_image_loading(0)
+
+    assert controller.selected_aoi_index == 1
+
+
+def test_first_image_load_leaves_no_selection(controller):
+    controller.on_image_loading(0)
+    assert controller.selected_aoi_index == -1
+
+
+# ---------------------------------------------------------------------------
+# Filter-active indicator
+# ---------------------------------------------------------------------------
+
+_NO_FILTERS = {
+    "flagged_only": False, "color_hue": None, "color_range": None, "color_filter_mode": "include",
+    "area_min": None, "area_max": None, "comment_filter": None,
+    "temperature_min": None, "temperature_max": None,
+    "heatmap_mode": "off", "heatmap_threshold": 75,
+    "mask_filter_path": None, "mask_filter_mode": "include",
+}
+
+
+@pytest.mark.parametrize("change", [
+    {"flagged_only": True},
+    {"color_hue": 120, "color_range": 20},
+    {"area_min": 50.0},
+    {"area_max": 500.0},
+    {"comment_filter": "tent"},
+    {"temperature_min": 30.0},
+    {"temperature_max": 40.0},
+    {"heatmap_mode": "display"},
+    {"mask_filter_path": "/tmp/mask.png"},
+])
+def test_has_active_filters_for_each_filter(controller, change):
+    controller.refresh_aoi_display = MagicMock()
+    controller.set_filters(dict(_NO_FILTERS))
+    assert controller.has_active_filters() is False
+
+    controller.set_filters({**_NO_FILTERS, **change})
+    assert controller.has_active_filters() is True
+
+
+def test_color_hue_without_range_is_not_an_active_filter(controller):
+    controller.refresh_aoi_display = MagicMock()
+    controller.set_filters({**_NO_FILTERS, "color_hue": 120})
+    assert controller.has_active_filters() is False
+
+
+def test_set_filters_marks_and_unmarks_the_filter_button(controller, qtbot):
+    from PySide6.QtWidgets import QToolButton
+    from core.controllers.images.viewer.UIStyleController import UIStyleController
+    button = QToolButton()
+    qtbot.addWidget(button)
+    button.setToolTip("Filter AOIs by color and pixel area")
+    controller.parent.filterButton = button
+    controller.parent.aoi_controller = controller
+    controller.parent.ui_style_controller = UIStyleController(controller.parent, "Dark")
+    controller.refresh_aoi_display = MagicMock()
+
+    controller.set_filters({**_NO_FILTERS, "flagged_only": True})
+    assert button.property("filterActive") is True
+    assert "Filters are active" in button.toolTip()
+
+    controller.set_filters(dict(_NO_FILTERS))
+    assert button.property("filterActive") is False
+    assert button.toolTip() == "Filter AOIs by color and pixel area"
+
+
+def test_set_filters_still_syncs_to_gallery(controller):
+    controller.refresh_aoi_display = MagicMock()
+    filters = {**_NO_FILTERS, "area_min": 10.0}
+    controller.set_filters(filters)
+    controller.parent.gallery_controller.set_filters.assert_called_once_with(filters)
+
+
+# ---------------------------------------------------------------------------
+# Flag toggle keeps a flagged-only gallery in step
+# ---------------------------------------------------------------------------
+
+def test_toggle_flag_refreshes_gallery_when_filtering_by_flag(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+    controller.parent.gps_map_controller.map_dialog = None
+    controller.filter_flagged_only = True
+
+    controller.toggle_aoi_flag_by_index(0)
+
+    controller.parent.gallery_controller.refresh_gallery.assert_called_once_with()
+
+
+def test_toggle_flag_leaves_gallery_alone_without_flag_filter(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+    controller.parent.gps_map_controller.map_dialog = None
+
+    controller.toggle_aoi_flag_by_index(0)
+
+    controller.parent.gallery_controller.refresh_gallery.assert_not_called()

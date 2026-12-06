@@ -60,7 +60,10 @@ class AOIGalleryModel(QAbstractListModel):
         self.row_to_aoi: Dict[int, Tuple[int, int]] = {}  # row -> (image_idx, aoi_idx)
         self.aoi_to_row: Dict[Tuple[int, int], int] = {}  # (image_idx, aoi_idx) -> row
 
-        # Cache for AOIService instances per image
+        # Kept for API compatibility and always empty: colour calculation
+        # used to park one AOIService -- a fully decoded image -- per image
+        # here for the life of the viewer, which on a large dataset is the
+        # whole dataset held in memory.
         self._aoi_service_cache: Dict[int, AOIService] = {}
 
         # Pre-computed color info cache: {(image_idx, aoi_idx): color_info_dict}
@@ -586,11 +589,17 @@ class AOIGalleryModel(QAbstractListModel):
             return ""
 
     def clear_cache(self):
-        """Clear the thumbnail cache to free memory."""
+        """Clear the thumbnail, colour and temperature caches.
+
+        All three are keyed by (image index, AOI index), so they are also
+        what has to go when an AOI is created or deleted and those indices
+        stop meaning what they meant.
+        """
         self.thumbnail_cache.clear()
         self.thumbnail_loader.clear_queue()
         self._aoi_service_cache.clear()
         self._color_info_cache.clear()
+        self._temperature_info_cache.clear()
 
     def cleanup(self):
         """Cleanup resources when model is destroyed."""
@@ -651,8 +660,13 @@ class AOIGalleryModel(QAbstractListModel):
 
         Checks per-dataset cache first, only calculates if not cached.
         Emits progress signals for UI updates.
+
+        ``color_calc_complete`` is emitted on every path except cancellation:
+        the gallery's loading overlay is taken down by that signal, so a
+        dataset with nothing to calculate must still report completion.
         """
         if not self.viewer or not self.aoi_items:
+            self.color_calc_complete.emit()
             return
 
         total_aois = len(self.aoi_items)
@@ -663,6 +677,8 @@ class AOIGalleryModel(QAbstractListModel):
             cached_count = 0
             calculated_count = 0
             self._cancel_color_calc = False
+            aoi_service = None
+            service_img_idx = None
 
             for idx, (img_idx, aoi_idx, aoi_data) in enumerate(self.aoi_items):
                 # Check for cancellation
@@ -688,13 +704,21 @@ class AOIGalleryModel(QAbstractListModel):
                     cached_count += 1
                     continue
 
-                # Not in cache, calculate it
-                if img_idx not in self._aoi_service_cache:
-                    if img_idx < len(self.viewer.images):
-                        image = self.viewer.images[img_idx]
-                        self._aoi_service_cache[img_idx] = AOIService(image)
+                # Already worked out on an earlier load of the same AOI lists
+                # (a filter or sort change keeps the cache): reading the image
+                # again would give the same answer.
+                if cache_key in self._color_info_cache:
+                    cached_count += 1
+                    continue
 
-                aoi_service = self._aoi_service_cache.get(img_idx)
+                # Not in cache, calculate it. Only the service for the image
+                # being worked on is held; items arrive grouped by image.
+                if service_img_idx != img_idx:
+                    aoi_service = None
+                    service_img_idx = img_idx
+                    if img_idx < len(self.viewer.images):
+                        aoi_service = AOIService(self.viewer.images[img_idx])
+
                 if aoi_service and img_idx < len(self.viewer.images):
                     # Calculate color info
                     color_result = aoi_service.get_aoi_representative_color(aoi_data)
@@ -704,6 +728,9 @@ class AOIGalleryModel(QAbstractListModel):
                             'hex': color_result['hex'],
                             'hue_degrees': color_result['hue_degrees']
                         }
+                        if color_result.get('avg_rgb') is not None:
+                            # Lets the colour filter tell grey from red.
+                            color_info['avg_rgb'] = tuple(color_result['avg_rgb'])
                         # Store in memory cache
                         self._color_info_cache[cache_key] = color_info
                         calculated_count += 1

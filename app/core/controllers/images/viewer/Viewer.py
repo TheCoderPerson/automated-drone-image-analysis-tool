@@ -1242,6 +1242,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                     pass  # Not a valid image
         self.images = valid_images
 
+        # Dropping an image whose file is missing renumbers every image after
+        # it. The flagged-AOI index is keyed by image number, so it is rebuilt
+        # from the list that is actually kept; built from the unfiltered list
+        # it put every later flag on the wrong image, in the flagged-only
+        # filter and in the PDF/KML/CalTopo exports alike.
+        aoi_controller = getattr(self, 'aoi_controller', None)
+        if aoi_controller is not None:
+            aoi_controller.initialize_from_xml(self.images)
+
     def _setupViewer(self):
         if len(self.images) == 0:
             self._show_no_images_message()

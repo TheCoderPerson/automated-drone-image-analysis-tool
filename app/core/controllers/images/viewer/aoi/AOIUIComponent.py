@@ -99,6 +99,14 @@ class AOIUIComponent(TranslationMixin):
         for visible_idx, (original_idx, _) in enumerate(aois_with_indices):
             self.aoi_controller.aoi_index_to_visible_index[original_idx] = visible_idx
 
+        # A selected AOI that the filters now hide stops being selected.
+        # Left selected, the F key went on flagging an AOI that was no longer
+        # anywhere on screen.
+        selected_idx = self.aoi_controller.selected_aoi_index
+        if (isinstance(selected_idx, int) and selected_idx >= 0 and
+                selected_idx not in self.aoi_controller.aoi_index_to_visible_index):
+            self.aoi_controller.select_aoi(-1, -1)
+
         # Keep track of total count before and after filtering
         total_count = len(areas_of_interest)
         filtered_count = len(aois_with_indices)
@@ -157,6 +165,12 @@ class AOIUIComponent(TranslationMixin):
                 self.aoi_controller.select_aoi(idx, vis_idx)
                 return QWidget.mousePressEvent(container, event)  # Call the original handler
             container.mousePressEvent = handle_click
+
+            # The list is rebuilt on every refresh (flag toggle, comment,
+            # filter or sort change). The selection survives that in the
+            # controller, so its highlight has to be put back here.
+            if original_index == self.aoi_controller.selected_aoi_index:
+                self.update_aoi_selection_style(container, True)
 
             # Skip thumbnail creation if no image provided (deferred case)
             if augmented_image is None:
@@ -435,9 +449,9 @@ class AOIUIComponent(TranslationMixin):
         location_label.mousePressEvent = make_location_click_handler(original_index)
         info_layout.addWidget(location_label)
 
-        # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
+        # Delete/Trash icon (only for user-created AOIs) - at the end.
+        # The rule lives in the controller so the icon and delete_aoi agree.
+        is_user_created = self.aoi_controller.is_user_created_aoi(area_of_interest)
 
         if is_user_created:
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')
@@ -708,9 +722,11 @@ class AOIUIComponent(TranslationMixin):
 
         image = self.aoi_controller.parent.images[self.aoi_controller.parent.current_image]
         if hasattr(self.aoi_controller.parent, 'current_image_array') and self.aoi_controller.parent.current_image_array is not None:
-            # Save scroll position and selection
+            # Save scroll position. The selection lives in the controller and
+            # is carried across the rebuild by load_areas_of_interest: kept
+            # (and re-highlighted) while its AOI is still listed, dropped if
+            # the filters now hide it.
             scroll_pos = self.get_scroll_position()
-            selected_idx = self.aoi_controller.selected_aoi_index
 
             # Reload AOIs
             self.load_areas_of_interest(
@@ -718,8 +734,7 @@ class AOIUIComponent(TranslationMixin):
                 image.get('areas_of_interest', [])
             )
 
-            # Restore selection and scroll
-            self.aoi_controller.selected_aoi_index = selected_idx
+            # Restore scroll
             self.set_scroll_position(scroll_pos)
 
     def get_aoi_containers(self):

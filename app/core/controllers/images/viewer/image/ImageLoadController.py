@@ -62,6 +62,14 @@ class ImageLoadController(TranslationMixin):
             if overlay is not None:
                 overlay.clear()
 
+            # An AOI index only identifies an AOI within one image, so the
+            # selection is dropped when a different image loads. It used to
+            # carry over, leaving the F key and the GPS-map marker acting on
+            # whichever AOI happened to share the index.
+            aoi_controller = getattr(self.parent, 'aoi_controller', None)
+            if aoi_controller is not None:
+                aoi_controller.on_image_loading(self.parent.current_image)
+
             # Always sync the active thumbnail/index
             self._sync_thumbnail_state(image)
 

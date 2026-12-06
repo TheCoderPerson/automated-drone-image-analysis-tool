@@ -680,3 +680,42 @@ def test_representative_color_ragged_detected_pixels_falls_back():
 
     assert result is not None
     assert result['avg_rgb'] == (100, 100, 100)
+
+
+# ---------------------------------------------------------------------------
+# generate_aoi_cache: average color stored beside the marker color
+# ---------------------------------------------------------------------------
+
+def test_generate_aoi_cache_stores_average_rgb(algorithm_service, tmp_path):
+    """The marker color is forced to full saturation, so it cannot say whether
+    the AOI had any color. The average is stored for the viewer's color filter
+    to tell gray from red (both have hue 0)."""
+    img_bgr = np.full((80, 80, 3), 128, dtype=np.uint8)   # uniform gray
+    aoi = {"center": (40, 40), "radius": 6, "area": 100}
+
+    algorithm_service.generate_aoi_cache(img_bgr, str(tmp_path / "gray.jpg"), [aoi], str(tmp_path))
+
+    assert aoi["color_info"]["avg_rgb"] == (128, 128, 128)
+    assert aoi["color_info"]["hue_degrees"] == 0
+
+    from core.services.image.AOIService import AOIService
+    assert AOIService.matching_hue(aoi["color_info"]) is None
+
+
+def test_generate_aoi_cache_average_rgb_survives_the_result_file(algorithm_service, tmp_path):
+    """Analysis -> ADIAT_Data.xml -> viewer: a red AOI still matches red."""
+    from core.services.XmlService import XmlService
+    from core.services.image.AOIService import AOIService
+    img_bgr = np.zeros((80, 80, 3), dtype=np.uint8)
+    img_bgr[:, :] = (10, 10, 220)                          # BGR red
+    aoi = {"center": (40, 40), "radius": 6, "area": 100}
+    algorithm_service.generate_aoi_cache(img_bgr, str(tmp_path / "red.jpg"), [aoi], str(tmp_path))
+
+    service = XmlService()
+    service.add_image_to_xml({"path": "red.jpg", "aois": [aoi]})
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    service.save_xml_file(xml_path)
+    reloaded = XmlService(xml_path).get_images()[0]["areas_of_interest"][0]["color_info"]
+
+    assert reloaded["avg_rgb"] == (220, 10, 10)
+    assert AOIService.matching_hue(reloaded) == 0

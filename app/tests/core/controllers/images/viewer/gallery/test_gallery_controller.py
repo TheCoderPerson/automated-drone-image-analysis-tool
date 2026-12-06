@@ -531,3 +531,312 @@ def test_overlay_handler_untouched_when_toggle_already_on(controller):
     parent.main_image.zoomToArea.assert_called_once_with((7, 8), 6)
     parent._show_overlay_change.assert_not_called()
     parent.showOverlayToggle.setChecked.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Reloading only while the gallery is on screen
+# ---------------------------------------------------------------------------
+
+def _images_with_aois(count=3):
+    return [{"width": 1000, "height": 800,
+             "areas_of_interest": [_aoi(center=(100 + 50 * i, 100)) for i in range(count)]}]
+
+
+def test_set_filters_in_single_image_mode_defers_the_reload(controller):
+    """Regression: every filter change rebuilt the hidden gallery (and showed
+    its loading overlay) while the reviewer was looking at a single image."""
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    controller.parent.gallery_mode = False
+
+    controller.set_filters({"area_min": 10})
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+    assert controller.filter_area_min == 10
+
+
+def test_set_filters_in_gallery_mode_reloads_now(controller):
+    controller.load_all_aois = MagicMock()
+    controller.parent.gallery_mode = True
+
+    controller.set_filters({"area_min": 10})
+
+    controller.load_all_aois.assert_called_once_with()
+
+
+def test_set_sort_method_defers_in_single_image_mode(controller):
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    controller.parent.gallery_mode = False
+
+    controller.set_sort_method("area_desc")
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+
+
+def test_set_sort_method_reloads_in_gallery_mode(controller):
+    controller.load_all_aois = MagicMock()
+    controller.parent.gallery_mode = True
+
+    controller.set_sort_method("area_desc")
+
+    controller.load_all_aois.assert_called_once_with()
+
+
+def test_refresh_gallery_defers_in_single_image_mode(controller):
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    controller.parent.gallery_mode = False
+
+    controller.refresh_gallery()
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+    controller.ui_component.refresh_gallery.assert_called_once_with()
+
+
+def test_load_clears_the_pending_flag_and_records_the_total(controller):
+    controller.parent.images = _images_with_aois(3)
+    assert controller._reload_pending is True  # never loaded
+
+    controller.load_all_aois()
+
+    assert controller._reload_pending is False
+    assert controller.total_aoi_count == 3
+
+
+@pytest.fixture
+def gallery_toggle(controller, qapp):
+    """Controller ready for toggle_gallery_mode with a mocked viewer."""
+    controller.parent.gallery_mode = False
+    controller.parent.gallery_widget = MagicMock()
+    controller.parent.settings_service.get_setting.return_value = "600,835"
+    controller.model.rowCount.return_value = 0
+    controller.load_all_aois = MagicMock(
+        side_effect=lambda: setattr(controller, "_reload_pending", False))
+    controller.sync_filters_from_aoi_controller = MagicMock()
+    return controller
+
+
+def test_first_switch_to_gallery_loads_it(gallery_toggle):
+    gallery_toggle.toggle_gallery_mode()
+
+    assert gallery_toggle.parent.gallery_mode is True
+    gallery_toggle.sync_filters_from_aoi_controller.assert_called_once_with()
+    gallery_toggle.load_all_aois.assert_called_once_with()
+
+
+def test_returning_to_an_unchanged_gallery_does_not_reload(gallery_toggle):
+    gallery_toggle.toggle_gallery_mode()   # in
+    gallery_toggle.toggle_gallery_mode()   # out
+    gallery_toggle.toggle_gallery_mode()   # in again
+
+    assert gallery_toggle.load_all_aois.call_count == 1
+
+
+@pytest.mark.parametrize("filters", [
+    {"comment_filter": "tent"},
+    {"temperature_min": 30.0},
+    {"heatmap_mode": "display", "heatmap_threshold": 60},
+    {"mask_filter_path": "/tmp/mask.png"},
+    {"area_min": 50.0},
+])
+def test_filter_changed_while_hidden_reloads_on_return(gallery_toggle, filters):
+    """Any filter change made in single-image mode is picked up on return.
+    (The old comparison tracked only some of the settings.)"""
+    gallery_toggle.toggle_gallery_mode()   # in
+    gallery_toggle.toggle_gallery_mode()   # out
+
+    gallery_toggle.set_filters(filters)
+    assert gallery_toggle.load_all_aois.call_count == 1  # deferred
+
+    gallery_toggle.toggle_gallery_mode()   # in again
+    assert gallery_toggle.load_all_aois.call_count == 2
+
+
+def test_sort_changed_while_hidden_reloads_on_return(gallery_toggle):
+    gallery_toggle.toggle_gallery_mode()
+    gallery_toggle.toggle_gallery_mode()
+
+    gallery_toggle.set_sort_method("area_desc")
+    gallery_toggle.toggle_gallery_mode()
+
+    assert gallery_toggle.load_all_aois.call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# Thumbnail/colour caches across reloads
+# ---------------------------------------------------------------------------
+
+def _preserve_flags(controller):
+    return [call.kwargs.get("preserve_color_cache", False)
+            for call in controller.model.set_aoi_items.call_args_list]
+
+
+def test_reload_for_filter_or_sort_keeps_caches(controller):
+    """Regression: each filter/sort change threw away every thumbnail and
+    recomputed every colour."""
+    controller.parent.images = _images_with_aois(3)
+    controller.parent.gallery_mode = True
+
+    controller.load_all_aois()                 # first load: nothing to keep
+    controller.set_filters({"area_min": 10})   # reload
+    controller.set_sort_method("area_desc")    # reload
+
+    assert _preserve_flags(controller) == [False, True, True]
+
+
+def test_aoi_added_or_removed_discards_caches_and_heatmap(controller):
+    """Cache keys are (image index, AOI index); after a create/delete they
+    name different AOIs, so nothing may be reused."""
+    controller.parent.images = _images_with_aois(3)
+    controller.parent.gallery_mode = True
+    controller.load_all_aois()
+    assert controller.heatmap_service.is_valid() is True
+    controller.model.set_aoi_items.reset_mock()
+
+    controller.parent.images[0]["areas_of_interest"].pop(0)
+    controller.invalidate_data()
+
+    assert _preserve_flags(controller) == [False]
+    assert controller.total_aoi_count == 2
+    assert controller.heatmap_service.get_stats()["totalAois"] == 2
+
+
+def test_invalidate_data_in_single_image_mode_waits_for_the_gallery(controller):
+    controller.parent.images = _images_with_aois(3)
+    controller.parent.gallery_mode = False
+    controller.heatmap_service.compute_heatmap(controller.parent.images)
+    controller._reload_pending = False
+    controller._caches_valid = True
+    controller.load_all_aois = MagicMock()
+
+    controller.invalidate_data()
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+    assert controller._caches_valid is False
+    assert controller.heatmap_service.is_valid() is False
+
+
+# ---------------------------------------------------------------------------
+# Density heatmap upkeep
+# ---------------------------------------------------------------------------
+
+def test_ensure_heatmap_computes_once(controller):
+    controller.parent.images = _images_with_aois(3)
+    assert controller.ensure_heatmap() is True
+    grid = controller.heatmap_service._grid
+
+    assert controller.ensure_heatmap() is True
+    assert controller.heatmap_service._grid is grid
+
+
+def test_ensure_heatmap_without_images(controller):
+    controller.parent.images = []
+    assert controller.ensure_heatmap() is False
+
+
+def test_gallery_reload_keeps_grid_resolution_chosen_in_heatmap_viewer(controller):
+    """Regression: every reload recomputed the grid at the default 200."""
+    controller.parent.images = _images_with_aois(3)
+    controller.parent.gallery_mode = True
+    controller.load_all_aois()
+    controller.heatmap_service.set_grid_size(400)
+
+    controller.set_filters({"heatmap_mode": "display"})
+
+    assert controller.heatmap_service.get_grid_size() == 400
+
+
+def test_filter_global_computes_missing_heatmap(controller):
+    """A density filter applied when the grid is stale rebuilds it first."""
+    cluster = [_aoi(center=(500 + (i % 5) * 4, 400 + (i // 5) * 4)) for i in range(20)]
+    lone = [_aoi(center=(60, 60)), _aoi(center=(940, 740))]
+    controller.parent.images = [{"width": 1000, "height": 800, "areas_of_interest": cluster + lone}]
+    items = [(0, i, aoi) for i, aoi in enumerate(cluster + lone)]
+    controller.filter_heatmap_mode = "display"
+    controller.filter_heatmap_threshold = 0
+    assert controller.heatmap_service.is_valid() is False
+
+    shown = [aoi for _, _, aoi in controller._filter_aois_global(items)]
+
+    assert shown == cluster
+
+
+# ---------------------------------------------------------------------------
+# Colour: thermal results and colourless AOIs, same rules as the single view
+# ---------------------------------------------------------------------------
+
+def _hue_items(controller):
+    red = {"rgb": (255, 0, 0), "hex": "#ff0000", "hue_degrees": 0, "avg_rgb": (210, 15, 15)}
+    gray = {"rgb": (255, 0, 0), "hex": "#ff0000", "hue_degrees": 0, "avg_rgb": (128, 128, 128)}
+    blue = {"rgb": (0, 85, 255), "hex": "#0055ff", "hue_degrees": 220, "avg_rgb": (10, 60, 200)}
+    controller.model._color_info_cache = {(0, 0): red, (0, 1): gray, (0, 2): blue}
+    controller.parent.is_thermal = False
+    return [(0, 0, _aoi()), (0, 1, _aoi()), (0, 2, _aoi())]
+
+
+def test_gallery_hue_is_none_for_gray_aoi(controller):
+    _hue_items(controller)
+    assert controller._get_aoi_hue(0, 0) == 0
+    assert controller._get_aoi_hue(0, 1) is None
+    assert controller._get_aoi_hue(0, 2) == 220
+    assert controller._get_aoi_hue(5, 5) is None  # not cached
+
+
+def test_gallery_color_filter_for_red_does_not_match_gray(controller):
+    items = _hue_items(controller)
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 30
+
+    controller.filter_color_mode = "include"
+    assert [i for _, i, _ in controller._filter_aois_global(items)] == [0]
+
+    controller.filter_color_mode = "exclude"
+    assert [i for _, i, _ in controller._filter_aois_global(items)] == [1, 2]
+
+
+def test_gallery_color_filter_is_ignored_on_thermal_results(controller):
+    """Regression: the gallery filtered thermal AOIs by false-colour palette
+    hue while the single-image list hid every AOI. Both now ignore it."""
+    items = _hue_items(controller)
+    controller.parent.is_thermal = True
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 30
+
+    for mode in ("include", "exclude"):
+        controller.filter_color_mode = mode
+        assert len(controller._filter_aois_global(items)) == 3
+
+    assert controller._get_aoi_hue(0, 0) is None
+
+
+def test_gallery_color_sort_puts_gray_last(controller):
+    items = _hue_items(controller)
+    controller.sort_method = "color"
+    controller.sort_color_hue = 0
+
+    ordered = [i for _, i, _ in controller._sort_aois_global(list(reversed(items)))]
+
+    assert ordered[0] == 0      # true red is closest to the red target
+    assert ordered[-1] == 1     # gray has no hue to compare
+
+
+# ---------------------------------------------------------------------------
+# Header count
+# ---------------------------------------------------------------------------
+
+def test_finalize_reports_filtered_and_total_counts(controller):
+    """The header needs both numbers to show "X of Y" under a filter."""
+    items = [(0, 0, _aoi(area=10)), (0, 1, _aoi(area=500)), (0, 2, _aoi(area=900))]
+    controller.model.aoi_items = items
+    controller.total_aoi_count = 3
+    controller.filter_area_min = 100
+    controller.ui_component.gallery_widget.isVisible.return_value = False
+
+    controller._finalize_gallery_load()
+
+    controller.ui_component._update_count_label.assert_called_once_with(2, 3)

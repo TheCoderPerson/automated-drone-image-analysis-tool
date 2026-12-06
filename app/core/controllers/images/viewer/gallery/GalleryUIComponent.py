@@ -404,27 +404,69 @@ class GalleryUIComponent(TranslationMixin, QObject):
                     self._load_visible_thumbnails()
                     self._initial_thumbnails_loaded = True
 
-    def _update_count_label(self, count):
-        """Update the count label with the number of AOIs."""
+    def _resolve_total(self, count, total):
+        """Return the unfiltered AOI count to show beside *count*, or None.
+
+        Args:
+            count: Number of AOIs listed.
+            total: Unfiltered total if the caller knows it, else None to use
+                the gallery controller's.
+
+        Returns:
+            int or None: The total, only when it is known and exceeds *count*
+                (that is, when a filter is hiding AOIs).
+        """
+        if total is None and self.gallery_controller is not None:
+            total = getattr(self.gallery_controller, 'total_aoi_count', None)
+        if isinstance(total, int) and not isinstance(total, bool) and total > count:
+            return total
+        return None
+
+    def _update_count_label(self, count, total=None):
+        """Update the count label with the number of AOIs.
+
+        Args:
+            count: Number of AOIs listed.
+            total: Number of AOIs before filtering. When it exceeds *count*
+                the label reads "X of Y", matching the single-image list, so
+                a filtered gallery cannot be mistaken for the whole dataset.
+        """
+        total = self._resolve_total(count, total)
         if self.count_label:
-            label = self.tr("AOI") if count == 1 else self.tr("AOIs")
-            self.count_label.setText(
-                self.tr("{count} {label}").format(count=count, label=label)
-            )
+            if total is not None:
+                label = self.tr("AOI") if total == 1 else self.tr("AOIs")
+                self.count_label.setText(
+                    self.tr("{filtered} of {total} {label}").format(filtered=count, total=total, label=label)
+                )
+            else:
+                label = self.tr("AOI") if count == 1 else self.tr("AOIs")
+                self.count_label.setText(
+                    self.tr("{count} {label}").format(count=count, label=label)
+                )
 
         # Also update the main AOI header title when in gallery mode
         if (self.gallery_controller and
                 hasattr(self.gallery_controller.parent, 'gallery_mode') and
                 self.gallery_controller.parent.gallery_mode and
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
-            self._update_main_aoi_header(count)
+            self._update_main_aoi_header(count, total)
 
-    def _update_main_aoi_header(self, count):
+    def _update_main_aoi_header(self, count, total=None):
         """Update the main AOI header title to show gallery mode with count."""
         if (self.gallery_controller and
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
             area_count_label = self.gallery_controller.parent.areaCountLabel
             if area_count_label:
+                total = self._resolve_total(count, total)
+                if total is not None:
+                    # Filtered: "X of Y Areas" (matching single-image format)
+                    area_label = self.tr("Area") if total == 1 else self.tr("Areas")
+                    area_count_label.setText(
+                        self.tr("{filtered} of {total} {label}").format(
+                            filtered=count, total=total, label=area_label
+                        )
+                    )
+                    return
                 # Format: "# Areas of Interest - Gallery Mode" (matching single-image format)
                 area_label = (
                     self.tr("Area of Interest")

@@ -132,3 +132,52 @@ def test_image_name_is_shown_with_the_full_name_on_hover():
 
     parent.fileNameLabel.setText.assert_called_once_with(name)
     parent.fileNameLabel.setToolTip.assert_called_once_with(name)
+
+
+# --------------------------------------------------------------------------- #
+#  The AOI selection is told about every load, before the AOI list is built   #
+# --------------------------------------------------------------------------- #
+
+def test_load_reports_the_image_to_the_aoi_controller_before_listing_aois(tmp_path):
+    """An AOI index only means something within one image. The load tells the
+    AOI controller which image is coming (so a selection from another image
+    is dropped) before the list is rebuilt and highlighted."""
+    import numpy as np
+    from unittest.mock import patch
+
+    image_file = tmp_path / "frame.jpg"
+    image_file.write_bytes(b"not decoded: ImageService is patched")
+    controller, parent = _controller()
+    parent.main_image._is_destroyed = False
+    parent.current_image = 1
+    parent.images = [
+        {"path": "unused.jpg", "name": "unused.jpg", "areas_of_interest": [], "hidden": False},
+        {"path": str(image_file), "name": "frame.jpg", "areas_of_interest": [{"center": (5, 5)}], "hidden": False},
+    ]
+    order = []
+    parent.aoi_controller.on_image_loading.side_effect = lambda idx: order.append(("loading", idx))
+    parent.aoi_controller.load_areas_of_interest.side_effect = lambda *a: order.append(("list", len(a[1])))
+    pixels = np.zeros((10, 10, 3), dtype=np.uint8)
+
+    with patch("core.controllers.images.viewer.image.ImageLoadController.ImageService") as service_cls, \
+            patch.object(controller, "_apply_augmentations", return_value=pixels), \
+            patch.object(controller, "_cache_image_array"), \
+            patch.object(controller, "_update_metadata_displays"), \
+            patch.object(controller, "_update_overlay"):
+        service_cls.return_value.img_array = pixels
+        controller.load_image()
+
+    assert order == [("loading", 1), ("list", 1)]
+
+
+def test_load_of_a_missing_file_still_drops_the_old_selection():
+    """The previous image's AOIs are not the ones on screen either way."""
+    controller, parent = _controller()
+    parent.main_image._is_destroyed = False
+    parent.current_image = 0
+    parent.images = [{"path": "/nonexistent/frame.jpg", "name": "frame.jpg", "areas_of_interest": []}]
+
+    controller.load_image()
+
+    parent.aoi_controller.on_image_loading.assert_called_once_with(0)
+    parent.aoi_controller.load_areas_of_interest.assert_not_called()

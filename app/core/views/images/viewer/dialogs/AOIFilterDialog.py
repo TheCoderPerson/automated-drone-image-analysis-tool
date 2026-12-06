@@ -15,6 +15,16 @@ from helpers.TranslationMixin import TranslationMixin
 class AOIFilterDialog(TranslationMixin, QDialog):
     """Dialog for setting color, pixel area, and spatial density filters for AOIs."""
 
+    # Defaults the dialog starts from and "Clear All Filters" returns to.
+    DEFAULT_COLOR_RANGE = 30
+    DEFAULT_HEATMAP_THRESHOLD = 75
+    # Largest pixel area the spin boxes accept (well beyond any real image).
+    AREA_SPIN_MAX = 999999999
+    # Decimal places kept when a temperature bound is converted to Celsius.
+    # Without rounding, 68.0 F becomes 20.000000000000004 C and an AOI at
+    # exactly 20 C falls outside its own displayed bound.
+    TEMPERATURE_PRECISION = 4
+
     def __init__(self, parent, current_filters=None, temperature_unit='C', is_thermal=False,
                  heatmap_available=False, heatmap_service=None):
         """Initialize the filter dialog.
@@ -45,7 +55,9 @@ class AOIFilterDialog(TranslationMixin, QDialog):
             current_filters = {}
 
         self.color_hue = current_filters.get('color_hue', None)
-        self.color_range = current_filters.get('color_range', 30)
+        self.color_range = current_filters.get('color_range', None)
+        if self.color_range is None:
+            self.color_range = self.DEFAULT_COLOR_RANGE
         self.color_filter_mode = current_filters.get('color_filter_mode', 'include')
         self.area_min = current_filters.get('area_min', None)
         self.area_max = current_filters.get('area_max', None)
@@ -60,7 +72,9 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         self.heatmap_available = heatmap_available
         self.heatmap_service = heatmap_service
         self.heatmap_mode = current_filters.get('heatmap_mode', 'off')
-        self.heatmap_threshold = current_filters.get('heatmap_threshold', 75)
+        self.heatmap_threshold = current_filters.get('heatmap_threshold', None)
+        if self.heatmap_threshold is None:
+            self.heatmap_threshold = self.DEFAULT_HEATMAP_THRESHOLD
 
         # Mask filter state
         self.mask_filter_path = current_filters.get('mask_filter_path', None)
@@ -147,7 +161,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Enable color filter checkbox
         self.color_filter_enabled = QCheckBox(self.tr("Enable Color Filter"))
-        self.color_filter_enabled.setChecked(self.color_hue is not None)
+        self.color_filter_enabled.setChecked(self.color_hue is not None and not self.is_thermal)
         self.color_filter_enabled.toggled.connect(self.on_color_filter_toggled)
         color_layout.addWidget(self.color_filter_enabled)
 
@@ -215,6 +229,19 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         info_label.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
         color_layout.addWidget(info_label)
 
+        grey_info_label = QLabel(self.tr("Gray, white and black AOIs have no hue and never match a target color"))
+        grey_info_label.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
+        grey_info_label.setWordWrap(True)
+        color_layout.addWidget(grey_info_label)
+
+        # Thermal AOIs are described by temperature rather than colour, and
+        # neither AOI view filters them by hue, so the option is not offered.
+        if self.is_thermal:
+            color_unavailable_label = QLabel(self.tr("Color filtering unavailable (thermal data)"))
+            color_unavailable_label.setStyleSheet("QLabel { color: #F44336; font-size: 9pt; font-weight: bold; }")
+            color_layout.addWidget(color_unavailable_label)
+            self.color_filter_enabled.setEnabled(False)
+
         color_group.setLayout(color_layout)
         layout.addWidget(color_group)
 
@@ -234,7 +261,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.min_area_spin = QSpinBox()
         self.min_area_spin.setMinimum(0)
-        self.min_area_spin.setMaximum(1000000)
+        self.min_area_spin.setMaximum(self.AREA_SPIN_MAX)
         self.min_area_spin.setValue(int(self.area_min) if self.area_min is not None else 0)
         self.min_area_spin.setSuffix(" px")
         min_layout.addWidget(self.min_area_spin)
@@ -248,8 +275,12 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.max_area_spin = QSpinBox()
         self.max_area_spin.setMinimum(0)
-        self.max_area_spin.setMaximum(1000000)
-        self.max_area_spin.setValue(int(self.area_max) if self.area_max is not None else 100000)
+        self.max_area_spin.setMaximum(self.AREA_SPIN_MAX)
+        # 0 reads "No maximum". An upper limit has to be asked for: the old
+        # pre-filled 100,000 px silently hid every larger AOI as soon as the
+        # filter was enabled to set a minimum.
+        self.max_area_spin.setSpecialValueText(self.tr("No maximum"))
+        self.max_area_spin.setValue(int(self.area_max) if self.area_max is not None else 0)
         self.max_area_spin.setSuffix(" px")
         max_layout.addWidget(self.max_area_spin)
         max_layout.addStretch()
@@ -274,7 +305,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Min temperature
         min_temp_layout = QHBoxLayout()
-        min_temp_layout.addWidget(QLabel(f"Minimum Temperature ({self.temperature_unit}):"))
+        min_temp_layout.addWidget(QLabel(
+            self.tr("Minimum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.min_temp_spin = QDoubleSpinBox()
         self.min_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -287,7 +319,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
             else:
                 self.min_temp_spin.setValue(self.temperature_min)
         else:
-            self.min_temp_spin.setValue(-50 if self.temperature_unit == 'C' else -58)
+            self.min_temp_spin.setValue(self._default_temperature_min())
         self.min_temp_spin.setSuffix(temp_suffix)
         min_temp_layout.addWidget(self.min_temp_spin)
         min_temp_layout.addStretch()
@@ -296,7 +328,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Max temperature
         max_temp_layout = QHBoxLayout()
-        max_temp_layout.addWidget(QLabel(f"Maximum Temperature ({self.temperature_unit}):"))
+        max_temp_layout.addWidget(QLabel(
+            self.tr("Maximum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.max_temp_spin = QDoubleSpinBox()
         self.max_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -309,7 +342,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
             else:
                 self.max_temp_spin.setValue(self.temperature_max)
         else:
-            self.max_temp_spin.setValue(200 if self.temperature_unit == 'C' else 392)
+            self.max_temp_spin.setValue(self._default_temperature_max())
         self.max_temp_spin.setSuffix(temp_suffix)
         max_temp_layout.addWidget(self.max_temp_spin)
         max_temp_layout.addStretch()
@@ -508,6 +541,56 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         self.on_mask_filter_toggled(self.mask_filter_enabled.isChecked())
         self.update_color_preview()
 
+    def _default_temperature_min(self):
+        """Starting value of the minimum-temperature box, in the display unit."""
+        return -50 if self.temperature_unit == 'C' else -58
+
+    def _default_temperature_max(self):
+        """Starting value of the maximum-temperature box, in the display unit."""
+        return 200 if self.temperature_unit == 'C' else 392
+
+    def _validation_error(self):
+        """Describe the first setting that cannot be applied as it stands.
+
+        Each of these used to be accepted silently and then either did nothing
+        (a filter ticked but given nothing to match) or hid every AOI (a
+        minimum above the maximum), leaving the reviewer to work out why.
+
+        Returns:
+            str or None: Message for the user, or None if the settings are usable.
+        """
+        if self.comment_filter_enabled.isChecked() and not self.comment_pattern_input.text().strip():
+            return self.tr(
+                "The comment filter is enabled but has no text to match. "
+                "Enter the text to look for, enter * to show every AOI that has a comment, "
+                "or turn the comment filter off."
+            )
+        if self.color_filter_enabled.isChecked() and self.color_hue is None:
+            return self.tr(
+                "The color filter is enabled but no target color is selected. "
+                "Select a color or turn the color filter off."
+            )
+        if self.area_filter_enabled.isChecked():
+            area_max = self.max_area_spin.value()
+            if area_max > 0 and self.min_area_spin.value() > area_max:
+                return self.tr("The minimum pixel area is larger than the maximum, so no AOI could match.")
+        if self.temperature_filter_enabled.isChecked() and self.min_temp_spin.value() > self.max_temp_spin.value():
+            return self.tr("The minimum temperature is higher than the maximum, so no AOI could match.")
+        if self.mask_filter_enabled.isChecked() and not self.mask_filter_path:
+            return self.tr(
+                "The image mask filter is enabled but no mask image is selected. "
+                "Choose a mask image or turn the mask filter off."
+            )
+        return None
+
+    def accept(self):
+        """Apply the filters, unless a setting cannot work as entered."""
+        error = self._validation_error()
+        if error:
+            QMessageBox.warning(self, self.tr("Check Filter Settings"), error)
+            return
+        super().accept()
+
     def showEvent(self, event):
         """Override showEvent to ensure dialog receives focus on macOS."""
         super().showEvent(event)
@@ -533,9 +616,15 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         if color.isValid():
             # Convert to HSV and extract hue
             h = color.getHsv()[0]
-            # Qt hue is 0-359 (-1 for achromatic), we want 0-360
+            # Qt reports -1 for gray, white and black: they have no hue.
+            # Storing 0 for them turned the pick into a filter for red.
             if h == -1:
-                h = 0
+                QMessageBox.warning(
+                    self, self.tr("No Hue"),
+                    self.tr("Gray, white and black have no hue to filter by. "
+                            "Choose a color with some saturation.")
+                )
+                return
             self.color_hue = h
             self.update_color_preview()
 
@@ -550,7 +639,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
                     border: 1px solid gray;
                 }}
             """)
-            self.hue_label.setText(f"Hue: {self.color_hue}°")
+            self.hue_label.setText(self.tr("Hue: {hue}°").format(hue=self.color_hue))
         else:
             self.color_preview.setStyleSheet("QLabel { background-color: white; border: 1px solid gray; }")
             self.hue_label.setText(self.tr("No color selected"))
@@ -591,6 +680,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         """Handle heatmap threshold slider changes."""
         self.heatmap_threshold = value
         self.heatmap_threshold_label.setText(f"{value}%")
+        self._update_heatmap_info_label()
 
     def on_mask_filter_toggled(self, checked):
         """Enable/disable mask filter controls."""
@@ -632,12 +722,19 @@ class AOIFilterDialog(TranslationMixin, QDialog):
     def _update_heatmap_info_label(self):
         """Update the heatmap info label based on current mode."""
         mode_id = self.heatmap_mode_group.checkedId()
+        # The threshold is a percentile over the AOIs themselves, ranked by
+        # how crowded their surroundings are.
+        densest = max(1, 100 - int(self.heatmap_threshold))
         if mode_id == 1:
             self.heatmap_info_label.setText(
-                self.tr("AOIs in high-density zones (above threshold) will be hidden"))
+                self.tr("AOIs in high-density zones will be hidden: roughly the {percent}% of AOIs "
+                        "with the most detections around them. An AOI with no other detection "
+                        "nearby is never in a hot zone.").format(percent=densest))
         elif mode_id == 2:
             self.heatmap_info_label.setText(
-                self.tr("Only AOIs in high-density zones (above threshold) will be shown"))
+                self.tr("Only AOIs in high-density zones will be shown: roughly the {percent}% of AOIs "
+                        "with the most detections around them. An AOI with no other detection "
+                        "nearby is never in a hot zone.").format(percent=densest))
         else:
             self.heatmap_info_label.setText(
                 self.tr("Heatmap spatial filtering is disabled"))
@@ -654,7 +751,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         viewer = HeatmapViewerDialog(
             self, self.heatmap_service,
             currentThreshold=self.heatmap_threshold,
-            currentGridSize=self.heatmap_service._gridSize
+            currentGridSize=self.heatmap_service.get_grid_size()
         )
         if viewer.exec():
             # Sync threshold back from viewer
@@ -674,11 +771,19 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         self.color_include_radio.setChecked(True)
         self.update_color_preview()
 
+        # "Clear" means back to defaults, not just unticked: values left in
+        # disabled controls came straight back when the filter was re-enabled.
+        self.range_slider.setValue(self.DEFAULT_COLOR_RANGE)
+        self.min_area_spin.setValue(0)
+        self.max_area_spin.setValue(0)
+        self.min_temp_spin.setValue(self._default_temperature_min())
+        self.max_temp_spin.setValue(self._default_temperature_max())
+
         # Reset heatmap filter
         self.heatmap_off_radio.setChecked(True)
-        self.heatmap_threshold = 75
-        self.heatmap_threshold_slider.setValue(75)
-        self.heatmap_threshold_label.setText("75%")
+        self.heatmap_threshold = self.DEFAULT_HEATMAP_THRESHOLD
+        self.heatmap_threshold_slider.setValue(self.DEFAULT_HEATMAP_THRESHOLD)
+        self.heatmap_threshold_label.setText(f"{self.DEFAULT_HEATMAP_THRESHOLD}%")
         self.on_heatmap_mode_changed(0)
 
         # Reset mask filter
@@ -722,11 +827,23 @@ class AOIFilterDialog(TranslationMixin, QDialog):
             temp_max_value = self.max_temp_spin.value()
             # Convert from user's unit to Celsius
             if self.temperature_unit == 'F':
-                temp_min = (temp_min_value - 32.0) / 1.8
-                temp_max = (temp_max_value - 32.0) / 1.8
+                temp_min = round((temp_min_value - 32.0) / 1.8, self.TEMPERATURE_PRECISION)
+                temp_max = round((temp_max_value - 32.0) / 1.8, self.TEMPERATURE_PRECISION)
             else:
-                temp_min = temp_min_value
-                temp_max = temp_max_value
+                temp_min = round(temp_min_value, self.TEMPERATURE_PRECISION)
+                temp_max = round(temp_max_value, self.TEMPERATURE_PRECISION)
+
+        # Pixel area: a bound of 0 is no bound (min 0 excludes nothing, max 0
+        # is the "No maximum" entry), so it is reported as not set.
+        area_min = None
+        area_max = None
+        if self.area_filter_enabled.isChecked():
+            if self.min_area_spin.value() > 0:
+                area_min = float(self.min_area_spin.value())
+            if self.max_area_spin.value() > 0:
+                area_max = float(self.max_area_spin.value())
+
+        color_enabled = self.color_filter_enabled.isChecked() and self.color_hue is not None
 
         # Get heatmap mode from radio buttons
         mode_id = self.heatmap_mode_group.checkedId()
@@ -740,16 +857,16 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         filters = {
             'flagged_only': self.flagged_filter_enabled.isChecked(),
             'comment_filter': comment_pattern,
-            'color_hue': self.color_hue if self.color_filter_enabled.isChecked() else None,
-            'color_range': self.color_range if self.color_filter_enabled.isChecked() else None,
+            'color_hue': self.color_hue if color_enabled else None,
+            'color_range': self.color_range if color_enabled else None,
             'color_filter_mode': 'exclude' if self.color_exclude_radio.isChecked() else 'include',
-            'area_min': float(self.min_area_spin.value()) if self.area_filter_enabled.isChecked() else None,
-            'area_max': float(self.max_area_spin.value()) if self.area_filter_enabled.isChecked() else None,
+            'area_min': area_min,
+            'area_max': area_max,
             'temperature_min': temp_min,
             'temperature_max': temp_max,
             'heatmap_mode': heatmap_mode,
             'heatmap_threshold': self.heatmap_threshold,
-            'mask_filter_path': self.mask_filter_path if self.mask_filter_enabled.isChecked() else None,
+            'mask_filter_path': (self.mask_filter_path or None) if self.mask_filter_enabled.isChecked() else None,
             'mask_filter_mode': 'exclude' if self.mask_exclude_radio.isChecked() else 'include'
         }
         return filters

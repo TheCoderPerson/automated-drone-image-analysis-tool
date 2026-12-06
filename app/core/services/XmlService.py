@@ -249,6 +249,17 @@ class XmlService:
                             'hex': area_of_interest_xml.get('color_hex', ''),
                             'hue_degrees': float(area_of_interest_xml.get('color_hue', 0))
                         }
+                        # Average color (optional; absent from files written
+                        # before it was stored). Lets color matching tell a
+                        # colorless AOI from a red one -- both have hue 0.
+                        avg_rgb_attr = area_of_interest_xml.get('color_avg_rgb')
+                        if avg_rgb_attr:
+                            try:
+                                avg_rgb = tuple(int(c) for c in literal_eval(avg_rgb_attr))
+                                if len(avg_rgb) == 3:
+                                    area_of_interest['color_info']['avg_rgb'] = avg_rgb
+                            except (ValueError, SyntaxError, TypeError):
+                                pass
                     # Load team assignment if present
                     team_value = area_of_interest_xml.get('team', '')
                     if team_value:
@@ -416,6 +427,8 @@ class XmlService:
                     area_xml.set('color_hex', str(color_info['hex']))
                 if 'hue_degrees' in color_info:
                     area_xml.set('color_hue', str(color_info['hue_degrees']))
+                if color_info.get('avg_rgb') is not None:
+                    area_xml.set('color_avg_rgb', str(tuple(int(c) for c in color_info['avg_rgb'])))
             # Optionally save contour and detected_pixels if available
             # Note: These can be large, so we might want to make this configurable
             if 'contour' in area and area['contour']:

@@ -187,6 +187,15 @@ class UIStyleController:
                 "buttonActive"
             )
 
+    def update_filter_button_style(self):
+        """Update the filter button styling to show whether any AOI filter is in effect."""
+        if hasattr(self.parent, 'filterButton') and hasattr(self.parent, 'aoi_controller'):
+            self.update_toolbutton_style(
+                self.parent.filterButton,
+                self.parent.aoi_controller.has_active_filters(),
+                "filterActive"
+            )
+
     def update_gallery_mode_button_style(self):
         """Update the Gallery Mode button styling based on its checked state."""
         if hasattr(self.parent, 'galleryModeButton'):

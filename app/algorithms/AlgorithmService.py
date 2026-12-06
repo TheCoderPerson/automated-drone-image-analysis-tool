@@ -463,6 +463,11 @@ class AlgorithmService:
                             'hex': color_result['hex'],
                             'hue_degrees': color_result['hue_degrees']
                         }
+                        # The marker color above is forced to full saturation, so
+                        # the average is what tells the viewer whether the AOI had
+                        # any hue at all (see AOIService.matching_hue).
+                        if color_result.get('avg_rgb') is not None:
+                            color_info['avg_rgb'] = tuple(color_result['avg_rgb'])
                         aoi['color_info'] = color_info
                         color_service.save_color_info(image_path, aoi, color_info)
 

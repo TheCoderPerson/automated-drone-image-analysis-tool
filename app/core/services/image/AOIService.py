@@ -14,6 +14,10 @@ from helpers.PhotogrammetryHelper import (
 from core.services.image.ImageService import ImageService
 from core.services.LoggerService import LoggerService
 
+# An average color whose channels differ by less than this (0-255 scale) is
+# treated as colorless (grey/white/black): its hue carries no information.
+ACHROMATIC_CHROMA_THRESHOLD = 8
+
 # Lazy import terrain service to avoid circular imports
 _terrain_service = None
 
@@ -922,12 +926,54 @@ class AOIService:
         """
         color_info = aoi.get('color_info') if isinstance(aoi, dict) else None
         if color_info and color_info.get('rgb') is not None:
-            return {
+            result = {
                 'rgb': tuple(color_info['rgb']),
                 'hex': color_info.get('hex', ''),
                 'hue_degrees': int(round(float(color_info.get('hue_degrees', 0)))),
             }
+            # Carried through when the result file has it (see matching_hue).
+            if color_info.get('avg_rgb') is not None:
+                result['avg_rgb'] = tuple(color_info['avg_rgb'])
+            return result
         return self.get_aoi_representative_color(aoi)
+
+    @staticmethod
+    def matching_hue(color_info):
+        """
+        Return the hue to use when matching an AOI against a target color.
+
+        Grey, white and black have no hue; HSV conversion reports 0 for them,
+        which is also the hue of red. Matching on that number made every
+        colorless AOI count as red. When the average color is known
+        (``avg_rgb``) and its channels are within
+        ``ACHROMATIC_CHROMA_THRESHOLD`` of each other, the AOI is treated as
+        having no hue.
+
+        Result files written before ``avg_rgb`` was stored carry only the hue;
+        for those the hue is used as-is, exactly as before.
+
+        Args:
+            color_info (dict or None): Color dict with 'hue_degrees' and
+                optionally 'avg_rgb'.
+
+        Returns:
+            float or None: Hue in degrees (0-360), or None when the color has
+                no usable hue or is unknown.
+        """
+        if not color_info:
+            return None
+        hue = color_info.get('hue_degrees')
+        if hue is None:
+            return None
+        avg_rgb = color_info.get('avg_rgb')
+        if avg_rgb is not None:
+            try:
+                channels = [float(c) for c in list(avg_rgb)[:3]]
+            except (TypeError, ValueError):
+                channels = []
+            if len(channels) == 3 and max(channels) - min(channels) < ACHROMATIC_CHROMA_THRESHOLD:
+                return None
+        return hue
 
     @staticmethod
     def is_terrain_available() -> bool:
