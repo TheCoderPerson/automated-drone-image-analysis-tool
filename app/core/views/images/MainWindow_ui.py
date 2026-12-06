@@ -131,6 +131,12 @@ class Ui_MainWindow(object):
 
         self.directoriesLayout.addWidget(self.inputFolderLine, 0, 1, 1, 1)
 
+        self.batchModeCheckbox = QCheckBox(self.setupWidget)
+        self.batchModeCheckbox.setObjectName(u"batchModeCheckbox")
+        self.batchModeCheckbox.setFont(font)
+
+        self.directoriesLayout.addWidget(self.batchModeCheckbox, 2, 0, 1, 3)
+
 
         self.verticalLayout_4.addLayout(self.directoriesLayout)
 
@@ -614,6 +620,13 @@ class Ui_MainWindow(object):
 "Click the Select button to browse for a folder.\n"
 "All supported image files in this folder will be processed.", None))
 #endif // QT_CONFIG(tooltip)
+#if QT_CONFIG(tooltip)
+        self.batchModeCheckbox.setToolTip(QCoreApplication.translate("MainWindow", u"When enabled, the Input Folder is treated as a parent directory.\n"
+"Every subfolder containing images is analyzed as its own batch with\n"
+"its own results, written under the Output Folder. If one folder\n"
+"fails, the remaining folders are still processed.", None))
+#endif // QT_CONFIG(tooltip)
+        self.batchModeCheckbox.setText(QCoreApplication.translate("MainWindow", u"Batch mode - analyze each subfolder of the input folder as a separate batch", None))
 #if QT_CONFIG(tooltip)
         self.minAreaLabel.setToolTip(QCoreApplication.translate("MainWindow", u"Minimum object size in pixels for detection filtering.\n"
 "Objects smaller than this will be ignored.", None))

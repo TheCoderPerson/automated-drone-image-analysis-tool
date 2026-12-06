@@ -1614,54 +1614,267 @@ Each corner handle is colour-matched to a corner of the drone photo (the small c
 <context>
     <name>AnalyzeService</name>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="151"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="166"/>
         <source>Processing {count} files</source>
         <translation>Processing {count} files</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="204"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="221"/>
         <source>Skipping {file} :: File is not an image</source>
         <translation>Skipping {file} :: File is not an image</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="209"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="226"/>
         <source>All {count} images queued, processing started...</source>
         <translation>All {count} images queued, processing started...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="247"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="276"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} images with {aois} areas of interest identified</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="253"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="282"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Total Processing Time: {seconds} seconds</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="256"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="285"/>
         <source>Total Images Processed: {count}</source>
         <translation>Total Images Processed: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="501"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="531"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>Unable to process {file} :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="528"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="558"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} areas of interest identified in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="545"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="575"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>No areas of interest identified in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="594"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="625"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Cancelling Image Processing ---</translation>
+    </message>
+</context>
+<context>
+    <name>BatchAnalyzeService</name>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="488"/>
+        <source>Batch input folder does not exist: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="495"/>
+        <source>No folders containing images were found to process.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="503"/>
+        <source>Batch processing started: {count} folder(s) to analyze, {skipped} already complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="508"/>
+        <source>Batch processing started: {count} folder(s) to analyze</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="514"/>
+        <source>--- Batch processing cancelled ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="526"/>
+        <source>--- Batch {index}/{total}: {folder} -- already complete, skipping ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="534"/>
+        <source>--- Batch {index}/{total}: {folder} ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="552"/>
+        <source>--- Batch processing finished: {succeeded} succeeded, {failed} failed ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="561"/>
+        <source>Batch processing error: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="576"/>
+        <source>Batch {index}/{total} complete in {duration}: {count} image(s) with areas of interest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="581"/>
+        <source>Batch {index}/{total}: {failed} of {count} image(s) could not be analyzed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="586"/>
+        <source>Batch {index}/{total} cancelled after {duration}; it will be analyzed again on resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="591"/>
+        <source>Batch {index}/{total} FAILED after {duration}: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="671"/>
+        <source>Analysis did not complete (see log for details).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="686"/>
+        <source>No readable images were found in this folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="689"/>
+        <source>None of the {count} image(s) could be analyzed (see log for details).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="726"/>
+        <source>Batch {index}/{total} ({folder}) - folder ~{folder_eta} left, whole batch ~{total_eta} left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="783"/>
+        <source>Could not build the Search Coordinator project.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="793"/>
+        <source>Search Coordinator project saved: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="796"/>
+        <source>Could not save the Search Coordinator project.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="799"/>
+        <source>Error creating Search Coordinator project: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="805"/>
+        <source>[Completed] {folder} -- skipped, already complete -- {count} image(s) with AOIs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="809"/>
+        <source>[Completed] {folder} ({duration}) -- {count} image(s) with AOIs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="812"/>
+        <source>; {failed} of {count} image(s) could not be analyzed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="816"/>
+        <source>[Cancelled] {folder} ({duration}) -- stopped part-way; will be analyzed again on resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="818"/>
+        <source>[Failed] {folder} ({duration})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="835"/>
+        <source>{succeeded} succeeded, {failed} failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="838"/>
+        <source>, {cancelled} cancelled part-way, {not_started} not started</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="842"/>
+        <source>ADIAT Batch Processing Summary</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="844"/>
+        <source>Date: {date}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="845"/>
+        <source>Input folder: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="846"/>
+        <source>Output folder: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="847"/>
+        <source>Algorithm: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="850"/>
+        <source>Status: CANCELLED before every folder was analyzed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="851"/>
+        <source>Batches: {total} ({counts})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="854"/>
+        <source>Images not analyzed: {count} in {folders} folder(s) that otherwise completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="857"/>
+        <source>Total time: {seconds} seconds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="859"/>
+        <source>Search project: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="861"/>
+        <source>Per-folder results:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="869"/>
+        <source>[Not started] {folder}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="876"/>
+        <source>Batch summary written: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/BatchAnalyzeService.py" line="907"/>
+        <source>--- Cancelling batch processing ---</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -9171,7 +9384,7 @@ Choose an empty folder or create a new one to avoid overwriting existing files.<
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="57"/>
         <location filename="../resources/views/images/MainWindow.ui" line="133"/>
-        <location filename="../resources/views/images/MainWindow.ui" line="597"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="615"/>
         <source> Select</source>
         <translation> Select</translation>
     </message>
@@ -9239,19 +9452,32 @@ Click the Select button to browse for a folder.
 All supported image files in this folder will be processed.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="209"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="169"/>
+        <source>When enabled, the Input Folder is treated as a parent directory.
+Every subfolder containing images is analyzed as its own batch with
+its own results, written under the Output Folder. If one folder
+fails, the remaining folders are still processed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/MainWindow.ui" line="175"/>
+        <source>Batch mode - analyze each subfolder of the input folder as a separate batch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/MainWindow.ui" line="227"/>
         <source>Minimum object size in pixels for detection filtering.
 Objects smaller than this will be ignored.</source>
         <translation>Minimum object size in pixels for detection filtering.
 Objects smaller than this will be ignored.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="213"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="231"/>
         <source>Min Object Area (px):</source>
         <translation>Min Object Area (px):</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="225"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="243"/>
         <source>Set the minimum object area in pixels for detection filtering.
 • Range: 1 to 999 pixels
 • Default: 10 pixels
@@ -9268,19 +9494,19 @@ Objects smaller than this threshold will be filtered out and not detected.
 Use to filter out small artifacts and noise in detection results.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="269"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="287"/>
         <source>Maximum object size in pixels for detection filtering.
 Objects larger than this will be ignored.</source>
         <translation>Maximum object size in pixels for detection filtering.
 Objects larger than this will be ignored.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="273"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="291"/>
         <source>Max Object Area (px):</source>
         <translation>Max Object Area (px):</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="288"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="306"/>
         <source>Set the maximum object area in pixels for detection filtering.
 • Range: 0 to 99999 pixels
 • Default: 0 (None - no maximum filter applied)
@@ -9301,34 +9527,34 @@ Objects larger than this threshold will be filtered out and not detected.
 Use to exclude very large false positive detections like shadows or terrain features.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="299"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="317"/>
         <source>None</source>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="323"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="341"/>
         <source>Disable the maximum size filter and allow detections of any size.</source>
         <translation>Disable the maximum size filter and allow detections of any size.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="326"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="344"/>
         <source>No max limit</source>
         <translation>No max limit</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="359"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="377"/>
         <source>Color used to mark and identify detected objects in output images.
 Click the color button to select a different color.</source>
         <translation>Color used to mark and identify detected objects in output images.
 Click the color button to select a different color.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="363"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="381"/>
         <source>Object Identifer Color:</source>
         <translation>Object Identifer Color:</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="370"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="388"/>
         <source>Select the color used to mark detected objects in output images.
 • Default: Green (RGB: 0, 255, 0)
 Click to open a color picker dialog and choose a different marker color.
@@ -9347,19 +9573,19 @@ The selected color will be used for:
 Choose a color that contrasts well with your image content for best visibility.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="395"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="413"/>
         <source>Maximum number of parallel processes to use for image analysis.
 More processes = faster processing but higher CPU/memory usage.</source>
         <translation>Maximum number of parallel processes to use for image analysis.
 More processes = faster processing but higher CPU/memory usage.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="399"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="417"/>
         <source>Max Processes: </source>
         <translation>Max Processes: </translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="417"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="435"/>
         <source>Set the maximum number of parallel processes for image analysis.
 • Range: 1 to 20 processes
 • Default: 10 processes
@@ -9380,19 +9606,19 @@ The application uses multiprocessing to analyze multiple images simultaneously:
 Each process analyzes one image at a time, so more processes = more parallel image processing.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="446"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="464"/>
         <source>Resolution at which images are processed.
 Lower resolutions = faster processing but may miss small objects.</source>
         <translation>Resolution at which images are processed.
 Lower resolutions = faster processing but may miss small objects.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="450"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="468"/>
         <source>Processing Resolution:</source>
         <translation>Processing Resolution:</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="468"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="486"/>
         <source>Select processing resolution as percentage of original image size:
 • 100%: Original resolution (no scaling, highest quality, slowest)
 • 75%: High quality (~56% of pixels, ~1.8x faster)
@@ -9421,7 +9647,7 @@ Min/Max Area values are always specified in original resolution.
 All results are returned in original resolution coordinates.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="530"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="548"/>
         <source>Enable histogram normalization preprocessing on images before detection.
 Histogram normalization adjusts image colors to match a reference image:
 • Equalizes lighting and color differences across images
@@ -9440,24 +9666,24 @@ When enabled, select a reference image with ideal lighting/color conditions.
 Useful when processing images taken at different times or under varying conditions.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="540"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="558"/>
         <source>Normalize Histograms</source>
         <translation>Normalize Histograms</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="555"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="573"/>
         <source>Select the reference image for histogram normalization.
 All images will be adjusted to match this image&apos;s color distribution.</source>
         <translation>Select the reference image for histogram normalization.
 All images will be adjusted to match this image&apos;s color distribution.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="559"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="577"/>
         <source>Reference Image:</source>
         <translation>Reference Image:</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="571"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="589"/>
         <source>Path to the reference image for histogram normalization.
 Click the Select button to choose an image.
 Choose an image with ideal lighting and color conditions:
@@ -9474,7 +9700,7 @@ Choose an image with ideal lighting and color conditions:
 All other images will be color-adjusted to match this reference.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="592"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="610"/>
         <source>Browse for a reference image for histogram normalization.
 Opens an image file selection dialog.
 Select a representative image with good lighting and typical color conditions.</source>
@@ -9483,12 +9709,12 @@ Opens an image file selection dialog.
 Select a representative image with good lighting and typical color conditions.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="604"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="622"/>
         <source>image.png</source>
         <translation>image.png</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="642"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="660"/>
         <source>Select the detection algorithm to use for image analysis.
 
 Each algorithm has specific strengths and use cases:
@@ -9506,7 +9732,7 @@ Hover over the algorithm dropdown for detailed descriptions of each algorithm.</
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="682"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="700"/>
         <source>Select the detection algorithm for your image analysis task.
 Each algorithm has unique strengths and optimal use cases:
 
@@ -9655,12 +9881,12 @@ ALGORITHM SELECTION GUIDE
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="658"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="676"/>
         <source>Algorithm:</source>
         <translation>Algorithm:</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="894"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="912"/>
         <source>Start processing images with the selected algorithm.
 Requirements before starting:
 • Input folder must be selected with valid images
@@ -9687,12 +9913,12 @@ Processing will:
 Click Cancel during processing to stop the analysis.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="918"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="936"/>
         <source>Start</source>
         <translation>Start</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="949"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="967"/>
         <source>Cancel the currently running image analysis process.
 Stops processing immediately and safely terminates all worker processes.
 Effects of canceling:
@@ -9713,17 +9939,17 @@ Effects of canceling:
 Use when you need to stop processing to adjust settings or fix issues.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="963"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="981"/>
         <source> Cancel</source>
         <translation> Cancel</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="970"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="988"/>
         <source>cancel.png</source>
         <translation>cancel.png</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="998"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1016"/>
         <source>Open the Results Viewer to review detection results.
 Available after processing completes successfully.
 The Results Viewer provides:
@@ -9750,33 +9976,33 @@ The Results Viewer provides:
 Use to review, verify, and export analysis results.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1930"/>
-        <location filename="../resources/views/images/MainWindow.ui" line="1018"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2095"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1036"/>
         <source> View Results</source>
         <translation> View Results</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1028"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1046"/>
         <source>search</source>
         <translation>search</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1085"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1103"/>
         <source>Menu</source>
         <translation>Menu</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1098"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1116"/>
         <source>Help</source>
         <translation>Help</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1111"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1129"/>
         <source>Image Analysis Wizard</source>
         <translation>Image Analysis Wizard</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1114"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1132"/>
         <source>Launch the Image Analysis Guide wizard to configure analysis settings.
 Opens a step-by-step wizard to:
 • Select input and output directories
@@ -9797,12 +10023,12 @@ Opens a step-by-step wizard to:
 The wizard will close this window and open with all settings pre-populated.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1132"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1150"/>
         <source>Load Results File</source>
         <translation>Load Results File</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1135"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1153"/>
         <source>Load a previously saved results file for viewing.
 Opens a file dialog to select a results file (.pkl format).
 Loads the analysis results and opens the Results Viewer.
@@ -9813,12 +10039,12 @@ Loads the analysis results and opens the Results Viewer.
 Use this to review results from previous analysis sessions without reprocessing.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1148"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1166"/>
         <source>Load Results Folder</source>
         <translation>Load Results Folder</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1151"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1169"/>
         <source>Scan a folder recursively for ADIAT_DATA.XML files.
 Displays all found results in a dialog for easy browsing.
 Use this to quickly find and open results from multiple analysis sessions.</source>
@@ -9827,12 +10053,12 @@ Displays all found results in a dialog for easy browsing.
 Use this to quickly find and open results from multiple analysis sessions.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1163"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1181"/>
         <source>Preferences</source>
         <translation>Preferences</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1166"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1184"/>
         <source>Open the Preferences dialog to configure application settings.
 Adjust global settings including:
 • Application theme (Light/Dark)
@@ -9855,12 +10081,12 @@ Adjust global settings including:
 All changes are saved automatically.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1185"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1203"/>
         <source>Video Parser</source>
         <translation>Video Parser</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1188"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1206"/>
         <source>Open the Video Parser utility to extract frames from video files.
 Convert video footage into individual frame images for analysis.
 Features:
@@ -9879,32 +10105,32 @@ Features:
 Use to prepare video footage for image-based analysis.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1205"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1223"/>
         <source>Streaming Detector</source>
         <translation>Streaming Detector</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1208"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1226"/>
         <source>Switch to the Streaming Detector</source>
         <translation>Switch to the Streaming Detector</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1218"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1236"/>
         <source>Flight Viewer</source>
         <translation>Flight Viewer</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1221"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1239"/>
         <source>Open the Flight Viewer to pair with ADIAT Mobile drone controllers and watch their live feeds.</source>
         <translation>Open the Flight Viewer to pair with ADIAT Mobile drone controllers and watch their live feeds.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1231"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1249"/>
         <source>Real-Time Anomaly Detection</source>
         <translation>Real-Time Anomaly Detection</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1234"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1252"/>
         <source>Open the Real-Time Anomaly Detection window for advanced live analysis.
 Combines multiple detection algorithms for comprehensive real-time anomaly detection.
 Features:
@@ -9929,12 +10155,12 @@ Features:
 Designed for detecting unusual objects, movement, and colors in real-time video streams.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1254"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1272"/>
         <source>Search Coordinator</source>
         <translation>Search Coordinator</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1257"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1275"/>
         <source>Open the Search Coordinator window for managing multi-batch review projects.
 Features:
 • Create and manage search projects with multiple batches
@@ -9955,17 +10181,17 @@ Features:
 Ideal for large-scale searches with multiple reviewers and image batches.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1273"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1291"/>
         <source>Ctrl+Shift+C</source>
         <translation>Ctrl+Shift+C</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1278"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1296"/>
         <source>Manual</source>
         <translation>Manual</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1281"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1299"/>
         <source>Open the online help documentation in your web browser.
 Access comprehensive documentation, tutorials, and user guides.
 Provides detailed information on all features and algorithms.</source>
@@ -9974,24 +10200,24 @@ Access comprehensive documentation, tutorials, and user guides.
 Provides detailed information on all features and algorithms.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1293"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1311"/>
         <source>Check for Updates</source>
         <translation>Check for Updates</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1296"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1314"/>
         <source>Check the update feed for a newer ADIAT installer.
 If an update is available, you can download and launch the installer from here.</source>
         <translation>Check the update feed for a newer ADIAT installer.
 If an update is available, you can download and launch the installer from here.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1307"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1325"/>
         <source>Community Forum</source>
         <translation>Community Forum</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1310"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1328"/>
         <source>Join the community Discord server for support and discussions.
 Connect with other users, share experiences, and get help.
 Ask questions, report issues, and suggest new features.</source>
@@ -10000,7 +10226,7 @@ Connect with other users, share experiences, and get help.
 Ask questions, report issues, and suggest new features.</translation>
     </message>
     <message>
-        <location filename="../resources/views/images/MainWindow.ui" line="1322"/>
+        <location filename="../resources/views/images/MainWindow.ui" line="1340"/>
         <source>YouTube Channel</source>
         <translation>YouTube Channel</translation>
     </message>
@@ -10051,121 +10277,279 @@ Ask questions, report issues, and suggest new features.</translation>
 (Maximum area must be greater than minimum area)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="655"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="639"/>
         <source>Please set the input and output directories.</source>
         <translation>Please set the input and output directories.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="662"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="684"/>
+        <source>--- Starting batch processing ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="688"/>
         <source>--- Starting image processing ---</source>
         <translation>--- Starting image processing ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="906"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="755"/>
+        <source>--- Batch start cancelled ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="816"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1167"/>
+        <source>No folders containing images were found in the input folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="820"/>
+        <source>Their results, including any review flags and comments, will be deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="827"/>
+        <source>Replace Existing Results?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="829"/>
+        <source>{different} of {total} folder(s) already have results in the output folder, made with different settings or from different images. Analyzing them again replaces those results.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="832"/>
+        <source>Continue?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="837"/>
+        <source>Batch Already Complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="839"/>
+        <source>All {total} folder(s) under the input already have finished results made with these settings in the output folder.
+
+Analyze all of them again?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="845"/>
+        <source>A previous batch run looks incomplete: {complete} of {total} folder(s) already have finished results made with these settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="849"/>
+        <source>Resume keeps those results and analyzes the remaining folders. Restart analyzes every folder again and deletes all existing results, including any review flags and comments.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="855"/>
+        <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="861"/>
+        <source>Resume Batch?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="863"/>
+        <source>Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="864"/>
+        <source>Restart</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="974"/>
         <source>Could not parse XML file. Check file paths in &quot;{file_name}&quot;</source>
         <translation>Could not parse XML file. Check file paths in &quot;{file_name}&quot;</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="957"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1025"/>
         <source>Area of Interest Limit ({limit}) exceeded. Continue?</source>
         <translation>Area of Interest Limit ({limit}) exceeded. Continue?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="960"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1028"/>
         <source>Area of Interest Limit Exceeded</source>
         <translation>Area of Interest Limit Exceeded</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1012"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1080"/>
         <source>--- Image Processing Completed ---</source>
         <translation>--- Image Processing Completed ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1013"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1081"/>
         <source>Image processing complete</source>
         <translation>Image processing complete</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1016"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1084"/>
         <source>{count} images with areas of interest identified</source>
         <translation>{count} images with areas of interest identified</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1022"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1090"/>
         <source>No areas of interest identified</source>
         <translation>No areas of interest identified</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1106"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1742"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1765"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1795"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1811"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1827"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1843"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1113"/>
+        <source>Batch {current} of {total}: {folder}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1143"/>
+        <source>--- Batch Processing Cancelled ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1144"/>
+        <source>Batch processing cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1146"/>
+        <source>--- Batch Processing Completed ---</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1147"/>
+        <source>Batch processing complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1164"/>
+        <source>Batch processing stopped because of an error:
+{error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
+        <source>Batch processing was cancelled.
+
+{succeeded} folder(s) finished, {cancelled} stopped part-way, {not_started} not started, {failed} failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1175"/>
+        <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1180"/>
+        <source>Batch processing finished.
+
+{succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
+        <source>{skipped} finished folder(s) were kept from the previous run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1188"/>
+        <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
+        <source>A Search Coordinator project linking every batch was created. Open it in the Search Coordinator to review all batches together, or load an individual folder&apos;s ADIAT_Data.xml to review just that batch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
+        <source>Batch Processing Cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1205"/>
+        <source>Batch Processing Complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1208"/>
+        <source>Open Search Coordinator</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1227"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1907"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1930"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1960"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1976"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1992"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2008"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1126"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1247"/>
         <source>Open Recent Results</source>
         <translation>Open Recent Results</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1291"/>
         <source>(no results opened yet)</source>
         <translation>(no results opened yet)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1186"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1307"/>
         <source>This results file no longer exists:
 {path}</source>
         <translation>This results file no longer exists:
 {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1324"/>
         <source>Select File</source>
         <translation>Select File</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1324"/>
         <source>XML Files (*.xml);;All Files (*)</source>
         <translation>XML Files (*.xml);;All Files (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1224"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1345"/>
         <source>Select Results Folder</source>
         <translation>Select Results Folder</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1265"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1386"/>
         <source>Failed to scan folder: {error}</source>
         <translation>Failed to scan folder: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1287"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1408"/>
         <source>No Results Found</source>
         <translation>No Results Found</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1288"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1409"/>
         <source>No ADIAT_DATA.XML files were found in the selected folder.</source>
         <translation>No ADIAT_DATA.XML files were found in the selected folder.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1307"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1428"/>
         <source>Failed to display results: {error}</source>
         <translation>Failed to display results: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1318"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1439"/>
         <source>Scan failed: {error}</source>
         <translation>Scan failed: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="915"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1366"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="983"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1487"/>
         <source>Failed to open viewer: {error}</source>
         <translation>Failed to open viewer: {error}</translation>
     </message>
@@ -10211,91 +10595,101 @@ AI PERSON DETECTOR: Deep learning model for accurate people detection
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1391"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1512"/>
         <source>Failed to export combined results: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1409"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1530"/>
         <source>Failed to load settings: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1438"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1559"/>
         <source>The selected file is not a valid XML file: {path}</source>
         <translation>The selected file is not a valid XML file: {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1688"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1673"/>
+        <source>These results belong to a batch run: batch mode is on and the input and output folders are set to the whole run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1697"/>
+        <source>Batch mode was turned off: the Image Analysis Guide sets up a single-folder analysis.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1853"/>
         <source>Error Loading Results</source>
         <translation>Error Loading Results</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1689"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1854"/>
         <source>Failed to load results file:
 {error}</source>
         <translation>Failed to load results file:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1743"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1908"/>
         <source>Failed to open Streaming Detector:
 {error}</source>
         <translation>Failed to open Streaming Detector:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1766"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1931"/>
         <source>Failed to open Flight Viewer:
 {error}</source>
         <translation>Failed to open Flight Viewer:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1796"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1961"/>
         <source>Failed to open Search Coordinator:
 {error}</source>
         <translation>Failed to open Search Coordinator:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1812"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1977"/>
         <source>Failed to open Help documentation:
 {error}</source>
         <translation>Failed to open Help documentation:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1828"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1993"/>
         <source>Failed to open Community Help:
 {error}</source>
         <translation>Failed to open Community Help:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1844"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2009"/>
         <source>Failed to open YouTube Channel:
 {error}</source>
         <translation>Failed to open YouTube Channel:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1924"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2089"/>
         <source> Open Search Coordinator</source>
         <translation> Open Search Coordinator</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1926"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2091"/>
         <source>Open the Search Coordinator to review every batch in this run.</source>
         <translation>Open the Search Coordinator to review every batch in this run.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1932"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2097"/>
         <source>Open the Results Viewer to review detection results.</source>
         <translation>Open the Results Viewer to review detection results.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2019"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2184"/>
         <source>Invalid Value</source>
         <translation>Invalid Value</translation>
     </message>
