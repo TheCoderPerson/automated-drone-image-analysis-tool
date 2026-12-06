@@ -1002,10 +1002,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Held keys must not launch repeated background searches. Auto-repeat
         # fires this handler many times per second, and the AOI tracking (Z),
         # similarity (Shift+Z) and align (A) shortcuts each start a worker
-        # thread and a modal progress dialog. Navigation and toggles below are
-        # cheap and idempotent, so only the expensive shortcuts are filtered.
+        # thread and a modal progress dialog. Navigation below is cheap and
+        # idempotent, so only the expensive shortcuts are filtered.
         # D (mark duplicate) also starts a worker and opens a picker.
-        if e.isAutoRepeat() and e.key() in (Qt.Key_Z, Qt.Key_A, Qt.Key_E, Qt.Key_W, Qt.Key_M, Qt.Key_D):
+        # H and Ctrl+I flip Show Pixels of Interest: a flip is not idempotent,
+        # so a held key strobed the highlight on and off, once per repeat, and
+        # left it in whichever state the last repeat happened to land on.
+        if e.isAutoRepeat() and e.key() in (Qt.Key_Z, Qt.Key_A, Qt.Key_E, Qt.Key_W, Qt.Key_M, Qt.Key_D,
+                                            Qt.Key_H, Qt.Key_I):
             return
 
         if e.key() == Qt.Key_Right:
@@ -1777,8 +1781,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         Args:
             state (bool): True if pixels should be highlighted, False otherwise.
         """
-        # Simply reload the image with current settings
-        self._reload_current_image_preserving_view()
+        self._redraw_current_image_overlays()
 
     def _draw_aoi_circle_change(self, state):
         """Toggles drawing of AOI circles in the main image.
@@ -1786,19 +1789,20 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         Args:
             state (bool): True if circles should be drawn, False otherwise.
         """
-        # Simply reload the image with current settings
-        self._reload_current_image_preserving_view()
+        self._redraw_current_image_overlays()
         # The selected-AOI overlay (number + ruler) follows the circle toggle.
         if hasattr(self, 'aoi_overlay_controller'):
             self.aoi_overlay_controller.refresh()
 
-    def _reload_current_image_preserving_view(self):
-        """Reloads the current image while preserving zoom and pan state.
+    def _redraw_current_image_overlays(self):
+        """Redraw the current image for an overlay toggle, zoom and pan kept.
 
-        This method respects both the draw AOI circle and highlight pixels toggles.
+        The overlays (AOI circles, highlighted pixels) are drawn over the
+        photo already in memory. Toggling one used to re-read and decode the
+        whole photo from disk, about a second on a 48 MP frame, for a change
+        that touches no pixel of it.
         """
-        # Delegate to ImageLoadController
-        self.image_load_controller.reload_image_preserving_view()
+        self.image_load_controller.refresh_image_preserving_view_from_cache()
 
     def _open_image_adjustment_dialog(self):
         """Opens the image adjustment dialog for the current image."""

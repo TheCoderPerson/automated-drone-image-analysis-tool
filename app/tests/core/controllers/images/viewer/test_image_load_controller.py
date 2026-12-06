@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from core.controllers.images.viewer.image.ImageLoadController import ImageLoadController
 
 
@@ -355,7 +357,7 @@ def test_cache_refreshes_reuse_the_mask_and_do_not_repeat_the_notice(tmp_path):
         assert read_mask.call_count == 1
         assert parent.status_controller.show_toast.call_count == 1
 
-        # A real reload (the toggle, or navigating back) reads it again: the
+        # A real reload (navigating back to the image) reads it again: the
         # file may have been restored since.
         controller._apply_augmentations(service, {'areas_of_interest': []}, missing)
         assert read_mask.call_count == 2
@@ -416,3 +418,74 @@ def test_aoi_circles_default_to_magenta_without_an_identifier_colour():
     controller._apply_augmentations(service, {'areas_of_interest': []}, '')
 
     service.circle_areas_of_interest.assert_called_once_with((255, 0, 255), [], thickness=2)
+
+
+def test_switching_the_overlay_off_and_on_reads_the_mask_again(tmp_path):
+    """The toggle redraws from memory, so it is the released mask (above) that
+    gives a restored mask file a second chance - and repeats the notice for
+    one that is still unusable."""
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    mask_path = str(tmp_path / 'm.tif')
+
+    controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path, reread_mask=False)
+    assert parent.status_controller.show_toast.call_count == 1
+
+    parent.showPOIsButton.isChecked.return_value = False
+    controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path, reread_mask=False)
+
+    _mask_tiff(mask_path, np.full((8, 8), 255, dtype=np.uint8))      # the file comes back
+    parent.showPOIsButton.isChecked.return_value = True
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path, reread_mask=False)
+
+    assert tuple(result[0, 0]) == (178, 0, 0)
+    assert parent.status_controller.show_toast.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+#  refresh_image_preserving_view_from_cache: the redraw behind the overlay
+#  toggles. It must never read the photo from disk when it already holds it,
+#  and never draw one image's overlays over another image's pixels.
+# ---------------------------------------------------------------------------
+
+def _refresh_controller(cached_path, current_path='/flight/IMG_0002.JPG'):
+    import numpy as np
+    parent = _augmentation_parent('2')
+    parent.images = [{'path': current_path, 'mask_path': '', 'areas_of_interest': []}]
+    parent.current_image = 0
+    parent.main_image.zoomStack = []
+    parent.aoiListWidget.verticalScrollBar.return_value.value.return_value = 0
+    if cached_path is None:
+        parent.current_image_service = None
+    else:
+        parent.current_image_service = MagicMock()
+        parent.current_image_service.path = cached_path
+        parent.current_image_service.circle_areas_of_interest.return_value = np.zeros((4, 4, 3), dtype=np.uint8)
+    controller = ImageLoadController(parent)
+    controller.reload_image_preserving_view = MagicMock()
+    return controller, parent
+
+
+def test_refresh_redraws_the_cached_photo_without_touching_disk():
+    from unittest.mock import patch
+    controller, parent = _refresh_controller(cached_path='/flight/IMG_0002.JPG')
+
+    with patch('core.controllers.images.viewer.image.ImageLoadController.ImageService') as image_service:
+        controller.refresh_image_preserving_view_from_cache()
+
+    image_service.assert_not_called()
+    controller.reload_image_preserving_view.assert_not_called()
+    parent.main_image.setImage.assert_called_once()
+
+
+@pytest.mark.parametrize('cached_path', [None, '/flight/IMG_0001.JPG'])
+def test_refresh_falls_back_to_a_reload_without_this_images_cached_photo(cached_path):
+    """A load that failed leaves the previous image's service in place.
+    Redrawing from it would show that photo under this image's overlays."""
+    controller, parent = _refresh_controller(cached_path=cached_path)
+
+    controller.refresh_image_preserving_view_from_cache()
+
+    controller.reload_image_preserving_view.assert_called_once_with()
+    parent.main_image.setImage.assert_not_called()

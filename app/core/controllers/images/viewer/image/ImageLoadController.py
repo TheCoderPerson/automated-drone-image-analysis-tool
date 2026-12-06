@@ -266,15 +266,23 @@ class ImageLoadController(TranslationMixin):
         """
         Re-render the current image using cached services and preserve the view.
 
-        This path is used by lightweight overlay updates such as thermal histogram
-        hover highlighting, where reloading metadata from disk would be wasteful.
+        This path is used by lightweight overlay updates: the Show AOIs and
+        Show Pixels of Interest toggles, the highlight colour and opacity
+        settings, and histogram hover highlighting. None of them changes the
+        photo, so reading and decoding it from disk again would be wasteful.
+
+        Falls back to a full reload when there is no cached service for the
+        current image. That includes a cached service left over from another
+        image (a load that failed leaves the previous one in place): drawing
+        this image's overlays over that one's pixels would show the wrong
+        photo as if it were this one.
         """
         if not hasattr(self.parent, 'main_image') or self.parent.main_image is None:
             return
 
         image = self.parent.images[self.parent.current_image]
         image_service = getattr(self.parent, 'current_image_service', None)
-        if image_service is None:
+        if image_service is None or getattr(image_service, 'path', None) != image.get('path', ''):
             self.reload_image_preserving_view()
             return
 
