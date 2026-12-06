@@ -166,10 +166,15 @@ class ImageLoadController(TranslationMixin):
             # Update overlay
             self._update_overlay(image_service)
 
-            # Refresh tools that depend on GSD (e.g. person size reference).
-            # Stays here: later pipeline steps read current_gsd_service.
+            # Refresh tools that depend on GSD (person size reference, the
+            # Measure tool). Stays here: later pipeline steps read
+            # current_gsd_service, which this rebuilds.
             if hasattr(self.parent, '_update_person_overlay_button_enabled'):
                 self.parent._update_person_overlay_button_enabled()
+            # An open Measure tool measures the image now on screen, at its
+            # own scale - not the scale of the image it was opened on.
+            if hasattr(self.parent, '_refresh_measure_dialog'):
+                self.parent._refresh_measure_dialog()
 
             # Grid review joins the new image last: when active it re-zooms
             # to the image's first unreviewed cell, overriding the zoom

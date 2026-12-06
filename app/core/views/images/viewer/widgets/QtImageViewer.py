@@ -12,6 +12,7 @@ calls to setZoom/zoomToArea, widget resize, etc.
 
 import os.path
 import importlib
+import weakref
 from PySide6.QtCore import (
     Qt, QRectF, QPoint, QPointF, Signal, QEvent, QSize
 )
@@ -128,8 +129,14 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         # Point-capture mode: while active, a plain left click emits
         # leftMouseButtonPressed instead of starting a region zoom (which
         # normally consumes the press before the signal is reached). See
-        # begin_point_capture().
-        self._point_capture_active = False
+        # begin_point_capture(). Capture is held per owner so that one tool
+        # letting go cannot switch it off underneath another that still
+        # needs it; the anonymous flag serves callers that name no owner.
+        self._point_capture_anonymous = False
+        self._point_capture_owners = weakref.WeakSet()
+        # Set when capture consumed a press, so the matching release is
+        # consumed too even if capture ended in between.
+        self._capture_press_consumed = False
 
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -868,21 +875,55 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     #  original file, only whitespace touched so it fits here.             #
     # -------------------------------------------------------------------- #
     # ------------------------- mousePressEvent -------------------------- #
-    def begin_point_capture(self):
+    @property
+    def _point_capture_active(self):
+        """True while at least one tool is collecting clicks."""
+        return self._point_capture_anonymous or len(self._point_capture_owners) > 0
+
+    def begin_point_capture(self, owner=None):
         """Route plain left clicks to leftMouseButtonPressed.
 
-        Used by tools that need the user to click points on the image (e.g.
-        the Person Reference shadow trace). The left button normally starts
-        a region zoom, which consumes the press before the click signal is
-        reached - while capture is active the press is emitted and consumed
-        instead. Right-button pan, wheel zoom, and modifier clicks keep
-        working so the user can still navigate to the target.
-        """
-        self._point_capture_active = True
+        Used by tools that need the user to click points on the image (the
+        Measure tool, the Person Reference shadow trace). In the classic
+        scheme the left button starts a region zoom, which consumes the press
+        before the click signal is reached - while capture is active the
+        press is emitted and consumed instead. Navigation keeps working so
+        the user can still reach the target: wheel zoom, the zoom keys,
+        right-drag pan and Space + left-drag pan. In the standard scheme the
+        left button is the pan button and already reports a stationary click
+        as leftMouseButtonPressed on release, so capture leaves it alone: a
+        drag pans, a click places a point.
 
-    def end_point_capture(self):
-        """Restore normal left-click behaviour (region zoom)."""
-        self._point_capture_active = False
+        Args:
+            owner: The tool asking for clicks. Each owner holds capture
+                independently, so two tools open together do not release
+                each other's; it is held weakly, so a tool that is destroyed
+                without calling end_point_capture cannot strand the viewer
+                in capture mode. None shares one anonymous hold.
+        """
+        if owner is None:
+            self._point_capture_anonymous = True
+        else:
+            self._point_capture_owners.add(owner)
+
+    def end_point_capture(self, owner=None):
+        """Release ``owner``'s hold; normal left-click behaviour returns once
+        no tool holds capture any more. Releasing a hold that was never
+        taken is harmless."""
+        if owner is None:
+            self._point_capture_anonymous = False
+        else:
+            self._point_capture_owners.discard(owner)
+
+    def _capture_takes_press(self, ev):
+        """Whether point capture should consume this press as a click."""
+        if not self._point_capture_active or ev.button() != Qt.LeftButton:
+            return False
+        if self._space_held and self.canPan:
+            return False  # Space + drag pans in either scheme
+        if self._control_scheme == 'standard' and self.panButton == Qt.LeftButton:
+            return False  # drag pans; a stationary click is emitted on release
+        return True
 
     def set_control_scheme(self, scheme):
         """Apply the 'classic' or 'standard' mouse control scheme.
@@ -945,7 +986,8 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         # ------------- point capture (takes precedence over every other
         # left-click behaviour while a tool is collecting clicks)
-        if self._point_capture_active and ev.button() == Qt.LeftButton:
+        if self._capture_takes_press(ev):
+            self._capture_press_consumed = True
             scenePos = self.mapToScene(ev.position().toPoint())
             self.leftMouseButtonPressed.emit(scenePos.x(), scenePos.y(), self)
             ev.accept()
@@ -1067,7 +1109,8 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         # ---- point capture: the press never started a region zoom, so the
         # release must not run the zoom-finish logic against stale state.
-        if self._point_capture_active and ev.button() == Qt.LeftButton:
+        if self._capture_press_consumed and ev.button() == Qt.LeftButton:
+            self._capture_press_consumed = False
             scenePos = self.mapToScene(ev.position().toPoint())
             self.leftMouseButtonReleased.emit(scenePos.x(), scenePos.y())
             ev.accept()

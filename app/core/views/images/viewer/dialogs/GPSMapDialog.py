@@ -115,8 +115,10 @@ class GPSMapDialog(TranslationMixin, QDialog):
 
         layout.addWidget(self.map_view)
 
-        # Timer to auto-hide status messages
-        self.status_timer = QTimer()
+        # Timer to auto-hide status messages. Parented to the dialog so it is
+        # destroyed with it: unparented, it outlived the dialog and fired into
+        # the deleted status label up to 10 s after the dialog closed.
+        self.status_timer = QTimer(self)
         self.status_timer.setSingleShot(True)
         self.status_timer.timeout.connect(lambda: self.status_label.setVisible(False))
 

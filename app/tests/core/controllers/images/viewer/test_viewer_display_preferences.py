@@ -7,6 +7,8 @@ keep the old ones until it was closed and reopened.
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from core.controllers.images.viewer.Viewer import Viewer
 
 
@@ -18,6 +20,9 @@ def _stub(visible=True):
     stub.temperature_unit = 'F'
     stub.distance_unit = 'ft'
     stub.measure_dialog = None
+    # The real unit readers, so the stub converts the way the viewer does.
+    stub._viewer_distance_unit = Viewer._viewer_distance_unit
+    stub._viewer_temperature_unit = Viewer._viewer_temperature_unit
     return stub
 
 
@@ -47,6 +52,35 @@ def test_position_format_change_is_adopted_and_redisplayed():
 
     assert stub.position_format == 'UTM'
     stub.image_load_controller.refresh_display_preferences.assert_called_once_with()
+
+
+@pytest.mark.parametrize('stored, unit', [('Pies', 'ft'), ('Piedi', 'ft'), ('Voet', 'ft'), ('Metros', 'm')])
+def test_a_translated_distance_label_reads_as_its_unit(stored, unit):
+    """Preferences now pushes keys, but a label an older build stored must not
+    turn feet into metres (the old check was == 'Feet', else metres)."""
+    stub = _stub()
+    stub.distance_unit = 'm' if unit == 'ft' else 'ft'
+
+    assert Viewer.apply_display_preferences(stub, distance_unit=stored) is True
+
+    assert stub.distance_unit == unit
+
+
+def test_a_translated_position_format_label_reads_as_its_key():
+    stub = _stub()
+
+    assert Viewer.apply_display_preferences(stub, position_format='Lat/Lon - Grados, minutos, segundos') is True
+
+    assert stub.position_format == 'Lat/Long - Degrees, Minutes, Seconds'
+
+
+def test_an_unknown_position_format_is_ignored():
+    stub = _stub()
+
+    assert Viewer.apply_display_preferences(stub, position_format='MGRS') is False
+
+    assert stub.position_format == 'Lat/Long - Decimal Degrees'
+    stub.image_load_controller.refresh_display_preferences.assert_not_called()
 
 
 def test_only_the_named_preference_changes():
@@ -102,8 +136,7 @@ def test_open_measure_dialog_follows_the_distance_unit():
 
     Viewer._apply_distance_unit_to_measure_dialog(stub)
 
-    assert stub.measure_dialog.distance_unit == 'm'
-    stub.measure_dialog.calculateDistance.assert_called_once_with()
+    stub.measure_dialog.set_distance_unit.assert_called_once_with('m')
 
 
 def test_no_measure_dialog_is_fine():
@@ -115,7 +148,7 @@ def test_no_measure_dialog_is_fine():
 def test_measure_dialog_failure_is_logged_not_raised():
     stub = _stub()
     stub.measure_dialog = MagicMock()
-    stub.measure_dialog.calculateDistance.side_effect = RuntimeError("boom")
+    stub.measure_dialog.set_distance_unit.side_effect = RuntimeError("boom")
 
     Viewer._apply_distance_unit_to_measure_dialog(stub)
 

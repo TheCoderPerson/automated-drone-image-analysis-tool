@@ -114,6 +114,79 @@ class FormatHelper:
         """
         return str(distance_unit or '').strip().lower() in ('ft', 'feet')
 
+    # Stable ``DistanceUnit`` setting values. The Preferences combo shows
+    # them translated but stores these keys.
+    DISTANCE_UNIT_FEET = 'Feet'
+    DISTANCE_UNIT_METERS = 'Meters'
+
+    # Every spelling a stored ``DistanceUnit`` has had. Besides the current
+    # keys and the old 'ft'/'m', this includes the es/it/nl labels the
+    # Preferences combo used to store verbatim: under a translated UI it
+    # saved what it displayed, so a Spanish operator who picked "Pies"
+    # (feet) got metres everywhere and then 'Feet' back at the next start,
+    # whichever unit they had chosen.
+    _DISTANCE_UNIT_ALIASES = {
+        'feet': DISTANCE_UNIT_FEET, 'ft': DISTANCE_UNIT_FEET, 'foot': DISTANCE_UNIT_FEET,
+        'pies': DISTANCE_UNIT_FEET, 'piedi': DISTANCE_UNIT_FEET, 'voet': DISTANCE_UNIT_FEET,
+        'meters': DISTANCE_UNIT_METERS, 'm': DISTANCE_UNIT_METERS, 'metres': DISTANCE_UNIT_METERS,
+        'meter': DISTANCE_UNIT_METERS, 'metre': DISTANCE_UNIT_METERS,
+        'metros': DISTANCE_UNIT_METERS, 'metri': DISTANCE_UNIT_METERS,
+    }
+
+    @staticmethod
+    def normalize_distance_unit(value):
+        """Map any stored ``DistanceUnit`` spelling to 'Feet' or 'Meters'.
+
+        Returns:
+            str or None: The stable key, or None when the value is not a
+            recognisable distance unit (callers choose their own default).
+        """
+        if not isinstance(value, str):
+            return None
+        return FormatHelper._DISTANCE_UNIT_ALIASES.get(value.strip().lower())
+
+    @staticmethod
+    def format_measured_distance(distance_cm, distance_unit='m'):
+        """Format a measured ground distance for the Measure tool.
+
+        Short distances get the smaller unit so they keep useful precision:
+        inches below a foot, centimetres below a metre.
+
+        Args:
+            distance_cm (float): Distance in centimetres.
+            distance_unit (str): Any ``DistanceUnit`` spelling.
+
+        Returns:
+            str: e.g. '12.35 m', '45.0 cm', '3.20 ft' or '8.50 in'.
+        """
+        if FormatHelper.prefers_feet(distance_unit):
+            inches = distance_cm / 2.54
+            if inches >= 12:
+                return f"{inches / 12:.2f} ft"
+            return f"{inches:.2f} in"
+        if distance_cm >= 100:
+            return f"{distance_cm / 100:.2f} m"
+        return f"{distance_cm:.1f} cm"
+
+    @staticmethod
+    def format_length(value_m, distance_unit='m'):
+        """Format a length that may be small or negative (heights, slopes).
+
+        Args:
+            value_m (float): Length in metres; None formats as '?'.
+            distance_unit (str): Any ``DistanceUnit`` spelling.
+
+        Returns:
+            str: e.g. '4.27 m', '35.0 cm' or '14.01 ft'.
+        """
+        if value_m is None:
+            return "?"
+        if FormatHelper.prefers_feet(distance_unit):
+            return f"{value_m * FormatHelper.METERS_TO_FEET:.2f} ft"
+        if abs(value_m) < 1.0:
+            return f"{value_m * 100:.1f} cm"
+        return f"{value_m:.2f} m"
+
     @staticmethod
     def altitude_inline(readings):
         """One-line altitude summary for tight UI, e.g. a status bar.
