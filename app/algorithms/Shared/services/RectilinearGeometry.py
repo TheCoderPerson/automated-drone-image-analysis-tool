@@ -8,7 +8,10 @@ service lets it be unit-tested on synthetic frames and reused as a score term
 by other algorithms (the boxiness map in particular).
 
 Conventions:
-    * ``ang`` is gradient orientation in radians, as returned by arctan2(gy, gx).
+    * ``ang`` is gradient orientation in radians. Every consumer here reads
+      it modulo 180 degrees (an edge and its reverse are the same edge), so
+      the single-channel arctan2(gy, gx) and the multi-channel structure
+      tensor's axis are interchangeable.
     * ``mag`` is Sobel magnitude divided by four, so a sharp step of height h
       in the working channel peaks at roughly h - the same 0-255 scale the
       contrast thresholds are expressed in.
@@ -86,6 +89,73 @@ def compute_gradients(gray):
     gy = cv2.Sobel(source, cv2.CV_32F, 0, 1, ksize=3)
     mag = cv2.magnitude(gx, gy) * 0.25
     ang = np.arctan2(gy, gx).astype(np.float32)
+    return mag, ang
+
+
+# Rows processed per band by compute_colour_gradients, so the per-channel
+# temporaries stay small on 48 MP frames.
+_GRADIENT_BAND_ROWS = 512
+
+# Factor that puts one CIE a*/b* unit on the same perceptual footing as one
+# step of OpenCV's 8-bit L channel (which stores L* x 255 / 100).
+CHROMA_TO_L_STEPS = 2.55
+
+
+def scaled_chroma(channel):
+    """An 8-bit Lab a or b channel rescaled to L-step units, as uint8.
+
+    One unit of a*/b* is one Delta E, the same as 2.55 steps of the 8-bit L
+    channel, so after this a colour edge and a lightness edge of equal
+    visibility have equal height and one contrast threshold serves both.
+    Values are clipped to 0-255, which only flattens steps between two
+    colours that are both extremely saturated in the same direction.
+    """
+    scaled = (channel.astype(np.float32) - 128.0) * CHROMA_TO_L_STEPS + 128.0
+    return np.clip(scaled, 0.0, 255.0).astype(np.uint8)
+
+
+def compute_colour_gradients(channels):
+    """Joint gradient of several channels (Di Zenzo structure tensor).
+
+    Summing per-channel gradients lets opposite-signed steps cancel; the
+    largest eigenvalue of the summed outer products does not, so an edge
+    present in any channel survives. With a single channel the result is
+    exactly :func:`compute_gradients` (orientation modulo 180 degrees).
+
+    Args:
+        channels (list[np.ndarray]): Same-shape single-channel images, each
+            already on the 0-255 step-height scale.
+
+    Returns:
+        tuple: (mag, ang) float32 arrays as in :func:`compute_gradients`,
+        with ``ang`` the axis of greatest change in radians, in (-pi/2, pi/2].
+    """
+    height, width = channels[0].shape[:2]
+    mag = np.empty((height, width), dtype=np.float32)
+    ang = np.empty((height, width), dtype=np.float32)
+    for top in range(0, height, _GRADIENT_BAND_ROWS):
+        bottom = min(height, top + _GRADIENT_BAND_ROWS)
+        # One row of context either side keeps the 3x3 Sobel exact at band
+        # joins; at the frame's own edges OpenCV's reflection applies as it
+        # would for a whole-frame call.
+        lo = max(0, top - 1)
+        hi = min(height, bottom + 1)
+        inner = slice(top - lo, top - lo + (bottom - top))
+        gxx = gyy = gxy = None
+        for channel in channels:
+            source = channel[lo:hi].astype(np.float32)
+            gx = cv2.Sobel(source, cv2.CV_32F, 1, 0, ksize=3)[inner]
+            gy = cv2.Sobel(source, cv2.CV_32F, 0, 1, ksize=3)[inner]
+            if gxx is None:
+                gxx, gyy, gxy = gx * gx, gy * gy, gx * gy
+            else:
+                gxx += gx * gx
+                gyy += gy * gy
+                gxy += gx * gy
+        difference = gxx - gyy
+        root = np.sqrt(difference * difference + 4.0 * gxy * gxy)
+        mag[top:bottom] = np.sqrt(np.maximum(0.5 * (gxx + gyy + root), 0.0)) * 0.25
+        ang[top:bottom] = 0.5 * np.arctan2(2.0 * gxy, difference)
     return mag, ang
 
 
@@ -212,37 +282,73 @@ def segment_contrast(gray, segments):
     return diff.mean(axis=1).astype(np.float32)
 
 
-def detect_segments(gray, min_len_px, max_len_px, min_contrast):
+def _lsd_segments(channel, min_len_px, max_len_px):
+    """LSD segments of ``channel`` within the length range, as an (N, 4) float32 array."""
+    detector = cv2.createLineSegmentDetector(
+        cv2.LSD_REFINE_STD, _LSD_SCALE, _LSD_SIGMA_SCALE, _LSD_QUANT, _LSD_ANGLE_TOLERANCE_DEG
+    )
+    lines = detector.detect(channel)[0]
+    if lines is None or len(lines) == 0:
+        return np.zeros((0, 4), dtype=np.float32)
+    segments = lines.reshape(-1, 4).astype(np.float32)
+    lengths = np.hypot(segments[:, 2] - segments[:, 0], segments[:, 3] - segments[:, 1])
+    return segments[(lengths >= min_len_px) & (lengths <= max_len_px)]
+
+
+def detect_segments(gray, min_len_px, max_len_px, min_contrast, extra_channels=(), extra_reduction=1):
     """Line segments of plausible length and contrast.
 
     Uses OpenCV's LSD. The detector object is created per call so nothing
     unpicklable is ever held on a service instance (AnalyzeService runs
     services in a multiprocessing pool).
 
+    LSD reads one channel, so an edge between two colours of equal lightness
+    is invisible to a lightness-only pass. Each of ``extra_channels`` is
+    searched as well, and a segment found there is kept only when no earlier
+    channel shows the edge - otherwise an ordinary edge, which appears in
+    several channels at once, would be returned several times over and every
+    pairing built on it duplicated.
+
     Args:
         gray (np.ndarray): uint8 working channel.
         min_len_px (float): Shortest segment kept.
         max_len_px (float): Longest segment kept.
         min_contrast (float): Minimum mean cross-segment step (0-255 scale).
+        extra_channels (sequence[np.ndarray]): Further uint8 channels on the
+            same step-height scale (see :func:`scaled_chroma`).
+        extra_reduction (int): Factor the extra channels are reduced by (area
+            averaging) for their LSD pass. A JPEG stores chroma at half
+            resolution, so searching it at half resolution loses nothing and
+            costs a quarter as much. Contrast is still measured at full
+            resolution, and the segments are returned in full-resolution pixels.
 
     Returns:
         np.ndarray: (N, 4) float32 array of x1, y1, x2, y2. Empty (0, 4) when
         LSD finds nothing.
     """
-    detector = cv2.createLineSegmentDetector(
-        cv2.LSD_REFINE_STD, _LSD_SCALE, _LSD_SIGMA_SCALE, _LSD_QUANT, _LSD_ANGLE_TOLERANCE_DEG
-    )
-    lines = detector.detect(gray)[0]
-    if lines is None or len(lines) == 0:
+    found = []
+    searched = []
+    reduction = max(1, int(extra_reduction))
+    for position, channel in enumerate((gray, *extra_channels)):
+        if position == 0 or reduction == 1:
+            segments = _lsd_segments(channel, min_len_px, max_len_px)
+        else:
+            height, width = channel.shape[:2]
+            reduced = cv2.resize(
+                channel, (max(1, width // reduction), max(1, height // reduction)), interpolation=cv2.INTER_AREA)
+            segments = _lsd_segments(reduced, min_len_px / reduction, max_len_px / reduction)
+            # Pixel i of the reduced copy is centred on (i + 0.5) * reduction - 0.5.
+            segments = (segments + 0.5) * reduction - 0.5
+        if len(segments):
+            keep = segment_contrast(channel, segments) >= min_contrast
+            for earlier in searched:
+                keep &= segment_contrast(earlier, segments) < min_contrast
+            if np.any(keep):
+                found.append(segments[keep])
+        searched.append(channel)
+    if not found:
         return np.zeros((0, 4), dtype=np.float32)
-    segments = lines.reshape(-1, 4).astype(np.float32)
-    lengths = np.hypot(segments[:, 2] - segments[:, 0], segments[:, 3] - segments[:, 1])
-    keep = (lengths >= min_len_px) & (lengths <= max_len_px)
-    segments = segments[keep]
-    if len(segments) == 0:
-        return np.zeros((0, 4), dtype=np.float32)
-    contrast = segment_contrast(gray, segments)
-    return segments[contrast >= min_contrast]
+    return np.concatenate(found)
 
 
 class SegmentHash:
@@ -449,14 +555,13 @@ def _point_in_rect(x, y, rect):
 
 
 def boxiness_hypotheses(boxiness, theta_deg, mag, ang, min_boxiness, nms_radius_px, window_px,
-                        decimation, angle_tol_deg, existing=None, max_peaks=200):
-    """Rectangles fitted at boxiness peaks that no line hypothesis covers.
+                        decimation, angle_tol_deg, existing=None, max_peaks=200, side_range_px=None):
+    """Rectangles fitted at boxiness peaks that no detection covers.
 
     Covers blur and low contrast, where LSD fragments the edges but the two
-    perpendicular gradient families are still there. At each peak, strong
-    gradient pixels aligned with the dominant orientation (or perpendicular
-    to it) are projected onto that orientation and a rectangle is fitted to
-    their robust (5th-95th percentile) extent.
+    perpendicular gradient families are still there. At each peak a
+    rectangle at the window's dominant orientation is fitted to the two
+    strongest edge lines of each family (see :func:`_fit_aligned_rectangle`).
 
     Args:
         boxiness (np.ndarray): B on the decimated grid.
@@ -465,12 +570,21 @@ def boxiness_hypotheses(boxiness, theta_deg, mag, ang, min_boxiness, nms_radius_
         ang (np.ndarray): Full-resolution gradient orientation (radians).
         min_boxiness (float): Peak threshold.
         nms_radius_px (float): Peak suppression radius, full-resolution px.
-        window_px (float): Fitting window side, full-resolution px.
+        window_px (float): Side of the window ``boxiness`` was computed over,
+            full-resolution px. The fit searches a window twice that side:
+            B is a plateau over a target, and peaks on its rim, where the
+            window holds a corner's two edge families in balance - up to
+            half a window from the target's centre.
         decimation (int): Grid factor of ``boxiness``/``theta_deg``.
         angle_tol_deg (float): Orientation tolerance for contributing pixels.
-        existing (list[RotRect], optional): Line hypotheses; peaks inside
-            any of them are skipped.
+        existing (list[RotRect], optional): Detections already made; peaks
+            inside any of them are skipped. Pass rectangles that have been
+            scored and kept - anything less selective (every raw pairing of
+            two segments, say) covers most of a textured frame and vetoes
+            the fallback wholesale.
         max_peaks (int): Cap on peaks examined, strongest first.
+        side_range_px (tuple, optional): (shortest, longest) side a fitted
+            rectangle may have. None allows any side the window holds.
 
     Returns:
         list[RotRect]
@@ -484,7 +598,7 @@ def boxiness_hypotheses(boxiness, theta_deg, mag, ang, min_boxiness, nms_radius_
         return []
     order = np.argsort(-boxiness[peaks[:, 0], peaks[:, 1]])[:max_peaks]
 
-    half = int(round(window_px * 0.5))
+    half = int(round(window_px))
     rects = []
     for row, col in peaks[order]:
         cx = (col + 0.5) * decimation
@@ -492,13 +606,11 @@ def boxiness_hypotheses(boxiness, theta_deg, mag, ang, min_boxiness, nms_radius_
         if any(_point_in_rect(cx, cy, r) for r in existing):
             continue
         theta = float(theta_deg[row, col])
-        # B is a plateau over a target smaller than the window, so the peak
-        # can sit off-centre and the first window clip the target. Each fit
-        # moves the centre toward the target's; a couple of re-centred fits
-        # settle it.
+        # The peak sits off the target's centre (see window_px). Each fit
+        # moves the centre onto the target's; a re-centred fit settles it.
         fit = None
         for _ in range(_BOXINESS_FIT_ITERATIONS):
-            fit = _fit_aligned_extent(mag, ang, cx, cy, half, theta, angle_tol_deg)
+            fit = _fit_aligned_rectangle(mag, ang, cx, cy, half, theta, angle_tol_deg, side_range_px)
             if fit is None:
                 break
             moved = math.hypot(fit[0] - cx, fit[1] - cy)
@@ -523,16 +635,68 @@ def boxiness_hypotheses(boxiness, theta_deg, mag, ang, min_boxiness, nms_radius_
     return rects
 
 
-def _fit_aligned_extent(mag, ang, cx, cy, half, theta, angle_tol_deg):
-    """Fit a rectangle at orientation ``theta`` to the strong aligned gradients near (cx, cy).
+def _strongest_pair(profile, min_gap, max_gap, candidates=6):
+    """The two peaks of a 1-D edge profile most likely to be opposite sides.
 
-    Pixels count when their gradient is strong for the window and lies
-    within ``angle_tol_deg`` of ``theta`` or ``theta + 90``. The rectangle
-    spans their 5th-95th percentile extent along and across ``theta``.
+    Args:
+        profile (np.ndarray): Edge weight per position.
+        min_gap (float): Smallest separation allowed between the two.
+        max_gap (float): Largest separation allowed.
+        candidates (int): Strongest local maxima considered.
+
+    Returns:
+        tuple | None: (low position, high position), sub-bin, or None when
+        no two peaks lie a plausible distance apart.
+    """
+    if len(profile) < 3:
+        return None
+    smooth = np.convolve(profile, (0.25, 0.5, 0.25), mode='same')
+    interior = np.arange(1, len(smooth) - 1)
+    is_peak = (smooth[interior] >= smooth[interior - 1]) & (smooth[interior] > smooth[interior + 1]) & (smooth[interior] > 0)
+    peaks = interior[is_peak]
+    if len(peaks) < 2:
+        return None
+    peaks = peaks[np.argsort(-smooth[peaks])[:candidates]]
+    best = None
+    for a in range(len(peaks)):
+        for b in range(a + 1, len(peaks)):
+            gap = abs(int(peaks[a]) - int(peaks[b]))
+            if gap < min_gap or gap > max_gap:
+                continue
+            weight = smooth[peaks[a]] + smooth[peaks[b]]
+            if best is None or weight > best[0]:
+                best = (weight, min(peaks[a], peaks[b]), max(peaks[a], peaks[b]))
+    if best is None:
+        return None
+
+    def _refined(index):
+        # Centroid of the peak and its neighbours: an edge rarely sits on a bin centre.
+        lo, hi = max(0, index - 1), min(len(smooth), index + 2)
+        weights = smooth[lo:hi]
+        return float(np.dot(np.arange(lo, hi), weights) / max(float(weights.sum()), 1e-9))
+
+    return _refined(int(best[1])), _refined(int(best[2]))
+
+
+def _fit_aligned_rectangle(mag, ang, cx, cy, half, theta, angle_tol_deg, side_range_px=None):
+    """Fit a rectangle at orientation ``theta`` to the edges near (cx, cy).
+
+    A rectangle at ``theta`` is two edge lines running along ``theta`` and
+    two running across it. Pixels whose gradient points across ``theta``
+    are summed by their position across it, giving a profile that peaks at
+    the two long-side lines; pixels whose gradient points along ``theta``
+    are summed by their position along it, peaking at the two end lines.
+    The rectangle is bounded by the strongest plausible pair in each.
+
+    An edge puts its whole length into one bin while noise and texture
+    spread over all of them, which is what makes this usable on the frames
+    the fallback exists for. Fitting to the *extent* of the strong pixels
+    instead returns the window itself wherever a fifth of its pixels are
+    noise that happens to be aligned.
 
     Returns:
         tuple | None: (centre x, centre y, side along theta, side across), or
-        None when too few pixels qualify or the extent is degenerate.
+        None when either family lacks two plausibly spaced edge lines.
     """
     height, width = mag.shape[:2]
     x0, x1 = max(0, int(cx) - half), min(width, int(cx) + half + 1)
@@ -540,22 +704,34 @@ def _fit_aligned_extent(mag, ang, cx, cy, half, theta, angle_tol_deg):
     window_mag = mag[y0:y1, x0:x1]
     if window_mag.size == 0:
         return None
-    window_ang = np.degrees(ang[y0:y1, x0:x1]) % 90.0
-    aligned_diff = np.abs(((window_ang - theta + 45.0) % 90.0) - 45.0)
-    # The 80th percentile on textured ground; a fifth of the peak on smooth
-    # ground, where the percentile can be zero.
-    strong_floor = max(float(np.quantile(window_mag, 0.8)), 0.2 * float(window_mag.max()))
-    mask = (window_mag >= strong_floor) & (aligned_diff <= angle_tol_deg) & (window_mag > 0)
-    ys, xs = np.nonzero(mask)
-    if len(xs) < 8:
+    # Noise floor of the window itself, so texture contributes nothing.
+    weights = np.maximum(window_mag - 2.0 * float(np.median(window_mag)), 0.0)
+    if not np.any(weights > 0):
         return None
+    relative = (np.degrees(ang[y0:y1, x0:x1]) - theta) % 180.0
+    gradient_along = np.minimum(relative, 180.0 - relative) <= angle_tol_deg
+    gradient_across = np.abs(relative - 90.0) <= angle_tol_deg
+
     ux, uy = math.cos(math.radians(theta)), math.sin(math.radians(theta))
-    px = xs + x0 - cx
-    py = ys + y0 - cy
+    ys, xs = np.mgrid[y0:y1, x0:x1]
+    px = xs - cx
+    py = ys - cy
     along = px * ux + py * uy
     across = -px * uy + py * ux
-    a_lo, a_hi = np.percentile(along, (5, 95))
-    c_lo, c_hi = np.percentile(across, (5, 95))
+    reach = int(math.ceil(half * math.sqrt(2.0))) + 2
+    bins = 2 * reach + 1
+
+    def _profile(position, family):
+        index = np.clip(np.rint(position[family]).astype(np.int64) + reach, 0, bins - 1)
+        return np.bincount(index, weights=weights[family], minlength=bins)
+
+    min_gap, max_gap = side_range_px if side_range_px is not None else (2.0, float(bins))
+    ends = _strongest_pair(_profile(along, gradient_along), min_gap, max_gap)
+    flanks = _strongest_pair(_profile(across, gradient_across), min_gap, max_gap)
+    if ends is None or flanks is None:
+        return None
+    a_lo, a_hi = ends[0] - reach, ends[1] - reach
+    c_lo, c_hi = flanks[0] - reach, flanks[1] - reach
     side_a = a_hi - a_lo
     side_c = c_hi - c_lo
     if side_a < 2.0 or side_c < 2.0:
@@ -565,39 +741,20 @@ def _fit_aligned_extent(mag, ang, cx, cy, half, theta, angle_tol_deg):
     return cx + a_mid * ux - c_mid * uy, cy + a_mid * uy + c_mid * ux, side_a, side_c
 
 
-def edge_support(rect, mag, ang, angle_tol_deg, contrast_floor, n_samples=64):
-    """Fraction of the perimeter backed by an aligned gradient.
+def _aligned_edge_hits(points, normals, mag, ang, angle_tol_deg, contrast_floor):
+    """Which sample points have an aligned edge within the search band.
 
-    Samples are spread over the four sides in proportion to their length.
-    A sample counts when, within a couple of pixels along the side's normal,
-    some pixel has magnitude above ``contrast_floor`` and an orientation
+    A point counts when, within a couple of pixels along its normal, some
+    pixel has magnitude of at least ``contrast_floor`` and an orientation
     within ``angle_tol_deg`` of that normal (either polarity).
 
+    Args:
+        points (np.ndarray): (N, 2) sample positions.
+        normals (np.ndarray): (N, 2) unit normals, one per point.
+
     Returns:
-        float: Support in [0, 1].
+        np.ndarray: (N,) bool.
     """
-    corners = rect_corners(rect)
-    perimeter = 2.0 * (rect.length + rect.width)
-    if perimeter <= 0:
-        return 0.0
-    points = []
-    normals = []
-    for k in range(4):
-        start = corners[k]
-        end = corners[(k + 1) % 4]
-        side = end - start
-        side_len = float(np.hypot(side[0], side[1]))
-        if side_len <= 0:
-            continue
-        count = max(2, int(round(n_samples * side_len / perimeter)))
-        t = (np.arange(count, dtype=np.float32) + 0.5) / count
-        points.append(start[None, :] + t[:, None] * side[None, :])
-        normal = np.array([-side[1], side[0]], dtype=np.float32) / side_len
-        normals.append(np.repeat(normal[None, :], count, axis=0))
-    if not points:
-        return 0.0
-    points = np.concatenate(points)
-    normals = np.concatenate(normals)
     offsets = np.arange(-_EDGE_SEARCH_HALF_WIDTH, _EDGE_SEARCH_HALF_WIDTH + 1, dtype=np.float32)
     xs = points[:, 0:1] + normals[:, 0:1] * offsets[None, :]
     ys = points[:, 1:2] + normals[:, 1:2] * offsets[None, :]
@@ -605,8 +762,120 @@ def edge_support(rect, mag, ang, angle_tol_deg, contrast_floor, n_samples=64):
     sample_ang = np.degrees(_sample_nearest(ang, xs, ys))
     normal_deg = np.degrees(np.arctan2(normals[:, 1], normals[:, 0]))[:, None]
     diff = np.abs(((sample_ang - normal_deg + 90.0) % 180.0) - 90.0)
-    hit = (sample_mag >= contrast_floor) & (diff <= angle_tol_deg)
-    return float(np.mean(np.any(hit, axis=1)))
+    return np.any((sample_mag >= contrast_floor) & (diff <= angle_tol_deg), axis=1)
+
+
+def side_supports(rect, mag, ang, angle_tol_deg, contrast_floor, n_samples=64):
+    """Edge support of the whole perimeter and of each side separately.
+
+    Samples are spread over the four sides in proportion to their length;
+    see :func:`_aligned_edge_hits` for what makes a sample count.
+
+    The pooled figure alone cannot tell a rectangle from two parallel edges:
+    a strip of the right width backs both long sides completely and neither
+    end, and still pools to well over half. The per-side figures can.
+
+    Returns:
+        tuple: (pooled, sides) - the supported fraction of all samples, and a
+        list of four per-side fractions in corner order (so sides 0 and 2
+        are opposite each other, as are 1 and 3).
+    """
+    corners = rect_corners(rect)
+    perimeter = 2.0 * (rect.length + rect.width)
+    if perimeter <= 0:
+        return 0.0, [0.0, 0.0, 0.0, 0.0]
+    points = []
+    normals = []
+    counts = []
+    for k in range(4):
+        start = corners[k]
+        end = corners[(k + 1) % 4]
+        side = end - start
+        side_len = float(np.hypot(side[0], side[1]))
+        if side_len <= 0:
+            counts.append(0)
+            continue
+        count = max(2, int(round(n_samples * side_len / perimeter)))
+        counts.append(count)
+        t = (np.arange(count, dtype=np.float32) + 0.5) / count
+        points.append(start[None, :] + t[:, None] * side[None, :])
+        normal = np.array([-side[1], side[0]], dtype=np.float32) / side_len
+        normals.append(np.repeat(normal[None, :], count, axis=0))
+    if not points:
+        return 0.0, [0.0, 0.0, 0.0, 0.0]
+    hit = _aligned_edge_hits(np.concatenate(points), np.concatenate(normals), mag, ang, angle_tol_deg, contrast_floor)
+    sides = []
+    start = 0
+    for count in counts:
+        sides.append(float(np.mean(hit[start:start + count])) if count else 0.0)
+        start += count
+    return float(np.mean(hit)), sides
+
+
+def open_side_continues(rect, open_side, mag, ang, angle_tol_deg, contrast_floor, min_support=0.6):
+    """True when both sides adjoining an unbacked side run on past it.
+
+    Three backed sides and one open one is what an occluded target looks
+    like - and what the *end* of anything longer looks like: a plank, a road
+    marking, a box twice the size. The difference is past the open side. An
+    occluded target's edges stop there; a longer object's carry straight on.
+
+    Args:
+        rect (RotRect): Hypothesis.
+        open_side (int): Index (corner order, as in :func:`side_supports`)
+            of the side without support.
+        mag (np.ndarray): Gradient magnitude.
+        ang (np.ndarray): Gradient orientation (radians).
+        angle_tol_deg (float): Orientation tolerance.
+        contrast_floor (float): Minimum magnitude for a sample to count.
+        min_support (float): Fraction of each extension that must be backed.
+
+    Returns:
+        bool: False also when an extension leaves the frame: a target cut
+        by the image edge is not evidence of anything running on.
+    """
+    height, width = mag.shape[:2]
+    corners = rect_corners(rect)
+    # (corner on the open side, the other end of the adjoining side)
+    ends = (
+        (corners[open_side], corners[(open_side - 1) % 4]),
+        (corners[(open_side + 1) % 4], corners[(open_side + 2) % 4]),
+    )
+    for corner, origin in ends:
+        along = corner - origin
+        side_len = float(np.hypot(along[0], along[1]))
+        if side_len <= 0:
+            return False
+        unit = along / side_len
+        reach = max(3.0 * _EDGE_SEARCH_HALF_WIDTH, 0.3 * side_len)
+        count = max(4, int(round(reach)))
+        # Starts clear of the corner itself, where the two edges blur together.
+        t = _EDGE_SEARCH_HALF_WIDTH + (np.arange(count, dtype=np.float32) + 0.5) / count * reach
+        points = corner[None, :] + t[:, None] * unit[None, :]
+        inside = ((points[:, 0] >= 0) & (points[:, 0] <= width - 1)
+                  & (points[:, 1] >= 0) & (points[:, 1] <= height - 1))
+        if not np.all(inside):
+            # Clamped lookups past the border would read the frame's
+            # outermost pixels, where a side cut by the edge always is.
+            return False
+        normal = np.array([-unit[1], unit[0]], dtype=np.float32)
+        hit = _aligned_edge_hits(points, np.repeat(normal[None, :], count, axis=0), mag, ang, angle_tol_deg, contrast_floor)
+        if float(np.mean(hit)) < min_support:
+            return False
+    return True
+
+
+def edge_support(rect, mag, ang, angle_tol_deg, contrast_floor, n_samples=64):
+    """Fraction of the perimeter backed by an aligned gradient, in [0, 1].
+
+    The pooled figure of :func:`side_supports`.
+    """
+    return side_supports(rect, mag, ang, angle_tol_deg, contrast_floor, n_samples)[0]
+
+
+def supported_side_count(sides, threshold):
+    """How many of a rectangle's four sides have support of at least ``threshold``."""
+    return sum(1 for value in sides if value >= threshold)
 
 
 def ring_contrast_lab(lab, rect, ring_frac):
@@ -660,35 +929,50 @@ def ring_contrast_lab(lab, rect, ring_frac):
     return float(np.sqrt(np.sum(delta * delta)))
 
 
-def size_score(length_cm, width_cm, ranges, tolerance):
+def size_score(length_cm, width_cm, ranges, tolerance, slack_cm=0.0):
     """Physical-size score in [0, 1].
 
     1 inside the range on both sides. Outside, each side decays as a Gaussian
     in log-ratio distance to the nearest bound, with sigma log(1 + tolerance),
-    so the fall-off is symmetric for too-large and too-small.
+    so the fall-off is symmetric for too-large and too-small: a side exactly
+    ``tolerance`` beyond a bound scores exp(-0.5), about 0.61.
+
+    ``slack_cm`` is the measurement error of the fit, not operator
+    tolerance. A rectangle fitted to blurred edges comes out a pixel or two
+    off, so without it a target exactly at a bound measures as just outside,
+    and at a tolerance of zero (where the Gaussian is a cliff) in-range
+    targets are rejected.
 
     Args:
         length_cm (float): Long side.
         width_cm (float): Short side.
         ranges (tuple): (long_min, long_max, short_min, short_max) in cm.
         tolerance (float): Fractional slack (0.2 = 20 %).
+        slack_cm (float | tuple): Measurement error added to both ends of
+            each range, as one value or a (long side, short side) pair.
 
     Returns:
         float
     """
     long_min, long_max, short_min, short_max = ranges
     sigma = math.log(1.0 + max(tolerance, 1e-3))
+    if isinstance(slack_cm, (tuple, list)):
+        long_slack, short_slack = slack_cm
+    else:
+        long_slack = short_slack = slack_cm
 
-    def _side(value, lo, hi):
+    def _side(value, lo, hi, slack):
         if value <= 0:
             return 0.0
+        lo = max(lo - slack, 1e-6)
+        hi = hi + slack
         if lo <= value <= hi:
             return 1.0
         bound = lo if value < lo else hi
         distance = math.log(value / bound)
         return math.exp(-0.5 * (distance / sigma) ** 2)
 
-    return _side(length_cm, long_min, long_max) * _side(width_cm, short_min, short_max)
+    return _side(length_cm, long_min, long_max, long_slack) * _side(width_cm, short_min, short_max, short_slack)
 
 
 def _rect_area_overlap(rect_a, rect_b):
@@ -703,8 +987,34 @@ def _rect_area_overlap(rect_a, rect_b):
     return float(cv2.contourArea(hull))
 
 
-def rotated_nms(rects, scores, iou_thresh):
+def rotated_nms(rects, scores, iou_thresh, containment_thresh=None, container_score_ratio=None):
     """Greedy non-maximum suppression over rotated rectangles.
+
+    IoU alone leaves nested rectangles standing: a panel on a lid, or one
+    half of a two-tone object, shares little of the *union* with the whole
+    object however completely it lies inside it. ``containment_thresh``
+    also drops a weaker rectangle when that fraction of the smaller of the
+    two is covered by the other, so one object yields one detection.
+
+    Which one is a second question. A crisp inner panel routinely outscores
+    the object it sits on by a point or two; keeping the panel would drop
+    the whole-object rectangle and then leave every *other* part of the
+    object standing, since none of them overlaps the panel. With
+    ``container_score_ratio`` set, a rectangle that contains a kept one and
+    scores at least that fraction of it takes its place, so the detection
+    is the object and its parts fall inside it.
+
+    Args:
+        rects (list[RotRect]): Candidates.
+        scores (list[float]): One score per candidate.
+        iou_thresh (float): Intersection-over-union at or above which the
+            weaker rectangle is dropped.
+        containment_thresh (float, optional): Intersection over the smaller
+            rectangle's area at or above which the weaker is dropped. None
+            disables the test.
+        container_score_ratio (float, optional): Fraction of a kept
+            rectangle's score at which a larger rectangle containing it
+            replaces it. None always keeps the higher score.
 
     Returns:
         list[int]: Indices of kept rectangles, highest score first.
@@ -715,16 +1025,30 @@ def rotated_nms(rects, scores, iou_thresh):
         candidate = rects[index]
         candidate_area = candidate.length * candidate.width
         suppressed = False
+        replaced = []
         for kept_index in kept:
             other = rects[kept_index]
             reach = (math.hypot(candidate.length, candidate.width) + math.hypot(other.length, other.width)) * 0.5
             if math.hypot(candidate.cx - other.cx, candidate.cy - other.cy) > reach:
                 continue
             inter = _rect_area_overlap(candidate, other)
-            union = candidate_area + other.length * other.width - inter
+            other_area = other.length * other.width
+            union = candidate_area + other_area - inter
             if union > 0 and inter / union >= iou_thresh:
                 suppressed = True
                 break
-        if not suppressed:
-            kept.append(index)
+            smaller = min(candidate_area, other_area)
+            if containment_thresh is not None and smaller > 0 and inter / smaller >= containment_thresh:
+                if (container_score_ratio is not None and candidate_area > other_area
+                        and scores[index] >= container_score_ratio * scores[kept_index]):
+                    replaced.append(kept_index)
+                    continue
+                suppressed = True
+                break
+        if suppressed:
+            continue
+        if replaced:
+            kept = [k for k in kept if k not in replaced]
+        kept.append(index)
+    kept.sort(key=lambda k: -scores[k])
     return kept
