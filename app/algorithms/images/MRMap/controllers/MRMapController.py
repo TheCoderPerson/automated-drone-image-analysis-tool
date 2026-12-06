@@ -9,7 +9,7 @@ from algorithms import DetectionExpansion as _DE
 
 
 class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
-    """Controller for the RX Anomaly algorithm widget."""
+    """Controller for the MRMap algorithm widget."""
 
     def __init__(self, config, theme):
         """

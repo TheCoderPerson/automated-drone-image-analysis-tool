@@ -667,7 +667,7 @@ toegeeflijk</translation>
         <translation>Kan GPS niet berekenen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/neighbor/AOINeighborTrackingController.py" line="406"/>
+        <location filename="../app/core/controllers/images/viewer/neighbor/AOINeighborTrackingController.py" line="405"/>
         <source>Unable to calculate GPS coordinates for this AOI.
 
 This may be due to missing image metadata (GPS, altitude, or camera info).</source>
@@ -932,7 +932,7 @@ Right-click to copy data to clipboard</source>
 Rechtsklik om gegevens naar klembord te kopiëren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="256"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="255"/>
         <source>
 
 Score Type: {type}
@@ -969,7 +969,7 @@ Click to edit comment</source>
 Klik om opmerking te bewerken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="411"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="410"/>
         <source>No comment yet.
 Click to add a comment for this AOI.
 
@@ -1045,7 +1045,7 @@ of benodigde acties voor deze detectie vast te leggen.</translation>
         <translation>ADIAT - Kleurdetectiewaarschuwing</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AlertService.py" line="610"/>
+        <location filename="../app/core/services/AlertService.py" line="609"/>
         <source>Detected {count} object(s)
 Average confidence: {avg_confidence:.2f}
 Total area: {area:.0f} pixels
@@ -1065,7 +1065,7 @@ Details:
 </translation>
     </message>
     <message>
-        <location filename="../app/core/services/AlertService.py" line="624"/>
+        <location filename="../app/core/services/AlertService.py" line="623"/>
         <source>  #{index}: ({x},{y}) {w}x{h} conf:{confidence:.2f}
 </source>
         <translation>  #{index}: ({x},{y}) {w}x{h} betr:{confidence:.2f}
@@ -1318,22 +1318,22 @@ Elke hoekgreep is op kleur gekoppeld aan een hoek van de dronefoto (de kleine ge
         <translation>Totaal aantal verwerkte afbeeldingen: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="495"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="501"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>Kan {file} niet verwerken :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="518"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="524"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} interessegebieden geïdentificeerd in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="535"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="541"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>Geen interessegebieden geïdentificeerd in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="617"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="623"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Beeldverwerking annuleren ---</translation>
     </message>
@@ -1814,7 +1814,7 @@ Controleer of u in dit venster bij CalTopo bent aangemeld en uw kaart hebt geope
         <translation>CalTopo Team API-inloggegevens</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="85"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="84"/>
         <source>Enter your CalTopo Team API credentials.
 These can be found in the Team Admin page under Service Accounts.</source>
         <translation>Voer uw CalTopo Team API-inloggegevens in.
@@ -1925,7 +1925,7 @@ Deze zijn te vinden op de Team Admin-pagina onder Service Accounts.</translation
         <translation>Ongeldig referentiegeheim</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="263"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="262"/>
         <source>The Credential Secret cannot be used to sign a CalTopo request.
 
 Copy it exactly as shown on the CalTopo Team Admin page under Service Accounts - it is a long base64 string, not the Credential ID or the Team ID.
@@ -1958,7 +1958,7 @@ Details: {error}</translation>
         <translation>Inloggegevens ongeldig</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="325"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoCredentialDialog.py" line="324"/>
         <source>The credentials failed to authenticate with CalTopo API.
 
 Please check:
@@ -2329,7 +2329,7 @@ Wilt u uw team-ID, referentie-ID en referentiegeheim opnieuw invoeren?</translat
         <translation>CalTopo-exportmethode selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="61"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="60"/>
         <source>Choose how you want to authenticate with CalTopo:</source>
         <translation>Kies hoe u zich bij CalTopo wilt authenticeren:</translation>
     </message>
@@ -2344,7 +2344,7 @@ Wilt u uw team-ID, referentie-ID en referentiegeheim opnieuw invoeren?</translat
         <translation>API (aanbevolen voor CalTopo Team-account)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="75"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="74"/>
         <source>Use CalTopo Team API with service account credentials.
 Best for Teams accounts with service accounts configured.</source>
         <translation>Gebruik de CalTopo Team API met serviceaccount-inloggegevens.
@@ -2356,14 +2356,14 @@ Ideaal voor Team-accounts met geconfigureerde serviceaccounts.</translation>
         <translation>Aanmelden via browser</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="81"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="80"/>
         <source>Use browser-based authentication.
 Log in through an embedded browser window.</source>
         <translation>Gebruik browsergebaseerde authenticatie.
 Meld u aan via een ingebed browservenster.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="96"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="95"/>
         <source>API method requires Team ID and Credential Secret from your
 CalTopo Team Admin page. Browser method uses your regular login.</source>
         <translation>De API-methode vereist een Team-ID en inloggegeven-sleutel van uw
@@ -2393,7 +2393,7 @@ CalTopo Team Admin-pagina. De browsermethode gebruikt uw normale aanmelding.</tr
         <translation>Temporeel stemmen inschakelen (flikker verminderen)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="38"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="37"/>
         <source>Smooths detections across frames using temporal consistency.
 Detections must appear in N out of M consecutive frames to be confirmed.
 Significantly reduces flickering false positives.
@@ -2409,7 +2409,7 @@ Aanbevolen: AAN voor alle gebruikssituaties (standaard).</translation>
         <translation>Vensterframes (M):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="53"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="52"/>
         <source>Size of temporal voting window (2-30 frames).
 Detections must appear in N out of M consecutive frames.
 Larger values = longer memory, more stable, slower response to new objects.
@@ -2427,7 +2427,7 @@ Aanbevolen: 5 voor 30fps (~167ms venster), 7 voor 60fps.</translation>
         <translation>Drempel (N van M):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="66"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="65"/>
         <source>Number of frames within window where detection must appear (N of M).
 Higher values = more stringent, filters transient false positives.
 Lower values = more lenient, faster response to new objects.
@@ -2450,7 +2450,7 @@ Aanbevolen: 3 van 5 (detectie in 60% van de frames).</translation>
         <translation>Filtering van beeldverhouding inschakelen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="85"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="84"/>
         <source>Filter out very thin or stretched detections based on width/height.
 Useful for removing wires, long shadows, or other non-object shapes.
 Most users can leave this OFF unless you see many long skinny false detections.</source>
@@ -2464,7 +2464,7 @@ De meeste gebruikers kunnen dit UIT laten, tenzij u veel lange, smalle valse det
         <translation>Min. verhouding:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="100"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="99"/>
         <source>Minimum width/height ratio to keep (0.1-10.0).
 Lower values = allow taller, thinner detections.
 Higher values = require detections to be more square.
@@ -2480,7 +2480,7 @@ Voorbeeld: 0,2 = wijs af als hoogte meer dan 5x breedte is.</translation>
         <translation>Max. verhouding:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="113"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="112"/>
         <source>Maximum width/height ratio to keep (0.1-20.0).
 Lower values = reject very wide, thin detections.
 Higher values = allow wider objects such as vehicles or long equipment.</source>
@@ -2499,7 +2499,7 @@ Hogere waarden = sta bredere objecten toe zoals voertuigen of lange uitrusting.<
         <translation>Detectieclustering inschakelen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="128"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="127"/>
         <source>Optionally merge nearby detections into a single, larger detection.
 Useful when one object appears as many small adjacent detections.
 Most users can leave this OFF unless objects look fragmented.</source>
@@ -2513,7 +2513,7 @@ De meeste gebruikers kunnen dit UIT laten, tenzij objecten gefragmenteerd lijken
         <translation>Clusterafstand (px):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="142"/>
+        <location filename="../app/core/views/streaming/components/CleanupTab.py" line="141"/>
         <source>Maximum distance between detection centers to merge them (0-500 pixels).
 Lower values = only merge very close detections.
 Higher values = merge detections that are farther apart (may over-merge).</source>
@@ -2525,17 +2525,17 @@ Hogere waarden = voeg verder uit elkaar liggende detecties samen (kan oversamenv
 <context>
     <name>ClickableColorSwatch</name>
     <message>
-        <location filename="../app/algorithms/images/ColorRange/views/ColorRowWidget.py" line="55"/>
-        <location filename="../app/algorithms/images/ColorRange/views/ColorRowWizardWidget.py" line="64"/>
         <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="83"/>
+        <location filename="../app/algorithms/images/ColorRange/views/ColorRowWizardWidget.py" line="64"/>
+        <location filename="../app/algorithms/images/ColorRange/views/ColorRowWidget.py" line="55"/>
         <source>RGB: ({r}, {g}, {b})
 Click to change color</source>
         <translation>RGB: ({r}, {g}, {b})
 Klik om kleur te wijzigen</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="71"/>
         <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="71"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="71"/>
         <source>HSV: ({h}, {s}, {v})
 Click to change color</source>
         <translation>HSV: ({h}, {s}, {v})
@@ -4268,7 +4268,7 @@ Klik op afbeeldingen om ze naar de sectie Geselecteerd hierboven te verplaatsen.
         <translation>Nog geen beoordelaars</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="312"/>
+        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="311"/>
         <source>Batch review status and assignments. Load reviewer XMLs to update progress. Double-click a batch to open its results in the Viewer.</source>
         <translation>Status en toewijzingen voor batchcontrole. Laad XML-bestanden van reviewers om de voortgang bij te werken. Dubbelklik op een batch om de resultaten in de Viewer te openen.</translation>
     </message>
@@ -4353,7 +4353,7 @@ Klik op afbeeldingen om ze naar de sectie Geselecteerd hierboven te verplaatsen.
         <translation>Initiële batch-XML-bestanden selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="403"/>
+        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="402"/>
         <source>You can select multiple ADIAT_Data.xml files from different folders.
 
 Tips:
@@ -4480,7 +4480,7 @@ Tips:
         <translation>Meer batch-XML-bestanden toevoegen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="540"/>
+        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="539"/>
         <source>Select additional ADIAT_Data.xml batch files to add to this search.
 
 Tips:
@@ -4502,7 +4502,7 @@ Tips:
         <translation>Toe te voegen Batch ADIAT_Data.xml-bestanden selecteren (houd Ctrl ingedrukt voor meerdere)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="579"/>
+        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="578"/>
         <source>Successfully added {count} batch(es) to the project!
 Total batches: {total}</source>
         <translation>{count} batch(es) succesvol toegevoegd aan het project!
@@ -4514,7 +4514,7 @@ Totaal aantal batches: {total}</translation>
         <translation>Geen batches toegevoegd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="591"/>
+        <location filename="../app/core/controllers/coordinator/CoordinatorWindow.py" line="590"/>
         <source>No batches were added. Check that the XML files are valid ADIAT_Data.xml files.</source>
         <translation>Er zijn geen batches toegevoegd. Controleer of de XML-bestanden geldige ADIAT_Data.xml-bestanden zijn.</translation>
     </message>
@@ -5543,99 +5543,99 @@ Nu hoogte- en kroontegels voor dit gebied downloaden zodat de kroonoverlay en de
 Hiermee wordt Meta/WRI-kroonhoogte (1 m) gedownload en ingesteld als bron voor kroongegevens, waarbij een eventuele LANDFIRE-selectie wordt vervangen (LANDFIRE-tegels moeten handmatig worden toegevoegd).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="579"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="567"/>
         <source>Not covered — no looks</source>
         <translation>Niet gedekt — geen waarnemingen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="580"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="568"/>
         <source>Terrain occlusion</source>
         <translation>Terreinocclusie</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="581"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="569"/>
         <source>Canopy</source>
         <translation>Boomkroon</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="582"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="570"/>
         <source>Image resolution (GSD)</source>
         <translation>Beeldresolutie (GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="583"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="571"/>
         <source>None</source>
         <translation>Geen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="585"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="573"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="603"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="591"/>
         <source>{value} ft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="605"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="593"/>
         <source>{value} m</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="606"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="594"/>
         <source>Altitude basis: takeoff elevation {elev}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="608"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="596"/>
         <source>Altitude basis: reported AGL (approximate over terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="789"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="777"/>
         <source>Building canopy overlay...</source>
         <translation>Kroonoverlay wordt gemaakt...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="815"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="803"/>
         <source>No canopy data covers this area</source>
         <translation>Geen kroongegevens dekken dit gebied</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="875"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="863"/>
         <source>POD: {pod}% (beta)   Looks: {looks}</source>
         <translation>POD: {pod}% (beta)   Waarnemingen: {looks}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="878"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="866"/>
         <source>Limiting factor: {factor}</source>
         <translation>Beperkende factor: {factor}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="917"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="930"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="905"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="918"/>
         <source>Image {n}</source>
         <translation>Afbeelding {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="918"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="933"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="906"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="921"/>
         <source>View {name}</source>
         <translation>Weergave {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="890"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="878"/>
         <source>Find location in images</source>
         <translation>Locatie in afbeeldingen zoeken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="937"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="925"/>
         <source>{name} (no flagged AOIs)</source>
         <translation>{name} (geen gemarkeerde AOI&apos;s)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1072"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1060"/>
         <source>GPS coordinate not in any images</source>
         <translation>GPS-coördinaat in geen enkele afbeelding</translation>
     </message>
@@ -5679,7 +5679,7 @@ Hiermee wordt Meta/WRI-kroonhoogte (1 m) gedownload en ingesteld als bron voor k
         <translation>POD-overlay</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="139"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="138"/>
         <source>Run a map export with the POD option to generate this overlay</source>
         <translation>Voer een kaartexport uit met de POD-optie om deze overlay te genereren</translation>
     </message>
@@ -5714,7 +5714,7 @@ Hiermee wordt Meta/WRI-kroonhoogte (1 m) gedownload en ingesteld als bron voor k
         <translation>POD berekenen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="171"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="170"/>
         <source>Compute the terrain-aware probability-of-detection heatmap for this mission (may take several minutes)</source>
         <translation>Bereken de terreinbewuste detectiekans-heatmap voor deze missie (kan enkele minuten duren)</translation>
     </message>
@@ -5749,7 +5749,7 @@ Hiermee wordt Meta/WRI-kroonhoogte (1 m) gedownload en ingesteld als bron voor k
         <translation>Probleem met laden van kaarttegels</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="384"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="383"/>
         <source>{error}
 
 The map will continue to work with cached tiles where available.</source>
@@ -5819,7 +5819,7 @@ De kaart blijft werken met gecachete tegels waar beschikbaar.</translation>
         <translation>Benchmark voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="161"/>
+        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="160"/>
         <source>Detected {count} CPU core(s).
 
 Recommended number of processes: {recommended}
@@ -6922,8 +6922,8 @@ Pixels met verzadiging onder {1}% of waarde onder {2}% worden uitgesloten.</tran
 <context>
     <name>HSVColorRowWizardWidget</name>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="392"/>
         <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="392"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="392"/>
         <source>H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}</source>
         <translation>H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}</translation>
     </message>
@@ -7706,7 +7706,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
         <translation>(Afbeelding {current} van {total})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="474"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="488"/>
         <source>Error Loading Image</source>
         <translation>Fout bij laden van afbeelding</translation>
     </message>
@@ -7857,93 +7857,91 @@ Aanbevolen: AAN voor hoge-resolutie video&apos;s, UIT voor native 720p of lager.
         <translation>Formulier</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="29"/>
-        <source>Number of segments to divide each image into for MR Map analysis.
-Each segment is processed independently for multi-resolution feature detection.
-Performance impact:
-• Higher number of segments: INCREASES processing time (more segments to analyze)
-• Lower number of segments: DECREASES processing time (fewer segments to analyze)
-• 1 segment: Fastest processing (analyzes whole image once)
-Higher segment counts improve detection in images with varying features.</source>
-        <translation>Aantal segmenten waarin elke afbeelding wordt verdeeld voor MR Map-analyse.
-Elk segment wordt onafhankelijk verwerkt voor multiresolutie-kenmerkdetectie.
-Prestatie-impact:
-• Hoger aantal segmenten: VERHOOGT de verwerkingstijd (meer segmenten te analyseren)
-• Lager aantal segmenten: VERLAAGT de verwerkingstijd (minder segmenten te analyseren)
-• 1 segment: snelste verwerking (analyseert de hele afbeelding in één keer)
-Meer segmenten verbeteren de detectie in afbeeldingen met variërende kenmerken.</translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="38"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="37"/>
         <source>Image Segments:</source>
         <translation>Beeldsegmenten:</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="56"/>
-        <source>Select the number of segments to divide each image into.
-• Options: 1, 2, 4, 6, 9, 16, 25, 36 segments
-• Default: 1 (analyze entire image as one segment)
-The MR Map (Multi-Resolution Map) algorithm analyzes features at multiple scales:
-• 1 segment: Process whole image (best for small images or uniform content)
-• More segments: Analyze local regions independently (better for large images)
-Higher segment counts improve detection in images with varying features across the scene.
-Recommended: 4-9 segments for typical drone imagery.</source>
-        <translation>Selecteer het aantal segmenten waarin elke afbeelding wordt verdeeld.
-• Opties: 1, 2, 4, 6, 9, 16, 25, 36 segmenten
-• Standaard: 1 (analyseer de hele afbeelding als één segment)
-Het MR Map-algoritme (Multi-Resolution Map) analyseert kenmerken op meerdere schalen:
-• 1 segment: verwerk de hele afbeelding (het beste voor kleine afbeeldingen of uniforme inhoud)
-• Meer segmenten: analyseer lokale gebieden onafhankelijk (beter voor grote afbeeldingen)
-Meer segmenten verbeteren de detectie in afbeeldingen met variërende kenmerken in de scène.
-Aanbevolen: 4-9 segmenten voor typische dronebeelden.</translation>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="29"/>
+        <source>Number of segments to divide each image into for MR Map analysis.
+Colors are counted separately in each segment, so a color only has to be
+rare within its own segment to be flagged.
+• 1 segment: Colors are compared across the whole image
+• More segments: Finds objects whose color is common elsewhere in the image,
+but also flags more of the background</source>
+        <translation>Aantal segmenten waarin elke afbeelding wordt verdeeld voor MR Map-analyse.
+Kleuren worden per segment afzonderlijk geteld, dus een kleur hoeft alleen
+binnen het eigen segment zeldzaam te zijn om te worden gemarkeerd.
+• 1 segment: kleuren worden over de hele afbeelding vergeleken
+• Meer segmenten: vindt objecten waarvan de kleur elders in de afbeelding veel voorkomt,
+maar markeert ook meer van de achtergrond</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="67"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="55"/>
+        <source>Select the number of segments to divide each image into.
+• Options: 1, 2, 4, 6, 9, 16, 25, 36 segments
+• Default: 1 (compare colors across the whole image)
+MR Map flags pixels whose color is rare. With more than one segment, colors are counted separately in each segment:
+• 1 segment: A color must be rare in the whole image (best for uniform scenes)
+• More segments: A color only has to be rare within its own segment (better for mixed scenes)
+Higher segment counts find more, including more false positives.
+Recommended: 1 for uniform terrain, 4 for scenes with buildings, vehicles, or mixed ground cover.</source>
+        <translation>Selecteer het aantal segmenten waarin elke afbeelding wordt verdeeld.
+• Opties: 1, 2, 4, 6, 9, 16, 25, 36 segmenten
+• Standaard: 1 (kleuren over de hele afbeelding vergelijken)
+MR Map markeert pixels waarvan de kleur zeldzaam is. Bij meer dan één segment worden kleuren per segment afzonderlijk geteld:
+• 1 segment: een kleur moet in de hele afbeelding zeldzaam zijn (het beste voor uniforme scènes)
+• Meer segmenten: een kleur hoeft alleen binnen het eigen segment zeldzaam te zijn (beter voor gemengde scènes)
+Meer segmenten vinden meer, waaronder ook meer valse positieven.
+Aanbevolen: 1 voor uniform terrein, 4 voor scènes met gebouwen, voertuigen of gemengde bedekking.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="66"/>
         <source>1</source>
         <translation>1</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="72"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="71"/>
         <source>2</source>
         <translation>2</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="77"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="76"/>
         <source>4</source>
         <translation>4</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="82"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="81"/>
         <source>6</source>
         <translation>6</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="87"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="86"/>
         <source>9</source>
         <translation>9</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="92"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="91"/>
         <source>16</source>
         <translation>16</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="97"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="96"/>
         <source>25</source>
         <translation>25</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="102"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="101"/>
         <source>36</source>
         <translation>36</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="131"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="130"/>
         <source>Color Space:</source>
         <translation>Kleurruimte:</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="149"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="148"/>
         <source>Select the color space for MR Map analysis.
 The MR Map algorithm analyzes features in different color representations:
 • LAB: Perceptually uniform color space (default, better for color difference analysis)
@@ -7960,99 +7958,99 @@ Verschillende kleurruimten kunnen de detectie verbeteren afhankelijk van de afbe
 Aanbevolen: LAB voor de meeste gevallen, HSV voor kleurrijke beelden.</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="159"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="158"/>
         <source>LAB</source>
         <translation>LAB</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="164"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="163"/>
         <source>RGB</source>
         <translation>RGB</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="169"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="168"/>
         <source>HSV</source>
         <translation>HSV</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="198"/>
-        <source>Window size for multi-resolution analysis.
-Determines the spatial scale of features to detect.</source>
-        <translation>Venstergrootte voor multiresolutie-analyse.
-Bepaalt de ruimtelijke schaal van te detecteren kenmerken.</translation>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="197"/>
+        <source>Window size for grouping flagged pixels into detections.
+Flagged pixels within this distance of each other are joined into one detection.</source>
+        <translation>Venstergrootte voor het groeperen van gemarkeerde pixels tot detecties.
+Gemarkeerde pixels binnen deze afstand van elkaar worden samengevoegd tot één detectie.</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="202"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="208"/>
+        <source>Set how far apart flagged pixels can be and still be grouped into one detection.
+• Range: 1 to 10 pixels
+• Default: 5
+• Smaller values (1-3): Only pixels that touch or nearly touch are grouped
+• Medium values (4-6): Balanced grouping (recommended for most cases)
+• Larger values (7-10): Loosely scattered pixels are grouped into one larger detection
+A group must still reach the minimum area to be reported, so a smaller window
+drops scattered pixels that a larger window would join into a detection.</source>
+        <translation>Stel in hoe ver gemarkeerde pixels uit elkaar mogen liggen om nog tot één detectie te worden gegroepeerd.
+• Bereik: 1 tot 10 pixels
+• Standaard: 5
+• Kleinere waarden (1-3): alleen pixels die elkaar raken of bijna raken worden gegroepeerd
+• Gemiddelde waarden (4-6): gebalanceerde groepering (aanbevolen voor de meeste gevallen)
+• Grotere waarden (7-10): los verspreide pixels worden gegroepeerd tot één grotere detectie
+Een groep moet nog steeds het minimale gebied halen om te worden gerapporteerd, dus een kleiner venster
+laat verspreide pixels vallen die een groter venster tot een detectie zou samenvoegen.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="252"/>
+        <source>Detection threshold for MR Map.
+A pixel is flagged when its color occurs fewer times than the threshold, so higher values find more.</source>
+        <translation>Detectiedrempel voor MR Map.
+Een pixel wordt gemarkeerd wanneer de kleur ervan minder vaak voorkomt dan de drempel, dus hogere waarden vinden meer.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="269"/>
+        <source>Adjust the detection threshold for the MR Map algorithm.
+• Range: 1 to 200
+• Default: 100
+A pixel is flagged when its color occurs fewer times than the threshold.
+Counts are scaled to a 48 megapixel image, so a setting means the same at any image size.
+• Lower values (1-50): Less sensitive, only the rarest colors are flagged
+• Medium values (51-150): Balanced detection (recommended for most cases)
+• Higher values (151-200): Very sensitive, flags more colors (may include noise)
+Move the slider right to find more, left to find less.
+Note: On small images or at low processing resolution, a threshold too low
+to flag anything is raised to the lowest value that can.</source>
+        <translation>Pas de detectiedrempel voor het MR Map-algoritme aan.
+• Bereik: 1 tot 200
+• Standaard: 100
+Een pixel wordt gemarkeerd wanneer de kleur ervan minder vaak voorkomt dan de drempel.
+Aantallen worden geschaald naar een afbeelding van 48 megapixel, dus een instelling betekent hetzelfde bij elke afbeeldingsgrootte.
+• Lagere waarden (1-50): minder gevoelig, alleen de zeldzaamste kleuren worden gemarkeerd
+• Gemiddelde waarden (51-150): gebalanceerde detectie (aanbevolen voor de meeste gevallen)
+• Hogere waarden (151-200): zeer gevoelig, markeert meer kleuren (kan ruis bevatten)
+Schuif de regelaar naar rechts om meer te vinden, naar links om minder te vinden.
+Opmerking: bij kleine afbeeldingen of een lage verwerkingsresolutie wordt een drempel die te laag is
+om iets te markeren verhoogd naar de laagste waarde waarbij dat wel kan.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="322"/>
+        <source>Current threshold value for MR Map detection.
+Displays the value selected on the threshold slider (1-200).
+Higher values = more sensitive detection.</source>
+        <translation>Huidige drempelwaarde voor MR Map-detectie.
+Toont de waarde die is geselecteerd op de drempelschuifregelaar (1-200).
+Hogere waarden = gevoeliger detectie.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="201"/>
         <source>Window Size:</source>
         <translation>Venstergrootte:</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="209"/>
-        <source>Set the window size for multi-resolution analysis.
-• Range: 1 to 10
-• Default: 5
-The MR Map algorithm analyzes features at multiple spatial scales using sliding windows:
-• Smaller values (1-3): Detect fine details and small features
-• Medium values (4-6): Balanced detection (recommended for most cases)
-• Larger values (7-10): Detect larger features and patterns
-Window size affects the spatial resolution of feature detection.
-Larger windows provide more context but may miss small objects.</source>
-        <translation>Stel de venstergrootte in voor multiresolutie-analyse.
-• Bereik: 1 tot 10
-• Standaard: 5
-Het MR Map-algoritme analyseert kenmerken op meerdere ruimtelijke schalen met schuifvensters:
-• Kleinere waarden (1-3): detecteer fijne details en kleine kenmerken
-• Gemiddelde waarden (4-6): gebalanceerde detectie (aanbevolen voor de meeste gevallen)
-• Grotere waarden (7-10): detecteer grotere kenmerken en patronen
-De venstergrootte beïnvloedt de ruimtelijke resolutie van kenmerkdetectie.
-Grotere vensters bieden meer context, maar kunnen kleine objecten missen.</translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="254"/>
-        <source>Detection threshold for MR Map feature detection.
-Controls the sensitivity of feature detection across multiple resolutions.</source>
-        <translation>Detectiedrempel voor MR Map-kenmerkdetectie.
-Bepaalt de gevoeligheid van kenmerkdetectie over meerdere resoluties.</translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="258"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="256"/>
         <source>Threshold:</source>
         <translation>Drempel:</translation>
     </message>
     <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="271"/>
-        <source>Adjust the detection threshold for MR Map algorithm.
-• Range: 1 to 200
-• Default: 100
-• Slider is inverted: LEFT = higher threshold, RIGHT = lower threshold
-The MR Map algorithm detects features at multiple spatial resolutions:
-• Lower values (1-50): Very sensitive, detects many features (may include noise)
-• Medium values (51-150): Balanced detection (recommended for most cases)
-• Higher values (151-200): Less sensitive, only detects prominent features
-Threshold controls how distinct a feature must be to be detected.
-Note: Slider appearance is inverted - move left for stricter, right for more lenient.</source>
-        <translation>Pas de detectiedrempel voor het MR Map-algoritme aan.
-• Bereik: 1 tot 200
-• Standaard: 100
-• Schuifregelaar is omgekeerd: LINKS = hogere drempel, RECHTS = lagere drempel
-Het MR Map-algoritme detecteert kenmerken op meerdere ruimtelijke resoluties:
-• Lagere waarden (1-50): zeer gevoelig, detecteert veel kenmerken (kan ruis bevatten)
-• Gemiddelde waarden (51-150): gebalanceerde detectie (aanbevolen voor de meeste gevallen)
-• Hogere waarden (151-200): minder gevoelig, detecteert alleen prominente kenmerken
-De drempel bepaalt hoe onderscheidend een kenmerk moet zijn om te worden gedetecteerd.
-Opmerking: het uiterlijk van de schuifregelaar is omgekeerd - schuif naar links voor strenger, naar rechts voor toegeeflijker.</translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="326"/>
-        <source>Current threshold value for MR Map feature detection.
-Displays the value selected on the threshold slider (1-200).
-Lower values = more sensitive detection.</source>
-        <translation>Huidige drempelwaarde voor MR Map-kenmerkdetectie.
-Toont de waarde die is geselecteerd op de drempelschuifregelaar (1-200).
-Lagere waarden = gevoeliger detectie.</translation>
-    </message>
-    <message>
-        <location filename="../resources/views/algorithms/MRMap.ui" line="331"/>
+        <location filename="../resources/views/algorithms/MRMap.ui" line="327"/>
         <source>100</source>
         <translation>100</translation>
     </message>
@@ -8070,7 +8068,7 @@ Lagere waarden = gevoeliger detectie.</translation>
         <translation>Drempeluitbreiding</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="50"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="49"/>
         <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
 below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
 pixels outside are added if they are connected through other qualifying pixels.</source>
@@ -8084,7 +8082,7 @@ pixels erbuiten worden toegevoegd als ze verbonden zijn via andere geschikte pix
         <translation>Tintuitbreiding</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="59"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="58"/>
         <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
 (OpenCV units) of the mean hue of the original detected pixels.
 Pixels with saturation below {1}% or value below {2}% are excluded.</source>
@@ -8124,46 +8122,46 @@ Pixels met verzadiging onder {1}% of waarde onder {2}% worden uitgesloten.</tran
 <context>
     <name>MRMapWizardController</name>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="39"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="61"/>
         <source>Very 
 Conservative</source>
         <translation>Zeer 
 conservatief</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="40"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="62"/>
         <source>Conservative</source>
         <translation>Conservatief</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="41"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="63"/>
         <source>Moderate</source>
         <translation>Gemiddeld</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="42"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="64"/>
         <source>Aggressive</source>
         <translation>Agressief</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="43"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="65"/>
         <source>Very 
 Aggressive</source>
         <translation>Zeer 
 agressief</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="60"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="82"/>
         <source>Detection Expansion (optional)</source>
         <translation>Detectie-uitbreiding (optioneel)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="67"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="89"/>
         <source>Threshold Expansion</source>
         <translation>Drempeluitbreiding</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="69"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="90"/>
         <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
 below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
 pixels outside are added if they are connected through other qualifying pixels.</source>
@@ -8172,12 +8170,12 @@ onder (drempel + {0}) liggen. Pixels binnen de clusterrechthoek worden onvoorwaa
 pixels erbuiten worden toegevoegd als ze verbonden zijn via andere geschikte pixels.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="76"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="98"/>
         <source>Hue Expansion</source>
         <translation>Tintuitbreiding</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="78"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="99"/>
         <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
 (OpenCV units) of the mean hue of the original detected pixels.
 Pixels with saturation below {1}% or value below {2}% are excluded.</source>
@@ -9622,7 +9620,7 @@ AI-PERSOONSDETECTOR: deep-learning model voor nauwkeurige persoonsdetectie
         <translation>POD-dekkingsheatmap (terreinbewust)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="107"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="106"/>
         <source>Compute a terrain and canopy aware probability-of-detection raster for the whole mission (all non-hidden images, independent of the selections above). KML exports embed the heatmap in the KML/KMZ as an image overlay; the GeoTIFF products (coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also written — the GeoTIFF can be imported into CalTopo Map Sheets. May take several minutes.</source>
         <translation>Berekent een terrein- en bladerdakbewust detectiekans-raster voor de hele missie (alle niet-verborgen afbeeldingen, onafhankelijk van de selecties hierboven). KML-exports sluiten de heatmap als afbeeldingsoverlay in het KML/KMZ-bestand in; de GeoTIFF-producten (coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) worden ook geschreven — de GeoTIFF kan in CalTopo Map Sheets worden geïmporteerd. Kan enkele minuten duren.</translation>
     </message>
@@ -9667,7 +9665,7 @@ AI-PERSOONSDETECTOR: deep-learning model voor nauwkeurige persoonsdetectie
         <translation>Beide</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="142"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="141"/>
         <source>Large Image uploads the same multi-zoom composite used in the PDF report
 (full image with 3x and 6x insets). AOI Thumbnail uploads a zoomed crop
 centered on the detection. Both uploads each.</source>
@@ -10024,7 +10022,7 @@ klik daarna nogmaals om het tweede punt te plaatsen.</translation>
         <translation>Geen afbeeldingen om te exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="153"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="152"/>
         <source>There are no images available to include in the PDF report.
 
 All images may be hidden or there are no images in the dataset.</source>
@@ -10033,7 +10031,7 @@ All images may be hidden or there are no images in the dataset.</source>
 Mogelijk zijn alle afbeeldingen verborgen of bevat de dataset geen afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="162"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="161"/>
         <source>There are no images with flagged AOIs to include in the PDF report.
 
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to include all images in the report.</source>
@@ -10130,7 +10128,7 @@ Markeer ten minste één AOI of vink &apos;Afbeeldingen zonder gemarkeerde AOI&a
         <translation>Afbeeldingen zonder gemarkeerde AOI&apos;s opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PDFExportDialog.py" line="62"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PDFExportDialog.py" line="61"/>
         <source>When checked, all images will be included in the PDF report, even if they don&apos;t have any flagged AOIs. When unchecked, only images with flagged AOIs will be included.</source>
         <translation>Indien aangevinkt, worden alle afbeeldingen opgenomen in het PDF-rapport, ook als ze geen gemarkeerde AOI&apos;s hebben. Indien uitgevinkt, worden alleen afbeeldingen met gemarkeerde AOI&apos;s opgenomen.</translation>
     </message>
@@ -10175,7 +10173,7 @@ Markeer ten minste één AOI of vink &apos;Afbeeldingen zonder gemarkeerde AOI&a
   ... en nog {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="131"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="130"/>
         <source>{count} source image(s) not found at expected locations:
 
 {files}
@@ -10203,7 +10201,7 @@ Selecteer de map die de bronafbeeldingen bevat.</translation>
         <translation>Sommige afbeeldingen ontbreken nog</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="165"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="164"/>
         <source>{count} detection mask(s) not found at expected locations:
 
 {files}
@@ -10221,7 +10219,7 @@ Selecteer de map die de maskerbestanden bevat.</translation>
         <translation>Detectiemaskers niet gevonden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="138"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="137"/>
         <source>Found {found} of {total} images.
 
 Still missing:
@@ -10232,7 +10230,7 @@ Nog ontbrekend:
 {missing}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="142"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="141"/>
         <source>None of the {total} missing images were found in that folder (including its subfolders).
 
 Expected to find files named:
@@ -10253,7 +10251,7 @@ Verwachte bestandsnamen:
         <translation>Sommige maskers ontbreken nog</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="172"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="171"/>
         <source>Found {found} of {total} masks.
 
 Still missing:
@@ -10264,7 +10262,7 @@ Nog ontbrekend:
 {missing}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="176"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="175"/>
         <source>None of the {total} missing masks were found in that folder (including its subfolders).
 
 Expected to find files named:
@@ -10275,7 +10273,7 @@ Verwachte bestandsnamen:
 {missing}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="410"/>
+        <location filename="../app/core/controllers/images/viewer/path/PathValidationController.py" line="409"/>
         <source>
 
 {count} of these appear more than once in that folder, so which capture they belong to cannot be determined:
@@ -10883,7 +10881,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="142"/>
-        <location filename="../app/core/controllers/Preferences.py" line="378"/>
+        <location filename="../app/core/controllers/Preferences.py" line="377"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP is inactief totdat beide paden zijn ingesteld — de AWS Terrain Tiles-basis wordt gebruikt. Gebruik Tegels downloaden… of Bladeren.</translation>
     </message>
@@ -10909,7 +10907,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="226"/>
-        <location filename="../app/core/controllers/Preferences.py" line="451"/>
+        <location filename="../app/core/controllers/Preferences.py" line="450"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>Kroon is uitgeschakeld totdat beide paden zijn ingesteld — gebruik Tegels downloaden… of Bladeren.</translation>
     </message>
@@ -10919,7 +10917,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
         <translation>Tegels downloaden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="238"/>
+        <location filename="../app/core/controllers/Preferences.py" line="237"/>
         <source>Download DEM and/or canopy tiles for an area of interest and register them here. Note: the canopy download uses Meta/WRI data and registers it as the canopy source.</source>
         <translation>Download DEM- en/of kroontegels voor een interessegebied en registreer ze hier. Let op: de kroondownload gebruikt Meta/WRI-gegevens en registreert die als kroonbron.</translation>
     </message>
@@ -10930,7 +10928,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="384"/>
+        <location filename="../app/core/controllers/Preferences.py" line="383"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>De geregistreerde 3DEP-bestanden bestaan niet meer op schijf — de AWS Terrain Tiles-basis wordt gebruikt. Download opnieuw of corrigeer de paden.</translation>
     </message>
@@ -10951,7 +10949,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
         <translation>Map met 3DEP-tegels selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="457"/>
+        <location filename="../app/core/controllers/Preferences.py" line="456"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>De geregistreerde bladerdakbestanden bestaan niet meer op schijf — bladerdak is uitgeschakeld. Download opnieuw of corrigeer de paden.</translation>
     </message>
@@ -11010,7 +11008,7 @@ Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</tra
         <translation>Terreincache wissen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="604"/>
+        <location filename="../app/core/controllers/Preferences.py" line="603"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -11725,7 +11723,7 @@ Hogere waarden = voeg verder uit elkaar liggende detecties samen (kan oversamenv
         <translation>Waarschuwing bestandsnaam</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/guidePages/ReviewOrNewPage.py" line="128"/>
+        <location filename="../app/core/controllers/images/guidePages/ReviewOrNewPage.py" line="127"/>
         <source>The selected file does not appear to be an ADIAT_Data.xml result or an ADIAT_Search project file.
 
 Do you want to continue with this file?</source>
@@ -11747,7 +11745,7 @@ Wilt u doorgaan met dit bestand?</translation>
         <translation>Beoordelingstracering</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ReviewerNameDialog.py" line="51"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ReviewerNameDialog.py" line="50"/>
         <source>Enter your name to track your review activity.
 This helps coordinate reviews across multiple reviewers.</source>
         <translation>Voer uw naam in om uw beoordelingsactiviteit te volgen.
@@ -11774,7 +11772,7 @@ Dit helpt bij de coördinatie van beoordelingen door meerdere beoordelaars.</tra
         <translation>Mijn naam onthouden</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ReviewerNameDialog.py" line="74"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ReviewerNameDialog.py" line="73"/>
         <source>Save your name for future review sessions.
 You can change it later in Preferences or by clicking the reviewer name in the viewer.</source>
         <translation>Sla uw naam op voor toekomstige beoordelingssessies.
@@ -14670,7 +14668,7 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation>POD-dekking voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="712"/>
         <source>POD coverage complete — {count} frame(s) used online elevation (outside local DEM)</source>
         <translation>POD-dekking voltooid — {count} frame(s) gebruikten online hoogte (buiten lokale DEM)</translation>
     </message>
@@ -14685,7 +14683,7 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation>({count} zonder hoogtegegevens)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="732"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="731"/>
         <source>(canopy data covered {pct}% of the searched area)</source>
         <translation>(bladerdakgegevens dekten {pct}% van het doorzochte gebied)</translation>
     </message>
@@ -14695,7 +14693,7 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="747"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="746"/>
         <source>(no takeoff elevation — POD is approximate over changing terrain)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14710,12 +14708,12 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="808"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="807"/>
         <source>Terrain and canopy aware probability-of-detection heatmap.</source>
         <translation>Terrein- en bladerdakbewuste detectiekans-heatmap.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="812"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="811"/>
         <source>Mean POD over covered area: {pod}%</source>
         <translation>Gemiddelde POD over gedekt gebied: {pod}%</translation>
     </message>
@@ -14965,7 +14963,7 @@ De POD GeoTIFF-producten zijn wel naast de export geschreven.</translation>
         <translation>Dit opschaalvenster sluiten</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="302"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="301"/>
         <source>Resolution: {width} × {height} pixels | Original: {orig_w} × {orig_h} pixels | Upscale: {level}x | Use mouse wheel to zoom, right-click to pan</source>
         <translation>Resolutie: {width} × {height} pixels | Origineel: {orig_w} × {orig_h} pixels | Opschaal: {level}x | Gebruik muiswiel om te zoomen, rechtsklik om te pannen</translation>
     </message>
@@ -14994,7 +14992,7 @@ De POD GeoTIFF-producten zijn wel naast de export geschreven.</translation>
         <translation>Maximale opschaling bereikt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="399"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="398"/>
         <source>Maximum upscale level of {level}x has been reached.
 Further upscaling is not allowed to prevent memory issues.</source>
         <translation>Maximaal opschaalniveau van {level}x is bereikt.
@@ -15006,7 +15004,7 @@ Verdere opschaling is niet toegestaan om geheugenproblemen te voorkomen.</transl
         <translation>Afbeelding te groot</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="415"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="414"/>
         <source>Upscaling would result in an image of {width}×{height} pixels.
 Maximum allowed dimension is {max_dim} pixels.
 
@@ -15022,7 +15020,7 @@ Probeer in te zoomen op een kleiner gebied voordat u opschaalt.</translation>
         <translation>Afbeelding te klein</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="428"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="427"/>
         <source>Visible portion is too small ({width}×{height} pixels).
 Please zoom in to a larger area before upscaling.</source>
         <translation>Zichtbaar gedeelte is te klein ({width}×{height} pixels).
@@ -15037,7 +15035,7 @@ Zoom in op een groter gebied voordat u opschaalt.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="487"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="486"/>
         <source>Upscaling image with AI enhancement...
 From {width}×{height} to {new_width}×{new_height} pixels
 This may take a few seconds.</source>
@@ -15069,7 +15067,7 @@ Dit kan enkele seconden duren.</translation>
         <translation>Methode niet beschikbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="605"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="604"/>
         <source>Real-ESRGAN is not yet implemented.
 Falling back to Lanczos interpolation.</source>
         <translation>Real-ESRGAN is nog niet geïmplementeerd.
@@ -15382,7 +15380,7 @@ Gebruik om de originele afbeelding met detectieresultaten te vergelijken.</trans
         <translation>Overlay tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1302"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1301"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -15652,7 +15650,7 @@ Sorteren helpt bij het prioriteren van de beoordeling van grotere of nabije obje
         <translation>Openen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="134"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="133"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Geautomatiseerd drone-beeldanalyse-instrument v{version} - Gesponsord door TEXSAR</translation>
     </message>
@@ -15677,7 +15675,7 @@ Sorteren helpt bij het prioriteren van de beoordeling van grotere of nabije obje
         <translation>Laden van resultaten mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="182"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="181"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -15707,7 +15705,7 @@ De viewer wordt nu gesloten.</translation>
         <translation>Detectieresultaten van {n} afbeeldingen laden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="286"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Afbeeldingsmetagegevens en -informatie.
@@ -15739,7 +15737,7 @@ Klik op GPS-coördinaten om te kopiëren, delen of te openen in kaarttoepassinge
         <translation>Cache genereren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="688"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="687"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -15784,7 +15782,7 @@ Doorgaan?</translation>
         <translation>Cache gegenereerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="765"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="764"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -15802,7 +15800,7 @@ De viewer laadt nu miniaturen en kleuren veel sneller.</translation>
         <translation>Fout bij cachegeneratie</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="798"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="797"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -15816,7 +15814,7 @@ De viewer laadt nu miniaturen en kleuren veel sneller.</translation>
         <translation>AOI niet zichtbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="987"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="986"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -15830,7 +15828,7 @@ Wis of pas uw filters aan om deze AOI te selecteren.</translation>
         <translation>Afbeeldingsafmetingen bijwerken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1183"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1182"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -15864,7 +15862,7 @@ Wilt u de afmetingen uit de afbeeldingsbestanden lezen en het resultatenbestand 
         <translation>Ontbrekende afhankelijkheid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1753"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1752"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>De qimage2ndarray-module is vereist voor de opschaalfunctie.
@@ -15876,7 +15874,7 @@ Installeer deze met: pip install qimage2ndarray</translation>
         <translation>Opschaalfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1764"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1763"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Er is een fout opgetreden bij het openen van het opschaaldialoogvenster:
@@ -16168,7 +16166,7 @@ Installeer deze met: pip install qimage2ndarray</translation>
         <translation>Zip-exportopties</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="26"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="25"/>
         <source>Choose what to export:
 
 - Native: Original images, TIFF masks, and XML (paths made portable).
@@ -16194,7 +16192,7 @@ Installeer deze met: pip install qimage2ndarray</translation>
         <translation>Afbeeldingen zonder gemarkeerde AOI&apos;s opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="53"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="52"/>
         <source>When unchecked, only images with at least one flagged AOI will be exported.
 When checked, all images will be exported regardless of flagged AOI status.</source>
         <translation>Indien uitgevinkt, worden alleen afbeeldingen met ten minste één gemarkeerde AOI geëxporteerd.

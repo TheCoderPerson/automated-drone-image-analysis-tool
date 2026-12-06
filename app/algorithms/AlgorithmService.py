@@ -280,6 +280,12 @@ class AlgorithmService:
             if 'radius' in transformed_aoi:
                 transformed_aoi['radius'] = int(transformed_aoi['radius'] * inverse_scale)
 
+            # Transform area (area scales with the square). It is measured in
+            # processing pixels; the min/max area limits it is compared with,
+            # and every later use, are in original pixels.
+            if transformed_aoi.get('area') is not None:
+                transformed_aoi['area'] = int(round(transformed_aoi['area'] * inverse_scale * inverse_scale))
+
             # Transform contour points
             if 'contour' in transformed_aoi and transformed_aoi['contour']:
                 # Convert list to numpy array, transform, then convert back

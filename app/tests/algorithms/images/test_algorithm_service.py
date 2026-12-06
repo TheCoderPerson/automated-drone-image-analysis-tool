@@ -365,6 +365,27 @@ def test_transform_aois_scales_contour_and_pixels(algorithm_service):
     assert result[0]["detected_pixels"] == [(6, 8), (10, 12)]
 
 
+def test_transform_aois_scales_area_by_the_square(algorithm_service):
+    algorithm_service.set_scale_factor(0.5)
+    aois = [{"center": (10, 10), "radius": 5, "area": 6}]
+    result = algorithm_service.transform_aois_to_original_resolution(aois)
+    assert result[0]["area"] == 24
+    assert type(result[0]["area"]) is int
+    assert aois[0]["area"] == 6      # the input is not modified
+
+
+def test_transform_aois_rounds_scaled_area(algorithm_service):
+    algorithm_service.set_scale_factor(0.33)
+    result = algorithm_service.transform_aois_to_original_resolution([{"center": (1, 1), "radius": 1, "area": 5}])
+    assert result[0]["area"] == 46   # 5 / 0.33^2 = 45.9
+
+
+def test_transform_aois_without_area_gains_none(algorithm_service):
+    algorithm_service.set_scale_factor(0.5)
+    result = algorithm_service.transform_aois_to_original_resolution([{"center": (10, 20), "radius": 5}])
+    assert "area" not in result[0]
+
+
 def test_transform_aois_preserves_non_geometric_fields(algorithm_service):
     algorithm_service.set_scale_factor(0.5)
     aois = [{"center": (10, 10), "radius": 5, "confidence": 0.9, "label": "hit"}]

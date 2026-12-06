@@ -124,3 +124,80 @@ def test_very_aggressive_finds_more_than_very_conservative(app, qtbot, rare_colo
     aggressive_hits = _detected_pixels(aggressive, rare_color_image)
 
     assert aggressive_hits > conservative_hits
+
+
+def _as_saved(options):
+    """Options as XmlService hands them back: text, with falsy values empty."""
+    return {key: (str(value) if value else '') for key, value in options.items()}
+
+
+def test_wizard_state_survives_being_saved_and_reloaded_as_text(app, qtbot):
+    """Options read back from ADIAT_Data.xml are strings: 'False' must not
+    load as Yes, and a preset index must not be ignored for not being an int."""
+    for complex_scene in (False, True):
+        for index in range(5):
+            source = _wizard(qtbot)
+            source.radioComplexYes.setChecked(complex_scene)
+            source.radioComplexNo.setChecked(not complex_scene)
+            source.aggressivenessSlider.setValue(index)
+
+            target = _wizard(qtbot)
+            # Start from the opposite answer so a load that does nothing fails
+            target.radioComplexYes.setChecked(not complex_scene)
+            target.radioComplexNo.setChecked(complex_scene)
+            target.load_options(_as_saved(source.get_options()))
+
+            assert target.radioComplexYes.isChecked() is complex_scene, (complex_scene, index)
+            assert target.radioComplexNo.isChecked() is not complex_scene, (complex_scene, index)
+            assert target.aggressivenessSlider.value() == index, (complex_scene, index)
+
+
+@pytest.mark.parametrize('saved, expected', [
+    ('False', False), ('false', False), ('', False), ('0', False), (False, False), (0, False),
+    ('True', True), ('true', True), ('1', True), (True, True), (1, True),
+])
+def test_wizard_reads_complex_scene_flag_in_any_saved_form(app, qtbot, saved, expected):
+    wizard = _wizard(qtbot)
+    wizard.radioComplexYes.setChecked(not expected)
+    wizard.radioComplexNo.setChecked(expected)
+
+    wizard.load_options({'complex_scene': saved})
+
+    assert wizard.radioComplexYes.isChecked() is expected
+
+
+def test_wizard_falls_back_to_threshold_when_index_is_unreadable(app, qtbot):
+    wizard = _wizard(qtbot)
+    wizard.load_options({'aggressiveness_index': 'not a number', 'threshold': '200'})
+    assert wizard.aggressivenessSlider.value() == VERY_AGGRESSIVE
+
+
+def test_wizard_ignores_unreadable_threshold(app, qtbot):
+    wizard = _wizard(qtbot)
+    before = wizard.aggressivenessSlider.value()
+    wizard.load_options({'threshold': ''})
+    assert wizard.aggressivenessSlider.value() == before
+
+
+def test_complex_scene_answer_changes_what_is_found(app, qtbot):
+    """'Complex scene' selects per-segment histograms. A color that fills
+    half the frame hides a small patch of itself from a whole-image
+    histogram, but not from the histogram of the patch's own quarter."""
+    img = np.full((3000, 4000, 3), (50, 120, 70), dtype=np.uint8)
+    img[:, :2000] = (0, 0, 255)                   # red: common overall
+    img[2000:2003, 3000:3004] = (0, 0, 255)       # 12 px of red in an otherwise green quarter
+
+    found = {}
+    for complex_scene in (False, True):
+        wizard = _wizard(qtbot)
+        wizard.radioComplexYes.setChecked(complex_scene)
+        wizard.radioComplexNo.setChecked(not complex_scene)
+        service = MRMapService(
+            identifier=(255, 0, 0), min_area=10, max_area=0, aoi_radius=15,
+            combine_aois=True, options=wizard.get_options())
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = service.process_image(img, os.path.join(tmpdir, "test.jpg"), tmpdir, tmpdir)
+        assert result.error_message is None
+        found[complex_scene] = len(result.areas_of_interest or [])
+
+    assert found == {False: 0, True: 1}

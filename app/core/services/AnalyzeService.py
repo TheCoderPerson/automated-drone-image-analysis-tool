@@ -396,9 +396,15 @@ class AnalyzeService(QObject):
                     # Use INTER_AREA for best quality when downscaling
                     img = cv2.resize(img, (new_width, new_height), interpolation=cv2.INTER_AREA)
 
-                    # Scale area thresholds to match processing resolution (area scales by factor²)
-                    min_area = int(min_area * scale_factor * scale_factor)
+                    # Scale area thresholds to match processing resolution (area scales by factor²).
+                    # A minimum that was set must not round down to "no minimum".
+                    scaled_min_area = int(min_area * scale_factor * scale_factor)
+                    min_area = max(1, scaled_min_area) if min_area > 0 else scaled_min_area
                     max_area = int(max_area * scale_factor * scale_factor) if max_area > 0 else 0
+                    # The AOI radius is in original pixels too, and is scaled back up
+                    # with the rest of the AOI; left as it was it would come out
+                    # 1/scale times too large (doubled at 50%).
+                    aoi_radius = int(round(aoi_radius * scale_factor))
                 else:
                     # Image too small to scale, process at original resolution
                     scale_factor = 1.0

@@ -209,10 +209,23 @@ def test_convex_hull_area_two_points():
 def test_convex_hull_area_square_region():
     mask = np.zeros((20, 20), dtype=bool)
     mask[5:15, 5:15] = True  # 10x10 filled square
-    # Convex hull of a 10x10 square is ~81 (depends on OpenCV's hull)
-    area = convex_hull_area_from_mask(mask)
-    assert area > 50
-    assert area < 100
+    # The hull through the pixel centers is 9x9 = 81, but the square covers
+    # 100 pixels and a footprint cannot be smaller than what it covers.
+    assert convex_hull_area_from_mask(mask) == 100.0
+
+
+def test_convex_hull_area_never_below_pixel_count():
+    mask = np.zeros((20, 20), dtype=bool)
+    mask[3:7, 3:7] = True  # 4x4 block: hull area 9, 16 pixels
+    assert convex_hull_area_from_mask(mask) == 16.0
+
+
+def test_convex_hull_area_exceeds_pixel_count_for_sparse_points():
+    mask = np.zeros((40, 40), dtype=bool)
+    for y, x in [(5, 5), (5, 25), (25, 5), (25, 25)]:
+        mask[y, x] = True
+    # Four corners of a 20x20 square: the footprint is the square, not 4 px
+    assert convex_hull_area_from_mask(mask) == 400.0
 
 
 def test_convex_hull_accepts_uint8():

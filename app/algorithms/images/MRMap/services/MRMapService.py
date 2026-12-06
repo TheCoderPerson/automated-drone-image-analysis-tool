@@ -2,15 +2,30 @@ import logging
 import numpy as np
 import cv2
 import math
-import traceback
 
 from algorithms.AlgorithmService import AlgorithmService, AnalysisResult
 from algorithms import DetectionExpansion
 from core.services.LoggerService import LoggerService
-from collections import deque
 
 MAX_SHADES = 256
 NUMBER_OF_QUANTIZED_HISTOGRAM_BINS = 26
+
+# Bin counts are normalized to this many pixels, so one threshold value means
+# the same share of the image at every image size and processing resolution.
+REFERENCE_PIXEL_COUNT = 8000 * 6000
+
+# HSV quantization. Chroma is max(R,G,B) - min(R,G,B) = S * V / 255. Below a
+# few levels of chroma the hue is set by sensor noise, and in dark pixels the
+# saturation is too (S = 255 * chroma / V divides noise by a small number).
+# Those pixels would otherwise scatter over hundreds of hue/saturation bins
+# and every one of them would look like a rare color.
+HSV_MIN_CHROMA_FOR_HUE = 16
+HSV_MIN_VALUE_FOR_SATURATION = 51  # 20% of full brightness
+
+# (threshold, normalization factor) pairs already reported as below the
+# detectable floor. The service is created once per image inside long-lived
+# worker processes, so without this a batch would log one line per image.
+_floor_warnings_logged = set()
 
 
 def _percent_to_u8(value):
@@ -30,9 +45,13 @@ class MRMapService(AlgorithmService):
     based on histogram analysis and bin count thresholds.
 
     Attributes:
-        segments: Number of image segments for processing.
-        threshold: Bin count threshold for anomaly detection.
-        window_size: Window size for processing.
+        segments: Number of image segments; each gets its own color histogram,
+            so a color only has to be rare inside its own segment.
+        threshold: Bin count threshold for anomaly detection. A pixel is
+            flagged when fewer pixels than this share its color bin (counted
+            on the REFERENCE_PIXEL_COUNT scale), so higher flags more.
+        window_size: Flagged pixels within this many pixels of each other
+            (in x and in y) are grouped into one cluster.
     """
 
     def __init__(self, identifier, min_area, max_area, aoi_radius, combine_aois, options):
@@ -48,7 +67,10 @@ class MRMapService(AlgorithmService):
         """
         self.logger = LoggerService()
         super().__init__('MRMap', identifier, min_area, max_area, aoi_radius, combine_aois, options)
-        self.segments = options['segments']
+        try:
+            self.segments = max(1, int(options.get('segments', 1) or 1))
+        except (TypeError, ValueError):
+            self.segments = 1
         self.threshold = options['threshold']
         self.window_size = options['window']
         self.colorspace = options.get('colorspace', 'LAB')  # Default to LAB to match UI default
@@ -76,6 +98,7 @@ class MRMapService(AlgorithmService):
             of interest, base contour count, and error message if any.
         """
         try:
+            img = self._as_bgr8(img)
             height, width = img.shape[:2]
 
             # Convert to selected colorspace
@@ -86,17 +109,14 @@ class MRMapService(AlgorithmService):
             else:  # RGB (default)
                 img_converted = img
 
-            hist = Histogram(img_converted, self.colorspace)
-
-            # Bin counts for the histogram's own image: reuses the quantization
-            # computed while the histogram was built
-            bin_counts = hist.bin_count_for_image()
-            bin_counts = bin_counts * ((8000 * 6000) / (width * height))
-            # Adjust counts based on image size
-            # adjusted_counts = bin_counts * (STANDARD_IMAGE_SIZE / (width * height))
+            # One pixel of the processed image stands for this many reference
+            # pixels; it is also the smallest normalized count that can exist.
+            scale = REFERENCE_PIXEL_COUNT / (width * height)
+            bin_counts = self._normalized_bin_counts(img_converted, scale)
+            threshold = self._effective_threshold(scale)
 
             # Identify anomalous pixels
-            pixel_anom = (0 < bin_counts) & (bin_counts < self.threshold)
+            pixel_anom = (0 < bin_counts) & (bin_counts < threshold)
 
             mask, clusters = self._getMRMapsContours(pixel_anom)
 
@@ -105,14 +125,14 @@ class MRMapService(AlgorithmService):
             # Confidence scores run on the *original* detection so rarity reflects
             # the anomaly itself, not pixels added by expansion.
             if areas_of_interest:
-                areas_of_interest = self._add_confidence_scores(areas_of_interest, bin_counts, mask)
+                areas_of_interest = self._add_confidence_scores(areas_of_interest, bin_counts, threshold, scale)
 
-            # Optional anomaly / hue expansion. Overwrites detected_pixels and area
-            # on each AOI and rewrites `mask` to match the expanded pixel set.
+            # Optional anomaly / hue expansion. Rewrites detected_pixels, area
+            # and geometry on each AOI it grows, and `mask` to match.
             if areas_of_interest and (self.threshold_expansion > 0 or self.hue_expansion > 0):
                 expanded_bin_mask = None
                 if self.threshold_expansion > 0:
-                    expanded_threshold = self.threshold + self.threshold_expansion
+                    expanded_threshold = threshold + self.threshold_expansion
                     expanded_bin_mask = (0 < bin_counts) & (bin_counts < expanded_threshold)
 
                 hsv_img = None
@@ -133,8 +153,102 @@ class MRMapService(AlgorithmService):
             return AnalysisResult(full_path, mask_path, output_dir, areas_of_interest, base_contour_count)
 
         except Exception as e:
-            # print(traceback.format_exc())
+            # LoggerService.error appends the active traceback itself
+            self.logger.error(f"MRMap failed on {full_path}: {e}")
             return AnalysisResult(full_path, error_message=str(e))
+
+    @staticmethod
+    def _as_bgr8(img):
+        """Return the image as 8-bit, 3-channel BGR, or say why it cannot be.
+
+        Images are decoded unchanged upstream, so grayscale and BGRA arrive
+        here as they are stored. Both convert to BGR without loss. Other bit
+        depths are refused rather than rescaled: there is no telling whether
+        a 16-bit file fills its range, and guessing would shift every color.
+
+        Args:
+            img: Image array as decoded from the file.
+
+        Returns:
+            numpy.ndarray: (H, W, 3) uint8 BGR image.
+
+        Raises:
+            ValueError: If the image is missing, not 8-bit, or has a channel
+                layout MRMap cannot interpret.
+        """
+        if img is None or not hasattr(img, 'ndim'):
+            raise ValueError("MRMap received no image data")
+        if img.dtype != np.uint8:
+            raise ValueError(f"MRMap needs an 8-bit image, but this one is {img.dtype}")
+        if img.ndim == 2:
+            return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        if img.ndim == 3 and img.shape[2] == 1:
+            return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        if img.ndim == 3 and img.shape[2] == 3:
+            return img
+        if img.ndim == 3 and img.shape[2] == 4:
+            return cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+        raise ValueError(f"MRMap cannot read an image of shape {img.shape}")
+
+    def _normalized_bin_counts(self, img_converted, scale):
+        """Count, for every pixel, how many pixels share its color bin.
+
+        With one segment the count is over the whole image. With more, the
+        image is cut into the grid AlgorithmService.split_image uses and each
+        segment gets its own histogram, so a pixel is compared only with its
+        own segment. The whole-image `scale` is applied either way: the
+        threshold then keeps meaning "fewer than this many pixels", asked of
+        the neighbourhood instead of the frame. Scaling by segment size
+        instead would raise the smallest possible count by the segment count
+        and push ordinary thresholds below it.
+
+        Args:
+            img_converted: (H, W, 3) image in the selected color space.
+            scale: REFERENCE_PIXEL_COUNT / pixels in the image.
+
+        Returns:
+            numpy.ndarray: (H, W) float64 normalized bin counts.
+        """
+        pieces = self.split_image(img_converted, self.segments) if self.segments > 1 else None
+        if pieces is None or any(piece.size == 0 for row in pieces for piece in row):
+            # One segment, or an image too small for the grid (empty pieces)
+            counts = Histogram(img_converted, self.colorspace).bin_count_for_image()
+        else:
+            counts = self.glue_image([
+                [Histogram(piece, self.colorspace).bin_count_for_image() for piece in row]
+                for row in pieces
+            ])
+        return counts * scale
+
+    def _effective_threshold(self, scale):
+        """Return the threshold to compare normalized bin counts against.
+
+        A color that occurs once has a normalized count of `scale`, and no
+        count is lower. A threshold at or below `scale` therefore flags
+        nothing at all, whatever is in the image - which is where low
+        thresholds land on small images and at reduced processing resolution
+        (1080p: 23, a 12MP image at 25%: 64). Rather than silently return no
+        detections, such a threshold is raised to the lowest value that can
+        flag anything: colors that occur exactly once.
+
+        Args:
+            scale: REFERENCE_PIXEL_COUNT / pixels in the image.
+
+        Returns:
+            float: The threshold to use, never at or below `scale`.
+        """
+        if self.threshold > scale:
+            return self.threshold
+
+        key = (self.threshold, round(scale, 3))
+        if key not in _floor_warnings_logged:
+            _floor_warnings_logged.add(key)
+            self.logger.warning(
+                f"MRMap threshold {self.threshold} cannot flag any pixel at this image size "
+                f"(the rarest possible color already counts as {scale:.1f}); "
+                "flagging colors that occur exactly once instead."
+            )
+        return float(np.nextafter(scale, np.inf))
 
     def _getADIATContours(self, pixel_anom):
         """Get contours from pixel anomaly mask using standard method.
@@ -152,11 +266,13 @@ class MRMapService(AlgorithmService):
     def _getMRMapsContours(self, pixel_anom):
         """Build detection mask and cluster list from a pixel anomaly mask.
 
-        Uses BFS connected component analysis with window-based connectivity
-        to group nearby anomalous pixels into clusters. Clusters whose
-        bounding rectangles overlap are merged by concatenating their pixel
-        lists. The returned mask contains only the actual flagged pixels of
-        valid clusters — not filled bounding rectangles.
+        Flagged pixels within `window_size` of each other are grouped into
+        clusters, and clusters smaller than `min_area` are dropped. Clusters
+        whose bounding rectangles overlap are then merged, repeatedly, until
+        no two rectangles overlap. A merged cluster larger than `max_area`
+        is dropped as a whole. The returned mask contains only the actual
+        flagged pixels of the clusters that remain - not filled bounding
+        rectangles, and nothing from a dropped cluster.
 
         Args:
             pixel_anom: Boolean array indicating anomalous pixels.
@@ -164,118 +280,129 @@ class MRMapService(AlgorithmService):
         Returns:
             Tuple of (mask, clusters) where mask is a uint8 mask (255 on
             actual flagged pixels of valid clusters) and clusters is a list
-            of dicts: {'rect': [xmin, ymin, xmax, ymax], 'pixels': [(x, y), ...]}.
+            of dicts: {'rect': [xmin, ymin, xmax, ymax], 'pixels': (N, 2)
+            int32 array of (x, y)}.
         """
-        visited = np.zeros_like(pixel_anom, dtype=bool)
-        clusters = []
-        mask = np.zeros_like(pixel_anom, dtype=np.uint8)
-        height, width = pixel_anom.shape
+        mask = np.zeros(pixel_anom.shape, dtype=np.uint8)
 
-        for y, x in zip(*np.where(pixel_anom & ~visited)):
-            count, rect, pixels = self._find_connected_pixels(pixel_anom, visited, x, y, width, height)
-            if count >= self.min_area:
-                merged = False
-                for i, existing in enumerate(clusters):
-                    if self._rectangles_overlap(existing['rect'], rect):
-                        existing['rect'] = self._merge_rectangles(existing['rect'], rect)
-                        existing['pixels'].extend(pixels)
-                        merged = True
-                        break
-
-                if not merged:
-                    clusters.append({'rect': rect, 'pixels': pixels})
+        clusters = self._merge_overlapping_clusters(self._window_clusters(pixel_anom))
+        if self.max_area > 0:
+            clusters = [c for c in clusters if len(c['pixels']) <= self.max_area]
 
         # Mark only the actual flagged pixels in the mask (not rectangles)
         for cluster in clusters:
-            if cluster['pixels']:
-                coords = np.asarray(cluster['pixels'])
-                mask[coords[:, 1], coords[:, 0]] = 255
+            coords = cluster['pixels']
+            mask[coords[:, 1], coords[:, 0]] = 255
 
         return mask, clusters
 
-    def _find_connected_pixels(self, pixel_anom, visited, start_x, start_y, width, height):
-        """Find connected pixels using BFS with window-based connectivity.
+    def _window_clusters(self, pixel_anom):
+        """Group flagged pixels that lie within `window_size` of each other.
+
+        Two flagged pixels are linked when they are at most `window_size`
+        apart in both x and y, and a cluster is everything reachable through
+        such links. That is computed as a connected-component labelling:
+        each flagged pixel is grown into a window_size x window_size square
+        anchored at one corner, and two such squares overlap or touch
+        (8-connectivity) exactly when their pixels are linked. One pass over
+        the image replaces a per-pixel Python search that took seconds per
+        hundred thousand flagged pixels.
 
         Args:
             pixel_anom: Boolean array indicating anomalous pixels.
-            visited: Boolean array tracking visited pixels.
-            start_x: Starting X coordinate.
-            start_y: Starting Y coordinate.
-            width: Image width.
-            height: Image height.
 
         Returns:
-            Tuple of (count, rect, pixels) where count is the number of
-            connected pixels, rect is [min_x, min_y, max_x, max_y], and
-            pixels is a list of (x, y) tuples for every flagged pixel in
-            the cluster.
+            list: Clusters of at least `min_area` pixels, as dicts with
+            'rect' ([xmin, ymin, xmax, ymax]) and 'pixels' ((N, 2) int32
+            array of (x, y), in raster order).
         """
-        queue = deque([(start_x, start_y)])
-        rect = [start_x, start_y, start_x, start_y]
-        count = 0
-        pixels = []
+        ys, xs = np.nonzero(pixel_anom)
+        if len(xs) == 0:
+            return []
 
-        while queue:
-            x, y = queue.popleft()
+        window = int(self.window_size)
+        if window < 1:
+            # No linking at all: every flagged pixel stands alone
+            labels = np.arange(len(xs))
+        else:
+            linked = pixel_anom.astype(np.uint8)
+            if window > 1:
+                linked = cv2.dilate(linked, np.ones((window, window), dtype=np.uint8), anchor=(0, 0))
+            _, label_image = cv2.connectedComponents(linked, connectivity=8, ltype=cv2.CV_32S)
+            labels = label_image[ys, xs]
 
-            if visited[y, x] or not pixel_anom[y, x]:
-                continue  # Skip if already visited or not an anomaly
+        # Group the flagged pixels by label. The sort is stable, so pixels
+        # keep their raster order inside each cluster.
+        order = np.argsort(labels, kind='stable')
+        labels, xs, ys = labels[order], xs[order], ys[order]
+        starts = np.flatnonzero(np.r_[True, labels[1:] != labels[:-1]])
+        counts = np.diff(np.r_[starts, len(labels)])
+        xmin, xmax = np.minimum.reduceat(xs, starts), np.maximum.reduceat(xs, starts)
+        ymin, ymax = np.minimum.reduceat(ys, starts), np.maximum.reduceat(ys, starts)
 
-            visited[y, x] = True
-            count += 1
-            pixels.append((x, y))
-            rect[0] = min(rect[0], x)
-            rect[1] = min(rect[1], y)
-            rect[2] = max(rect[2], x)
-            rect[3] = max(rect[3], y)
+        clusters = []
+        for i in np.flatnonzero(counts >= self.min_area):
+            begin, end = starts[i], starts[i] + counts[i]
+            clusters.append({
+                'rect': [int(xmin[i]), int(ymin[i]), int(xmax[i]), int(ymax[i])],
+                'pixels': np.stack([xs[begin:end], ys[begin:end]], axis=1).astype(np.int32),
+            })
+        return clusters
 
-            # Vectorized neighbor selection
-            x_range = np.clip([x - self.window_size, x + self.window_size + 1], 0, width)
-            y_range = np.clip([y - self.window_size, y + self.window_size + 1], 0, height)
+    @staticmethod
+    def _merge_overlapping_clusters(clusters):
+        """Merge clusters until no two bounding rectangles overlap.
 
-            neighbors = np.argwhere(
-                pixel_anom[y_range[0]:y_range[1], x_range[0]:x_range[1]] &
-                ~visited[y_range[0]:y_range[1], x_range[0]:x_range[1]]
-            )
-
-            for dy, dx in neighbors:
-                queue.append((x_range[0] + dx, y_range[0] + dy))
-
-        return count, rect, pixels
-
-    def _merge_rectangles(self, rect1, rect2):
-        """Merge two overlapping rectangles into one.
+        Rectangles sharing at least one pixel count as overlapping. Merging
+        two clusters grows the rectangle, which can bring it over a third
+        cluster that neither touched before, so each cluster is re-checked
+        against all the others every time it grows. The result does not
+        depend on the order the clusters arrive in.
 
         Args:
-            rect1: First rectangle as [min_x, min_y, max_x, max_y].
-            rect2: Second rectangle as [min_x, min_y, max_x, max_y].
+            clusters: List of {'rect', 'pixels'} dicts from _window_clusters.
 
         Returns:
-            Merged rectangle as [min_x, min_y, max_x, max_y].
+            list: Merged clusters in the same format, with pairwise disjoint
+            rectangles.
         """
+        if len(clusters) < 2:
+            return clusters
+
+        rects = np.array([c['rect'] for c in clusters], dtype=np.int64)
+        parts = [[c['pixels']] for c in clusters]
+        alive = np.ones(len(clusters), dtype=bool)
+
+        for i in range(len(clusters)):
+            if not alive[i]:
+                continue
+            while True:
+                overlapping = (
+                    alive
+                    & (rects[:, 0] <= rects[i, 2]) & (rects[:, 2] >= rects[i, 0])
+                    & (rects[:, 1] <= rects[i, 3]) & (rects[:, 3] >= rects[i, 1])
+                )
+                overlapping[i] = False
+                others = np.flatnonzero(overlapping)
+                if len(others) == 0:
+                    break
+                # Clusters before i were already clear of everything else, so
+                # absorbing them here cannot leave an overlap behind.
+                group = np.r_[i, others]
+                rects[i, :2] = rects[group, :2].min(axis=0)
+                rects[i, 2:] = rects[group, 2:].max(axis=0)
+                for j in others:
+                    parts[i].extend(parts[j])
+                    parts[j] = None
+                alive[others] = False
+
         return [
-            min(rect1[0], rect2[0]),  # left
-            min(rect1[1], rect2[1]),  # top
-            max(rect1[2], rect2[2]),  # right
-            max(rect1[3], rect2[3])   # bottom
+            {
+                'rect': [int(v) for v in rects[i]],
+                'pixels': parts[i][0] if len(parts[i]) == 1 else np.concatenate(parts[i], axis=0),
+            }
+            for i in np.flatnonzero(alive)
         ]
-
-    def _rectangles_overlap(self, rect1, rect2):
-        """Check if two rectangles overlap.
-
-        Args:
-            rect1: First rectangle as [min_x, min_y, max_x, max_y].
-            rect2: Second rectangle as [min_x, min_y, max_x, max_y].
-
-        Returns:
-            True if rectangles overlap, False otherwise.
-        """
-        return not (
-            rect1[2] < rect2[0] or  # rect1 right < rect2 left
-            rect1[0] > rect2[2] or  # rect1 left > rect2 right
-            rect1[3] < rect2[1] or  # rect1 bottom < rect2 top
-            rect1[1] > rect2[3]     # rect1 top > rect2 bottom
-        )
 
     def _build_aois_from_clusters(self, clusters, img_shape):
         """Build AOI dictionaries directly from BFS clusters.
@@ -316,7 +443,7 @@ class MRMapService(AlgorithmService):
             if self.max_area > 0 and area > self.max_area:
                 continue
 
-            coords = np.asarray(pixels)  # shape (N, 2), columns are (x, y)
+            coords = np.asarray(pixels).reshape(-1, 2)  # columns are (x, y)
             original_pixels_mask[coords[:, 1], coords[:, 0]] = 255
 
             # minEnclosingCircle expects a contour-like (N, 1, 2) array
@@ -325,7 +452,9 @@ class MRMapService(AlgorithmService):
             center = (int(cx), int(cy))
             radius = int(radius) + self.aoi_radius
 
-            xmin, ymin, xmax, ymax = cluster['rect']
+            # Plain ints: the contour is persisted with str() and read back
+            # with literal_eval, which cannot parse numpy scalars.
+            xmin, ymin, xmax, ymax = (int(v) for v in cluster['rect'])
             contour_rect = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]]
 
             base_aois.append({
@@ -406,7 +535,13 @@ class MRMapService(AlgorithmService):
         (circular distance) reachable by 8-connected flood from the current
         selection is added. Safety-capped per AOI.
 
-        Area is replaced with convex-hull area of the expanded pixel set.
+        An AOI that grows gets the expanded pixels, their convex-hull area,
+        and a circle and rectangle refitted around them, so the outline drawn
+        for the AOI still encloses what is highlighted. An AOI that expansion
+        adds nothing to is left exactly as it was. An AOI that would grow
+        past `max_area` also keeps its original pixels: the detection itself
+        passed the size filter, so it is reported un-expanded rather than
+        dropped or let through oversized.
 
         Args:
             areas_of_interest: List of AOIs (modified in place; also returned).
@@ -416,7 +551,7 @@ class MRMapService(AlgorithmService):
 
         Returns:
             (areas_of_interest, combined_mask). combined_mask is uint8 with
-            255 on every expanded pixel across all AOIs.
+            255 on every detected pixel across all AOIs, expanded or not.
         """
         h, w = int(img_shape[0]), int(img_shape[1])
         combined_mask = np.zeros((h, w), dtype=np.uint8)
@@ -444,22 +579,59 @@ class MRMapService(AlgorithmService):
             selected_roi, origin = self._expand_single_aoi(
                 aoi, coords, cluster_rect, expanded_bin_mask, hsv_img, h, w
             )
-            if selected_roi is None:
+
+            # The selection always contains the seeds, so it has grown only
+            # if it holds more pixels than there were seeds.
+            grown = (
+                selected_roi is not None
+                and int(np.count_nonzero(selected_roi)) > len(np.unique(coords, axis=0))
+            )
+            if grown:
+                # Hull area is translation-invariant, so the ROI mask suffices
+                area = int(round(DetectionExpansion.convex_hull_area_from_mask(selected_roi)))
+                if self.max_area > 0 and area > self.max_area:
+                    self.logger.debug(
+                        f"MRMap expansion of AOI at {aoi.get('center')} would cover {area} px, "
+                        f"over the maximum area of {self.max_area}; keeping the original detection."
+                    )
+                    grown = False
+
+            if not grown:
+                combined_mask[coords[:, 1], coords[:, 0]] = 255
                 continue
-            x0, y0 = origin
 
             # Commit expanded selection back to AOI (ROI coords -> image coords).
+            x0, y0 = origin
             ys2, xs2 = np.nonzero(selected_roi)
-            if len(xs2) == 0:
-                continue
-            aoi['detected_pixels'] = np.stack([xs2 + x0, ys2 + y0], axis=1).tolist()
-            # Hull area is translation-invariant, so the ROI mask suffices
-            aoi['area'] = int(round(DetectionExpansion.convex_hull_area_from_mask(selected_roi)))
+            pixels = np.stack([xs2 + x0, ys2 + y0], axis=1)
+            aoi['detected_pixels'] = pixels.tolist()
+            aoi['area'] = area
+            self._refit_aoi_geometry(aoi, pixels)
 
             roi_view = combined_mask[y0:y0 + selected_roi.shape[0], x0:x0 + selected_roi.shape[1]]
             roi_view[selected_roi] = 255
 
         return areas_of_interest, combined_mask
+
+    def _refit_aoi_geometry(self, aoi, pixels):
+        """Re-derive an AOI's circle and rectangle from its current pixels.
+
+        Follows the same conventions as _build_aois_from_clusters: the circle
+        is the minimum enclosing circle padded by `aoi_radius`, and the
+        contour is the axis-aligned bounding rectangle as four corners.
+
+        Args:
+            aoi (dict): The AOI to update in place.
+            pixels (np.ndarray): (N, 2) array of (x, y) detected pixels.
+        """
+        points = pixels.reshape(-1, 1, 2).astype(np.int32)
+        (cx, cy), radius = cv2.minEnclosingCircle(cv2.convexHull(points))
+        aoi['center'] = (int(cx), int(cy))
+        aoi['radius'] = int(radius) + self.aoi_radius
+
+        xmin, ymin = (int(v) for v in pixels.min(axis=0))
+        xmax, ymax = (int(v) for v in pixels.max(axis=0))
+        aoi['contour'] = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]]
 
     def _expand_single_aoi(self, aoi, coords, cluster_rect, expanded_bin_mask, hsv_img, h, w):
         """Run both expansion stages for one AOI inside a bounded window.
@@ -553,67 +725,56 @@ class MRMapService(AlgorithmService):
                 return selected, (x0, y0)
             margin *= 4
 
-    def _add_confidence_scores(self, areas_of_interest, bin_counts, mask):
+    def _add_confidence_scores(self, areas_of_interest, bin_counts, threshold, floor):
         """Add confidence scores to AOIs based on histogram bin counts (rarity scores).
 
-        Lower bin count = rarer color = higher confidence. Normalizes scores
-        to 0-100 range based on detected pixel bin counts.
+        Lower bin count = rarer color = higher confidence. The score places
+        the AOI's mean bin count between the two fixed ends of what a
+        detection can be: 100 when every pixel is a color that occurs once
+        (`floor`), 0 when the pixels sit right at the detection threshold.
+        It depends only on the AOI itself, so a lone detection is scored the
+        same as it would be among others, and scores can be compared across
+        images analysed with the same settings.
 
         Args:
             areas_of_interest: List of AOI dictionaries.
-            bin_counts: Histogram bin counts for each pixel as numpy array.
-            mask: Binary detection mask as numpy array.
+            bin_counts: Normalized bin counts for each pixel as numpy array.
+            threshold: The threshold the bin counts were compared against.
+            floor: The lowest normalized bin count that can occur.
 
         Returns:
             List of AOIs with added confidence scores.
         """
-        # Get all bin counts from detected pixels to find max for normalization
-        detected_bin_counts = bin_counts[mask > 0]
-        if len(detected_bin_counts) == 0:
-            return areas_of_interest
+        span = threshold - floor
+        height, width = bin_counts.shape[:2]
 
-        max_bin_count = np.max(detected_bin_counts)
-        min_bin_count = np.min(detected_bin_counts)
-        bin_range = max_bin_count - min_bin_count if max_bin_count > min_bin_count else 1.0
-
-        # Add confidence to each AOI
         for aoi in areas_of_interest:
-            detected_pixels = aoi.get('detected_pixels', [])
-            if len(detected_pixels) > 0:
-                # Extract bin counts for this AOI's pixels
-                # NOTE: detected_pixels are in PROCESSING resolution (same as bin_counts)
-                # No transformation needed - coordinates are already at processing resolution
-                aoi_bin_counts = []
-                for pixel in detected_pixels:
-                    x, y = int(pixel[0]), int(pixel[1])
+            aoi['score_type'] = 'rarity'
+            aoi['score_method'] = 'mean'
 
-                    if 0 <= y < bin_counts.shape[0] and 0 <= x < bin_counts.shape[1]:
-                        aoi_bin_counts.append(bin_counts[y, x])
-
-                if len(aoi_bin_counts) > 0:
-                    # Calculate mean bin count for this AOI
-                    mean_bin_count = np.mean(aoi_bin_counts)
-
-                    # Normalize to 0-100 scale (INVERTED: lower bin count = rarer = higher confidence)
-                    normalized_score = ((max_bin_count - mean_bin_count) / bin_range) * 100.0
-
-                    # Add confidence fields to AOI
-                    aoi['confidence'] = round(normalized_score, 1)
-                    aoi['score_type'] = 'rarity'
-                    aoi['raw_score'] = round(float(mean_bin_count), 3)
-                    aoi['score_method'] = 'mean'
-                else:
-                    # No valid pixels, set low confidence
-                    aoi['confidence'] = 0.0
-                    aoi['score_type'] = 'rarity'
-                    aoi['raw_score'] = 0.0
-                    aoi['score_method'] = 'mean'
-            else:
-                # No detected pixels, set low confidence
+            # NOTE: detected_pixels are in PROCESSING resolution (same as bin_counts)
+            coords = np.asarray(aoi.get('detected_pixels') or [], dtype=np.int64).reshape(-1, 2)
+            inside = (
+                (coords[:, 0] >= 0) & (coords[:, 0] < width)
+                & (coords[:, 1] >= 0) & (coords[:, 1] < height)
+            )
+            coords = coords[inside]
+            if len(coords) == 0:
+                # No valid pixels, set low confidence
                 aoi['confidence'] = 0.0
-                aoi['score_type'] = 'rarity'
                 aoi['raw_score'] = 0.0
-                aoi['score_method'] = 'mean'
+                continue
+
+            mean_bin_count = float(np.mean(bin_counts[coords[:, 1], coords[:, 0]]))
+            if span <= floor * 1e-9:
+                # The threshold sits on the floor: only once-only colors can
+                # be detected at all, and those are as rare as colors get.
+                score = 100.0
+            else:
+                score = (threshold - mean_bin_count) / span * 100.0
+
+            aoi['confidence'] = round(float(min(100.0, max(0.0, score))), 1)
+            aoi['raw_score'] = round(mean_bin_count, 3)
 
         return areas_of_interest
 
@@ -623,7 +784,9 @@ class Histogram:
 
     Creates a quantized 3D histogram of color values for efficient
     bin counting and rarity analysis. Supports RGB, HSV, and LAB color spaces
-    with color-space-aware quantization.
+    with color-space-aware quantization. In HSV the bin of a pixel depends on
+    its three channels together (see _drop_unreliable_hsv); use quantize()
+    rather than the per-channel mapping tables to get a pixel's bin.
 
     Attributes:
         image_array: Original image array.
@@ -672,7 +835,13 @@ class Histogram:
             # Use full range of H values (0-179) instead of wasting bins on 180-255
             h_max = 180  # OpenCV HSV H channel max value
             h_bin_size = h_max / NUMBER_OF_QUANTIZED_HISTOGRAM_BINS
-            mapping_h = np.clip((np.arange(MAX_SHADES) / h_bin_size).astype(np.uint8),
+            # Hue is a circle, and it wraps at pure red (179 -> 0). Shift the
+            # bins by half a bin so red sits in the middle of one, like every
+            # other hue, instead of being cut in two at the seam - which
+            # halved the count of any red object and made red look rarer
+            # than the same amount of any other color.
+            shifted_hue = (np.arange(MAX_SHADES) + h_bin_size / 2) % h_max
+            mapping_h = np.clip((shifted_hue / h_bin_size).astype(np.uint8),
                                 0, NUMBER_OF_QUANTIZED_HISTOGRAM_BINS - 1)
 
             # S and V channels: Standard mapping (0-255)
@@ -742,10 +911,48 @@ class Histogram:
         Returns:
             numpy.ndarray: uint16 flat indices into the B*B*B histogram.
         """
+        if self.colorspace == 'HSV':
+            ch0, ch1 = self._drop_unreliable_hsv(ch0, ch1, ch2)
         fused = self._fused_ch0[ch0]
         fused += self._fused_ch1[ch1]
         fused += self._fused_ch2[ch2]
         return fused
+
+    @staticmethod
+    def _drop_unreliable_hsv(hue, saturation, value):
+        """Zero the hue and saturation of pixels where they carry no information.
+
+        Without color (low chroma) the hue is undefined, and in the dark the
+        saturation is too; both are then decided by noise. A patch of shadow
+        would spread over hundreds of hue/saturation bins and each of its
+        pixels would be flagged as a rare color. Such pixels are binned by
+        what they do have: grays by saturation and value, dark grays by
+        value alone. Dark pixels that still have color keep both channels.
+
+        Args:
+            hue, saturation, value: OpenCV HSV channel arrays (uint8).
+
+        Returns:
+            tuple: (hue, saturation) with the unreliable entries set to 0.
+        """
+        chroma = (saturation.astype(np.uint16) * value) // 255
+        colorless = chroma < HSV_MIN_CHROMA_FOR_HUE
+        hue = np.where(colorless, np.uint8(0), hue)
+        saturation = np.where(colorless & (value < HSV_MIN_VALUE_FOR_SATURATION), np.uint8(0), saturation)
+        return hue, saturation
+
+    def quantize(self, ch0, ch1, ch2):
+        """Return the histogram bin of each pixel along each of the three axes.
+
+        Args:
+            ch0, ch1, ch2: Channel value arrays (0-255 / 0-179 raw values).
+
+        Returns:
+            tuple: Three uint8 arrays of bin indices (0-25), one per channel.
+        """
+        if self.colorspace == 'HSV':
+            ch0, ch1 = self._drop_unreliable_hsv(ch0, ch1, ch2)
+        return self.mapping_ch0[ch0], self.mapping_ch1[ch1], self.mapping_ch2[ch2]
 
     def create_histogram(self):
         """Create quantized 3D histogram from image.

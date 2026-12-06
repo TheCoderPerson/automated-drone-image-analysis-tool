@@ -252,6 +252,121 @@ def test_process_file_unknown_algorithm_service_returns_error(mock_fromfile, moc
 
 
 # ---------------------------------------------------------------------------
+# process_file at reduced processing resolution
+# ---------------------------------------------------------------------------
+
+class _RecordingService:
+    """Stands in for an algorithm service; records what it was built with
+    and reports one AOI measured at processing resolution."""
+
+    created = []
+
+    def __init__(self, identifier, min_area, max_area, aoi_radius, combine_aois, options):
+        self.min_area, self.max_area, self.aoi_radius = min_area, max_area, aoi_radius
+        self.scale_factor = 1.0
+        _RecordingService.created.append(self)
+
+    def set_scale_factor(self, scale_factor):
+        self.scale_factor = scale_factor
+
+    def process_image(self, img, full_path, input_dir, output_dir):
+        from algorithms.AlgorithmService import AnalysisResult
+        self.image_shape = img.shape
+        aoi = {'center': (50, 40), 'radius': 4 + self.aoi_radius, 'area': 6,
+               'contour': [[48, 39], [51, 39], [51, 41], [48, 41]],
+               'detected_pixels': [[48, 39], [49, 39], [50, 40], [51, 41], [49, 41], [50, 41]]}
+        return AnalysisResult(full_path, None, output_dir, [aoi], 1)
+
+    def transform_aois_to_original_resolution(self, areas_of_interest):
+        from algorithms.AlgorithmService import AlgorithmService
+        return AlgorithmService.transform_aois_to_original_resolution(self, areas_of_interest)
+
+    def transform_to_original_coords(self, x, y):
+        from algorithms.AlgorithmService import AlgorithmService
+        return AlgorithmService.transform_to_original_coords(self, x, y)
+
+    def transform_contour_to_original(self, contour):
+        from algorithms.AlgorithmService import AlgorithmService
+        return AlgorithmService.transform_contour_to_original(self, contour)
+
+    def generate_aoi_cache(self, **kwargs):
+        pass
+
+
+def _process_with_recording_service(processing_resolution, min_area=10, max_area=1000, aoi_radius=15,
+                                    image_shape=(300, 400, 3)):
+    _RecordingService.created = []
+    algorithm = {'name': 'Recording', 'type': 'RGB', 'service': 'RecordingService',
+                 'combine_overlapping_aois': True}
+    with patch('core.services.AnalyzeService.np.fromfile', return_value=np.array([1], dtype=np.uint8)), \
+            patch('core.services.AnalyzeService.cv2.imdecode', return_value=np.zeros(image_shape, dtype=np.uint8)), \
+            patch.object(AnalyzeService, '_resolve_algorithm_service_class', return_value=_RecordingService), \
+            patch.object(AnalyzeService, '_generate_main_image_thumbnail'):
+        result = AnalyzeService.process_file(
+            algorithm=algorithm, identifier_color=(100, 150, 200), min_area=min_area, max_area=max_area,
+            aoi_radius=aoi_radius, options={}, full_path='/tmp/fake.jpg', input_dir='/tmp/input',
+            output_dir='/tmp/output', hist_ref_path=None, kmeans_clusters=None, thermal=False,
+            processing_resolution=processing_resolution)
+    return result, _RecordingService.created[0]
+
+
+def test_process_file_full_resolution_passes_settings_through():
+    result, service = _process_with_recording_service(1.0)
+    assert (service.min_area, service.max_area, service.aoi_radius) == (10, 1000, 15)
+    assert service.image_shape == (300, 400, 3)
+    aoi = result.areas_of_interest[0]
+    assert aoi['area'] == 6 and aoi['radius'] == 19 and aoi['center'] == (50, 40)
+
+
+def test_process_file_scales_aoi_radius_to_processing_resolution():
+    """The radius is in original pixels and is scaled back up with the AOI,
+    so the service must be given it at processing scale."""
+    result, service = _process_with_recording_service(0.5)
+    assert service.image_shape == (150, 200, 3)
+    assert service.aoi_radius == 8                      # round(15 * 0.5)
+    # (4 + 8) processing px -> 24 original px: the 15 px padding survives
+    # the round trip instead of doubling to 30
+    assert result.areas_of_interest[0]['radius'] == 24
+
+
+def test_process_file_reports_area_in_original_pixels():
+    result, _ = _process_with_recording_service(0.5)
+    aoi = result.areas_of_interest[0]
+    assert aoi['area'] == 24                            # 6 processing px * (1 / 0.5)^2
+    assert aoi['center'] == (100, 80)
+    assert result.image_width == 400 and result.image_height == 300
+
+
+@pytest.mark.parametrize('resolution, expected', [(0.75, 5), (0.5, 2), (0.33, 1), (0.25, 1), (0.10, 1)])
+def test_process_file_scaled_min_area_never_drops_to_zero(resolution, expected):
+    _, service = _process_with_recording_service(resolution, min_area=10)
+    assert service.min_area == expected
+
+
+def test_process_file_zero_min_area_stays_zero():
+    _, service = _process_with_recording_service(0.25, min_area=0)
+    assert service.min_area == 0
+
+
+def test_process_file_zero_max_area_stays_unlimited():
+    _, service = _process_with_recording_service(0.25, max_area=0)
+    assert service.max_area == 0
+
+
+def test_process_file_zero_aoi_radius_stays_zero():
+    _, service = _process_with_recording_service(0.5, aoi_radius=0)
+    assert service.aoi_radius == 0
+
+
+def test_process_file_image_too_small_to_scale_keeps_settings():
+    """Below 10 px a side the image is processed unscaled, settings and all."""
+    result, service = _process_with_recording_service(0.10, image_shape=(60, 80, 3))
+    assert service.image_shape == (60, 80, 3)
+    assert (service.min_area, service.max_area, service.aoi_radius) == (10, 1000, 15)
+    assert result.areas_of_interest[0]['area'] == 6
+
+
+# ---------------------------------------------------------------------------
 # _resolve_algorithm_service_class
 # ---------------------------------------------------------------------------
 

@@ -161,12 +161,17 @@ def convex_hull_area_from_mask(mask):
     The hull's area includes interior non-selected pixels, which is the
     intended "total footprint" measure for expanded AOIs.
 
+    The hull is drawn through pixel centers, so it misses half a pixel all
+    the way round: a filled 4x4 block has a hull area of 9, not 16. A
+    footprint cannot be smaller than the pixels it covers, so the pixel
+    count is the lower bound of the result.
+
     Args:
         mask: HxW bool or uint8 mask.
 
     Returns:
-        Float area in pixels. Returns pixel count for degenerate cases
-        (fewer than 3 points, collinear points).
+        Float area in pixels, never less than the number of selected pixels
+        (which is also the result for fewer than 3 or collinear points).
     """
     if mask.dtype != np.uint8:
         mask_u8 = mask.astype(np.uint8)
@@ -184,10 +189,8 @@ def convex_hull_area_from_mask(mask):
         area = float(cv2.contourArea(hull))
     except cv2.error:
         return float(n)
-    # Guard against collinear points producing zero-area hull.
-    if area <= 0.0:
-        return float(n)
-    return area
+    # Also covers collinear points, whose hull has zero area.
+    return max(area, float(n))
 
 
 def compute_safety_cap(cluster_rect, min_floor=10000, multiplier=10):

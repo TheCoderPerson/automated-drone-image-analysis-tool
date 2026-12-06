@@ -13,6 +13,28 @@ from core.views.components.LabeledSlider import TextLabeledSlider
 from algorithms.images.MRMap.views.MRMapWizard_ui import Ui_MRMapWizard
 
 
+def _as_bool(value):
+    """Read a saved flag that may have come back as text.
+
+    Options written to ADIAT_Data.xml are read back as strings, and a false
+    value is written as an empty string - so bool() alone would turn the
+    saved text 'False' into True.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in ('true', '1', 'yes')
+    return bool(value)
+
+
+def _as_int(value):
+    """Read a saved whole number that may have come back as text, or None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class MRMapWizardController(QWidget, Ui_MRMapWizard, AlgorithmController):
     """Wizard controller for MRMap algorithm."""
 
@@ -115,7 +137,10 @@ class MRMapWizardController(QWidget, Ui_MRMapWizard, AlgorithmController):
         }
         threshold = threshold_map.get(aggr_index, 100)
 
-        # Set default segments and window (can be adjusted based on complexity)
+        # Complex scenes carry many colors that are common somewhere in the
+        # frame. Four segments make a color only have to be rare within its
+        # own quarter of the image, so a target is not hidden by the same
+        # color elsewhere.
         segments = 4 if complex_scene else 1
         window = 5
 
@@ -156,20 +181,19 @@ class MRMapWizardController(QWidget, Ui_MRMapWizard, AlgorithmController):
 
         # Complex scene
         if 'complex_scene' in options:
-            complex_scene = options.get('complex_scene', False)
-            self.radioComplexYes.setChecked(bool(complex_scene))
-            self.radioComplexNo.setChecked(not bool(complex_scene))
+            complex_scene = _as_bool(options.get('complex_scene', False))
+            self.radioComplexYes.setChecked(complex_scene)
+            self.radioComplexNo.setChecked(not complex_scene)
 
         # Aggressiveness
-        if 'aggressiveness_index' in options:
-            aggr_index = options.get('aggressiveness_index')
-            if isinstance(aggr_index, int):
-                self.aggressivenessSlider.setValue(max(0, min(4, aggr_index)))
-        elif 'threshold' in options:
+        aggr_index = _as_int(options.get('aggressiveness_index'))
+        threshold = _as_int(options.get('threshold'))
+        if aggr_index is not None:
+            self.aggressivenessSlider.setValue(max(0, min(4, aggr_index)))
+        elif threshold is not None:
             # Reverse map threshold to index. Cut points are the midpoints
             # between adjacent threshold_map values in get_options, so every
             # preset survives a save/reload round-trip.
-            threshold = int(options['threshold'])
             if threshold <= 30:
                 index = 0  # Very Conservative
             elif threshold <= 75:
