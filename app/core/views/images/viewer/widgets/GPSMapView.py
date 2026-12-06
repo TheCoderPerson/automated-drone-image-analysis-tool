@@ -1971,6 +1971,22 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 edge_pixels.append((x0 + t * dx, y0 + t * dy))
         return edge_pixels
 
+    def _altitude_override_ft(self):
+        """The operator's manual AGL override in feet, or None.
+
+        Read from the viewer (this view's dialog's parent), where every
+        other surface reads it.
+        """
+        try:
+            parent = self.parent()
+            viewer = parent.parent() if parent is not None else None
+            override = getattr(viewer, 'custom_agl_altitude_ft', None)
+            if isinstance(override, (int, float)) and override > 0:
+                return float(override)
+        except Exception:  # noqa: BLE001 - the box falls back to the image's own altitude
+            pass
+        return None
+
     def _use_terrain_enabled(self):
         """Read the viewer's terrain-elevation preference (default True).
 
@@ -2058,25 +2074,20 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                     self.tr("Image FOV") + "\n" + self.tr("Projection: User-aligned"))
                 return
 
-            # Get custom altitude if available
-            custom_alt = None
-            if hasattr(self, 'parent') and hasattr(self.parent(), 'parent'):
-                parent_viewer = self.parent().parent()
-                if hasattr(parent_viewer, 'custom_agl_altitude_ft'):
-                    custom_alt = parent_viewer.custom_agl_altitude_ft
-                    if custom_alt and custom_alt <= 0:
-                        custom_alt = None
-
             # Get bearing and per-image AGL from the image dict if available
             calculated_bearing = current_data.get('bearing')
             wingtra_agl_ft = current_data.get('wingtra_agl_ft')
 
+            # The operator's manual override wins, then the per-image AGL
+            # (e.g. Wingtra) - the order AOI geolocation uses
+            # (resolve_altitude_ft), so the box and the AOI marker agree.
+            custom_alt = self._altitude_override_ft()
+            if custom_alt is None:
+                custom_alt = wingtra_agl_ft
+
             # Metadata only: nothing below needs the pixels
             image_service = self._metadata_service(image_path, calculated_bearing)
 
-            # Get GSD - use per-image AGL (e.g. Wingtra) if available, else custom
-            if wingtra_agl_ft is not None:
-                custom_alt = wingtra_agl_ft
             gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
             if gsd_cm is None or gsd_cm <= 0:
                 return

@@ -2369,6 +2369,26 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Delegate to AltitudeController
         self.altitude_controller.manual_altitude_override()
 
+    @property
+    def custom_agl_altitude_ft(self):
+        """The operator's manual AGL override in feet, or None when none is set.
+
+        The value is owned by AltitudeController. AOI geolocation, cursor
+        coordinates, the GPS map, the CalTopo and PDF exports, similarity and
+        the person-size tool all read it from the viewer under this name.
+        When the controller was split out the attribute went with it and
+        nothing took its place here, so every one of those readers found no
+        attribute and silently ignored the override.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        return controller.get_effective_altitude() if controller is not None else None
+
+    @custom_agl_altitude_ft.setter
+    def custom_agl_altitude_ft(self, value):
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is not None:
+            controller.set_custom_altitude(value)
+
     def _enter_aoi_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
         # Delegate to AOIController
