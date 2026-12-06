@@ -95,12 +95,12 @@ def test_prepass_cancel_button_shows_cancelling_and_keeps_summary(qtbot):
     qtbot.addWidget(dlg)
     dlg.show()
     assert svc.started.wait(5)
-    qtbot.mouseClick(dlg._cancel_button, Qt.LeftButton)
-    assert not dlg._cancel_button.isEnabled()
-    qtbot.waitUntil(lambda: dlg._ok_button.isVisible(), timeout=5000)
+    qtbot.mouseClick(dlg.cancelButton, Qt.LeftButton)
+    assert not dlg.cancelButton.isEnabled()
+    qtbot.waitUntil(lambda: dlg.okButton.isVisible(), timeout=5000)
     assert dlg.isVisible()          # Cancel shows the summary; only OK closes
     assert dlg.result_data.cancelled is True
-    qtbot.mouseClick(dlg._ok_button, Qt.LeftButton)
+    qtbot.mouseClick(dlg.okButton, Qt.LeftButton)
     qtbot.waitUntil(lambda: not dlg.isVisible(), timeout=5000)
 
 
@@ -109,7 +109,7 @@ def test_clock_dialog_escape_during_apply_waits_for_the_worker(qtbot):
     dlg = WaldoClockCorrectionDialog(None, svc, PATHS, _proposal())
     qtbot.addWidget(dlg)
     dlg.show()
-    qtbot.mouseClick(dlg._apply_button, Qt.LeftButton)
+    qtbot.mouseClick(dlg.applyButton, Qt.LeftButton)
     _assert_waits_then_closes(qtbot, dlg, svc, lambda d: qtbot.keyClick(d, Qt.Key_Escape))
     assert dlg.applied is False
 
@@ -133,7 +133,7 @@ def test_escape_without_a_worker_closes_immediately(qtbot):
 
 def test_flight_log_not_now_and_dont_ask_again(qtbot):
     """#6: "Not Now" is a dismissal; only "Don't Ask Again" is a refusal."""
-    for button, never in (('_decline_button', False), ('_never_button', True)):
+    for button, never in (('declineButton', False), ('neverButton', True)):
         dlg = WaldoFlightLogDialog(None, _CancellableService(), WaldoFlightLogService(),
                                    PATHS, ["/x/log.csv"])
         qtbot.addWidget(dlg)
@@ -160,3 +160,23 @@ def test_flight_log_confirmation_shows_each_cameras_clock(qtbot):
     assert len(lines) == 2
     assert "right pod" in lines[0] and "17.0 s ahead of" in lines[0]
     assert "left pod" in lines[1] and "4200 m" in lines[1] and "unrefined" in lines[1]
+
+
+def test_dialogs_are_built_from_their_ui_files(qtbot):
+    """CLAUDE.md 2.6: each WALDO dialog's layout comes from its .ui under
+    resources/views/images/viewer/, through the generated Ui_ class."""
+    from core.views.images.viewer.ui.WaldoClockCorrectionDialog_ui import Ui_WaldoClockCorrectionDialog
+    from core.views.images.viewer.ui.WaldoFlightLogDialog_ui import Ui_WaldoFlightLogDialog
+    from core.views.images.viewer.ui.WaldoPrePassDialog_ui import Ui_WaldoPrePassDialog
+
+    dialogs = [
+        (WaldoPrePassDialog(None, _CancellableService(), PATHS), Ui_WaldoPrePassDialog),
+        (WaldoClockCorrectionDialog(None, _CancellableService(), PATHS, _proposal()),
+         Ui_WaldoClockCorrectionDialog),
+        (WaldoFlightLogDialog(None, _CancellableService(), WaldoFlightLogService(), PATHS,
+                              ["/x/log.csv"]), Ui_WaldoFlightLogDialog),
+    ]
+    for dlg, ui_class in dialogs:
+        qtbot.addWidget(dlg)
+        assert isinstance(dlg, ui_class)
+        assert dlg.objectName() == ui_class.__name__[len("Ui_"):]

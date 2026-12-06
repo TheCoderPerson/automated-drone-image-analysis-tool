@@ -45,6 +45,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from PySide6.QtCore import QCoreApplication
+
 from helpers.LocationInfo import LocationInfo
 
 from core.services.LoggerService import LoggerService
@@ -645,15 +647,18 @@ class WaldoFlightLogService:
         track = self.parse(log_path)
         if track is None:
             return FlightLogFit(log_path=log_path, log_sha256=sha, accepted=False,
-                                reason="not a readable ForeFlight track log")
+                                reason=QCoreApplication.translate(
+                                    "WaldoFlightLogService", "not a readable ForeFlight track log"))
 
         offset, mean_dist, matched, camera_offsets, camera_dists = self._fit_cameras(
             track, images, cameras)
         if mean_dist > CLOCK_FIT_MAX_MEAN_DIST_M:
             return FlightLogFit(
                 log_path=log_path, log_sha256=sha, accepted=False,
-                reason=(f"images do not lie on this log's track "
-                        f"(best mean distance {mean_dist:.0f} m)"),
+                reason=QCoreApplication.translate(
+                    "WaldoFlightLogService",
+                    "images do not lie on this log's track (best mean distance {distance} m)").format(
+                        distance=f"{mean_dist:.0f}"),
                 clock_offset_s=offset, mean_track_dist_m=mean_dist,
                 matched_fraction=matched)
 

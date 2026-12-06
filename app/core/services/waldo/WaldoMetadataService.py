@@ -650,7 +650,8 @@ class WaldoMetadataService:
                 continue
             if progress_cb is not None and (i % 10 == 0 or i == total - 1):
                 try:
-                    progress_cb(i + 1, total, f"Reading metadata {i + 1}/{total}")
+                    progress_cb(i + 1, total, QCoreApplication.translate("WaldoMetadataService", "Reading metadata {i}/{n}").format(
+                        i=i + 1, n=total))
                 except Exception:
                     pass
             rec = FlightLogImageRecord(path=path, name=os.path.basename(path), cam_idx=cam_idx)
@@ -658,7 +659,7 @@ class WaldoMetadataService:
                 exif = MetaDataHelper.get_exif_data_piexif(path)
                 xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
             except Exception as e:
-                rec.error = f"Metadata read failed: {e}"
+                rec.error = QCoreApplication.translate("WaldoMetadataService", "Metadata read failed: {error}").format(error=e)
                 records.append(rec)
                 continue
             # A renamed drone image carries its own FlightYaw/GimbalYaw; the
@@ -702,7 +703,7 @@ class WaldoMetadataService:
                 utc, _source = resolve_capture_utc(exif, xmp_for_time, rec.lat, rec.lon)
                 rec.capture_epoch = utc.timestamp()
             except SolarTimeUnresolvable:
-                rec.error = "Capture time unresolvable"
+                rec.error = QCoreApplication.translate("WaldoMetadataService", "Capture time unresolvable")
         return records, False
 
     def _flight_log_signature(self, rec: FlightLogImageRecord, fit: FlightLogFit) -> str:
@@ -741,7 +742,8 @@ class WaldoMetadataService:
         result = WaldoProcessResult()
         cancel_cb = cancel_cb or (lambda: False)
         if not fit.accepted:
-            result.warnings.append(f"Flight log rejected: {fit.reason}")
+            result.warnings.append(QCoreApplication.translate("WaldoMetadataService", "Flight log rejected: {reason}").format(
+                reason=fit.reason))
             return result
 
         stats = {'composed': 0, 'constants': 0}
@@ -753,7 +755,8 @@ class WaldoMetadataService:
                 break
             if progress_cb is not None:
                 try:
-                    progress_cb(i + 1, total, f"Applying flight-log attitude {i + 1}/{total}: {rec.name}")
+                    progress_cb(i + 1, total, QCoreApplication.translate("WaldoMetadataService", "Applying flight-log attitude {i}/{n}: {name}").format(
+                        i=i + 1, n=total, name=rec.name))
                 except Exception:
                     pass
             if rec.error:
@@ -765,7 +768,7 @@ class WaldoMetadataService:
                 continue
             level_yaw = rec.level_yaw_deg if rec.level_yaw_deg is not None else rec.gimbal_yaw_deg
             if level_yaw is None or rec.flight_yaw_deg is None:
-                result.errors.append((rec.name, "No stamped yaw baseline (pre-pass has not run?)"))
+                result.errors.append((rec.name, QCoreApplication.translate("WaldoMetadataService", "No stamped yaw baseline (pre-pass has not run?)")))
                 continue
 
             level_roll = (-OUTWARD_ROLL_DEG) if rec.cam_idx == 0 else (+OUTWARD_ROLL_DEG)
@@ -835,7 +838,8 @@ class WaldoMetadataService:
             try:
                 MetaDataHelper.add_xmp_fields(rec.path, fields)
             except Exception as e:
-                result.errors.append((rec.name, f"Flight-log XMP write failed: {e}"))
+                result.errors.append((rec.name, QCoreApplication.translate("WaldoMetadataService", "Flight-log XMP write failed: {error}").format(
+                    error=e)))
                 continue
             result.processed += 1
 
@@ -850,15 +854,20 @@ class WaldoMetadataService:
             fitted = sorted(((cam, off) for cam, off in fit.camera_offsets_s.items()
                              if off is not None), key=lambda kv: str(kv[0]))
             if len(fitted) > 1:
-                clock = "clocks " + ", ".join(f"cam {cam} {off:+.1f} s" for cam, off in fitted)
+                clock = QCoreApplication.translate("WaldoMetadataService", "clocks {offsets}").format(offsets=", ".join(
+                    QCoreApplication.translate("WaldoMetadataService", "cam {camera} {offset} s").format(
+                        camera=cam, offset=f"{off:+.1f}") for cam, off in fitted))
             else:
-                clock = f"clock {fit.clock_offset_s:+.1f} s"
-            note = (f"Flight log applied: {clock}, "
-                    f"attitude lag {fit.attitude_lag_s:+.0f} s, "
-                    f"{stats['composed']} images with measured attitude, "
-                    f"{stats['constants']} kept mount constants")
+                clock = QCoreApplication.translate("WaldoMetadataService", "clock {offset} s").format(
+                    offset=f"{fit.clock_offset_s:+.1f}")
+            note = QCoreApplication.translate(
+                "WaldoMetadataService",
+                "Flight log applied: {clock}, attitude lag {lag} s, {composed} images with "
+                "measured attitude, {constants} kept mount constants").format(
+                    clock=clock, lag=f"{fit.attitude_lag_s:+.0f}",
+                    composed=stats['composed'], constants=stats['constants'])
             if not fit.attitude_reliable:
-                note += " (attitude channel unreliable - clock refinement only)"
+                note += QCoreApplication.translate("WaldoMetadataService", " (attitude channel unreliable - clock refinement only)")
             result.notes.append(note)
             self.logger.info(f"WALDO {note}")
         return result
@@ -1154,7 +1163,7 @@ class WaldoMetadataService:
         Returns:
             Human-readable warning strings (empty when nothing is suspect).
         """
-        warnings: List[str] = []
+        warnings: List[Tuple[str, str]] = []  # (kind, operator text)
         sampled = paths[:self.AUDIT_SAMPLE_FILES]
         for path in sampled:
             name = os.path.basename(path)
@@ -1180,12 +1189,12 @@ class WaldoMetadataService:
                 if offset_h is not None:
                     solar_offset = gps['longitude'] / 15.0
                     if abs(offset_h - solar_offset) > self.AUDIT_TZ_TOLERANCE_H:
-                        warnings.append(
-                            f"{name}: camera timezone {offset_h:+.0f}h does not match its "
-                            f"GPS longitude (expects about {solar_offset:+.1f}h). The "
-                            f"camera clock settings are suspect; sun/shadow features "
-                            f"will be unreliable."
-                        )
+                        warnings.append(('timezone', QCoreApplication.translate(
+                            "WaldoMetadataService",
+                            "{name}: camera timezone {offset}h does not match its GPS longitude "
+                            "(expects about {expected}h). The camera clock settings are suspect; "
+                            "sun/shadow features will be unreliable.").format(
+                                name=name, offset=f"{offset_h:+.0f}", expected=f"{solar_offset:+.1f}")))
 
                 # 2. Capture claimed after the file was written
                 if offset_h is not None:
@@ -1193,11 +1202,11 @@ class WaldoMetadataService:
                     mtime_utc = datetime.fromtimestamp(os.path.getmtime(path), tz=timezone.utc)
                     ahead_s = (claimed_utc - mtime_utc).total_seconds()
                     if ahead_s > self.CLOCK_AHEAD_MIN_H * 3600.0:
-                        warnings.append(
-                            f"{name}: claimed capture time is {ahead_s / 60.0:.0f} min AFTER "
-                            f"the file was last written - the camera clock runs ahead "
-                            f"(a 12-hour AM/PM error is the usual cause)."
-                        )
+                        warnings.append(('ahead', QCoreApplication.translate(
+                            "WaldoMetadataService",
+                            "{name}: claimed capture time is {minutes} min AFTER the file was last "
+                            "written - the camera clock runs ahead (a 12-hour AM/PM error is the "
+                            "usual cause).").format(name=name, minutes=f"{ahead_s / 60.0:.0f}")))
 
                     # 3. Night-time claim on daylight imagery
                     try:
@@ -1211,22 +1220,21 @@ class WaldoMetadataService:
                         if img is not None:
                             small = img[::8, ::8]
                             if float(small.mean()) > self.AUDIT_DAYLIGHT_BRIGHTNESS:
-                                warnings.append(
-                                    f"{name}: the sun was below the horizon at the claimed "
-                                    f"capture time, but the image is clearly daylight - "
-                                    f"the camera clock is wrong."
-                                )
+                                warnings.append(('night', QCoreApplication.translate(
+                                    "WaldoMetadataService",
+                                    "{name}: the sun was below the horizon at the claimed capture "
+                                    "time, but the image is clearly daylight - the camera clock is "
+                                    "wrong.").format(name=name)))
             except Exception as e:
                 self.logger.warning(f"Capture-time audit failed for {name}: {e}")
 
         # One warning per distinct message class is enough; drop duplicates
         deduped: List[str] = []
         seen_kinds = set()
-        for w in warnings:
-            kind = w.split(': ', 1)[1][:40]
+        for kind, text in warnings:
             if kind not in seen_kinds:
                 seen_kinds.add(kind)
-                deduped.append(w)
+                deduped.append(text)
         return deduped
 
     # ------------------------------------------------------------------
@@ -1405,21 +1413,24 @@ class WaldoMetadataService:
 
                 evidence = []
                 if tz_mismatch:
-                    evidence.append(
-                        f"Stamped timezone is UTC{offset_h:+.0f} but the GPS "
-                        f"longitude implies about UTC{solar_offset:+.1f}.")
+                    evidence.append(QCoreApplication.translate(
+                        "WaldoMetadataService",
+                        "Stamped timezone is UTC{offset} but the GPS longitude implies about "
+                        "UTC{expected}.").format(offset=f"{offset_h:+.0f}", expected=f"{solar_offset:+.1f}"))
                 if clock_ahead:
-                    evidence.append(
-                        f"Claimed capture time is {ahead_h * 60.0:.0f} min AFTER the "
-                        f"file was written - impossible, so the clock runs ahead. A "
-                        f"12-hour AM/PM flip offset by the post-flight download delay "
-                        f"produces exactly this.")
+                    evidence.append(QCoreApplication.translate(
+                        "WaldoMetadataService",
+                        "Claimed capture time is {minutes} min AFTER the file was written - "
+                        "impossible, so the clock runs ahead. A 12-hour AM/PM flip offset by "
+                        "the post-flight download delay produces exactly this.").format(
+                            minutes=f"{ahead_h * 60.0:.0f}"))
                 else:
-                    evidence.append(
-                        "The clock face itself may additionally carry a 12-hour AM/PM "
-                        "error that cannot be proven from these files - check the "
-                        "corrected time below against when the flight actually flew "
-                        "and adjust the face error if needed.")
+                    evidence.append(QCoreApplication.translate(
+                        "WaldoMetadataService",
+                        "The clock face itself may additionally carry a 12-hour AM/PM error "
+                        "that cannot be proven from these files - check the corrected time below "
+                        "against when the flight actually flew and adjust the face error if "
+                        "needed."))
 
                 corrected = self.compute_corrected_utc(
                     face_dt, face_shift_h, tz_name, fixed_offset_h)
@@ -1558,11 +1569,12 @@ class WaldoMetadataService:
                 if img is None:
                     continue
                 if float(img[::8, ::8].mean()) > self.AUDIT_DAYLIGHT_BRIGHTNESS:
-                    return (
-                        f"{name}: the stamped clock correction puts the capture at "
-                        f"{corrected_utc.strftime('%Y-%m-%d %H:%M UTC')}, when the sun "
-                        f"was below the horizon - but the image is clearly daylight. "
-                        f"The applied correction is wrong."
+                    return (QCoreApplication.translate(
+                        "WaldoMetadataService",
+                        "{name}: the stamped clock correction puts the capture at {when}, when "
+                        "the sun was below the horizon - but the image is clearly daylight. The "
+                        "applied correction is wrong.").format(
+                            name=name, when=corrected_utc.strftime('%Y-%m-%d %H:%M UTC'))
                     )
             except Exception as e:
                 self.logger.warning(f"Correction sanity check failed for {name}: {e}")
@@ -1594,7 +1606,8 @@ class WaldoMetadataService:
             name = os.path.basename(path)
             if progress_cb is not None:
                 try:
-                    progress_cb(i + 1, total, f"Correcting capture time {i + 1}/{total}: {name}")
+                    progress_cb(i + 1, total, QCoreApplication.translate("WaldoMetadataService", "Correcting capture time {i}/{n}: {name}").format(
+                        i=i + 1, n=total, name=name))
                 except Exception:
                     pass
             if self.is_waldo_image(path) is None:
@@ -1607,7 +1620,7 @@ class WaldoMetadataService:
                     continue
                 face_dt = self._parse_exif_face_time(exif)
                 if face_dt is None:
-                    result.errors.append((name, "No DateTimeOriginal to correct"))
+                    result.errors.append((name, QCoreApplication.translate("WaldoMetadataService", "No DateTimeOriginal to correct")))
                     continue
                 corrected = self.compute_corrected_utc(
                     face_dt, face_shift_h, tz_name, fixed_offset_h)
@@ -1638,7 +1651,8 @@ class WaldoMetadataService:
                 ])
                 result.processed += 1
             except Exception as e:
-                result.errors.append((name, f"Clock correction failed: {e}"))
+                result.errors.append((name, QCoreApplication.translate("WaldoMetadataService", "Clock correction failed: {error}").format(
+                    error=e)))
         return result
 
     def compute_relative_altitude_m(
@@ -1652,20 +1666,20 @@ class WaldoMetadataService:
         silently stamping an AGL too high by the geoid separation.
         """
         if self.terrain_service is None:
-            raise WaldoCoverageError("No terrain service configured for WALDO pre-pass.")
+            raise WaldoCoverageError(QCoreApplication.translate("WaldoMetadataService", "No terrain service configured for WALDO pre-pass."))
 
         geoid_undulation = self.terrain_service.get_geoid_undulation(lat, lon)
         if geoid_undulation is None:
-            raise WaldoGeoidUnavailableError(
-                f"Geoid model unavailable at ({lat:.6f}, {lon:.6f}); without it the "
-                f"ellipsoidal GPS altitude cannot be referenced to the terrain")
+            raise WaldoGeoidUnavailableError(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "Geoid model unavailable at ({lat}, {lon}); without it the ellipsoidal GPS "
+                "altitude cannot be referenced to the terrain").format(lat=f"{lat:.6f}", lon=f"{lon:.6f}"))
         absolute_orthometric = gps_alt_ellipsoidal_m - geoid_undulation
 
         elev_result = self.terrain_service.get_elevation(lat, lon)
         if elev_result.source != 'terrain' or elev_result.elevation_m is None:
-            raise WaldoCoverageError(
-                f"DEM has no coverage at ({lat:.6f}, {lon:.6f})"
-            )
+            raise WaldoCoverageError(QCoreApplication.translate("WaldoMetadataService", "DEM has no coverage at ({lat}, {lon})").format(
+                lat=f"{lat:.6f}", lon=f"{lon:.6f}"))
         agl = absolute_orthometric - elev_result.elevation_m
         agl = max(1.0, agl)
         return agl, absolute_orthometric
@@ -1682,12 +1696,12 @@ class WaldoMetadataService:
             try:
                 exif = MetaDataHelper.get_exif_data_piexif(path)
             except Exception as e:
-                rec.error = f"EXIF read failed: {e}"
+                rec.error = QCoreApplication.translate("WaldoMetadataService", "EXIF read failed: {error}").format(error=e)
                 return rec
 
         gps = LocationInfo.get_gps(exif_data=exif)
         if not gps:
-            rec.error = "Missing GPS in EXIF"
+            rec.error = QCoreApplication.translate("WaldoMetadataService", "Missing GPS in EXIF")
             return rec
         rec.lat = gps['latitude']
         rec.lon = gps['longitude']
@@ -1911,10 +1925,10 @@ class WaldoMetadataService:
         # sortie's timestamps say nothing about this log's document order.
         chrono = WaldoTriggerLogService.chronology_fraction(triggers, covered)
         if chrono is not None and chrono < TRIGGER_MIN_CHRONOLOGY_FRACTION:
-            result.warnings.append(
-                f"{kml_name}: trigger order disagrees with image timestamps "
-                f"({chrono:.0%} consistent) - the log was ignored for headings."
-            )
+            result.warnings.append(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "{log}: trigger order disagrees with image timestamps ({fraction} consistent) - "
+                "the log was ignored for headings.").format(log=kml_name, fraction=f"{chrono:.0%}"))
             return
 
         headings = WaldoTriggerLogService.headings_by_name(triggers)
@@ -1935,17 +1949,17 @@ class WaldoMetadataService:
             rec.heading_deg = heading
             applied += 1
 
-        result.notes.append(
-            f"Trigger log {kml_name}: flight direction applied to "
-            f"{applied} of {n_records} image(s)."
-        )
+        result.notes.append(QCoreApplication.translate(
+            "WaldoMetadataService",
+            "Trigger log {log}: flight direction applied to {applied} of {total} image(s).").format(
+                log=kml_name, applied=applied, total=n_records))
         if corrected:
-            result.warnings.append(
-                f"{kml_name}: corrected the flight direction of {corrected} "
-                f"image(s) by more than 90 degrees (serpentine lane starts / "
-                f"re-flown frames). AOI positions on those images were "
-                f"unreliable in analyses run before this pass."
-            )
+            result.warnings.append(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "{log}: corrected the flight direction of {count} image(s) by more than 90 "
+                "degrees (serpentine lane starts / re-flown frames). AOI positions on those "
+                "images were unreliable in analyses run before this pass.").format(
+                    log=kml_name, count=corrected))
 
     # ------------------------------------------------------------------
     # Synthesis inputs
@@ -1996,7 +2010,7 @@ class WaldoMetadataService:
             if cancel_cb():
                 return None
             if i % 10 == 0 or i == n_paths - 1:
-                emit(i + 1, n_paths, f"Reading metadata {i + 1}/{n_paths}")
+                emit(i + 1, n_paths, QCoreApplication.translate("WaldoMetadataService", "Reading metadata {i}/{n}").format(i=i + 1, n=n_paths))
             cam_idx = self.is_waldo_image(path)
             if cam_idx is None:
                 result.skipped += 1
@@ -2009,7 +2023,8 @@ class WaldoMetadataService:
                 make, model = self.exif_camera(exif)
                 result.skipped += 1
                 not_waldo.append((os.path.basename(path),
-                                  (f"{make} {model}".strip() or "unknown camera")))
+                                  (f"{make} {model}".strip()
+                                   or QCoreApplication.translate("WaldoMetadataService", "unknown camera"))))
                 continue
             try:
                 xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
@@ -2018,7 +2033,7 @@ class WaldoMetadataService:
             if self.has_foreign_drone_xmp(xmp):
                 # Aircraft-written attitude/altitude: never overwrite it.
                 result.skipped += 1
-                not_waldo.append((os.path.basename(path), "drone XMP present"))
+                not_waldo.append((os.path.basename(path), QCoreApplication.translate("WaldoMetadataService", "drone XMP present")))
                 continue
             if self._is_current_synthesis(xmp):
                 stamps[path] = {
@@ -2029,11 +2044,11 @@ class WaldoMetadataService:
 
         if not_waldo:
             name, why = not_waldo[0]
-            result.notes.append(
-                f"{len(not_waldo)} image(s) named like WALDO captures were left "
-                f"untouched because they were not taken by a WALDO camera "
-                f"(e.g. {name}: {why})."
-            )
+            result.notes.append(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "{count} image(s) named like WALDO captures were left untouched because they "
+                "were not taken by a WALDO camera (e.g. {name}: {why}).").format(
+                    count=len(not_waldo), name=name, why=why))
             self.logger.info(
                 f"WALDO pre-pass skipped {len(not_waldo)} non-WALDO 0_/1_ image(s), "
                 f"first {name} ({why})")
@@ -2118,7 +2133,7 @@ class WaldoMetadataService:
 
         # 1. Filter + classify (EXIF reads happen here; tick the bar so a long
         #    folder of 500+ images doesn't sit at 0% during this pass).
-        emit(0, 0, "Reading image metadata...")
+        emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Reading image metadata..."))
         scan = self._scan_set(image_paths, result, emit, cancel_cb)
         if scan is None:
             result.cancelled = True
@@ -2128,7 +2143,7 @@ class WaldoMetadataService:
         # Capture-time audit runs on every open (already-current files too):
         # a mis-set camera clock stays wrong until the operator fixes it
         if records:
-            emit(0, 0, "Auditing capture-time metadata...")
+            emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Auditing capture-time metadata..."))
             result.warnings.extend(self.audit_capture_times([r.path for r in records]))
             for warning in result.warnings:
                 self.logger.warning(f"WALDO time audit: {warning}")
@@ -2136,7 +2151,7 @@ class WaldoMetadataService:
         if not records:
             return result
 
-        emit(0, 0, "Looking for WALDO trigger log (*_Triggers.kml)...")
+        emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Looking for WALDO trigger log (*_Triggers.kml)..."))
         assignments = self._trigger_assignments(records)
         kml_parts = self._kml_parts(assignments)
         stale = {rec.path for rec in records
@@ -2149,7 +2164,7 @@ class WaldoMetadataService:
         #    happens behind a clear status message instead of stalling the
         #    first per-image iteration.
         if self.terrain_service is not None:
-            emit(0, 0, "Loading geoid grid + DEM index...")
+            emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Loading geoid grid + DEM index..."))
             try:
                 self.terrain_service.warmup()
             except Exception as e:
@@ -2157,7 +2172,7 @@ class WaldoMetadataService:
 
         # 3. Derive headings across the full flight (no per-image progress;
         #    runs in milliseconds even for thousands of records).
-        emit(0, 0, "Deriving plane heading from GPS track...")
+        emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Deriving plane heading from GPS track..."))
         self.derive_headings(records)
 
         # 3a. Trigger-log override: WALDO's *_Triggers.kml lists every
@@ -2179,7 +2194,7 @@ class WaldoMetadataService:
             if cancel_cb():
                 result.cancelled = True
                 return result
-            emit(0, 0, f"Measuring image orientation (cam {cam_idx})...")
+            emit(0, 0, QCoreApplication.translate("WaldoMetadataService", "Measuring image orientation (cam {camera})...").format(camera=cam_idx))
             orientation_by_cam[cam_idx] = self.measure_image_up_orientation(
                 records, cam_idx, cancel_cb=cancel_cb)
             if cancel_cb():
@@ -2203,16 +2218,19 @@ class WaldoMetadataService:
                 result.cancelled = True
                 break
 
-            emit(i + 1, total, f"Writing XMP {i + 1}/{total}: {rec.name}")
+            emit(i + 1, total, QCoreApplication.translate("WaldoMetadataService", "Writing XMP {i}/{n}: {name}").format(
+                i=i + 1, n=total, name=rec.name))
 
             if rec.error:
                 result.errors.append((rec.name, rec.error))
                 continue
             if rec.lat is None or rec.lon is None or rec.gps_alt_ellipsoidal is None:
-                result.errors.append((rec.name, "Missing GPS lat/lon/altitude"))
+                result.errors.append((rec.name, QCoreApplication.translate("WaldoMetadataService", "Missing GPS lat/lon/altitude")))
                 continue
             if rec.heading_deg is None:
-                result.errors.append((rec.name, "Heading unavailable (single image / all stationary)"))
+                result.errors.append((rec.name, QCoreApplication.translate(
+                    "WaldoMetadataService",
+                    "Heading unavailable (single image / all stationary)")))
                 continue
 
             try:
@@ -2223,7 +2241,8 @@ class WaldoMetadataService:
                 result.errors.append((rec.name, str(e)))
                 continue
             except Exception as e:
-                result.errors.append((rec.name, f"AGL computation failed: {e}"))
+                result.errors.append((rec.name, QCoreApplication.translate("WaldoMetadataService", "AGL computation failed: {error}").format(
+                    error=e)))
                 continue
 
             orientation = orientation_by_cam.get(rec.cam_idx)
@@ -2237,7 +2256,8 @@ class WaldoMetadataService:
                     rec.path, angles, rec.heading_deg, agl_m, abs_orthometric,
                     inputs=inputs)
             except Exception as e:
-                result.errors.append((rec.name, f"XMP write failed: {e}"))
+                result.errors.append((rec.name, QCoreApplication.translate("WaldoMetadataService", "XMP write failed: {error}").format(
+                    error=e)))
                 continue
 
             if (stamps.get(rec.path) or {}).get('attitude') == ATTITUDE_SOURCE_TRACKLOG:
@@ -2245,10 +2265,11 @@ class WaldoMetadataService:
             result.processed += 1
 
         if reset_logs:
-            result.notes.append(
-                f"{reset_logs} image(s) carried flight-log attitude built on the "
-                f"previous synthesis; it was reset. A remembered track log is "
-                f"re-applied automatically - otherwise attach it again.")
+            result.notes.append(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "{count} image(s) carried flight-log attitude built on the previous synthesis; it "
+                "was reset. A remembered track log is re-applied automatically - otherwise attach "
+                "it again.").format(count=reset_logs))
         return result
 
     @staticmethod

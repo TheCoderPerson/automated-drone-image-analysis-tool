@@ -21,12 +21,10 @@ forget either kind of remembered choice.
 from typing import List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import (
-    QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QProgressBar, QPlainTextEdit, QCheckBox
-)
+from PySide6.QtWidgets import QWidget
 
 from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
+from core.views.images.viewer.ui.WaldoFlightLogDialog_ui import Ui_WaldoFlightLogDialog
 
 from core.services.waldo import WaldoMetadataService, WaldoProcessResult
 from core.services.waldo.WaldoFlightLog import (
@@ -119,21 +117,18 @@ class _ApplyWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoFlightLogDialog(WaldoWorkerDialog):
+class WaldoFlightLogDialog(WaldoWorkerDialog, Ui_WaldoFlightLogDialog):
     """Calibration + confirmation + progress dialog for the flight-log stage."""
 
     def __init__(self, parent, metadata_service: WaldoMetadataService,
                  flight_service: WaldoFlightLogService,
                  image_paths: List[str], candidate_logs: List[str],
                  auto_apply: bool = False):
-        from PySide6.QtWidgets import QWidget
         if parent is not None and not isinstance(parent, QWidget):
             parent = None
         super().__init__(parent)
-        self.setWindowTitle(self.tr("WALDO Flight Track Log"))
-        self.setModal(True)
+        self.setupUi(self)  # resources/views/images/viewer/WaldoFlightLogDialog.ui
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.resize(600, 400)
 
         self._metadata_service = metadata_service
         self._flight_service = flight_service
@@ -151,70 +146,14 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self.remember_choice = False  # Apply: re-apply on later opens
         self.fit: Optional[FlightLogFit] = None
 
-        layout = QVBoxLayout(self)
-
-        self._intro_label = QLabel(self.tr(
-            "An aircraft track log can supply the true per-image camera "
-            "attitude (bank and pitch) and a GPS-accurate capture time, "
-            "making image footprints and AOI positions substantially more "
-            "accurate."))
-        self._intro_label.setWordWrap(True)
-        layout.addWidget(self._intro_label)
-
-        self._stats_label = QLabel()
-        self._stats_label.setWordWrap(True)
-        self._stats_label.setVisible(False)
-        layout.addWidget(self._stats_label)
-
-        self._remember_check = QCheckBox(self.tr(
-            "Re-apply this track log automatically when these images are opened"))
-        self._remember_check.setToolTip(self.tr(
-            "Images added to the folder later receive the same attitude. "
-            "Preferences > Forget WALDO Choices clears it."))
-        self._remember_check.setChecked(True)
-        self._remember_check.setVisible(False)
-        layout.addWidget(self._remember_check)
-
-        self._progress = QProgressBar()
-        self._progress.setRange(0, 0)
-        layout.addWidget(self._progress)
-
-        self._status_label = QLabel(self.tr("Reading image metadata..."))
-        self._status_label.setWordWrap(True)
-        layout.addWidget(self._status_label)
-
-        self._summary = QPlainTextEdit()
-        self._summary.setReadOnly(True)
-        self._summary.setVisible(False)
-        layout.addWidget(self._summary, 1)
-
-        button_row = QHBoxLayout()
-        button_row.addStretch()
-        self._apply_button = QPushButton(self.tr("Apply Flight Log"))
-        self._apply_button.clicked.connect(self._on_apply)
-        self._apply_button.setVisible(False)
-        button_row.addWidget(self._apply_button)
-        self._decline_button = QPushButton(self.tr("Not Now"))
-        self._decline_button.setToolTip(self.tr(
-            "Not offered again for these images until ADIAT is restarted."))
-        self._decline_button.clicked.connect(self._on_decline)
-        self._decline_button.setVisible(False)
-        button_row.addWidget(self._decline_button)
-        self._never_button = QPushButton(self.tr("Don't Ask Again"))
-        self._never_button.setToolTip(self.tr(
-            "Never offer a track log for these images again. "
-            "Preferences > Forget WALDO Choices undoes this."))
-        self._never_button.clicked.connect(self._on_never_ask)
-        self._never_button.setVisible(False)
-        button_row.addWidget(self._never_button)
-        self._cancel_button = QPushButton(self.tr("Cancel"))
-        self._cancel_button.clicked.connect(self._on_cancel)
-        button_row.addWidget(self._cancel_button)
-        self._ok_button = QPushButton(self.tr("OK"))
-        self._ok_button.clicked.connect(self.accept)
-        self._ok_button.setVisible(False)
-        button_row.addWidget(self._ok_button)
-        layout.addLayout(button_row)
+        for hidden in (self.statsLabel, self.rememberCheck, self.summaryText,
+                       self.applyButton, self.declineButton, self.neverButton, self.okButton):
+            hidden.setVisible(False)
+        self.applyButton.clicked.connect(self._on_apply)
+        self.declineButton.clicked.connect(self._on_decline)
+        self.neverButton.clicked.connect(self._on_never_ask)
+        self.cancelButton.clicked.connect(self._on_cancel)
+        self.okButton.clicked.connect(self.accept)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -255,12 +194,12 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
                 # (file moved, folder re-tasked) must not nag on every open.
                 self.reject()
                 return
-            self._progress.setVisible(False)
-            self._status_label.setText(self.tr(
+            self.progressBar.setVisible(False)
+            self.statusLabel.setText(self.tr(
                 "The track log does not match these images: {reason}").format(
                     reason=fail_reason))
-            self._cancel_button.setVisible(False)
-            self._ok_button.setVisible(True)
+            self.cancelButton.setVisible(False)
+            self.okButton.setVisible(True)
             return
 
         if self._auto_apply:
@@ -287,16 +226,16 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
                 "Attitude channel is NOT reliable (correlation {c:.2f}) - "
                 "only the capture-time refinement will be stamped").format(
                     c=fit.lag_correlation))
-        self._stats_label.setText("\n".join(f"• {line}" for line in lines))
-        self._stats_label.setVisible(True)
-        self._remember_check.setVisible(True)
-        self._progress.setVisible(False)
-        self._status_label.setVisible(False)
-        self._apply_button.setVisible(True)
-        self._apply_button.setDefault(True)
-        self._decline_button.setVisible(True)
-        self._never_button.setVisible(True)
-        self._cancel_button.setVisible(False)
+        self.statsLabel.setText("\n".join(f"• {line}" for line in lines))
+        self.statsLabel.setVisible(True)
+        self.rememberCheck.setVisible(True)
+        self.progressBar.setVisible(False)
+        self.statusLabel.setVisible(False)
+        self.applyButton.setVisible(True)
+        self.applyButton.setDefault(True)
+        self.declineButton.setVisible(True)
+        self.neverButton.setVisible(True)
+        self.cancelButton.setVisible(False)
 
     def _clock_lines(self, fit: FlightLogFit) -> List[str]:
         """One clock line for the folder, or one per camera body when the
@@ -328,19 +267,19 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
     # ------------------------------------------------------------------
 
     def _on_apply(self):
-        self.remember_choice = self._remember_check.isChecked()
+        self.remember_choice = self.rememberCheck.isChecked()
         self._start_apply()
 
     def _start_apply(self):
-        for w in (self._intro_label, self._stats_label, self._remember_check,
-                  self._apply_button, self._decline_button, self._never_button):
+        for w in (self.introLabel, self.statsLabel, self.rememberCheck,
+                  self.applyButton, self.declineButton, self.neverButton):
             w.setVisible(False)
-        self._progress.setRange(0, max(1, len(self._records)))
-        self._progress.setValue(0)
-        self._progress.setVisible(True)
-        self._status_label.setText(self.tr("Stamping flight-log attitude..."))
-        self._status_label.setVisible(True)
-        self._cancel_button.setVisible(True)
+        self.progressBar.setRange(0, max(1, len(self._records)))
+        self.progressBar.setValue(0)
+        self.progressBar.setVisible(True)
+        self.statusLabel.setText(self.tr("Stamping flight-log attitude..."))
+        self.statusLabel.setVisible(True)
+        self.cancelButton.setVisible(True)
 
         worker = _ApplyWorker(
             self._metadata_service, self._records, self.fit, self._track)
@@ -363,17 +302,17 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
 
     def _request_cancel(self):
         super()._request_cancel()
-        self._cancel_button.setEnabled(False)
-        self._cancel_button.setText(self.tr("Cancelling..."))
+        self.cancelButton.setEnabled(False)
+        self.cancelButton.setText(self.tr("Cancelling..."))
 
     def _on_progress(self, current: int, total: int, status_text: str):
         if total > 0:
-            if self._progress.maximum() != total:
-                self._progress.setRange(0, total)
-            self._progress.setValue(current)
-        elif self._progress.maximum() != 0:
-            self._progress.setRange(0, 0)
-        self._status_label.setText(status_text)
+            if self.progressBar.maximum() != total:
+                self.progressBar.setRange(0, total)
+            self.progressBar.setValue(current)
+        elif self.progressBar.maximum() != 0:
+            self.progressBar.setRange(0, 0)
+        self.statusLabel.setText(status_text)
 
     def _on_finished(self, result: WaldoProcessResult):
         self._result = result
@@ -382,9 +321,9 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
             # Silent re-apply: no summary page, just finish.
             self.accept()
             return
-        self._status_label.setVisible(False)
-        self._progress.setRange(0, max(1, self._progress.value() or 1))
-        self._progress.setValue(self._progress.maximum())
+        self.statusLabel.setVisible(False)
+        self.progressBar.setRange(0, max(1, self.progressBar.value() or 1))
+        self.progressBar.setValue(self.progressBar.maximum())
 
         lines = []
         lines.append(self.tr("Stamped:          {n}").format(n=result.processed))
@@ -398,9 +337,9 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
             lines.append(self.tr("Cancelled - remaining images are unstamped."))
         for name, msg in result.errors[:20]:
             lines.append(f"  {name}: {msg}")
-        self._summary.setPlainText("\n".join(lines))
-        self._summary.setVisible(True)
-        self._cancel_button.setVisible(False)
-        self._ok_button.setVisible(True)
-        self._ok_button.setDefault(True)
-        self._ok_button.setFocus()
+        self.summaryText.setPlainText("\n".join(lines))
+        self.summaryText.setVisible(True)
+        self.cancelButton.setVisible(False)
+        self.okButton.setVisible(True)
+        self.okButton.setDefault(True)
+        self.okButton.setFocus()

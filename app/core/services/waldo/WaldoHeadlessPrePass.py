@@ -30,10 +30,6 @@ from core.services.waldo.WaldoMetadataService import WaldoMetadataService, Waldo
 from helpers.PathHelper import iter_input_files
 
 
-def _tr(text: str) -> str:
-    return QCoreApplication.translate("WaldoHeadlessPrePass", text)
-
-
 def clock_evidence_at_risk(service: WaldoMetadataService, camera: int, paths: Sequence[str],
                            settings_service=None) -> bool:
     """True when stamping ``paths`` would destroy an unanswered clock-fault proof.
@@ -106,7 +102,8 @@ def run_headless_pre_pass(input_dir: str, exclude_roots: Sequence[str] = (),
 
     result = WaldoProcessResult()
     for camera, count in held_back:
-        warning = _tr(
+        warning = QCoreApplication.translate(
+            "WaldoHeadlessPrePass",
             "{count} image(s) from {camera} were not stamped: their clock shows a fault "
             "that only ADIAT can offer to correct before the files are rewritten. They "
             "are analyzed without WALDO altitude; open them in ADIAT once to review the "
@@ -122,7 +119,9 @@ def run_headless_pre_pass(input_dir: str, exclude_roots: Sequence[str] = (),
         logger.warning(f"WALDO headless pre-pass: terrain service unavailable ({e})")
         terrain = None
 
-    say(_tr("Synthesizing WALDO metadata for {count} image(s)...").format(count=len(to_stamp)))
+    say(QCoreApplication.translate(
+        "WaldoHeadlessPrePass", "Synthesizing WALDO metadata for {count} image(s)...").format(
+            count=len(to_stamp)))
     stamped = WaldoMetadataService(terrain_service=terrain, dem_id=dem_id).process_folder(to_stamp)
     result.processed = stamped.processed
     result.already_current = stamped.already_current
@@ -132,10 +131,12 @@ def run_headless_pre_pass(input_dir: str, exclude_roots: Sequence[str] = (),
     result.notes = stamped.notes
     result.cancelled = stamped.cancelled
 
-    say(_tr("WALDO metadata: {processed} image(s) stamped, {current} already current, "
-            "{errors} failed.").format(processed=stamped.processed,
-                                       current=stamped.already_current,
-                                       errors=len(stamped.errors)))
+    say(QCoreApplication.translate(
+        "WaldoHeadlessPrePass",
+        "WALDO metadata: {processed} image(s) stamped, {current} already current, "
+        "{errors} failed.").format(
+            processed=stamped.processed, current=stamped.already_current,
+            errors=len(stamped.errors)))
     for name, why in stamped.errors[:5]:
         say(f"  {name}: {why}")
     for line in stamped.warnings + stamped.notes:
