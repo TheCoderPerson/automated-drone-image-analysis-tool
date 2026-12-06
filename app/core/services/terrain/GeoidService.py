@@ -22,7 +22,6 @@ path when ``None`` is returned.
 """
 
 import math
-import sys
 from pathlib import Path
 from typing import Optional
 
@@ -74,13 +73,13 @@ class GeoidService:
 
     @staticmethod
     def _bundled_grid_dir() -> Path:
-        """Directory holding the bundled EGM96 grid (frozen build vs. source tree)."""
-        if getattr(sys, 'frozen', False):
-            root = Path(sys._MEIPASS)
-        else:
-            # .../app/core/services/terrain/GeoidService.py -> parents[3] == .../app
-            root = Path(__file__).resolve().parents[3]
-        return root / 'resources' / 'geoid'
+        """Directory holding the bundled EGM96 grid (frozen build vs. source tree).
+
+        GeoidGrid's, which reads the same file without PROJ for code off the
+        UI thread: one location, so the two can never read different grids.
+        """
+        from core.services.terrain.GeoidGrid import bundled_grid_dir
+        return bundled_grid_dir()
 
     def _register_grid_dir(self) -> None:
         """Register the bundled grid directory with PROJ (idempotent)."""

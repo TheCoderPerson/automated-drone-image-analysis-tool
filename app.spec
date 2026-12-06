@@ -61,6 +61,22 @@ tz_hiddenimports = ['tzdata'] + collect_submodules('tzdata')
 geo_hiddenimports = collect_submodules('rasterio') + collect_submodules('pyproj')
 geo_datas = collect_data_files('rasterio') + collect_data_files('pyproj')
 
+# tifffile decodes through imagecodecs, which imports each codec's extension
+# module by name (importlib) the first time it is used, so PyInstaller sees
+# none of them and pyinstaller-hooks-contrib has no hook for it. GeoidGrid's
+# read of the bundled EGM96 grid needs the floating-point predictor (_imcd)
+# and deflate (_zlib, _deflate), with their runtime support (_shared,
+# _shared_cython). Without them the frozen build reads no geoid and the Wingtra
+# AGL loses its ellipsoid-to-MSL correction (~27 m too high over CONUS).
+# test_geoid_grid.py checks this list against what a grid read loads.
+imagecodecs_hiddenimports = [
+    'imagecodecs._imcd',
+    'imagecodecs._shared',
+    'imagecodecs._shared_cython',
+    'imagecodecs._zlib',
+    'imagecodecs._deflate',
+]
+
 # keyring finds its OS backends (Windows Credential Manager, macOS Keychain)
 # through entry points and lazy imports; without them the frozen build falls
 # back to keeping the CalTopo secret for the session only.
@@ -126,7 +142,7 @@ common_hiddenimports = [
     'pysolar.numeric_python',
     # Image and streaming algorithm packages are added by
     # collect_algorithm_modules() above - do not hand-list them here.
-] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports + keyring_hiddenimports
+] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports + imagecodecs_hiddenimports + keyring_hiddenimports
 
 if platform.system() == 'Windows':
     a = Analysis(['app/__main__.py'],

@@ -115,7 +115,6 @@ class AnalyzeService(QObject):
         # process_cancel (GUI thread) writes here to wake the worker loop.
         self._cancel_reader, self._cancel_writer = Pipe(duplex=False)
 
-    @Slot()
     def area_limit_warnings(self):
         """Explain Min/Max Area settings that cannot act at this Processing Resolution.
 
@@ -150,6 +149,7 @@ class AnalyzeService(QObject):
             ).format(percent=percent, footprint=footprint, max_area=self.max_area))
         return warnings
 
+    @Slot()
     def process_files(self):
         """Process all files in the input directory using the selected algorithm and settings.
 

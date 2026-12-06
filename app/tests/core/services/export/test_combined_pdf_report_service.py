@@ -245,14 +245,17 @@ _GEOTAGS_HEADER = (
 
 
 class _FlatTerrain:
-    """Terrain stub: 100 m ground everywhere, no network (CLAUDE.md 3.3)."""
+    """Terrain stub: 100 m ground everywhere, no network (CLAUDE.md 3.3).
 
-    def __init__(self, **kwargs):
-        pass
+    Like TerrainService, it gives no undulation when built without the geoid.
+    """
+
+    def __init__(self, enable_geoid=True, **kwargs):
+        self._geoid = -26.0 if enable_geoid else None
 
     def get_elevation(self, lat, lon):
         from types import SimpleNamespace
-        return SimpleNamespace(elevation_m=100.0, geoid_undulation_m=-26.0, source='terrain')
+        return SimpleNamespace(elevation_m=100.0, geoid_undulation_m=self._geoid, source='terrain')
 
 
 def _wingtra_run(tmp_path, link_status=None):
@@ -289,8 +292,12 @@ def test_load_run_contexts_applies_wingtra_geotags(tmp_path, link_status):
     image = contexts[0].images[0]
     assert image['bearing'] == pytest.approx(opk_to_camera_pose(0.5, 1.2, 90.0)[0])
     assert image['bearing'] == pytest.approx(270.0, abs=2.0)
-    # 350 (ellipsoidal) - (-26) geoid - 100 ground
-    assert image['wingtra_agl_ft'] == pytest.approx(276.0 * 3.28084)
+    # 350 m ellipsoidal over 100 m of ground, less the geoid there: read
+    # from the bundled grid, since this runs off the UI thread.
+    from core.services.terrain import GeoidGrid
+    undulation = GeoidGrid.get_undulation(43.78, -110.72)
+    assert undulation == pytest.approx(-9.0, abs=1.0)
+    assert image['wingtra_agl_ft'] == pytest.approx((250.0 - undulation) * 3.28084)
 
 
 def test_load_run_contexts_reads_every_reviewer_copys_link(tmp_path):

@@ -1145,3 +1145,14 @@ def test_aoi_circles_match_full_resolution(tmp_path, resolution, aoi_radius):
     assert len(scaled) == len(full)
     for (_, r_full), (_, r_scaled) in zip(full, scaled):
         assert abs(r_scaled - r_full) <= 1 / resolution
+
+
+def test_process_files_is_the_worker_threads_slot():
+    """MainWindow starts a run with ``thread.started.connect(process_files)``
+    after moving the service to that thread; the @Slot() is what registers it
+    with the receiver's meta-object. area_limit_warnings returns a list to
+    its caller and is not a slot - a merge once moved the decorator onto it.
+    """
+    meta = AnalyzeService.staticMetaObject
+    assert meta.indexOfSlot('process_files()') >= 0
+    assert meta.indexOfSlot('area_limit_warnings()') < 0

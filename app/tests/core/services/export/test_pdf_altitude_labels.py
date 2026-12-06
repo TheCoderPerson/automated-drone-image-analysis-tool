@@ -177,7 +177,7 @@ def test_the_header_gets_the_geotag_pose():
 def test_the_header_gsd_uses_the_wingtra_agl_without_an_override():
     _, instance = _header_inputs(None)
 
-    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=328.084)
+    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=328.084, use_terrain=True)
     assert instance.get_altitude_readings.call_args.kwargs['custom_altitude_ft'] is None
     assert instance.get_altitude_readings.call_args.kwargs['terrain_agl_ft'] == 328.084
 
@@ -187,5 +187,5 @@ def test_the_header_honours_the_operators_override():
     had corrected the altitude."""
     _, instance = _header_inputs(500.0)
 
-    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=500.0)
+    instance.get_average_gsd.assert_called_once_with(custom_altitude_ft=500.0, use_terrain=True)
     assert instance.get_altitude_readings.call_args.kwargs['custom_altitude_ft'] == 500.0

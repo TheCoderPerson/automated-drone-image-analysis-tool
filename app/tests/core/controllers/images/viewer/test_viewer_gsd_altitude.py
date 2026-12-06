@@ -4,7 +4,6 @@ Wingtra imagery has no RelativeAltitude, so without that fallback the
 measure tool and the person-size reference had no GSD for it."""
 
 from types import SimpleNamespace
-
 from unittest.mock import MagicMock
 
 import pytest
@@ -68,7 +67,8 @@ def test_the_person_tool_uses_a_wingtra_agl():
 
 def test_the_person_tool_prefers_the_operators_override():
     stub = _stub({'name': 'W.JPG', 'wingtra_agl_ft': 328.084})
-    stub.custom_agl_altitude_ft = 656.168
+    # Viewer.custom_agl_altitude_ft is the altitude controller's value.
+    stub.altitude_controller.custom_agl_altitude_ft = 656.168
 
     assert Viewer._person_reference_agl_override(stub) == pytest.approx(200.0, abs=1e-3)
 

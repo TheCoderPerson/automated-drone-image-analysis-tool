@@ -27,14 +27,22 @@ What makes that hold:
   the only I/O, so a worker passes its own geoid-free instance
   (``TerrainService(enable_geoid=False)``; PROJ state is thread-affine).
 
-The zoom box (the part of the frame on screen) samples inside the frame and
-is not part of the plan: it follows the operator's zoom, which no prefetch
-can know. Its points lie within the footprint, in the DEM tiles its edges
-cross.
+The zoom box (the part of the frame on screen) is the plan's optional
+*view*: the map adds the visible rectangle to the plan when it draws the
+box, and asks for that plan when the box missed, so the worker downloads
+the box's points as well as the frame's.
+
+The aircraft's height is AOI geolocation's
+(``AOIService._calculate_with_terrain``), so the box and the AOI markers
+agree: the flight anchor first, used as is (anchor + altitude, datum-free);
+otherwise the MSL figure less the geoid, cross-checked at every point
+against the relief beneath the aircraft, because GPS altitude's datum is
+unverified per airframe (CLAUDE.md 2.11); otherwise that relief alone.
 """
 
 import math
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 from core.services.LoggerService import LoggerService
@@ -57,6 +65,11 @@ LOW_ATO_MSL_FLOOR_M = 50.0
 MIN_TERRAIN_AGL_M = 5.0
 
 _METRES_PER_DEGREE_LAT = 111320.0
+
+# The ``self`` AOIService._select_effective_agl reads: only ``.logger``.
+# None keeps its divergence note out of the log - it would be written once
+# per edge point on every pan of the map.
+_QUIET_SELECTION = SimpleNamespace(logger=None)
 
 
 @dataclass(frozen=True)
@@ -170,11 +183,23 @@ class FootprintPlan:
     reported_agl_m: float
     #: The image's MSL figure, or None.
     absolute_alt_m: Optional[float]
-    #: The aircraft's elevation on the DEM's datum (MSL less the geoid
-    #: undulation), or None when the terrain is not used or MSL is absent.
-    #: With it the edge points are refined against the DEM.
-    drone_elevation_m: Optional[float]
+    #: The MSL figure less the geoid undulation, or None when either is
+    #: unknown or the terrain is not used. GPS altitude's datum is
+    #: unverified per airframe, so this is only ever used cross-checked.
+    geoid_corrected_alt_m: Optional[float] = None
+    #: The takeoff elevation of the image's flight
+    #: (:mod:`AltitudeAnchorService`), or None. With it the aircraft's
+    #: elevation is anchor + altitude, and is not cross-checked.
+    anchor_elevation_m: Optional[float] = None
     spacing_m: float = FOOTPRINT_SAMPLE_SPACING_M
+    #: The part of the frame on screen - the map's zoom box - as four pixel
+    #: corners (top-left, top-right, bottom-right, bottom-left), or None.
+    view_px: Optional[Tuple[Tuple[float, float], ...]] = None
+
+    def frame_px(self):
+        """The whole frame's four pixel corners, in :attr:`view_px` order."""
+        width, height = self.camera.width, self.camera.height
+        return [(0, 0), (width, 0), (width, height), (0, height)]
 
 
 @dataclass
@@ -194,6 +219,46 @@ class FootprintProjection:
     #: Every DEM read the projection made was answered. False is what the
     #: map asks the prefetch to fill.
     complete: bool
+
+
+@dataclass(frozen=True)
+class CameraAltitude:
+    """The aircraft's height, as AOI geolocation models it for refinement."""
+
+    #: The aircraft's elevation on the DEM's datum, or None.
+    elevation_m: Optional[float]
+    #: ``elevation_m`` is the flight anchor's: used as is, not cross-checked.
+    anchored: bool
+    #: The altitude the rays were first cast from (AOI's reported AGL, after
+    #: its low-altitude case).
+    agl_m: float
+    #: The DEM beneath the aircraft, or None.
+    beneath_m: Optional[float] = None
+
+    def effective_agl(self, terrain_elevation_m):
+        """The aircraft's height above ground at ``terrain_elevation_m``.
+
+        AOIService._calculate_with_terrain's choice, made by its own
+        selection: anchored, the anchored elevation's difference; otherwise
+        that difference only where it agrees with the relief estimate (the
+        altitude plus the fall from beneath the aircraft), which a constant
+        datum offset cannot reach.
+        """
+        agl_abs = (self.elevation_m - terrain_elevation_m
+                   if self.elevation_m is not None else None)
+        if self.anchored and agl_abs is not None:
+            return max(1.0, agl_abs)
+        if self.beneath_m is not None:
+            agl_rel = self.agl_m + (self.beneath_m - terrain_elevation_m)
+        elif self.agl_m and self.agl_m > 0:
+            agl_rel = self.agl_m
+        else:
+            agl_rel = None
+        # Lazy: AOIService imports ImageService, which imports this module's
+        # callers.
+        from core.services.image.AOIService import AOIService
+        return max(1.0, AOIService._select_effective_agl(
+            _QUIET_SELECTION, agl_abs, agl_rel, self.agl_m, None, None, terrain_elevation_m))
 
 
 def _answered(result) -> bool:
@@ -236,7 +301,9 @@ def start_agl(plan, terrain_service, offline_only):
 
     The plan's reported altitude, unless it is a near-zero RelativeAltitude
     beside a real MSL figure (the estimate_aoi_gps special case): then the
-    aircraft's height above the DEM beneath it, when the DEM can say.
+    aircraft's height above the DEM beneath it, when the DEM can say. Like
+    estimate_aoi_gps, that needs the geoid: an MSL figure is never
+    differenced against the DEM without it.
 
     Returns:
         tuple: (agl_m, terrain_elevation_m or None, complete).
@@ -245,11 +312,11 @@ def start_agl(plan, terrain_service, offline_only):
     terrain_elevation = None
     complete = True
     if (agl < LOW_ATO_M and plan.absolute_alt_m and plan.absolute_alt_m > LOW_ATO_MSL_FLOOR_M
-            and plan.drone_elevation_m is not None and _terrain_on(terrain_service)):
+            and plan.geoid_corrected_alt_m is not None and _terrain_on(terrain_service)):
         beneath = terrain_service.get_elevation(
             plan.camera.lat, plan.camera.lon, offline_only=offline_only)
         if _answered(beneath):
-            terrain_agl = plan.drone_elevation_m - beneath.elevation_m
+            terrain_agl = plan.geoid_corrected_alt_m - beneath.elevation_m
             if terrain_agl > MIN_TERRAIN_AGL_M:
                 agl = terrain_agl
                 terrain_elevation = beneath.elevation_m
@@ -260,13 +327,45 @@ def start_agl(plan, terrain_service, offline_only):
     return agl, terrain_elevation, complete
 
 
-def refine_points(camera, pixels, points, drone_elevation_m, terrain_service, offline_only):
+def camera_altitude(plan, agl_m, terrain_service, offline_only):
+    """The aircraft's height for refinement, chosen as AOI geolocation chooses it.
+
+    The flight anchor first: anchor + altitude, datum-free, so the DEM
+    beneath the aircraft is not read. Otherwise the MSL figure less the
+    geoid, cross-checked against the relief beneath the aircraft; otherwise
+    that relief alone (the DEM beneath the aircraft plus the altitude).
+
+    Args:
+        plan: The frame's FootprintPlan.
+        agl_m: The start altitude (:func:`start_agl`).
+        terrain_service: Where DEM reads go; must be enabled.
+        offline_only: Read the DEM cache-only.
+
+    Returns:
+        tuple: (CameraAltitude, complete).
+    """
+    if plan.anchor_elevation_m is not None:
+        # AOI adds the altitude it cast from - after its low-altitude case -
+        # to the anchor; matched rather than corrected, so the box and the
+        # AOI markers stay on one model.
+        return CameraAltitude(plan.anchor_elevation_m + agl_m, True, agl_m), True
+    beneath = terrain_service.get_elevation(
+        plan.camera.lat, plan.camera.lon, offline_only=offline_only)
+    complete = _answered(beneath)
+    beneath_m = beneath.elevation_m if complete else None
+    elevation = plan.geoid_corrected_alt_m
+    if elevation is None and beneath_m is not None:
+        elevation = beneath_m + agl_m
+    return CameraAltitude(elevation, False, agl_m, beneath_m), complete
+
+
+def refine_points(camera, pixels, points, altitude, terrain_service, offline_only):
     """Move each ray's ground point onto the DEM.
 
     Each point is re-cast from the aircraft's height above the DEM where the
-    ray last landed, until it moves less than ``REFINE_TOLERANCE_M`` or
-    ``REFINE_ITERATIONS`` passes are spent. A point whose DEM read misses
-    keeps where it had got to.
+    ray last landed (``altitude``, a :class:`CameraAltitude`), until it
+    moves less than ``REFINE_TOLERANCE_M`` or ``REFINE_ITERATIONS`` passes
+    are spent. A point whose DEM read misses keeps where it had got to.
 
     Returns:
         tuple: (points, resolution_m or None, complete).
@@ -285,8 +384,7 @@ def refine_points(camera, pixels, points, drone_elevation_m, terrain_service, of
                     break
                 if beneath.resolution_m:
                     resolution = beneath.resolution_m
-                agl = max(1.0, drone_elevation_m - beneath.elevation_m)
-                moved = camera.ground_position(u, v, agl)
+                moved = camera.ground_position(u, v, altitude.effective_agl(beneath.elevation_m))
                 if moved is None:
                     break
                 new_lat, new_lon = moved
@@ -313,10 +411,28 @@ def project_frame(plan, terrain_service=None, offline_only=True):
     Returns:
         FootprintProjection
     """
+    return _project_quad(plan, plan.frame_px(), terrain_service, offline_only)
+
+
+def project_view(plan, terrain_service=None, offline_only=True):
+    """Project a plan's view - the map's zoom box - onto the ground.
+
+    The frame's projection applied to the visible rectangle: the same start
+    altitude, spacing and refinement, so the worker that has run the plan
+    has downloaded every point the box reads.
+
+    Returns:
+        FootprintProjection, or None for a plan without a view.
+    """
+    if plan.view_px is None:
+        return None
+    return _project_quad(plan, list(plan.view_px), terrain_service, offline_only)
+
+
+def _project_quad(plan, corners_px, terrain_service, offline_only):
     agl, terrain_elevation, complete = start_agl(plan, terrain_service, offline_only)
     camera = plan.camera
-    corners = [(0, 0), (camera.width, 0), (camera.width, camera.height), (0, camera.height)]
-    pixels = edge_pixels(corners, camera.nadir_gsd_m(agl), plan.spacing_m)
+    pixels = edge_pixels(corners_px, camera.nadir_gsd_m(agl), plan.spacing_m)
 
     points = []
     for u, v in pixels:
@@ -327,19 +443,26 @@ def project_frame(plan, terrain_service=None, offline_only=True):
         points.append(ground)
 
     resolution = plan.spacing_m
-    if plan.drone_elevation_m is not None and _terrain_on(terrain_service):
-        points, seen_resolution, refined_complete = refine_points(
-            camera, pixels, points, plan.drone_elevation_m, terrain_service, offline_only)
-        resolution = seen_resolution or resolution
-        complete = complete and refined_complete
+    if _terrain_on(terrain_service):
+        altitude, altitude_complete = camera_altitude(plan, agl, terrain_service, offline_only)
+        complete = complete and altitude_complete
+        # Without an elevation the DEM beneath the aircraft missed, which
+        # has already marked the projection incomplete: the worker fetches
+        # it, and refines then.
+        if altitude.elevation_m is not None:
+            points, seen_resolution, refined_complete = refine_points(
+                camera, pixels, points, altitude, terrain_service, offline_only)
+            resolution = seen_resolution or resolution
+            complete = complete and refined_complete
     return FootprintProjection(pixels, points, agl, terrain_elevation, resolution, complete)
 
 
 def fetch_footprint_terrain(plan, terrain_service):
     """Download the DEM data a plan's footprint reads, if missing.
 
-    The worker-thread half of :func:`project_frame`: the same projection,
-    with each read that misses the cache going to the network.
+    The worker-thread half of :func:`project_frame` and
+    :func:`project_view`: the same projections, with each read that misses
+    the cache going to the network.
 
     Args:
         plan: The FootprintPlan the map could not complete.
@@ -355,4 +478,5 @@ def fetch_footprint_terrain(plan, terrain_service):
     from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
     reader = CacheFirstTerrain(terrain_service)
     project_frame(plan, reader, offline_only=False)
+    project_view(plan, reader, offline_only=False)
     return reader.downloaded

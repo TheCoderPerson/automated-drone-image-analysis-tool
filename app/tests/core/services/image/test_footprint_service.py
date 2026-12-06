@@ -12,6 +12,11 @@ What matters:
   differently;
 * a cache-only projection that missed says so, which is what the map asks
   the prefetch to fill; one that did not, does not;
+* the zoom box is part of the plan when the map draws one, so the worker
+  downloads its points too;
+* the aircraft's height is AOI geolocation's: the flight anchor as is,
+  otherwise MSL less the geoid cross-checked against the relief, never the
+  raw MSL figure;
 * a plan is immutable plain data, fit to cross to the worker.
 """
 
@@ -23,11 +28,15 @@ import pytest
 
 from core.services.image import FootprintService
 from core.services.image.FootprintService import (
+    CameraAltitude,
     FootprintCamera,
     FootprintPlan,
+    camera_altitude,
     edge_pixels,
     fetch_footprint_terrain,
     project_frame,
+    project_view,
+    refine_points,
     start_agl,
 )
 
@@ -76,10 +85,17 @@ def _camera(**overrides):
     return FootprintCamera(**values)
 
 
-def _plan(camera=None, reported_agl_m=120.0, absolute_alt_m=420.0, drone_elevation_m=420.0):
+def _plan(camera=None, reported_agl_m=120.0, absolute_alt_m=420.0, geoid_corrected_alt_m=420.0,
+          anchor_elevation_m=None, view_px=None):
+    """120 m over the DEM's 300 m beneath the aircraft: 420 m, by every chain."""
     return FootprintPlan(image_path='/x/a.jpg', camera=camera or _camera(),
                          reported_agl_m=reported_agl_m, absolute_alt_m=absolute_alt_m,
-                         drone_elevation_m=drone_elevation_m)
+                         geoid_corrected_alt_m=geoid_corrected_alt_m,
+                         anchor_elevation_m=anchor_elevation_m, view_px=view_px)
+
+
+#: The middle of the frame, a quarter of it each way.
+VIEW_PX = ((1000.0, 750.0), (3000.0, 750.0), (3000.0, 2250.0), (1000.0, 2250.0))
 
 
 # --------------------------------------------------------------------------- #
@@ -207,15 +223,26 @@ def test_nothing_downloadable_reports_nothing_downloaded():
     assert fetch_footprint_terrain(_plan(), dem) is False
 
 
-def test_without_the_aircrafts_elevation_nothing_is_read():
-    """No MSL figure (or terrain off): the footprint is the flat raycast,
-    complete as it is - the map must not ask for a download it cannot use."""
+def test_without_an_msl_figure_the_relief_beneath_the_aircraft_is_used():
+    """AOI geolocation's last chain: the DEM beneath the aircraft plus the
+    altitude. Here that is the 420 m the MSL figure says, so the boxes agree."""
+    no_msl = _plan(absolute_alt_m=None, geoid_corrected_alt_m=None)
+
+    assert (project_frame(no_msl, _Dem(), offline_only=False).points
+            == project_frame(_plan(), _Dem(), offline_only=False).points)
+
+
+def test_without_an_msl_figure_a_missing_dem_beneath_is_asked_for():
     dem = _Dem()
 
-    projection = project_frame(_plan(drone_elevation_m=None), dem, offline_only=True)
+    projection = project_frame(_plan(absolute_alt_m=None, geoid_corrected_alt_m=None),
+                               dem, offline_only=True)
 
-    assert projection.complete
-    assert dem.reads == []
+    assert not projection.complete
+    # Only the point beneath the aircraft: without it there is no height to
+    # refine from, and the worker fetches it before refining.
+    assert dem.points_read() == {(30.0, -97.0)}
+    assert projection.points == project_frame(_plan(), None).points
 
 
 def test_terrain_switched_off_reads_nothing():
@@ -245,16 +272,27 @@ def test_a_near_zero_relative_altitude_starts_from_the_dem():
     MSL figure means the takeoff reference was lost, not that the aircraft
     is on the ground."""
     dem = _Dem(cached={(30.0, -97.0)})
-    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, drone_elevation_m=480.0)
+    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0)
 
     agl, terrain_elevation, complete = start_agl(plan, dem, offline_only=True)
 
     assert (agl, terrain_elevation, complete) == (180.0, 300.0, True)
 
 
+def test_the_low_altitude_case_never_differences_the_raw_msl_figure():
+    """Without the geoid, estimate_aoi_gps keeps the reported altitude:
+    GPS altitude's datum is unknown, and treating it as orthometric lifts
+    the aircraft by tens of metres."""
+    dem = _Dem(cached={(30.0, -97.0)})
+    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=None)
+
+    assert start_agl(plan, dem, offline_only=True) == (2.0, None, True)
+    assert dem.reads == []
+
+
 def test_the_low_altitude_case_waits_for_the_dem_like_everything_else():
     dem = _Dem()
-    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, drone_elevation_m=480.0)
+    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0)
 
     agl, terrain_elevation, complete = start_agl(plan, dem, offline_only=True)
 
@@ -275,10 +313,134 @@ def test_an_ordinary_altitude_does_not_read_the_dem_to_start():
 
 def test_no_altitude_at_all_starts_from_a_metre():
     agl, _terrain, _complete = start_agl(
-        _plan(reported_agl_m=0.0, absolute_alt_m=None, drone_elevation_m=None),
+        _plan(reported_agl_m=0.0, absolute_alt_m=None, geoid_corrected_alt_m=None),
         None, offline_only=True)
 
     assert agl == 1.0
+
+
+# --------------------------------------------------------------------------- #
+#  The aircraft's height: AOI geolocation's model                              #
+# --------------------------------------------------------------------------- #
+
+class TestCameraAltitude:
+    """Per point, against a DEM of 300 m there, from 120 m over 300 m."""
+
+    def test_an_anchored_elevation_is_used_as_is(self):
+        # 50 m from the relief estimate: real takeoff-to-nadir relief, which
+        # a cross-check would wrongly reject.
+        assert CameraAltitude(470.0, True, 120.0).effective_agl(300.0) == 170.0
+
+    def test_an_msl_figure_that_agrees_with_the_relief_is_trusted(self):
+        assert CameraAltitude(425.0, False, 120.0, 300.0).effective_agl(300.0) == 125.0
+
+    def test_an_msl_figure_off_by_a_datum_gives_way_to_the_relief(self):
+        # The Georgetown flight: orthometric EXIF altitude corrected for the
+        # geoid again read ~27 m high.
+        assert CameraAltitude(447.0, False, 120.0, 300.0).effective_agl(300.0) == 120.0
+
+    def test_the_relief_follows_the_ground_away_from_the_aircraft(self):
+        assert CameraAltitude(None, False, 120.0, 300.0).effective_agl(280.0) == 140.0
+
+    def test_without_the_dem_beneath_the_altitude_is_the_check(self):
+        assert CameraAltitude(447.0, False, 120.0).effective_agl(300.0) == 120.0
+
+    def test_never_below_a_metre(self):
+        assert CameraAltitude(250.0, True, 120.0).effective_agl(300.0) == 1.0
+
+
+def test_the_flight_anchor_needs_nothing_beneath_the_aircraft():
+    dem = _Dem()
+
+    altitude, complete = camera_altitude(_plan(anchor_elevation_m=350.0), 120.0, dem, offline_only=True)
+
+    assert (altitude.elevation_m, altitude.anchored, complete) == (470.0, True, True)
+    assert dem.reads == []
+
+
+def test_anchor_and_low_altitude_case_combine_as_in_aoi_geolocation():
+    """AOI adds the altitude it cast from to the anchor, after its
+    low-altitude case. Matched, so the box and the AOI markers agree."""
+    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0,
+                 anchor_elevation_m=290.0)
+    dem = _Dem(cached={(30.0, -97.0)})
+
+    agl, _terrain, _complete = start_agl(plan, dem, offline_only=True)
+    altitude, _complete = camera_altitude(plan, agl, dem, offline_only=True)
+
+    assert (agl, altitude.elevation_m) == (180.0, 470.0)
+
+
+def test_an_anchored_footprint_is_refined_from_the_anchor():
+    dem = _Dem()
+    plan = _plan(anchor_elevation_m=350.0)                # 470 m: 50 m over the relief
+
+    projection = project_frame(plan, dem, offline_only=False)
+
+    flat = project_frame(plan, None)
+    expected, _resolution, _complete = refine_points(
+        plan.camera, flat.pixels, flat.points, CameraAltitude(470.0, True, 120.0), _Dem(), False)
+    assert projection.points == expected
+    # Unanchored, the same 470 m disagrees with the relief and is rejected.
+    unanchored = project_frame(_plan(geoid_corrected_alt_m=470.0), _Dem(), offline_only=False)
+    assert projection.points != unanchored.points
+
+
+def test_an_msl_figure_off_by_a_datum_does_not_lift_the_footprint():
+    """60 m high: past the cross-check's tolerance (15% of the relief AGL,
+    at least 8 m) at every point of this footprint, so every point takes
+    the relief. A smaller error is accepted where it is within tolerance,
+    exactly as in AOI geolocation."""
+    assert (project_frame(_plan(geoid_corrected_alt_m=480.0), _Dem(), offline_only=False).points
+            == project_frame(_plan(), _Dem(), offline_only=False).points)
+
+
+# --------------------------------------------------------------------------- #
+#  The view: the map's zoom box                                                #
+# --------------------------------------------------------------------------- #
+
+def test_a_plan_without_a_view_projects_no_view():
+    assert project_view(_plan(), _Dem()) is None
+
+
+def test_the_view_is_traced_like_the_frame():
+    plan = _plan(view_px=VIEW_PX)
+
+    view = project_view(plan, None)
+    frame = project_frame(plan, None)
+
+    assert view.start_agl_m == frame.start_agl_m
+    assert view.pixels == edge_pixels(list(VIEW_PX), plan.camera.nadir_gsd_m(120.0), 38.0)
+    assert view.points == [plan.camera.ground_position(u, v, 120.0) for u, v in view.pixels]
+
+
+def test_a_view_does_not_change_the_frame():
+    assert (project_frame(_plan(view_px=VIEW_PX), _Dem(), offline_only=False).points
+            == project_frame(_plan(), _Dem(), offline_only=False).points)
+
+
+def test_the_frame_alone_does_not_fetch_the_views_points():
+    """Why the view is in the plan: its points are not the frame's."""
+    dem = _Dem()
+    fetch_footprint_terrain(_plan(), dem)
+
+    assert not project_view(_plan(view_px=VIEW_PX), dem, offline_only=True).complete
+
+
+def test_the_worker_downloads_exactly_what_the_view_reads_afterwards():
+    dem = _Dem()
+    plan = _plan(view_px=VIEW_PX)
+    assert not project_view(plan, dem, offline_only=True).complete
+
+    assert fetch_footprint_terrain(plan, dem) is True
+    downloaded = set(dem.cached)
+    dem.reads = []
+    redrawn = project_view(plan, dem, offline_only=True)
+
+    assert redrawn.complete
+    assert dem.points_read() <= downloaded
+    assert redrawn.points == project_view(plan, _Dem(), offline_only=False).points
+    assert project_frame(plan, dem, offline_only=True).complete
 
 
 # --------------------------------------------------------------------------- #

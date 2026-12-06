@@ -26,6 +26,7 @@ from core.services.image.WingtraDataService import (
     AGL_CANCELLED,
     AGL_NO_GEOID,
     AGL_NO_TERRAIN,
+    AGL_TERRAIN_DISABLED,
     GEOTAG_PITCH_KEY,
     GEOTAG_ROLL_KEY,
     GEOTAGS_DECLINED,
@@ -107,12 +108,24 @@ def viewer(qtbot, tmp_path):
     return make
 
 
+@pytest.fixture(autouse=True)
+def no_terrain(monkeypatch):
+    """No elevation source unless a test sets one: a load then has nothing
+    to download, and no test reaches the network."""
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: None)
+
+
 class _WorkerTerrain:
-    """The download worker's own TerrainService: records where it was
-    asked, on which thread, and whether it was built with the geoid."""
+    """The worker's own TerrainService: records where it was asked, and on
+    which thread, and whether it was built with the geoid. What it is asked
+    online is "downloaded" into ``downloaded``, shared by every instance;
+    with ``remember``, cache-only reads answer from it."""
 
     built = []
     gate = None
+    downloaded = set()
+    remember = False
 
     def __init__(self, enable_geoid=True, **kwargs):
         self.enable_geoid = enable_geoid
@@ -126,8 +139,9 @@ class _WorkerTerrain:
         if gate is not None:
             gate.wait(5)
         self.points.append((lat, lon, offline_only))
-        if offline_only:
+        if offline_only and not (type(self).remember and (lat, lon) in type(self).downloaded):
             return SimpleNamespace(source='none', elevation_m=None)
+        type(self).downloaded.add((lat, lon))
         return SimpleNamespace(source='terrain', elevation_m=100.0)
 
     def close(self):
@@ -138,6 +152,8 @@ class _WorkerTerrain:
 def worker_terrain(monkeypatch):
     _WorkerTerrain.built = []
     _WorkerTerrain.gate = None
+    _WorkerTerrain.downloaded = set()
+    _WorkerTerrain.remember = False
     monkeypatch.setattr('core.services.terrain.TerrainService', _WorkerTerrain)
     return _WorkerTerrain
 
@@ -145,6 +161,9 @@ def worker_terrain(monkeypatch):
 class _ElevationBySource:
     """The UI thread's shared terrain service: a fixed elevation, or no
     terrain at all. The AGL arithmetic reads it cache-only."""
+
+    enabled = True
+    offline_only = False
 
     def __init__(self, elevation_m):
         self.elevation_m = elevation_m
@@ -165,11 +184,13 @@ def _shared_terrain(monkeypatch, terrain):
 
 class _AglCalls(list):
     """``(row count, use_terrain)`` per compute_agl call; ``details`` keeps
-    the keywords and the calling thread."""
+    the keywords and the calling thread. ``warm`` is what the DEM cache
+    held before the load."""
 
     def __init__(self):
         super().__init__()
         self.details = []
+        self.warm = set()
 
 
 _UI_TERRAIN = _ElevationBySource(0.0)
@@ -177,25 +198,39 @@ _UI_TERRAIN = _ElevationBySource(0.0)
 
 @pytest.fixture
 def flat_agl(monkeypatch, worker_terrain):
-    """Every row gets this AGL, through the module-level compute_agl the
-    controller calls once the worker's download has landed."""
+    """A 100 m AGL for every row whose ground is in the DEM cache: ``warm``,
+    or downloaded by the worker. Like compute_agl, it reads the cache only."""
     seen = _AglCalls()
 
     def fake(rows, **kwargs):
         rows = list(rows)
-        seen.append((len(rows), kwargs.get('use_terrain')))
+        use_terrain = kwargs.get('use_terrain', True)
+        seen.append((len(rows), use_terrain))
         seen.details.append(dict(kwargs, thread=threading.current_thread()))
+        cached = seen.warm | worker_terrain.downloaded
+        computed = 0
         for row in rows:
-            row.altitude_agl = 100.0
-        return len(rows)
+            if not use_terrain:
+                row.altitude_agl, row.agl_issue = None, AGL_TERRAIN_DISABLED
+            elif (row.latitude, row.longitude) in cached:
+                row.altitude_agl, row.agl_issue = 100.0, None
+                computed += 1
+            else:
+                row.altitude_agl, row.agl_issue = None, AGL_NO_TERRAIN
+        return computed
 
     monkeypatch.setattr(MODULE, 'compute_agl', fake)
     _shared_terrain(monkeypatch, _UI_TERRAIN)
     return seen
 
 
-def _write_geotags(folder, *names, file_name="Flight 1 geotags.csv", kappa=90.0, omega=0.0, phi=0.0):
-    rows = [f"{name},43.78,-110.72,2190.0,{omega},{phi},{kappa},5.00,10.00" for name in names]
+def _write_geotags(folder, *names, file_name="Flight 1 geotags.csv", kappa=90.0, omega=0.0, phi=0.0,
+                   points=None):
+    def row(name):
+        lat, lon = (points or {}).get(name, (43.78, -110.72))
+        return f"{name},{lat},{lon},2190.0,{omega},{phi},{kappa},5.00,10.00"
+
+    rows = [row(name) for name in names]
     path = folder / file_name
     path.write_text("\n".join([WINGTRA_HEADER, *rows]) + "\n", encoding="utf-8")
     return str(path)
@@ -329,15 +364,55 @@ def test_a_load_downloads_on_a_worker_and_computes_here(viewer, tmp_path, flat_a
     assert built.closed
     # Beneath each frame, cache first, then downloaded.
     assert built.points == [(43.78, -110.72, True), (43.78, -110.72, False)] * 2
-    (call,) = flat_agl.details
-    assert call['thread'] is threading.main_thread()
-    assert call['offline_only'] is True
-    # compute_agl's default: the viewer's shared service, which owns the geoid.
-    assert call.get('terrain_service') is None
+    # Once from the cache as it stood, once more after the download.
+    assert flat_agl == [(2, True), (2, True)]
+    for call in flat_agl.details:
+        assert call['thread'] is threading.main_thread()
+        assert call['offline_only'] is True
+        # compute_agl's default: the viewer's shared service, which owns the geoid.
+        assert call.get('terrain_service') is None
     assert v.images[0]['wingtra_agl_ft'] == pytest.approx(100.0 * METERS_TO_FEET)
 
 
-def test_a_failed_download_still_computes_from_the_cache(viewer, tmp_path, flat_agl, monkeypatch):
+def test_a_warm_cache_downloads_nothing(viewer, tmp_path, flat_agl, worker_terrain):
+    flat_agl.warm = {(43.78, -110.72)}
+    v = viewer("A.JPG", "B.JPG")
+
+    assert WingtraDataController(v).load_csvs([_write_geotags(tmp_path, "A.JPG", "B.JPG")], confirm=False)
+
+    assert worker_terrain.built == []
+    assert flat_agl == [(2, True)]
+    assert v.images[1]['wingtra_agl_ft'] == pytest.approx(100.0 * METERS_TO_FEET)
+
+
+def test_only_what_the_cache_lacks_is_downloaded(viewer, tmp_path, flat_agl, worker_terrain):
+    flat_agl.warm = {(43.78, -110.72)}
+    v = viewer("A.JPG", "B.JPG")
+    csv_path = _write_geotags(tmp_path, "A.JPG", "B.JPG", points={"B.JPG": (43.79, -110.73)})
+
+    assert WingtraDataController(v).load_csvs([csv_path], confirm=False)
+
+    (built,) = worker_terrain.built
+    assert {(lat, lon) for lat, lon, _offline in built.points} == {(43.79, -110.73)}
+    for image in v.images:
+        assert image['wingtra_agl_ft'] == pytest.approx(100.0 * METERS_TO_FEET)
+
+
+def test_offline_only_downloads_nothing(viewer, tmp_path, flat_agl, worker_terrain, monkeypatch):
+    offline = _ElevationBySource(None)
+    offline.offline_only = True
+    _shared_terrain(monkeypatch, offline)
+    v = viewer("A.JPG")
+
+    assert WingtraDataController(v).load_csvs([_write_geotags(tmp_path, "A.JPG")], confirm=False)
+
+    assert worker_terrain.built == []
+    assert flat_agl == [(1, True)]
+    assert 'wingtra_agl_ft' not in v.images[0]
+    assert 'bearing' in v.images[0]
+
+
+def test_a_failed_download_still_loads_from_the_cache(viewer, tmp_path, flat_agl, monkeypatch):
     def unreachable(**kwargs):
         raise RuntimeError("no network")
 
@@ -346,8 +421,10 @@ def test_a_failed_download_still_computes_from_the_cache(viewer, tmp_path, flat_
 
     assert WingtraDataController(v).load_csvs([_write_geotags(tmp_path, "A.JPG")], confirm=False)
 
-    assert flat_agl == [(1, True)]
-    assert v.images[0]['wingtra_agl_ft'] == pytest.approx(100.0 * METERS_TO_FEET)
+    # The cache is read again after the attempt; it holds nothing new.
+    assert flat_agl == [(1, True), (1, True)]
+    assert 'wingtra_agl_ft' not in v.images[0]
+    assert 'bearing' in v.images[0]
 
 
 def test_an_agl_failure_still_applies_the_headings(viewer, tmp_path, monkeypatch, worker_terrain):

@@ -750,9 +750,12 @@ def test_scale_bar_flip_detected_while_overlay_hidden(app, qtbot):
 
 def test_zoom_fov_terrain_lookup_is_offline_only(app, monkeypatch):
     import core.views.images.viewer.widgets.GPSMapView as gpsmod
+    from core.services.image.FootprintService import FootprintCamera, FootprintPlan
     from core.services.terrain.TerrainService import ElevationResult
 
     view = GPSMapView()
+    camera = FootprintCamera(lat=38.0, lon=-121.0, width=4000, height=3000, focal_mm=8.8,
+                             sensor_w_mm=13.2, sensor_h_mm=8.8, pitch_deg=-90.0, yaw_deg=90.0)
     view._fov_cache = {
         'mode': 'raycast',
         'gsd_m': 0.05,
@@ -763,16 +766,8 @@ def test_zoom_fov_terrain_lookup_is_offline_only(app, monkeypatch):
         'image_lon': -121.0,
         'has_raycast': True,
         'terrain_res_m': 38.0,
-        'roll': 0.0,
-        'cx': 2000.0,
-        'cy': 1500.0,
-        'focal_mm': 8.8,
-        'sensor_w_mm': 13.2,
-        'sensor_h_mm': 8.8,
-        'effective_agl': 100.0,
-        'pitch': -90.0,
-        'yaw': 90.0,
-        'drone_absolute_elev': 200.0,
+        'plan': FootprintPlan(image_path='a.jpg', camera=camera, reported_agl_m=100.0,
+                              absolute_alt_m=200.0, geoid_corrected_alt_m=200.0),
     }
 
     calls = []
@@ -791,7 +786,7 @@ def test_zoom_fov_terrain_lookup_is_offline_only(app, monkeypatch):
     monkeypatch.setattr(gpsmod.AOIService, '_calculate_ground_position',
                         staticmethod(lambda *a, **k: (38.0, -121.0)))
     monkeypatch.setattr(view, '_use_terrain_enabled', lambda: True)
-    monkeypatch.setattr(view, '_generate_edge_pixels', lambda *a, **k: [(0, 0)])
+    monkeypatch.setattr(gpsmod.FootprintService, 'edge_pixels', lambda *a, **k: [(0, 0)])
     monkeypatch.setattr(view, 'lat_lon_to_scene', lambda lat, lon: QPointF(0.0, 0.0))
     monkeypatch.setattr(view, '_add_zoom_fov_polygon', lambda *a, **k: None)
 

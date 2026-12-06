@@ -32,7 +32,7 @@ import core.services.export.PdfGeneratorService as pdf_module
 from core.services.export.ExportProvenanceService import ExportProvenance
 from core.services.export.PdfGeneratorService import (
     PdfGeneratorService, REPORT_POSITION, REPORT_WITHOUT_AOIS, markup)
-from core.services.image.ImageService import AltitudeReadings
+from core.services.image.ImageService import AltitudeReadings, ImageService
 from helpers.FormatHelper import FormatHelper
 
 
@@ -68,6 +68,7 @@ class FakeImageService:
     """ImageService without an image file: records what the report asked."""
 
     instances = []
+    pose_kwargs = staticmethod(ImageService.pose_kwargs)
 
     def __init__(self, path, mask_path='', *args, **kwargs):
         self.path = path

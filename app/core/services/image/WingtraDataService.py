@@ -45,6 +45,7 @@ from core.services.SettingsService import SettingsService
 from core.services.image.FrameGeometry import (
     BEARING_QUALITY_MEASURED, GEOTAG_PITCH_KEY, GEOTAG_ROLL_KEY
 )
+from core.services.terrain import GeoidGrid
 from core.services.terrain.TerrainService import TerrainService
 
 METERS_TO_FEET = 3.28084
@@ -842,13 +843,13 @@ def _build_terrain_service(logger=None) -> Optional[TerrainService]:
     be built.
 
     For :func:`attach_geotags`, which may run off the UI thread: the shared
-    service (:func:`get_terrain_service`) belongs to the UI thread, and its
-    geoid transformer is thread-affine PROJ state. Built per call, it reads
-    the provider and the Offline Only preference as they are now. The geoid
-    stays on - the CSV altitude is ellipsoidal.
+    service (:func:`get_terrain_service`) belongs to the UI thread. Built per
+    call, it reads the provider and the Offline Only preference as they are
+    now; built without PROJ's geoid, which changes PROJ state process-wide -
+    the caller takes the undulation from :mod:`GeoidGrid` instead.
     """
     try:
-        return TerrainService(settings_service=SettingsService())
+        return TerrainService(enable_geoid=False, settings_service=SettingsService())
     except Exception as e:  # noqa: BLE001 - terrain is optional
         (logger or LoggerService()).warning(f"Wingtra AGL: could not initialize terrain service: {e}")
         return None
@@ -858,7 +859,8 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
                 terrain_service=None, logger=None, use_terrain: bool = True,
                 progress: Optional[Callable[[int, int], None]] = None,
                 cancelled: Optional[Callable[[], bool]] = None,
-                offline_only: bool = False) -> int:
+                offline_only: bool = False,
+                geoid: Optional[Callable[[float, float], Optional[float]]] = None) -> int:
     """Fill in each row's AGL from the terrain beneath it, in place.
 
     ``AGL = h - N - DEM``: the CSV's ellipsoidal height, less the geoid
@@ -883,6 +885,10 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
             worker has downloaded what the frames need
             (:func:`terrain_points`): the arithmetic still happens here,
             because the geoid it needs is PROJ state the UI thread owns.
+        geoid: ``(lat, lon) -> undulation or None``, for a terrain service
+            built without the geoid - off the UI thread, where PROJ must not
+            be used (:func:`GeoidGrid.get_undulation`). The terrain
+            service's own undulation is preferred when it gives one.
 
     Returns:
         int: How many rows got an AGL.
@@ -921,12 +927,18 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
             logger.warning(f"Wingtra AGL: terrain lookup failed for {data.image_name}: {e}")
             result = None
 
+        undulation = None
+        if result is not None and result.source == 'terrain' and result.elevation_m is not None:
+            undulation = result.geoid_undulation_m
+            if undulation is None and geoid is not None:
+                undulation = geoid(data.latitude, data.longitude)
+
         if result is None or result.source != 'terrain' or result.elevation_m is None:
             data.agl_issue = AGL_NO_TERRAIN
-        elif result.geoid_undulation_m is None:
+        elif undulation is None:
             data.agl_issue = AGL_NO_GEOID
         else:
-            agl = data.altitude_asl - result.geoid_undulation_m - result.elevation_m
+            agl = data.altitude_asl - undulation - result.elevation_m
             if MIN_PLAUSIBLE_AGL_M <= agl <= MAX_PLAUSIBLE_AGL_M:
                 data.altitude_agl = agl
                 computed += 1
@@ -953,16 +965,22 @@ def summarize_agl(rows: Iterable[WingtraImageData]) -> AglSummary:
     return summary
 
 
-def terrain_points(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraImageData]]
-                   ) -> List[Tuple[float, float]]:
+def terrain_points(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraImageData]],
+                   missing_only: bool = False) -> List[Tuple[float, float]]:
     """Where :func:`compute_agl` reads the DEM: beneath each frame.
+
+    Args:
+        image_data: The geotags rows.
+        missing_only: Only the frames with no AGL yet - after a cache-only
+            :func:`compute_agl`, the ones whose DEM data is not on disk.
 
     Returns:
         (lat, lon) per row, for a worker to download before the UI thread
         computes cache-only (``compute_agl(..., offline_only=True)``).
     """
     rows = image_data.values() if isinstance(image_data, dict) else image_data
-    return [(data.latitude, data.longitude) for data in rows]
+    return [(data.latitude, data.longitude) for data in rows
+            if not missing_only or data.altitude_agl is None]
 
 
 # ---------------------------------------------------------------------------
@@ -1147,7 +1165,8 @@ def load_sources(csv_paths: Sequence[str], logger=None) -> Tuple[List[GeotagSour
 
 
 def attach_geotags(images: Sequence[dict], link: Optional[dict],
-                   terrain_service=None, logger=None, use_terrain: bool = True) -> List[str]:
+                   terrain_service=None, logger=None, use_terrain: bool = True,
+                   geoid=None) -> List[str]:
     """Apply a results file's Wingtra geotags to its image dicts, unprompted.
 
     Wingtra imagery carries no altitude or heading of its own; the viewer
@@ -1158,16 +1177,27 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
     A terrain failure costs only the AGL: headings and tilt are applied
     regardless.
 
+    It runs on a collation's worker thread, so the geoid the AGL needs is
+    not read through PROJ: GeoidService switches PROJ state process-wide,
+    and a pyproj transform on a worker beside the UI thread's own crashed a
+    real session (see TelemetryEnrichmentService._build_terrain_service).
+    The terrain service is built without it, and the undulation comes from
+    the bundled EGM96 grid read directly (:mod:`GeoidGrid`), which agrees
+    with PROJ to floating-point precision.
+
     Args:
         images: Result image dicts, updated in place.
         link: ``XmlService.get_wingtra_geotags()`` for the results (or a
             :func:`merge_geotag_links` of several), or None.
         terrain_service: For the AGL lookups; one is built on the calling
-            thread when None. Never the viewer's shared one from another
-            thread - its geoid transformer is PROJ state, and PROJ contexts
-            are thread-affine (see TelemetryEnrichmentService).
+            thread, without the geoid, when None. Never the viewer's shared
+            one from another thread - its geoid transformer is PROJ state,
+            and PROJ contexts are thread-affine (see
+            TelemetryEnrichmentService).
         logger: Optional logger.
         use_terrain: The operator's "use terrain elevation" preference.
+        geoid: ``(lat, lon) -> undulation or None``; the bundled grid
+            (:func:`GeoidGrid.get_undulation`) when None.
 
     Returns:
         The CSVs applied (each matched at least one image); empty when none.
@@ -1204,7 +1234,7 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
             computed = 0
         else:
             computed = compute_agl(rows, terrain_service=terrain_service, logger=logger,
-                                   use_terrain=use_terrain)
+                                   use_terrain=use_terrain, geoid=geoid or GeoidGrid.get_undulation)
     except Exception as e:  # noqa: BLE001 - headings must survive a terrain failure
         logger.warning(f"Wingtra geotags: AGL not computed: {e}")
         for data in rows:
