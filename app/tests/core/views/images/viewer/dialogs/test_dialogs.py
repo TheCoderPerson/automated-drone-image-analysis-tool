@@ -57,6 +57,23 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(autouse=True)
+def close_leftover_caltopo_login_dialogs():
+    """Close any CalTopo login dialog a test leaves open.
+
+    The dialog shows itself and starts loading caltopo.com as it is built.
+    Tests that swap its web view for a mock can leave a reference cycle back
+    to it, so it outlives the test - still visible, with the real page still
+    loading. Offline, that load fails later and its modal "Failed to Load"
+    warning blocks whichever test is running at the time. A closed dialog
+    does not warn.
+    """
+    yield
+    for widget in QApplication.topLevelWidgets():
+        if isinstance(widget, CalTopoAuthDialog):
+            widget.close()
+
+
 def test_aoi_comment_dialog_initialization(app):
     """Test AOICommentDialog initialization."""
     dialog = AOICommentDialog(None, "Test comment")
@@ -403,7 +420,7 @@ def test_caltopo_auth_dialog_snapshots_cookies_before_opening_the_profile(app, t
         CalTopoAuthDialog._disk_cookies = {}
 
 
-def test_caltopo_auth_dialog_stays_open_until_done_is_called(app, qtbot):
+def test_caltopo_auth_dialog_stays_open_until_done_is_called(app, qtbot, monkeypatch):
     """The dialog must not end its own wait before the user acts.
 
     Attaching a QWebEngineView forces native-window re-creation, which delivers
@@ -413,6 +430,11 @@ def test_caltopo_auth_dialog_stays_open_until_done_is_called(app, qtbot):
     the login window stayed on screen.
     """
     from PySide6.QtCore import QEventLoop, QTimer
+
+    # Offline, caltopo.com fails to load during the wait below and the modal
+    # "Failed to Load" warning would block the test. Loading is not what this
+    # test is about.
+    monkeypatch.setattr('core.views.images.viewer.dialogs.CalTopoAuthDialog.QMessageBox', MagicMock())
 
     dialog = CalTopoAuthDialog(None)
     qtbot.addWidget(dialog)
@@ -431,6 +453,26 @@ def test_caltopo_auth_dialog_stays_open_until_done_is_called(app, qtbot):
     # And it still finishes properly when something actually accepts it.
     dialog.accept()
     assert finished == [QDialog.Accepted]
+
+
+def test_caltopo_auth_dialog_warns_about_a_failed_load_only_while_open(app, qtbot):
+    """A page that fails after the dialog was closed must not raise a warning.
+
+    Cancelling does not stop the load, and the export controller only
+    deleteLater()s the dialog, so the failure can arrive after the user has
+    dismissed it: a "Failed to Load" box for a window that is gone.
+    """
+    dialog = CalTopoAuthDialog(None)
+    qtbot.addWidget(dialog)
+
+    with patch('core.views.images.viewer.dialogs.CalTopoAuthDialog.QMessageBox') as mock_msgbox:
+        dialog._on_load_finished(False)
+        mock_msgbox.warning.assert_called_once()
+
+        mock_msgbox.reset_mock()
+        dialog.reject()
+        dialog._on_load_finished(False)
+        mock_msgbox.warning.assert_not_called()
 
 
 def test_caltopo_auth_dialog_web_view_is_attached_before_any_wait(app):
@@ -690,6 +732,72 @@ def test_export_progress_dialog_cancel_button_marks_cancelled(app):
     dialog.on_cancel_clicked()
 
     assert dialog.is_cancelled() is True
+
+
+def test_export_progress_dialog_escape_requests_cancel_instead_of_closing(app, qtbot):
+    """Esc used to close the dialog without telling the worker.
+
+    The window vanished, the CalTopo upload carried on, and the caller then
+    blocked the GUI thread waiting for it. Esc is now the Cancel button.
+    """
+    from PySide6.QtCore import Qt
+
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.show()
+
+    qtbot.keyClick(dialog, Qt.Key_Escape)
+
+    assert requests == [True]
+    assert dialog.is_cancelled() is True
+    assert dialog.isVisible()                 # stays up until the worker confirms
+    assert dialog._completed_result is None
+    assert not dialog.cancel_button.isEnabled()
+
+    # Repeating it does not ask twice.
+    qtbot.keyClick(dialog, Qt.Key_Escape)
+    assert requests == [True]
+
+    dialog.reject()                           # the worker's "cancelled" closes it
+    assert not dialog.isVisible()
+
+
+def test_export_progress_dialog_window_close_requests_cancel(app, qtbot):
+    """The title-bar X behaves like Cancel while work is running."""
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.show()
+
+    assert dialog.close() is False            # the close was refused...
+    assert requests == [True]                 # ...and turned into a cancel request
+    assert dialog.isVisible()
+
+    dialog.accept()
+    assert not dialog.isVisible()
+
+
+def test_export_progress_dialog_closes_normally_once_finished(app, qtbot):
+    """After the operation reported an outcome, closing is just closing."""
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.accept()
+
+    assert dialog.close() is True
+    assert requests == []
+
+
+def test_export_progress_dialog_default_status_is_translation_ready(app, qtbot):
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    with patch.object(ExportProgressDialog, "tr", side_effect=lambda text: f"<{text}>"):
+        dialog.update_progress(3, 10)
+    assert dialog.status_label.text() == "<Processing item 3 of 10...>"
 
 
 def test_gps_map_dialog_initialization(app):

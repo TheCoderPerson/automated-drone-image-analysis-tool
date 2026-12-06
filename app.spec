@@ -70,6 +70,11 @@ imagecodecs_hiddenimports = [
     'imagecodecs._deflate',
 ]
 
+# keyring finds its OS backends (Windows Credential Manager, macOS Keychain)
+# through entry points and lazy imports; without them the frozen build falls
+# back to keeping the CalTopo secret for the session only.
+keyring_hiddenimports = collect_submodules('keyring.backends')
+
 
 def collect_algorithm_modules():
     """Enumerate every module under app/algorithms/ as a dotted import path.
@@ -130,7 +135,7 @@ common_hiddenimports = [
     'pysolar.numeric_python',
     # Image and streaming algorithm packages are added by
     # collect_algorithm_modules() above - do not hand-list them here.
-] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports + imagecodecs_hiddenimports
+] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports + imagecodecs_hiddenimports + keyring_hiddenimports
 
 if platform.system() == 'Windows':
     a = Analysis(['app/__main__.py'],

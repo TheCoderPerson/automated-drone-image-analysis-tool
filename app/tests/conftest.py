@@ -102,6 +102,23 @@ def isolated_qsettings(request):
     settings.sync()
 
 
+@pytest.fixture(autouse=True)
+def isolated_caltopo_secrets(monkeypatch):
+    """Keep every test away from the operating system's credential store.
+
+    CalTopo secrets default to the real keychain (Windows Credential Manager,
+    macOS Keychain, Secret Service). A test that saves fixture credentials
+    through a default-constructed helper would overwrite the developer's real
+    CalTopo secret - the incident isolated_qsettings exists for, one store
+    over. Each test gets a fresh in-memory store instead.
+    """
+    from core.services.export import CalTopoSecretStore as secret_stores
+    session_store = secret_stores.MemorySecretStore()
+    monkeypatch.setattr(secret_stores, '_session_store', session_store)
+    monkeypatch.setattr(secret_stores, 'default_secret_store', lambda logger=None: session_store)
+    yield session_store
+
+
 # Lazy import to avoid dependency issues for streaming tests
 try:
     qdarktheme = importlib.import_module("qdarktheme")

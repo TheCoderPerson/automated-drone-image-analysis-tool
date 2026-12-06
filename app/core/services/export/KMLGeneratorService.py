@@ -1,4 +1,5 @@
 import simplekml
+from PySide6.QtCore import QCoreApplication
 from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
@@ -21,6 +22,39 @@ class KMLGeneratorService:
         self.kml = simplekml.Kml()
         self.custom_altitude_ft = custom_altitude_ft
         self.use_terrain = use_terrain
+        # Lines appended to the document description by every save: how the
+        # export was made (ADIAT version, altitude override, terrain use).
+        self._provenance_lines = []
+
+    def set_document_info(self, name=None, provenance_lines=None):
+        """Name the document and record how it was produced.
+
+        The positions in a KML depend on things the file would otherwise not
+        mention - the ADIAT build, and above all the operator's manual
+        altitude override, which is stored nowhere. Writing them into the
+        document is what lets someone else reproduce the export, or work out
+        why two exports of the same mission disagree.
+
+        Args:
+            name (str, optional): Document name shown at the top of the tree.
+            provenance_lines (list[str], optional): Lines describing how the
+                export was made (see ``ExportProvenance.lines``).
+        """
+        if name:
+            self.kml.document.name = name
+        if provenance_lines is not None:
+            self._provenance_lines = [line for line in provenance_lines if line]
+        self._apply_provenance()
+
+    def _apply_provenance(self):
+        """Put the provenance lines at the end of the document description."""
+        if not self._provenance_lines:
+            return
+        existing = self.kml.document.description or ''
+        block = "\n".join(self._provenance_lines)
+        if block in existing:
+            return
+        self.kml.document.description = f"{existing}\n\n{block}" if existing else block
 
     def add_aoi_placemark(self, name, lat, lon, description, color_rgb=None, folder=None):
         """
@@ -246,13 +280,18 @@ class KMLGeneratorService:
                 if not aoi.get('flagged', False):
                     continue
 
+                # The AOI's run-wide number, as the viewer shows it.
+                aoi_label = FormatHelper.aoi_label(aoi, aoi_idx)
+
                 # Update progress
                 current_aoi_count += 1
                 if progress_callback:
                     progress_callback(
                         current_aoi_count,
                         total_aois,
-                        f"Processing {image_name} - AOI {aoi_idx + 1}..."
+                        QCoreApplication.translate(
+                            "KMLGeneratorService", "Processing {image} - {aoi}...").format(
+                                image=image_name, aoi=aoi_label)
                     )
 
                 # Check for cancellation
@@ -302,7 +341,7 @@ class KMLGeneratorService:
                     pass
 
                 # Create placemark name
-                placemark_name = f"{image_name} - AOI {aoi_idx + 1}"
+                placemark_name = f"{image_name} - {aoi_label}"
 
                 # Get user comment if available
                 user_comment = aoi.get('user_comment', '')
@@ -315,7 +354,7 @@ class KMLGeneratorService:
                 description += (
                     f"Flagged AOI from {image_name}\n"
                     f"{gps_note}"
-                    f"AOI Index: {aoi_idx + 1}\n"
+                    f"{aoi_label}\n"
                     f"Center: ({center[0]}, {center[1]})\n"
                     f"Area: {area:.0f} pixels\n"
                     f"{color_info}"
@@ -394,7 +433,8 @@ class KMLGeneratorService:
                     progress_callback(
                         current_image_count,
                         total_images,
-                        f"Processing {image_name}..."
+                        QCoreApplication.translate(
+                            "KMLGeneratorService", "Processing {name}...").format(name=image_name)
                     )
 
                 # Build description
@@ -450,6 +490,7 @@ class KMLGeneratorService:
             f"Total coverage area: {total_area_sqkm:.3f} km² ({total_area_acres:.2f} acres)\n"
             f"Number of separate areas: {len(polygons)}"
         )
+        self._apply_provenance()
 
         # Create a polygon for each coverage area
         for idx, polygon_data in enumerate(polygons):

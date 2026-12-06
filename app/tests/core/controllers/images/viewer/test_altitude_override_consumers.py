@@ -125,7 +125,9 @@ def test_pdf_report_positions_aois_with_the_override(override, expected):
             return (38.0, -121.0)
 
     viewer = _Viewer(override)
-    service = SimpleNamespace(viewer=viewer, _image_service_cache={})
+    # No export snapshot: the report's own helper reads the viewer.
+    service = SimpleNamespace(viewer=viewer, _image_service_cache={}, provenance=None)
+    service._altitude_override = lambda: PdfGeneratorService._altitude_override(service)
     with patch('core.services.export.PdfGeneratorService.AOIService', _AOIService):
         gps = PdfGeneratorService._calculate_aoi_gps(service, viewer.images[0], viewer.images[0]['areas_of_interest'][0])
 
@@ -142,6 +144,13 @@ def _caltopo(viewer):
     controller.parent = viewer
     controller._use_terrain.return_value = True
     controller._duplicate_sightings.return_value = {}
+    # The exporter reads the override through its own helper - from the
+    # export's provenance snapshot when there is one. With none, the real
+    # helper reads the viewer, which is what these tests pin.
+    controller._provenance = None
+    controller._altitude_override = lambda: CalTopoExportController._altitude_override(controller)
+    controller._is_preparation_cancelled.return_value = False
+    controller._provenance_lines.return_value = ['Exported by ADIAT (test)']
     return controller
 
 
@@ -173,8 +182,9 @@ def test_caltopo_aoi_markers_use_the_override(override, expected):
 
     assert markers and markers[0]['lat'] == 38.0
     assert recorder.altitudes == [expected]
-    # The GSD fallback is sized with the same altitude.
-    assert image_service.get_average_gsd.call_args.kwargs['custom_altitude_ft'] == expected
+    # Markers no longer compute a GSD: the old fallback's value was never
+    # read, so there is no second altitude consumer here to pin.
+    image_service.get_average_gsd.assert_not_called()
 
 
 @pytest.mark.parametrize('override, expected', CASES)
