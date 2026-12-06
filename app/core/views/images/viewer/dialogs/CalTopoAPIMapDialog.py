@@ -28,7 +28,8 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
     # Signal emitted when map is selected
     map_selected = Signal(dict)  # Emits selected map dictionary with 'id', 'title', 'team_id'
 
-    def __init__(self, parent=None, account_data=None, credential_helper=None, api_service=None):
+    def __init__(self, parent=None, account_data=None, credential_helper=None, api_service=None,
+                 credentials=None):
         """
         Initialize the map selection dialog.
 
@@ -37,6 +38,9 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
             account_data: Account data dictionary from CalTopo API
             credential_helper: CalTopoCredentialHelper instance for updating credentials
             api_service: CalTopoAPIService instance for refreshing account data
+            credentials: The (team_id, credential_id, credential_secret) that
+                produced ``account_data``. Read back with get_credentials()
+                after the dialog closes: "Update Credentials" can replace them.
         """
         super().__init__(parent)
         self.setWindowTitle(self.tr("Select CalTopo Map"))
@@ -47,6 +51,7 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
         self.selected_map = None
         self.credential_helper = credential_helper
         self.api_service = api_service
+        self.credentials = tuple(credentials) if credentials else None
         self.logger = LoggerService()
 
         self.setup_ui()
@@ -472,13 +477,31 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
                 self.selected_map = data
                 self.on_select_clicked()
 
+    def get_credentials(self):
+        """The credentials behind the map list now on screen.
+
+        The export must publish with these. "Update Credentials" used to
+        refresh the list with the new credentials while the export went on
+        to publish with the old ones - to a map the old credentials may not
+        even be able to see.
+
+        Returns:
+            tuple or None: (team_id, credential_id, credential_secret).
+        """
+        return self.credentials
+
     def on_update_credentials_clicked(self):
-        """Handle Update Credentials button click."""
+        """Handle Update Credentials button click.
+
+        New credentials are tried against CalTopo first and saved only when
+        CalTopo accepts them. Saving first replaced working credentials with
+        a mistyped secret, and the next export failed before it could ask.
+        """
         if not self.credential_helper:
             return
 
         # Get existing credentials
-        existing_credentials = self.credential_helper.get_credentials()
+        existing_credentials = self.credentials or self.credential_helper.get_credentials()
 
         # Show credential dialog
         credential_dialog = CalTopoCredentialDialog(
@@ -496,45 +519,10 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
 
         team_id, credential_id, credential_secret = credentials
 
-        # Save new credentials
-        self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
-
-        # Refresh account data if API service is available
-        if self.api_service:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
-            try:
-                success, account_data = self.api_service.get_account_data(
-                    team_id, credential_id, credential_secret
-                )
-
-                if success and account_data:
-                    self.account_data = account_data
-                    self.populate_tree()
-                    QMessageBox.information(
-                        self,
-                        self.tr("Credentials Updated"),
-                        self.tr("Credentials have been updated and the map list has been refreshed.")
-                    )
-                else:
-                    QMessageBox.warning(
-                        self,
-                        self.tr("Update Failed"),
-                        self.tr(
-                            "Failed to refresh account data with new credentials.\n\n"
-                            "Please check your credentials and try again."
-                        )
-                    )
-            except Exception as e:
-                QMessageBox.critical(
-                    self,
-                    self.tr("Update Error"),
-                    self.tr("An error occurred while updating credentials:\n\n{error}").format(
-                        error=str(e)
-                    )
-                )
-            finally:
-                QApplication.restoreOverrideCursor()
-        else:
+        if not self.api_service:
+            # Nothing to check them with: keep them, and say the list is stale.
+            self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
+            self.credentials = tuple(credentials)
             QMessageBox.information(
                 self,
                 self.tr("Credentials Updated"),
@@ -542,6 +530,50 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
                     "Credentials have been updated. Please close and reopen this dialog to refresh the map list."
                 )
             )
+            return
+
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            success, account_data = self.api_service.get_account_data(
+                team_id, credential_id, credential_secret
+            )
+        except Exception as e:
+            self.logger.error(f"CalTopo credential update: account data request failed: {e}")
+            QMessageBox.critical(
+                self,
+                self.tr("Update Error"),
+                self.tr("An error occurred while updating credentials:\n\n{error}").format(
+                    error=str(e)
+                )
+            )
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+
+        if not (success and account_data):
+            QMessageBox.warning(
+                self,
+                self.tr("Update Failed"),
+                self.tr(
+                    "CalTopo did not accept the new credentials, so they were not saved. "
+                    "The previous credentials are still in use.\n\n"
+                    "Please check your credentials and try again."
+                )
+            )
+            return
+
+        self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
+        self.credentials = tuple(credentials)
+        self.account_data = account_data
+        # The selection belonged to the old account's list.
+        self.selected_map = None
+        self.select_button.setEnabled(False)
+        self.populate_tree()
+        QMessageBox.information(
+            self,
+            self.tr("Credentials Updated"),
+            self.tr("Credentials have been updated and the map list has been refreshed.")
+        )
 
     def on_select_clicked(self):
         """

@@ -5,6 +5,51 @@ class FormatHelper:
     """Static helpers for formatting values for display."""
 
     @staticmethod
+    def aoi_label(aoi, position=None):
+        """Name an AOI the way the viewer does, for exports and messages.
+
+        The viewer identifies an AOI by its run-wide number ("#46"), which
+        stays put however the gallery is sorted or filtered. Exports used to
+        number AOIs by position instead - position within the image in one,
+        position within a filtered list in another - so "AOI 2" in the KML,
+        the CalTopo marker, the PDF and the ZIP close-up could be four
+        different detections, and none of them matched the "#46" a duplicate
+        note referred to.
+
+        Args:
+            aoi (dict): The AOI; its ``number`` is used when it has one.
+            position (int, optional): Zero-based position within the image,
+                used only for results written before AOIs were numbered.
+
+        Returns:
+            str: ``'AOI #46'``, ``'AOI 3'`` (by position), or ``'AOI'``.
+        """
+        number = aoi.get('number') if isinstance(aoi, dict) else None
+        if isinstance(number, int) and not isinstance(number, bool):
+            return f"AOI #{number}"
+        if position is not None:
+            return f"AOI {position + 1}"
+        return "AOI"
+
+    @staticmethod
+    def aoi_file_tag(aoi, position=None):
+        """File-name form of :meth:`aoi_label`: ``'AOI46'`` or ``'AOI3'``.
+
+        Args:
+            aoi (dict): The AOI.
+            position (int, optional): Zero-based position within the image.
+
+        Returns:
+            str: A tag safe to embed in a file name.
+        """
+        number = aoi.get('number') if isinstance(aoi, dict) else None
+        if isinstance(number, int) and not isinstance(number, bool):
+            return f"AOI{number}"
+        if position is not None:
+            return f"AOI{position + 1}"
+        return "AOI"
+
+    @staticmethod
     def format_duration(seconds):
         """Return a short, human-readable string for a duration.
 

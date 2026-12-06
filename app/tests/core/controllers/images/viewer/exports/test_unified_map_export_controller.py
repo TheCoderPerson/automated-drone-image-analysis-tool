@@ -61,7 +61,7 @@ def test_thread_emits_finished_when_nothing_to_do():
         output_path="/out.kml",
     )
     received = []
-    thread.finished.connect(lambda: received.append(True))
+    thread.completed.connect(lambda: received.append(True))
     thread.run()
     assert received == [True]
     kml_service.save_kml.assert_called_once_with("/out.kml")
@@ -125,7 +125,9 @@ def test_on_export_finished_shows_toast(controller):
     controller.parent.status_controller.show_toast.assert_called_once()
 
 
-def test_on_export_cancelled_terminates_thread(controller):
+def test_on_export_cancelled_never_terminates_or_blocks_on_the_thread(controller):
+    """The worker stops at its own cancel check. terminate() could kill it
+    inside a file write or a terrain read, and wait() froze the window."""
     controller.progress_dialog = MagicMock()
     controller.progress_dialog.isVisible.return_value = True
     controller.export_thread = MagicMock()
@@ -133,9 +135,11 @@ def test_on_export_cancelled_terminates_thread(controller):
 
     controller._on_export_cancelled()
 
-    controller.export_thread.terminate.assert_called_once()
-    controller.export_thread.wait.assert_called_once()
+    controller.export_thread.terminate.assert_not_called()
+    controller.export_thread.wait.assert_not_called()
     controller.progress_dialog.reject.assert_called_once()
+    controller.parent.status_controller.show_toast.assert_called_once()
+    assert controller._kml_export_outcome == 'cancelled'
 
 
 def test_on_export_error_shows_critical(controller):
@@ -322,7 +326,7 @@ def test_pod_thread_completes_and_writes(tmp_path):
 
     completed, finished = [], []
     thread.podCompleted.connect(lambda r: completed.append(r))
-    thread.finished.connect(lambda: finished.append(True))
+    thread.completed.connect(lambda: finished.append(True))
     with patch(
         "core.services.coverage.writers.write_all_outputs"
     ) as mock_write:
@@ -445,8 +449,8 @@ def test_on_pod_error_skips_reject_when_not_visible(controller):
     MockQMB.critical.assert_called_once()
 
 
-def test_on_pod_cancelled_terminates_thread_rejects_and_toasts(controller):
-    """_on_pod_cancelled terminates+waits the running thread, rejects, and toasts."""
+def test_on_pod_cancelled_rejects_and_toasts_without_terminating(controller):
+    """_on_pod_cancelled never terminates or waits on the running thread."""
     controller.pod_thread = MagicMock()
     controller.pod_thread.isRunning.return_value = True
     controller.pod_progress_dialog = MagicMock()
@@ -454,8 +458,8 @@ def test_on_pod_cancelled_terminates_thread_rejects_and_toasts(controller):
 
     controller._on_pod_cancelled()
 
-    controller.pod_thread.terminate.assert_called_once()
-    controller.pod_thread.wait.assert_called_once()
+    controller.pod_thread.terminate.assert_not_called()
+    controller.pod_thread.wait.assert_not_called()
     controller.pod_progress_dialog.reject.assert_called_once()
     controller.parent.status_controller.show_toast.assert_called_once()
 
@@ -980,3 +984,511 @@ def test_thread_flagged_aois_share_one_pixel_less_image_service():
     assert mock_aoi_service.call_args_list
     assert all(c.kwargs.get('image_service') is mock_image_service.return_value
                for c in mock_aoi_service.call_args_list)
+
+
+# ---------------------------------------------------------------------------
+# Export review fixes: image selection, altitude, omissions, cancel, labels
+# ---------------------------------------------------------------------------
+
+MODULE = "core.controllers.images.viewer.exports.UnifiedMapExportController"
+
+
+def _flight():
+    """Two viewer images (the ones with AOIs) inside a five-frame flight."""
+    a = {"path": "a.jpg", "name": "a.jpg", "hidden": False,
+         "areas_of_interest": [{"number": 46, "flagged": True, "center": (5, 5), "area": 10}]}
+    b = {"path": "b.jpg", "name": "b.jpg", "hidden": False,
+         "areas_of_interest": [{"number": 47, "center": (5, 5), "area": 10}]}
+    extras = [{"path": f"n{i}.jpg", "name": f"n{i}.jpg", "has_aoi": False} for i in range(3)]
+    return [a, b], [a, extras[0], b, extras[1], extras[2]]
+
+
+def _thread(images, flagged, flight_images=None, kml_service=None, coverage_service=None, **flags):
+    options = dict(include_locations=False, include_images_without_flagged_aois=False,
+                   include_flagged_aois=False, include_coverage=False)
+    options.update(flags)
+    return UnifiedMapExportThread(
+        kml_service or MagicMock(), coverage_service or MagicMock(), images, flagged,
+        output_path="/out.kml", flight_images=flight_images, logger=MagicMock(), **options)
+
+
+def _run_flagged(thread, image_gps={"latitude": 1.0, "longitude": 2.0}, aoi_gps=(1.5, 2.5)):
+    with patch(f"{MODULE}.ImageService"), \
+            patch(f"{MODULE}.LocationInfo.get_gps", return_value=image_gps), \
+            patch(f"{MODULE}.AOIService") as mock_aoi_service:
+        mock_aoi_service.return_value.calculate_gps_with_custom_altitude.return_value = aoi_gps
+        mock_aoi_service.return_value.get_cached_or_representative_color.return_value = None
+        thread.run()
+    return mock_aoi_service
+
+
+def test_coverage_is_computed_from_the_whole_flight():
+    """Coverage means the ground photographed. It was drawn from the frames
+    exported as markers - with only flagged AOIs selected, the footprint of
+    the one flagged image stood in for the entire flight."""
+    images, flight = _flight()
+    coverage_service = MagicMock()
+    coverage_service.calculate_coverage_extents.return_value = {'polygons': [], 'image_count': 0}
+    thread = _thread(images, {0: {0}}, flight, coverage_service=coverage_service,
+                     include_flagged_aois=True, include_coverage=True)
+    _run_flagged(thread)
+
+    covered = coverage_service.calculate_coverage_extents.call_args[0][0]
+    assert [img["path"] for img in covered] == [img["path"] for img in flight]
+
+
+def test_coverage_does_not_depend_on_the_marker_selection():
+    images, flight = _flight()
+    for flags in ({"include_locations": True, "include_images_without_flagged_aois": False},
+                  {"include_flagged_aois": True}, {}):
+        thread = _thread(images, {0: {0}}, flight, include_coverage=True, **flags)
+        assert len(thread.images_for_coverage()) == 5, flags
+
+
+def test_coverage_leaves_out_hidden_images():
+    images, flight = _flight()
+    images[1]["hidden"] = True
+    thread = _thread(images, {}, flight, include_coverage=True)
+    assert "b.jpg" not in [img["path"] for img in thread.images_for_coverage()]
+    assert len(thread.images_for_coverage()) == 4
+
+
+def test_coverage_falls_back_to_the_viewer_images_without_a_flight_set():
+    images, _ = _flight()
+    thread = _thread(images, {}, None, include_coverage=True)
+    assert thread.images_for_coverage() == images
+
+
+def test_locations_cover_every_frame_when_unflagged_images_are_included():
+    """"Include images without flagged AOIs" means the flight, not just the
+    frames the results file lists (those are the ones with a detection)."""
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0}}, flight, kml_service=kml_service,
+                     include_locations=True, include_images_without_flagged_aois=True)
+    thread.run()
+    located = kml_service.generate_image_locations_kml.call_args[0][0]
+    assert len(located) == 5
+
+
+def test_locations_are_limited_to_flagged_images_when_asked():
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0}, 1: set()}, flight, kml_service=kml_service,
+                     include_locations=True, include_images_without_flagged_aois=False)
+    thread.run()
+    located = kml_service.generate_image_locations_kml.call_args[0][0]
+    assert [img["path"] for img in located] == ["a.jpg"]
+
+
+def test_flagged_aoi_position_uses_the_images_wingtra_agl():
+    """Wingtra frames carry no RelativeAltitude; without their per-image AGL
+    the AOI was placed with no altitude at all - at the drone's position."""
+    images, flight = _flight()
+    images[0]["wingtra_agl_ft"] = 312.5
+    thread = _thread(images, {0: {0}}, flight, include_flagged_aois=True)
+    mock_aoi_service = _run_flagged(thread)
+    args = mock_aoi_service.return_value.calculate_gps_with_custom_altitude.call_args[0]
+    assert args[2] == 312.5
+
+
+def test_operator_override_outranks_the_wingtra_agl():
+    images, flight = _flight()
+    images[0]["wingtra_agl_ft"] = 312.5
+    thread = UnifiedMapExportThread(
+        MagicMock(), MagicMock(), images, {0: {0}},
+        include_locations=False, include_images_without_flagged_aois=False,
+        include_flagged_aois=True, include_coverage=False, output_path="/out.kml",
+        custom_altitude_ft=250.0, logger=MagicMock())
+    mock_aoi_service = _run_flagged(thread)
+    args = mock_aoi_service.return_value.calculate_gps_with_custom_altitude.call_args[0]
+    assert args[2] == 250.0
+
+
+def test_placemark_is_named_by_the_aois_run_wide_number():
+    """The viewer calls it #46; so must every export."""
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0}}, flight, kml_service=kml_service, include_flagged_aois=True)
+    _run_flagged(thread)
+    name, _, _, description = kml_service.add_aoi_placemark.call_args[0][:4]
+    assert name == "a.jpg - AOI #46"
+    assert "AOI #46\n" in description
+    assert "AOI Index" not in description
+
+
+def test_unnumbered_aoi_falls_back_to_its_position():
+    images = [{"path": "a.jpg", "name": "a.jpg",
+               "areas_of_interest": [{"center": (1, 1), "area": 1}, {"center": (2, 2), "area": 1}]}]
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {1}}, None, kml_service=kml_service, include_flagged_aois=True)
+    _run_flagged(thread)
+    assert kml_service.add_aoi_placemark.call_args[0][0] == "a.jpg - AOI 2"
+
+
+def test_flagged_aois_without_image_gps_are_reported_not_dropped():
+    """These used to vanish while the export announced success."""
+    images, flight = _flight()
+    images[0]["areas_of_interest"].append({"number": 48, "center": (9, 9), "area": 4})
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0, 1}}, flight, kml_service=kml_service, include_flagged_aois=True)
+    done = []
+    thread.completed.connect(lambda: done.append(True))
+    _run_flagged(thread, image_gps=None)
+
+    kml_service.add_aoi_placemark.assert_not_called()
+    assert thread.unplaced_aois == [
+        ("a.jpg", "AOI #46", UnifiedMapExportThread.UNPLACED_NO_GPS),
+        ("a.jpg", "AOI #48", UnifiedMapExportThread.UNPLACED_NO_GPS),
+    ]
+    assert thread.placed_aois == 0
+    assert done == [True]
+    thread.logger.warning.assert_called()
+
+
+def test_unreadable_image_is_reported_with_context():
+    images, flight = _flight()
+    thread = _thread(images, {0: {0}}, flight, include_flagged_aois=True)
+    with patch(f"{MODULE}.ImageService", side_effect=OSError("truncated file")):
+        thread.run()
+    assert thread.unplaced_aois == [("a.jpg", "AOI #46", UnifiedMapExportThread.UNPLACED_ERROR)]
+    logged = thread.logger.error.call_args[0][0]
+    assert "a.jpg" in logged and "truncated file" in logged
+
+
+def test_aoi_placed_at_image_position_is_counted_as_approximate():
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0}}, flight, kml_service=kml_service, include_flagged_aois=True)
+    _run_flagged(thread, aoi_gps=None)
+    assert (thread.placed_aois, thread.approximate_aois, thread.unplaced_aois) == (0, 1, [])
+    assert "Image GPS (calculation failed)" in kml_service.add_aoi_placemark.call_args[0][3]
+
+
+def test_export_records_version_and_altitude_override_in_the_document():
+    from core.services.export.ExportProvenanceService import ExportProvenance
+    images, flight = _flight()
+    kml_service = MagicMock()
+    provenance = ExportProvenance(version="2.2.0 Test", altitude_override=250.0, use_terrain=False)
+    thread = UnifiedMapExportThread(
+        kml_service, MagicMock(), images, {0: {0}},
+        include_locations=False, include_images_without_flagged_aois=False,
+        include_flagged_aois=True, include_coverage=False, output_path="/out.kml",
+        custom_altitude_ft=250.0, provenance=provenance, logger=MagicMock())
+    _run_flagged(thread)
+
+    name, lines = kml_service.set_document_info.call_args[0]
+    assert name == "ADIAT Map Export"
+    assert "Generated by ADIAT 2.2.0 Test" in lines
+    assert any("250.0 ft" in line for line in lines)
+    assert "Terrain elevation data: not used" in lines
+    # The placemark carries the override too: it outlives its document.
+    assert "Manual AGL altitude override: 250.0 ft" in kml_service.add_aoi_placemark.call_args[0][3]
+
+
+def test_placemark_is_silent_about_an_override_that_was_not_used():
+    from core.services.export.ExportProvenanceService import ExportProvenance
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = UnifiedMapExportThread(
+        kml_service, MagicMock(), images, {0: {0}},
+        include_locations=False, include_images_without_flagged_aois=False,
+        include_flagged_aois=True, include_coverage=False, output_path="/out.kml",
+        provenance=ExportProvenance(version="2.2.0"), logger=MagicMock())
+    _run_flagged(thread)
+    assert "override" not in kml_service.add_aoi_placemark.call_args[0][3]
+
+
+def test_cancelled_export_writes_no_file_and_reports_only_cancel():
+    images, flight = _flight()
+    kml_service = MagicMock()
+    thread = _thread(images, {0: {0}}, flight, kml_service=kml_service, include_flagged_aois=True)
+    outcomes = []
+    thread.completed.connect(lambda: outcomes.append("completed"))
+    thread.canceled.connect(lambda: outcomes.append("canceled"))
+    thread.cancel()
+    _run_flagged(thread)
+    assert outcomes == ["canceled"]
+    kml_service.save_kml.assert_not_called()
+
+
+def test_success_signal_does_not_fire_again_when_the_thread_ends(qtbot):
+    """`finished = Signal()` is QThread's own signal under PySide, so the
+    success handler ran once more whenever run() returned - including after
+    a cancel, which then announced "completed successfully"."""
+    thread = _thread([], {}, None)
+    outcomes = []
+    thread.completed.connect(lambda: outcomes.append("completed"))
+    thread.canceled.connect(lambda: outcomes.append("canceled"))
+    thread.cancel()
+    with qtbot.waitSignal(thread.finished, timeout=5000):
+        thread.start()
+    thread.wait(5000)
+    qtbot.wait(50)
+    assert outcomes == ["canceled"]
+
+
+def test_pod_success_signal_does_not_fire_after_a_cancel(qtbot, tmp_path):
+    pod_service = MagicMock()
+    pod_service.calculate.return_value = _make_result(cancelled=True)
+    thread = CoveragePodExportThread(pod_service, [], str(tmp_path))
+    outcomes = []
+    thread.completed.connect(lambda: outcomes.append("completed"))
+    thread.canceled.connect(lambda: outcomes.append("canceled"))
+    with qtbot.waitSignal(thread.finished, timeout=5000):
+        thread.start()
+    thread.wait(5000)
+    qtbot.wait(50)
+    assert outcomes == ["canceled"]
+
+
+def _run_kml_export(controller, tmp_path, ending):
+    """Drive _export_to_kml with the thread and dialog replaced; *ending* is
+    the controller slot the "thread" calls while the dialog is up."""
+    out = str(tmp_path / "out.kml")
+    controller.parent.source_images = []
+    with patch(f"{MODULE}.QFileDialog") as mock_file, \
+            patch(f"{MODULE}.UnifiedMapExportThread") as mock_thread, \
+            patch(f"{MODULE}.ExportProgressDialog") as mock_dialog, \
+            patch(f"{MODULE}.QApplication"), \
+            patch(f"{MODULE}.QMessageBox"):
+        mock_file.getSaveFileName.return_value = (out, "")
+        mock_thread.return_value.total_steps.return_value = 3
+        mock_thread.return_value.unplaced_aois = []
+        mock_thread.return_value.approximate_aois = 0
+        mock_thread.return_value.include_coverage = False
+        mock_dialog.return_value.exec.side_effect = lambda: ending(controller)
+        result = controller._export_to_kml(True, False, True, False)
+    return out, result, mock_thread
+
+
+def test_cancelled_kml_export_returns_no_path(controller, tmp_path):
+    """show_export_dialog starts the POD pass when it is handed a path; a
+    cancelled export used to hand one back for a file that was never written."""
+    _, result, _ = _run_kml_export(controller, tmp_path, lambda c: c._on_export_cancelled())
+    assert result is None
+
+
+def test_failed_kml_export_returns_no_path(controller, tmp_path):
+    _, result, _ = _run_kml_export(controller, tmp_path, lambda c: c._on_export_error("boom"))
+    assert result is None
+
+
+def test_finished_kml_export_returns_its_path(controller, tmp_path):
+    out, result, _ = _run_kml_export(controller, tmp_path, lambda c: c._on_export_finished())
+    assert result == out
+
+
+def test_kml_export_hands_the_thread_the_whole_flight_and_provenance(controller, tmp_path):
+    def ending(c):
+        c._on_export_finished()
+    out = str(tmp_path / "out.kml")
+    viewer_images = controller.parent.images
+    controller.parent.source_images = [
+        viewer_images[0], {"path": "n.jpg", "name": "n.jpg", "has_aoi": False}, viewer_images[1]]
+    controller.parent.altitude_controller.get_effective_altitude.return_value = 250.0
+    controller.parent.app_version = "2.2.0 Test"
+    with patch(f"{MODULE}.QFileDialog") as mock_file, \
+            patch(f"{MODULE}.UnifiedMapExportThread") as mock_thread, \
+            patch(f"{MODULE}.ExportProgressDialog") as mock_dialog, \
+            patch(f"{MODULE}.QApplication"):
+        mock_file.getSaveFileName.return_value = (out, "")
+        mock_thread.return_value.total_steps.return_value = 3
+        mock_thread.return_value.unplaced_aois = []
+        mock_thread.return_value.approximate_aois = 0
+        mock_thread.return_value.include_coverage = False
+        mock_dialog.return_value.exec.side_effect = lambda: ending(controller)
+        controller._export_to_kml(True, True, True, True)
+
+    kwargs = mock_thread.call_args.kwargs
+    assert [img["path"] for img in kwargs["flight_images"]] == ["a.jpg", "n.jpg", "b.jpg"]
+    assert kwargs["flight_images"][0] is viewer_images[0]
+    assert kwargs["provenance"].version == "2.2.0 Test"
+    assert kwargs["provenance"].altitude_override_ft == 250.0
+    assert mock_thread.call_args[0][9] == 250.0     # custom_altitude_ft
+
+
+def test_pod_is_not_started_after_a_cancelled_kml_export(controller):
+    controller._export_to_kml = MagicMock(return_value=None)
+    controller._run_pod_export = MagicMock()
+    with patch(f"{MODULE}.MapExportDialog") as mock_dialog:
+        d = mock_dialog.return_value
+        d.exec.return_value = QDialog.Accepted
+        d.get_export_type.return_value = "kml"
+        d.should_include_locations.return_value = True
+        d.should_include_images_without_flagged_aois.return_value = False
+        d.should_include_flagged_aois.return_value = True
+        d.should_include_coverage.return_value = False
+        d.should_include_pod.return_value = True
+        d.should_show_pod_on_map.return_value = True
+        controller.show_export_dialog()
+
+    controller._run_pod_export.assert_not_called()
+    assert controller._kml_pod_target is None
+
+
+def _finished_thread(**attrs):
+    thread = MagicMock()
+    thread.unplaced_aois = attrs.get("unplaced_aois", [])
+    thread.approximate_aois = attrs.get("approximate_aois", 0)
+    thread.include_coverage = attrs.get("include_coverage", False)
+    thread.coverage_polygon_count = attrs.get("coverage_polygon_count", 1)
+    return thread
+
+
+def test_finished_export_with_omitted_aois_warns_instead_of_celebrating(controller):
+    controller.progress_dialog = MagicMock()
+    controller.export_thread = _finished_thread(unplaced_aois=[
+        ("a.jpg", "AOI #46", UnifiedMapExportThread.UNPLACED_NO_GPS),
+        ("b.jpg", "AOI #47", UnifiedMapExportThread.UNPLACED_ERROR)])
+    with patch(f"{MODULE}.QMessageBox") as mock_box:
+        controller._on_export_finished()
+
+    mock_box.warning.assert_called_once()
+    message = mock_box.warning.call_args[0][2]
+    assert "2 flagged AOI(s) are NOT on the map" in message
+    assert "a.jpg - AOI #46: image has no GPS position" in message
+    assert "b.jpg - AOI #47: image could not be read" in message
+    controller.parent.status_controller.show_toast.assert_not_called()
+    assert controller._kml_export_outcome == 'finished'
+
+
+def test_long_omission_lists_are_capped(controller):
+    controller.progress_dialog = MagicMock()
+    unplaced = [(f"img{i}.jpg", f"AOI #{i}", UnifiedMapExportThread.UNPLACED_NO_GPS) for i in range(25)]
+    controller.export_thread = _finished_thread(unplaced_aois=unplaced)
+    with patch(f"{MODULE}.QMessageBox") as mock_box:
+        controller._on_export_finished()
+    message = mock_box.warning.call_args[0][2]
+    assert "25 flagged AOI(s)" in message
+    assert "img9.jpg" in message and "img10.jpg" not in message
+    assert "15 more" in message
+
+
+def test_finished_export_without_a_coverage_polygon_says_so(controller):
+    controller.progress_dialog = MagicMock()
+    controller.export_thread = _finished_thread(include_coverage=True, coverage_polygon_count=0)
+    with patch(f"{MODULE}.QMessageBox") as mock_box:
+        controller._on_export_finished()
+    assert "No coverage area could be calculated" in mock_box.warning.call_args[0][2]
+
+
+def test_approximate_aois_get_an_amber_toast(controller):
+    controller.progress_dialog = MagicMock()
+    controller.export_thread = _finished_thread(approximate_aois=3)
+    with patch(f"{MODULE}.QMessageBox") as mock_box:
+        controller._on_export_finished()
+    mock_box.warning.assert_not_called()
+    text = controller.parent.status_controller.show_toast.call_args[0][0]
+    assert "3 AOI(s)" in text
+    assert controller.parent.status_controller.show_toast.call_args.kwargs["color"] == "#FFA726"
+
+
+def test_clean_export_still_gets_the_success_toast(controller):
+    controller.progress_dialog = MagicMock()
+    controller.export_thread = _finished_thread()
+    with patch(f"{MODULE}.QMessageBox") as mock_box:
+        controller._on_export_finished()
+    mock_box.warning.assert_not_called()
+    assert controller.parent.status_controller.show_toast.call_args.kwargs["color"] == "#00C853"
+
+
+def test_real_kml_document_carries_provenance_and_numbered_placemark(tmp_path):
+    """End to end through the real KML service: what lands in the file."""
+    from core.services.export.ExportProvenanceService import ExportProvenance
+    from core.services.export.KMLGeneratorService import KMLGeneratorService
+    images, flight = _flight()
+    out = tmp_path / "out.kml"
+    coverage_service = MagicMock()
+    coverage_service.calculate_coverage_extents.return_value = {
+        'polygons': [{'coordinates': [(1.0, 2.0), (1.0, 2.1), (1.1, 2.1)], 'area_sqm': 5000.0}],
+        'image_count': 5, 'skipped_count': 0}
+    thread = UnifiedMapExportThread(
+        KMLGeneratorService(custom_altitude_ft=250.0), coverage_service, images, {0: {0}},
+        include_locations=False, include_images_without_flagged_aois=False,
+        include_flagged_aois=True, include_coverage=True, output_path=str(out),
+        custom_altitude_ft=250.0, flight_images=flight,
+        provenance=ExportProvenance(version="2.2.0 Test", altitude_override=250.0), logger=MagicMock())
+    _run_flagged(thread)
+
+    text = out.read_text(encoding="utf-8")
+    assert "Generated by ADIAT 2.2.0 Test" in text
+    assert "Manual AGL altitude override: 250.0 ft (76.2 m)" in text
+    assert "a.jpg - AOI #46" in text
+    assert "Images contributing: 5" in text
+    assert thread.coverage_polygon_count == 1
+
+
+def test_thread_progress_text_is_translation_ready():
+    """Every status line the dialog shows goes through tr()."""
+    import inspect
+    source = inspect.getsource(UnifiedMapExportThread) + inspect.getsource(CoveragePodExportThread)
+    for text in ("Exporting image locations...", "Exporting flagged AOIs...",
+                 "Calculating coverage extent...", "Saving map file...", "Writing POD outputs..."):
+        assert f'self.tr("{text}")' in source, text
+
+
+# ---------------------------------------------------------------------------
+# The dialog's choices are remembered between exports
+# ---------------------------------------------------------------------------
+
+def test_show_export_dialog_starts_from_and_remembers_the_last_choices(controller):
+    options_service = MagicMock()
+    options_service.load_map_options.return_value = {'export_type': 'caltopo'}
+    controller._export_options_service = options_service
+    with patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.MapExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.QMessageBox"
+    ):
+        d = MockDialog.return_value
+        d.exec.return_value = QDialog.Accepted
+        d.get_options.return_value = {'export_type': 'kml'}
+        for getter in ('should_include_locations', 'should_include_flagged_aois',
+                       'should_include_coverage', 'should_include_pod'):
+            getattr(d, getter).return_value = False
+
+        controller.show_export_dialog()
+
+    d.set_options.assert_called_once_with({'export_type': 'caltopo'})
+    options_service.save_map_options.assert_called_once_with({'export_type': 'kml'})
+
+
+def test_a_cancelled_dialog_remembers_nothing(controller):
+    options_service = MagicMock()
+    options_service.load_map_options.return_value = {}
+    controller._export_options_service = options_service
+    with patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.MapExportDialog"
+    ) as MockDialog:
+        MockDialog.return_value.exec.return_value = QDialog.Rejected
+        controller.show_export_dialog()
+
+    options_service.save_map_options.assert_not_called()
+
+
+def test_the_caltopo_method_dialog_offers_sign_out(controller):
+    with patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.MapExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.CalTopoMethodDialog"
+    ) as MockMethod:
+        d = MockDialog.return_value
+        d.exec.return_value = QDialog.Accepted
+        d.get_export_type.return_value = "caltopo"
+        d.should_include_locations.return_value = True
+        d.should_include_pod.return_value = False
+        MockMethod.return_value.exec.return_value = QDialog.Rejected
+
+        controller.show_export_dialog()
+
+    MockMethod.return_value.sign_out_requested.connect.assert_called_once_with(controller.sign_out_of_caltopo)
+
+
+def test_sign_out_delegates_to_the_caltopo_controller(controller):
+    with patch(
+        "core.controllers.images.viewer.exports.UnifiedMapExportController.CalTopoExportController"
+    ) as MockCalTopo:
+        MockCalTopo.return_value.sign_out_of_caltopo.return_value = True
+        assert controller.sign_out_of_caltopo() is True
+    MockCalTopo.return_value.sign_out_of_caltopo.assert_called_once()

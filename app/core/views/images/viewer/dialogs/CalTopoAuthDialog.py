@@ -109,6 +109,19 @@ class CalTopoAuthDialog(TranslationMixin, QDialog):
     _disk_cookies = {}
 
     @classmethod
+    def clear_stored_login(cls):
+        """Delete the CalTopo login the embedded browser keeps on disk.
+
+        The profile persists CalTopo's cookies (in plain text - see
+        _read_persisted_cookies) so a login survives restarts; signing out has
+        to remove them, and the snapshot read from disk at startup.
+        """
+        profile = cls._get_shared_profile()
+        profile.cookieStore().deleteAllCookies()
+        profile.clearHttpCache()
+        cls._disk_cookies = {}
+
+    @classmethod
     def _get_shared_profile(cls):
         """Return the application-wide CalTopo browser profile, creating it once.
 

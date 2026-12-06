@@ -5,14 +5,20 @@ This controller manages the export of image files to ZIP format for
 easy distribution and archiving.
 """
 
+import copy
+import hashlib
 import os
 import shutil
 import tempfile
 import platform
+import xml.etree.ElementTree as ET
+from datetime import datetime
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QApplication, QDialog
 from PySide6.QtCore import QThread, Signal
 from core.services.export.AOIThumbnailService import AOIThumbnailService
+from core.services.export.ExportOptionsService import ExportOptionsService
+from core.services.export.ExportProvenanceService import EXPORT_INFO_FILENAME, ExportProvenance
 from core.services.export.ZipBundleService import ZipBundleService
 from core.services.LoggerService import LoggerService
 from core.services.XmlService import XmlService
@@ -22,7 +28,10 @@ from core.services.image.ImageService import (
     get_aoi_circle_thickness,
 )
 from core.services.image.ImageHighlightService import ImageHighlightService
+from helpers.FormatHelper import FormatHelper
 from helpers.MetaDataHelper import MetaDataHelper
+from helpers.PathHelper import is_absolute_any_platform, path_match_key
+from helpers.ThreadHelper import release_when_finished
 
 from core.views.images.viewer.dialogs.ZipExportDialog import ZipExportDialog
 from helpers.TranslationMixin import TranslationMixin
@@ -30,6 +39,8 @@ from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgress
 
 
 class ZipExportThread(QThread):
+    """Worker that stages a bundle in a temp folder and zips it."""
+
     success = Signal()
     errorOccurred = Signal(str)
     progressUpdated = Signal(int, int, str)
@@ -44,6 +55,11 @@ class ZipExportThread(QThread):
         self._cancel = False
 
     def cancel(self):
+        """Ask the export to stop at its next step.
+
+        The thread is never terminated: it stops between images, removes its
+        staging folder and reports ``canceled`` on its own.
+        """
         self._cancel = True
 
     def run(self):
@@ -55,7 +71,7 @@ class ZipExportThread(QThread):
             if self.export_mode == 'results_only':
                 # The XML + detection masks, plus AOI close-ups instead of the
                 # full images: the emailable transfer.
-                self.progressUpdated.emit(0, total, "Collecting results files...")
+                self.progressUpdated.emit(0, total, self.tr("Collecting results files..."))
                 self.controller._export_results_only(staging_root)
                 for img in self.images:
                     if self._cancel:
@@ -64,7 +80,8 @@ class ZipExportThread(QThread):
                     self.controller._export_aoi_thumbnails(img, staging_root)
                     current += 1
                     self.progressUpdated.emit(
-                        current, total, f"Cropping AOIs from {os.path.basename(img.get('path', ''))}")
+                        current, total,
+                        self.tr("Cropping AOIs from {name}").format(name=os.path.basename(img.get('path', ''))))
             elif self.export_mode == 'native':
                 # Native export: copy images preserving structure; update XML
                 self.controller._export_native_prepare(self.images, staging_root)
@@ -75,10 +92,12 @@ class ZipExportThread(QThread):
                     self.controller._export_native_copy_one(img, staging_root)
                     current += 1
                     self.progressUpdated.emit(
-                        current, total, f"Copying {os.path.basename(img.get('path', ''))}")
+                        current, total,
+                        self.tr("Copying {name}").format(name=os.path.basename(img.get('path', ''))))
                 self.controller._export_native_finalize(staging_root)
             else:
                 # Augmented export: render per image
+                self.controller._export_augmented_prepare(self.images)
                 for img in self.images:
                     if self._cancel:
                         self.canceled.emit()
@@ -86,10 +105,18 @@ class ZipExportThread(QThread):
                     self.controller._export_augmented_one(img, staging_root)
                     current += 1
                     self.progressUpdated.emit(
-                        current, total, f"Rendering {os.path.basename(img.get('path', ''))}")
+                        current, total,
+                        self.tr("Rendering {name}").format(name=os.path.basename(img.get('path', ''))))
+
+            # Last chance to stop: writing the archive cannot be interrupted.
+            if self._cancel:
+                self.canceled.emit()
+                return
+
+            self.controller._write_export_info(staging_root, self.export_mode, len(self.images))
 
             # Inform user we're finalizing (zipping, writing XML)
-            self.progressUpdated.emit(total, total, "Finalizing export...")
+            self.progressUpdated.emit(total, total, self.tr("Finalizing export..."))
 
             # Zip directory at the end
             zip_generator = ZipBundleService()
@@ -122,9 +149,22 @@ class ZipExportController(TranslationMixin):
         """
         self.parent = parent_widget
         self.logger = logger or LoggerService()
+        self.zip_thread = None
+        self.progress_dialog = None
+        self._export_options_service = None
         # Snapshot of the AOI circle thickness preference, taken on the GUI
         # thread in export_zip so the render thread never touches QSettings.
         self._aoi_circle_thickness = DEFAULT_AOI_CIRCLE_THICKNESS
+        # Everything else the worker needs from the viewer, captured on the
+        # GUI thread by _snapshot_export_context. Empty when the staging
+        # methods are driven directly; they then read the viewer themselves.
+        self._export_ctx = {}
+
+    def _export_options(self):
+        """Where the dialog's choices are remembered between exports."""
+        if self._export_options_service is None:
+            self._export_options_service = ExportOptionsService(logger=self.logger)
+        return self._export_options_service
 
     def export_zip(self, images):
         """
@@ -137,10 +177,12 @@ class ZipExportController(TranslationMixin):
             bool: True if export was successful, False otherwise
         """
         try:
-            # Show options dialog
+            # Show options dialog, as the operator last left it
             options_dialog = ZipExportDialog(self.parent)
+            options_dialog.set_options(self._export_options().load_zip_options())
             if options_dialog.exec() != QDialog.Accepted:
                 return False
+            self._export_options().save_zip_options(options_dialog.get_options())
 
             export_mode = options_dialog.get_export_mode()  # 'native' | 'augmented' | 'results_only'
             include_no_flagged = options_dialog.should_include_images_without_flagged_aois()
@@ -186,20 +228,26 @@ class ZipExportController(TranslationMixin):
                     visible_images = filtered_images
 
                 if not visible_images:
-                    self._show_toast(self.tr("No images to export"), 3000, color="#F44336")
+                    self._report_nothing_to_export(include_no_flagged)
                     return False
 
             # Create and show progress dialog
             total_items = len(visible_images) or 1
             self.progress_dialog = ExportProgressDialog(
                 self.parent,
-                title="Generating ZIP Export",
+                title=self.tr("Generating ZIP Export"),
                 total_items=total_items
             )
-            self.progress_dialog.set_title("Preparing ZIP export...")
+            self.progress_dialog.set_title(self.tr("Preparing ZIP export..."))
 
             self._aoi_circle_thickness = get_aoi_circle_thickness(
                 getattr(self.parent, 'settings_service', None))
+            # Viewer state is read here, on the GUI thread, never by the worker.
+            self._export_ctx = self._snapshot_export_context(export_mode)
+
+            # A previous export that is still unwinding must outlive this
+            # reassignment; dropping a running QThread aborts the process.
+            release_when_finished(self.zip_thread)
 
             # Create worker thread
             self.zip_thread = ZipExportThread(self, visible_images, export_mode, file_name)
@@ -226,125 +274,299 @@ class ZipExportController(TranslationMixin):
 
         except Exception as e:
             self.logger.error(f"Error generating Zip file: {str(e)}")
-            self._show_error(f"Failed to generate Zip file: {str(e)}")
+            self._show_error(
+                self.tr("Failed to generate Zip file: {error}").format(error=str(e)))
             return False
 
+    # ------------------------------------------------------------------
+    # Viewer snapshot (GUI thread)
+    # ------------------------------------------------------------------
+
+    def _snapshot_export_context(self, export_mode):
+        """Capture what the worker needs from the viewer, on the GUI thread.
+
+        Args:
+            export_mode (str): 'native', 'augmented' or 'results_only'.
+
+        Returns:
+            dict: Snapshot consumed by the staging methods.
+        """
+        ctx = {
+            'provenance': ExportProvenance.from_viewer(self.parent),
+            'show_aois': self._viewer_button_checked('showAOIsButton'),
+            'show_pois': self._viewer_button_checked('showPOIsButton'),
+            'identifier_color': self._identifier_color(),
+            'input_dir': self._analysis_input_dir(),
+        }
+        if export_mode == 'native':
+            # Copied now, while nothing else can touch the live tree.
+            ctx['staged_xml'] = self._stage_results_xml()
+        return ctx
+
+    def _viewer_button_checked(self, name):
+        """Whether one of the viewer's overlay toggles is on."""
+        button = getattr(self.parent, name, None)
+        try:
+            return bool(button is not None and button.isChecked())
+        except Exception:
+            return False
+
+    def _identifier_color(self):
+        """RGB the viewer draws AOI circles and highlights in."""
+        settings = getattr(self.parent, 'settings', None)
+        if isinstance(settings, dict):
+            return settings.get('identifier_color', (255, 255, 0))
+        return (255, 255, 0)
+
+    def _analysis_input_dir(self):
+        """The image folder recorded at analysis time, or ''."""
+        xml_service = getattr(self.parent, 'xml_service', None)
+        if xml_service is None:
+            return ''
+        try:
+            settings, _ = xml_service.get_settings()
+        except Exception:
+            return ''
+        input_dir = settings.get('input_dir', '') if isinstance(settings, dict) else ''
+        return input_dir if isinstance(input_dir, str) else ''
+
+    def _stage_results_xml(self):
+        """A detached copy of the results XML for the bundle to rewrite.
+
+        The bundle's XML gets its image paths made portable and its unexported
+        images removed. Doing that to the viewer's own tree - as this export
+        used to - left the open results pointing at ``../images/...``: the
+        next flag or comment saved those paths over the original file, and it
+        then opened with every image missing.
+
+        Returns:
+            tuple: (XmlService or None, dict mapping ``id(live <image>)`` to
+            the matching element of the copy).
+        """
+        xml_path = getattr(self.parent, 'xml_path', None)
+        live_tree = getattr(getattr(self.parent, 'xml_service', None), 'xml', None)
+
+        if isinstance(live_tree, (ET.ElementTree, ET.Element)):
+            # The live tree rather than the file: it is what the viewer shows,
+            # and is still there when the results folder has gone offline.
+            staged = XmlService()
+            staged.xml_path = xml_path
+            copied = copy.deepcopy(live_tree)
+            staged.xml = copied if isinstance(copied, ET.ElementTree) else ET.ElementTree(copied)
+            live_root = live_tree.getroot() if isinstance(live_tree, ET.ElementTree) else live_tree
+            live_images = live_root.find('images')
+            staged_images = staged.xml.getroot().find('images')
+            element_map = {}
+            if live_images is not None and staged_images is not None:
+                element_map = {
+                    id(live): staged_element
+                    for live, staged_element in zip(list(live_images), list(staged_images))
+                }
+            return staged, element_map
+
+        if isinstance(xml_path, str) and os.path.exists(xml_path):
+            return XmlService(xml_path), {}
+        return None, {}
+
+    # ------------------------------------------------------------------
+    # Native export (worker thread)
+    # ------------------------------------------------------------------
+
     def _export_native_prepare(self, images, staging_root):
-        """Prepare folders and load XML/settings for native export."""
+        """Prepare folders, the staged XML and the image layout for native export."""
         # Prepare folders
         images_root = os.path.join(staging_root, "images")
         os.makedirs(images_root, exist_ok=True)
 
-        # Load XML and settings
         xml_path = getattr(self.parent, 'xml_path', None)
-        xml_service = getattr(self.parent, 'xml_service', None)
-        if xml_service is None and xml_path:
-            xml_service = XmlService(xml_path)
+        xml_path = xml_path if isinstance(xml_path, str) else None
+        staged = self._export_ctx.get('staged_xml')
+        if staged is None:
+            staged = self._stage_results_xml()
+        xml_service, element_map = staged
 
-        settings = {}
-        if xml_service:
-            try:
-                settings, _ = xml_service.get_settings()
-            except Exception:
-                settings = {}
-
-        input_dir = settings.get('input_dir', '') if settings else ''
-        input_dir = input_dir if input_dir else os.path.commonpath([os.path.dirname(img['path']) for img in images])
+        input_dir = self._export_ctx.get('input_dir')
+        if input_dir is None:
+            input_dir = self._analysis_input_dir()
 
         # Store for subsequent steps
         self._native_ctx = {
             'images_root': images_root,
             'xml_path': xml_path,
             'xml_service': xml_service,
+            'element_map': element_map,
             'mask_src_dir': os.path.dirname(xml_path) if xml_path else '',
             'input_dir': input_dir,
+            'archive_paths': ZipBundleService.plan_archive_paths(
+                [img.get('path', '') for img in images], input_dir),
+            'images': list(images),
+            'copied': set(),
+            'missing_images': [],
             'staging_root': staging_root,
             'results_root': os.path.join(staging_root, "ADIAT_Results")
         }
         os.makedirs(self._native_ctx['results_root'], exist_ok=True)
 
+    def _archive_path_for(self, ctx, src_path, force_extension=None):
+        """Archive-relative location of one source image.
+
+        Planned up front for the whole export so every file lands inside the
+        bundle and no two collide; a path the plan does not know (a staging
+        method driven on its own) is planned by itself.
+        """
+        archive_paths = ctx.get('archive_paths')
+        if not archive_paths or src_path not in archive_paths:
+            planned = ZipBundleService.plan_archive_paths(
+                [src_path], ctx.get('input_dir') or '', force_extension=force_extension)
+            return planned.get(src_path, os.path.basename(src_path))
+        return archive_paths[src_path]
+
+    @staticmethod
+    def _contained_destination(root, relative_path):
+        """Join *relative_path* under *root*, refusing anything that escapes it.
+
+        Args:
+            root (str): Staging folder the file must stay inside.
+            relative_path (str): Archive-relative path using ``/`` separators.
+
+        Returns:
+            str: The destination path.
+
+        Raises:
+            ValueError: If the path would resolve outside *root*.
+        """
+        destination = os.path.join(root, *relative_path.split('/'))
+        real_root = os.path.normcase(os.path.realpath(root))
+        real_destination = os.path.normcase(os.path.realpath(destination))
+        if not real_destination.startswith(real_root + os.sep):
+            raise ValueError(
+                f"Refusing to write {relative_path!r} outside the export staging folder")
+        return destination
+
     def _export_native_copy_one(self, img, staging_root):
         ctx = getattr(self, '_native_ctx', {})
         images_root = ctx.get('images_root')
-        input_dir = ctx.get('input_dir')
 
         # Copy images preserving relative structure
         src_path = img.get('path', '')
         if not src_path or not os.path.exists(src_path):
+            if src_path:
+                ctx.setdefault('missing_images', []).append(src_path)
             return
-        try:
-            rel_path = os.path.relpath(src_path, input_dir) if input_dir else os.path.basename(src_path)
-        except ValueError:
-            rel_path = os.path.basename(src_path)
-        dst_path = os.path.join(images_root, rel_path)
+        dst_path = self._contained_destination(images_root, self._archive_path_for(ctx, src_path))
         os.makedirs(os.path.dirname(dst_path), exist_ok=True)
         shutil.copy2(src_path, dst_path)
+        ctx.setdefault('copied', set()).add(src_path)
+
+    def _match_staged_images(self, ctx, images_xml):
+        """Pair each exported image with its element in the staged XML.
+
+        Args:
+            ctx (dict): The native export context.
+            images_xml: The staged tree's ``<images>`` element.
+
+        Returns:
+            dict: ``id(staged <image>)`` -> exported image dict.
+        """
+        xml_path = ctx.get('xml_path')
+        element_map = ctx.get('element_map') or {}
+        exported = ctx.get('images') or []
+
+        matched = {}
+        unmatched = []
+        for img in exported:
+            staged_element = element_map.get(id(img.get('xml')))
+            if staged_element is not None:
+                matched[id(staged_element)] = img
+            else:
+                unmatched.append(img)
+
+        if unmatched:
+            # No shared tree to pair through (a fresh parse, or image dicts
+            # built elsewhere): pair on the file each entry names.
+            by_key = {path_match_key(img['path']): img for img in unmatched if img.get('path')}
+            for image_xml in images_xml:
+                if id(image_xml) in matched:
+                    continue
+                stored = image_xml.get('path', '')
+                if not stored:
+                    continue
+                full_path = stored
+                if xml_path and not is_absolute_any_platform(full_path):
+                    full_path = os.path.join(os.path.dirname(xml_path), full_path.replace('/', os.sep))
+                img = by_key.get(path_match_key(full_path))
+                if img is not None:
+                    matched[id(image_xml)] = img
+        return matched
 
     def _export_native_finalize(self, staging_root):
         ctx = getattr(self, '_native_ctx', {})
         xml_path = ctx.get('xml_path')
         xml_service = ctx.get('xml_service')
-        input_dir = ctx.get('input_dir')
         mask_src_dir = ctx.get('mask_src_dir')
 
         # Copy mask TIFFs under ADIAT_Results; save XML inside ADIAT_Results
         results_root = ctx.get('results_root')
         xml_dst_path = os.path.join(results_root, os.path.basename(xml_path) if xml_path else 'ADIAT_Data.xml')
+        missing_masks = []
         if xml_service and xml_service.xml is not None:
-            # Update XML image paths to be relative to XML location
             root = xml_service.xml.getroot()
             images_xml = root.find('images')
             if images_xml is not None:
-                for image_xml in images_xml:
-                    orig_path = image_xml.get('path', '')
-                    if orig_path:
-                        # Build rel path under images/
-                        full_path = orig_path
-                        # If path is relative in XML, resolve against original XML dir
-                        if xml_path and not os.path.isabs(full_path):
-                            full_path = os.path.join(os.path.dirname(xml_path), full_path)
-                        try:
-                            if input_dir:
-                                rel_from_input = os.path.relpath(full_path, input_dir)
-                            else:
-                                rel_from_input = os.path.basename(full_path)
-                        except ValueError:
-                            rel_from_input = os.path.basename(full_path)
-                        # XML sits inside ADIAT_Results, images live at ../images/
-                        rel_path = os.path.join('..', 'images', rel_from_input)
-                        image_xml.set('path', rel_path.replace('\\', '/'))
+                matched = self._match_staged_images(ctx, images_xml)
+                for image_xml in list(images_xml):
+                    img = matched.get(id(image_xml))
+                    if img is None:
+                        # Hidden, or filtered out by the flagged-AOI option:
+                        # its image is not in the bundle, so neither is its
+                        # entry. The XML used to list every image, and the
+                        # recipient opened a bundle full of missing images.
+                        images_xml.remove(image_xml)
+                        continue
+                    # XML sits inside ADIAT_Results, images live at ../images/
+                    archive_path = self._archive_path_for(ctx, img.get('path', ''))
+                    image_xml.set('path', f"../images/{archive_path}")
 
-                    mask_name = image_xml.get('mask_path', '')
-                    if mask_name and mask_src_dir:
-                        src_mask = os.path.join(mask_src_dir, mask_name)
-                        if os.path.exists(src_mask):
-                            # Preserve any relative subfolder in mask_name
-                            dst_mask = os.path.join(results_root, mask_name)
-                            os.makedirs(os.path.dirname(dst_mask), exist_ok=True)
-                            try:
-                                shutil.copy2(src_mask, dst_mask)
-                            except Exception:
-                                pass
+                missing_masks = self._stage_masks(images_xml, mask_src_dir, results_root)
 
-            # Save updated XML into staging root
+            # Save the staged copy; the viewer's own tree is never written here.
             try:
                 xml_service.save_xml_file(xml_dst_path)
-            except Exception:
-                # Fallback: write original XML if save failed
-                if xml_path and os.path.exists(xml_path):
-                    shutil.copy2(xml_path, xml_dst_path)
+            except Exception as e:
+                self.logger.error(
+                    f"Native ZIP export: could not write the bundle's results XML "
+                    f"({xml_dst_path}): {e}")
+                raise
         else:
             # No XML service available; just copy if exists
             if xml_path and os.path.exists(xml_path):
                 shutil.copy2(xml_path, xml_dst_path)
 
-    def _export_results_only(self, staging_root):
-        """Stage just the results: the XML and the detection masks it references.
+        self._write_missing_note(
+            results_root, "MISSING_MASKS.txt", missing_masks,
+            "The following mask references in the results XML could not be "
+            "found when this bundle was exported:")
+        missing_images = ctx.get('missing_images') or []
+        if missing_images:
+            self.logger.warning(
+                f"Native ZIP export: {len(missing_images)} image file(s) were not found "
+                f"and are absent from the bundle: {missing_images}")
+        self._write_missing_note(
+            results_root, "MISSING_IMAGES.txt", missing_images,
+            "The following images are listed in the results XML but could not "
+            "be found when this bundle was exported, so they are not in it:")
 
-        The small emailable transfer (KB-MB instead of the full imagery). The
-        recipient opens the XML wherever they unzip it; the source images are
-        relinked to their own copy through the missing-image recovery flow.
-        The whole run travels (hidden images and unflagged AOIs included).
+    @staticmethod
+    def _write_missing_note(results_root, file_name, entries, heading):
+        """Disclose files a bundle could not include, rather than dropping them silently."""
+        if not entries:
+            return
+        with open(os.path.join(results_root, file_name), 'w', encoding='utf-8') as fh:
+            fh.write(heading + "\n")
+            fh.write("\n".join(entries) + "\n")
+
+    def _stage_masks(self, images_xml, xml_dir, results_root):
+        """Copy the masks the staged XML references and make the references portable.
 
         Masks that live inside the results folder keep their relative layout.
         A mask relinked to somewhere OUTSIDE it (path recovery legitimately
@@ -352,24 +574,17 @@ class ZipExportController(TranslationMixin):
         ``external_masks/`` INSIDE the staging tree, and the STAGED XML's
         reference is rewritten to that portable location - naively resolving
         ``../..`` references used to write the copy outside staging and ship a
-        bundle whose masks were silently absent. The original XML on disk is
-        never modified; missing masks are disclosed in MISSING_MASKS.txt
-        rather than silently dropped.
+        bundle whose masks were silently absent.
+
+        Args:
+            images_xml: The staged tree's ``<images>`` element (or None).
+            xml_dir (str): Folder of the original results XML.
+            results_root (str): ``ADIAT_Results`` folder inside staging.
+
+        Returns:
+            list[str]: Mask references that could not be found.
         """
-        import hashlib
-
-        xml_path = getattr(self.parent, 'xml_path', None)
-        if not xml_path or not os.path.exists(xml_path):
-            raise FileNotFoundError("No results XML to export")
-        # A fresh parse: the staged tree gets its mask references rewritten,
-        # and that mutation must never touch the viewer's live XML service.
-        xml_service = XmlService(xml_path)
-
-        results_root = os.path.realpath(os.path.join(staging_root, "ADIAT_Results"))
-        os.makedirs(results_root, exist_ok=True)
-        xml_dst_path = os.path.join(results_root, os.path.basename(xml_path))
-
-        xml_dir = os.path.dirname(os.path.abspath(xml_path))
+        results_root = os.path.realpath(results_root)
         rel_by_source = {}   # realpath(source mask) -> archive-relative path
         used_rels = set()
         missing = []
@@ -398,8 +613,6 @@ class ZipExportController(TranslationMixin):
                 rel = f"external_masks/{digest}_{os.path.basename(src)}"
             return rel
 
-        root = xml_service.xml.getroot()
-        images_xml = root.find('images')
         for image_xml in (images_xml if images_xml is not None else []):
             mask_attr = image_xml.get('mask_path', '')
             if not mask_attr:
@@ -407,7 +620,7 @@ class ZipExportController(TranslationMixin):
             # Mirror XmlService.get_images: relative names resolve beside the XML.
             src = mask_attr
             if not os.path.isabs(src):
-                src = os.path.join(xml_dir, src)
+                src = os.path.join(xml_dir or '', src)
             src = os.path.normpath(src)
             if not os.path.exists(src):
                 if mask_attr not in missing:
@@ -424,6 +637,37 @@ class ZipExportController(TranslationMixin):
                 shutil.copy2(src, dst)
             if mask_attr.replace('\\', '/') != rel:
                 image_xml.set('mask_path', rel)
+        return missing
+
+    # ------------------------------------------------------------------
+    # Results-only export (worker thread)
+    # ------------------------------------------------------------------
+
+    def _export_results_only(self, staging_root):
+        """Stage just the results: the XML and the detection masks it references.
+
+        The small emailable transfer (KB-MB instead of the full imagery). The
+        recipient opens the XML wherever they unzip it; the source images are
+        relinked to their own copy through the missing-image recovery flow.
+        The whole run travels (hidden images and unflagged AOIs included).
+
+        Masks are staged by :meth:`_stage_masks`. The original XML on disk is
+        never modified; missing masks are disclosed in MISSING_MASKS.txt
+        rather than silently dropped.
+        """
+        xml_path = getattr(self.parent, 'xml_path', None)
+        if not xml_path or not os.path.exists(xml_path):
+            raise FileNotFoundError("No results XML to export")
+        # A fresh parse: the staged tree gets its mask references rewritten,
+        # and that mutation must never touch the viewer's live XML service.
+        xml_service = XmlService(xml_path)
+
+        results_root = os.path.realpath(os.path.join(staging_root, "ADIAT_Results"))
+        os.makedirs(results_root, exist_ok=True)
+        xml_dst_path = os.path.join(results_root, os.path.basename(xml_path))
+
+        xml_dir = os.path.dirname(os.path.abspath(xml_path))
+        missing = self._stage_masks(xml_service.xml.getroot().find('images'), xml_dir, results_root)
 
         try:
             xml_service.save_xml_file(xml_dst_path)
@@ -435,50 +679,52 @@ class ZipExportController(TranslationMixin):
             self.logger.warning(
                 f"Results-only export: {len(missing)} referenced mask(s) were "
                 f"not found and are absent from the bundle: {missing}")
-            with open(os.path.join(results_root, "MISSING_MASKS.txt"), 'w',
-                      encoding='utf-8') as fh:
-                fh.write("The following mask references in the results XML "
-                         "could not be found when this bundle was exported:\n")
-                fh.write("\n".join(missing) + "\n")
+        self._write_missing_note(
+            results_root, "MISSING_MASKS.txt", missing,
+            "The following mask references in the results XML "
+            "could not be found when this bundle was exported:")
+
+    # ------------------------------------------------------------------
+    # Augmented export (worker thread)
+    # ------------------------------------------------------------------
+
+    def _export_augmented_prepare(self, images):
+        """Plan where each rendered image goes before any is written."""
+        input_dir = self._export_ctx.get('input_dir')
+        if input_dir is None:
+            input_dir = self._analysis_input_dir()
+        self._augmented_ctx = {
+            'input_dir': input_dir,
+            # Rendered output is always JPEG, whatever the source was.
+            'archive_paths': ZipBundleService.plan_archive_paths(
+                [img.get('path', '') for img in images], input_dir, force_extension='.jpg'),
+        }
 
     def _export_augmented_one(self, img, staging_root):
         """Render and write a single augmented image preserving metadata."""
         images_root = os.path.join(staging_root, "images")
         os.makedirs(images_root, exist_ok=True)
 
-        # Determine input root for relative paths
-        xml_service = getattr(self.parent, 'xml_service', None)
-        input_dir = ''
-        if xml_service:
-            try:
-                settings, _ = xml_service.get_settings()
-                input_dir = settings.get('input_dir', '')
-            except Exception:
-                input_dir = ''
-        if not input_dir:
-            try:
-                input_dir = os.path.dirname(img['path'])
-            except Exception:
-                input_dir = ''
+        ctx = getattr(self, '_augmented_ctx', None)
+        if ctx is None:
+            ctx = {'input_dir': self._export_ctx.get('input_dir', self._analysis_input_dir())}
 
-        # Flags from viewer for augmentations
-        show_aois = hasattr(self.parent, 'showAOIsButton') and self.parent.showAOIsButton.isChecked()
-        show_pois = hasattr(self.parent, 'showPOIsButton') and self.parent.showPOIsButton.isChecked()
-        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', (255, 255, 0))
+        # Viewer overlay state: from the GUI-thread snapshot when there is one.
+        if 'show_aois' in self._export_ctx:
+            show_aois = self._export_ctx['show_aois']
+            show_pois = self._export_ctx['show_pois']
+            identifier_color = self._export_ctx['identifier_color']
+        else:
+            show_aois = self._viewer_button_checked('showAOIsButton')
+            show_pois = self._viewer_button_checked('showPOIsButton')
+            identifier_color = self._identifier_color()
 
         src_path = img.get('path', '')
         if not src_path or not os.path.exists(src_path):
             return
 
-        try:
-            rel_path = os.path.relpath(src_path, input_dir) if input_dir else os.path.basename(src_path)
-        except ValueError:
-            rel_path = os.path.basename(src_path)
-
-        # Force jpg extension for augmented outputs
-        rel_no_ext = os.path.splitext(rel_path)[0]
-        dst_rel = rel_no_ext + ".jpg"
-        dst_path = os.path.join(images_root, dst_rel)
+        dst_path = self._contained_destination(
+            images_root, self._archive_path_for(ctx, src_path, force_extension='.jpg'))
         os.makedirs(os.path.dirname(dst_path), exist_ok=True)
 
         # Load image and render augmentations
@@ -548,14 +794,58 @@ class ZipExportController(TranslationMixin):
                 self.logger.error(f"Could not load {src_path} for AOI close-ups: {e}")
                 return
 
-        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', (255, 255, 0))
+        identifier_color = self._export_ctx.get('identifier_color') or self._identifier_color()
         thumbnails = AOIThumbnailService(os.path.join(staging_root, "aoi_thumbnails"), logger=self.logger)
         stem = os.path.splitext(os.path.basename(src_path))[0]
         for aoi_idx, aoi in enumerate(aois):
-            number = aoi.get('number')
             thumbnails.generate_thumbnail(
-                src_path, aoi, output_name=f"{stem}_AOI{number if number is not None else aoi_idx + 1}",
+                src_path, aoi, output_name=f"{stem}_{FormatHelper.aoi_file_tag(aoi, aoi_idx)}",
                 highlight_rgb=identifier_color, image_array=img_array)
+
+    # ------------------------------------------------------------------
+    # Provenance
+    # ------------------------------------------------------------------
+
+    _MODE_DESCRIPTIONS = {
+        'native': "Native (original images, masks and results XML)",
+        'augmented': "Augmented (images rendered with the viewer's overlays)",
+        'results_only': "Results only (results XML, masks and AOI close-ups)",
+    }
+
+    def _write_export_info(self, staging_root, export_mode, image_count):
+        """Record, inside the bundle, how it was produced.
+
+        The ADIAT version and the operator's manual altitude override decide
+        where every AOI is placed, and the override is stored in no results
+        file. Without this note the recipient cannot reproduce the sender's
+        positions, or explain why theirs differ.
+
+        Args:
+            staging_root (str): Export staging directory.
+            export_mode (str): 'native', 'augmented' or 'results_only'.
+            image_count (int): Number of images handed to the export.
+        """
+        provenance = self._export_ctx.get('provenance')
+        if provenance is None:
+            provenance = ExportProvenance.from_viewer(self.parent)
+        lines = [
+            "ADIAT ZIP export",
+            provenance.version_line(),
+            f"Exported: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            f"Export type: {self._MODE_DESCRIPTIONS.get(export_mode, export_mode)}",
+            f"Images in this export: {image_count}",
+            "",
+            "Settings in effect when this export was made. AOI positions shown",
+            "in ADIAT depend on them; they are not stored in the results XML.",
+            provenance.altitude_line(),
+            provenance.terrain_line(),
+        ]
+        with open(os.path.join(staging_root, EXPORT_INFO_FILENAME), 'w', encoding='utf-8') as fh:
+            fh.write("\n".join(lines) + "\n")
+
+    # ------------------------------------------------------------------
+    # Worker signals
+    # ------------------------------------------------------------------
 
     def _on_progress_updated(self, current, total, message):
         if hasattr(self, 'progress_dialog') and self.progress_dialog:
@@ -565,7 +855,10 @@ class ZipExportController(TranslationMixin):
     def _on_zip_success(self):
         if hasattr(self, 'progress_dialog') and self.progress_dialog:
             self.progress_dialog.accept()
-        self._show_toast(self.tr("ZIP file created"), 3000, color="#00C853")
+        message = self.tr("ZIP file created")
+        if not self._show_toast(message, 3000, color="#00C853"):
+            # Never finish silently: without a toast surface, say it in a box.
+            QMessageBox.information(self.parent, self.tr("ZIP Export"), message)
 
     def _on_zip_error(self, error_message):
         if hasattr(self, 'progress_dialog') and self.progress_dialog and self.progress_dialog.isVisible():
@@ -575,16 +868,47 @@ class ZipExportController(TranslationMixin):
         )
 
     def _on_zip_cancelled(self):
-        if hasattr(self, 'zip_thread') and self.zip_thread and self.zip_thread.isRunning():
-            self.zip_thread.terminate()
-            self.zip_thread.wait()
+        # The worker stopped at a safe point and is removing its staging
+        # folder; it is neither killed nor waited on. terminate() here used to
+        # cut that cleanup short and leave the temp copies behind.
+        release_when_finished(getattr(self, 'zip_thread', None))
         if hasattr(self, 'progress_dialog') and self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()
+        self._show_toast(self.tr("ZIP export cancelled"), 3000, color="#FFA726")
+
+    def _report_nothing_to_export(self, include_no_flagged):
+        """Explain why there was nothing to bundle, and what to change."""
+        if include_no_flagged:
+            message = self.tr(
+                "There are no images available to export.\n\n"
+                "All images may be hidden or there are no images in the dataset."
+            )
+        else:
+            message = self.tr(
+                "There are no images with flagged AOIs to export.\n\n"
+                "Please flag at least one AOI, or check 'Include images without flagged AOIs' "
+                "to export all images."
+            )
+        QMessageBox.warning(self.parent, self.tr("No Images to Export"), message)
 
     def _show_toast(self, text, msec=3000, color="#00C853"):
-        """Show a toast message if the parent has this method."""
+        """Show a toast on the viewer.
+
+        The viewer's toasts belong to its status controller. This used to look
+        for a ``_show_toast`` method the viewer does not have, so every ZIP
+        message - including "ZIP file created" - was silently dropped.
+
+        Returns:
+            bool: True if a toast was shown.
+        """
+        status_controller = getattr(self.parent, 'status_controller', None)
+        if status_controller is not None and hasattr(status_controller, 'show_toast'):
+            status_controller.show_toast(text, msec, color=color)
+            return True
         if hasattr(self.parent, '_show_toast'):
             self.parent._show_toast(text, msec, color)
+            return True
+        return False
 
     def _show_error(self, text):
         """Show an error message if the parent has this method."""

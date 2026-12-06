@@ -545,6 +545,72 @@ def test_export_progress_dialog_cancel_button_marks_cancelled(app):
     assert dialog.is_cancelled() is True
 
 
+def test_export_progress_dialog_escape_requests_cancel_instead_of_closing(app, qtbot):
+    """Esc used to close the dialog without telling the worker.
+
+    The window vanished, the CalTopo upload carried on, and the caller then
+    blocked the GUI thread waiting for it. Esc is now the Cancel button.
+    """
+    from PySide6.QtCore import Qt
+
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.show()
+
+    qtbot.keyClick(dialog, Qt.Key_Escape)
+
+    assert requests == [True]
+    assert dialog.is_cancelled() is True
+    assert dialog.isVisible()                 # stays up until the worker confirms
+    assert dialog._completed_result is None
+    assert not dialog.cancel_button.isEnabled()
+
+    # Repeating it does not ask twice.
+    qtbot.keyClick(dialog, Qt.Key_Escape)
+    assert requests == [True]
+
+    dialog.reject()                           # the worker's "cancelled" closes it
+    assert not dialog.isVisible()
+
+
+def test_export_progress_dialog_window_close_requests_cancel(app, qtbot):
+    """The title-bar X behaves like Cancel while work is running."""
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.show()
+
+    assert dialog.close() is False            # the close was refused...
+    assert requests == [True]                 # ...and turned into a cancel request
+    assert dialog.isVisible()
+
+    dialog.accept()
+    assert not dialog.isVisible()
+
+
+def test_export_progress_dialog_closes_normally_once_finished(app, qtbot):
+    """After the operation reported an outcome, closing is just closing."""
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
+    dialog.accept()
+
+    assert dialog.close() is True
+    assert requests == []
+
+
+def test_export_progress_dialog_default_status_is_translation_ready(app, qtbot):
+    dialog = ExportProgressDialog(None, "Test Export", 100)
+    qtbot.addWidget(dialog)
+    with patch.object(ExportProgressDialog, "tr", side_effect=lambda text: f"<{text}>"):
+        dialog.update_progress(3, 10)
+    assert dialog.status_label.text() == "<Processing item 3 of 10...>"
+
+
 def test_gps_map_dialog_initialization(app):
     """Test GPSMapDialog initialization."""
     # GPSMapDialog requires gps_data (list) and current_image_index

@@ -100,11 +100,22 @@ def test_thread_error_on_exception():
 # ---------------------------------------------------------------------------
 
 def test_on_zip_success_shows_toast(controller):
+    """The viewer's toasts live on its status controller (#15): the success
+    message used to go to a method the viewer does not have, and vanished."""
     controller.progress_dialog = MagicMock()
-    controller.parent._show_toast = MagicMock()
     controller._on_zip_success()
     controller.progress_dialog.accept.assert_called_once()
-    controller.parent._show_toast.assert_called_once()
+    controller.parent.status_controller.show_toast.assert_called_once()
+    assert controller.parent.status_controller.show_toast.call_args.args[0] == "ZIP file created"
+
+
+def test_on_zip_success_is_never_silent_without_a_toast_surface():
+    parent = MagicMock(spec=[])  # no status_controller, no _show_toast
+    controller = ZipExportController(parent)
+    controller.progress_dialog = MagicMock()
+    with patch("core.controllers.images.viewer.exports.ZipExportController.QMessageBox") as box:
+        controller._on_zip_success()
+    box.information.assert_called_once()
 
 
 def test_on_zip_error_rejects_dialog(controller):
@@ -116,17 +127,26 @@ def test_on_zip_error_rejects_dialog(controller):
     controller._show_error.assert_called_once()
 
 
-def test_on_zip_cancelled_terminates_thread(controller):
-    controller.zip_thread = MagicMock()
-    controller.zip_thread.isRunning.return_value = True
+def test_on_zip_cancelled_neither_kills_nor_waits_on_the_thread(controller):
+    """Cancel is cooperative: the worker stops between images and removes its
+    own staging folder. terminate() cut that cleanup short; wait() froze the
+    window while it ran."""
+    thread = MagicMock()
+    thread.isRunning.return_value = True
+    controller.zip_thread = thread
     controller.progress_dialog = MagicMock()
     controller.progress_dialog.isVisible.return_value = True
 
-    controller._on_zip_cancelled()
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.release_when_finished"
+    ) as release:
+        controller._on_zip_cancelled()
 
-    controller.zip_thread.terminate.assert_called_once()
-    controller.zip_thread.wait.assert_called_once()
+    thread.terminate.assert_not_called()
+    thread.wait.assert_not_called()
+    release.assert_called_once_with(thread)
     controller.progress_dialog.reject.assert_called_once()
+    controller.parent.status_controller.show_toast.assert_called_once()
 
 
 def test_on_progress_updated_forwards(controller):
@@ -160,9 +180,8 @@ def test_export_zip_file_dialog_cancelled_returns_false(controller):
         assert controller.export_zip([]) is False
 
 
-def test_export_zip_no_visible_images_shows_toast():
+def test_export_zip_no_visible_images_tells_the_user():
     parent = _parent()
-    parent._show_toast = MagicMock()
     controller = ZipExportController(parent)
     images = [{"path": "a.jpg", "hidden": True}]  # all hidden
 
@@ -176,10 +195,13 @@ def test_export_zip_no_visible_images_shows_toast():
         MockDialog.return_value.should_include_images_without_flagged_aois.return_value = True
         MockFile.getSaveFileName.return_value = ("/out.zip", "*.zip")
 
-        result = controller.export_zip(images)
+        with patch(
+            "core.controllers.images.viewer.exports.ZipExportController.QMessageBox"
+        ) as box:
+            result = controller.export_zip(images)
 
     assert result is False
-    parent._show_toast.assert_called_once()
+    box.warning.assert_called_once()
 
 
 def test_export_zip_filters_by_flagged_when_checkbox_unchecked():
@@ -265,18 +287,24 @@ def test_export_native_copy_one_copies_existing_file():
 # _show_toast and _show_error
 # ---------------------------------------------------------------------------
 
-def test_show_toast_forwards_to_parent():
+def test_show_toast_uses_the_viewers_status_controller():
     parent = _parent()
-    parent._show_toast = MagicMock()
     controller = ZipExportController(parent)
-    controller._show_toast("hi", 1000, "#ff0000")
+    assert controller._show_toast("hi", 1000, "#ff0000") is True
+    parent.status_controller.show_toast.assert_called_once_with("hi", 1000, color="#ff0000")
+
+
+def test_show_toast_falls_back_to_a_parent_toast_method():
+    parent = MagicMock(spec=["_show_toast"])
+    controller = ZipExportController(parent)
+    assert controller._show_toast("hi", 1000, "#ff0000") is True
     parent._show_toast.assert_called_once_with("hi", 1000, "#ff0000")
 
 
-def test_show_toast_no_handler_doesnt_crash():
+def test_show_toast_no_handler_reports_that_nothing_was_shown():
     parent = MagicMock(spec=[])
     controller = ZipExportController(parent)
-    controller._show_toast("hi")  # should not raise
+    assert controller._show_toast("hi") is False  # and does not raise
 
 
 # ---------------------------------------------------------------------------
@@ -603,3 +631,288 @@ def test_augmented_export_writes_a_named_close_up_per_aoi():
         written = sorted(os.listdir(os.path.join(staging, "aoi_thumbnails")))
 
     assert written == ["DJI_0001_AOI2.jpg", "DJI_0001_AOI42.jpg"]
+
+
+# ---------------------------------------------------------------------------
+# Native / augmented bundles: end to end through the worker
+# ---------------------------------------------------------------------------
+
+def _native_dataset(tmp_path, input_dir_in_xml=None, image_dir=None):
+    """A real results folder and three source images; returns (parent, images).
+
+    Args:
+        tmp_path: pytest temp dir.
+        input_dir_in_xml: The input folder the XML records (defaults to where
+            the images are).
+        image_dir: Where the images actually are (defaults to ``flight/``).
+    """
+    import zipfile  # noqa: F401  (imported for the callers' convenience)
+    from core.services.XmlService import XmlService
+
+    image_dir = image_dir or (tmp_path / "flight")
+    image_dir.mkdir(parents=True, exist_ok=True)
+    results_dir = tmp_path / "out" / "ADIAT_Results"
+    results_dir.mkdir(parents=True)
+
+    names = ["DJI_0001.JPG", "DJI_0002.JPG", "DJI_0003.JPG"]
+    blocks = []
+    for name in names:
+        (image_dir / name).write_bytes(b"jpeg-" + name.encode())
+        (results_dir / f"{name}_mask.tif").write_text("mask-" + name)
+        blocks.append(
+            f'<image path="{image_dir / name}" mask_path="{name}_mask.tif" hidden="False">'
+            f'<areas_of_interest center="(10, 10)" radius="5" area="20" number="{len(blocks) + 1}"/>'
+            f'</image>')
+    recorded_input = input_dir_in_xml if input_dir_in_xml is not None else str(image_dir)
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(
+        f'<data><settings input_dir="{recorded_input}" output_dir="{tmp_path / "out"}" '
+        f'algorithm="X"><options/></settings><images>{"".join(blocks)}</images></data>')
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = XmlService(str(xml_path))
+    parent.app_version = "9.9.9 Test"
+    parent.altitude_controller.get_effective_altitude.return_value = 250.0
+    parent.use_terrain_elevation = True
+    return parent, parent.xml_service.get_images()
+
+
+def _run_bundle(parent, images, export_mode, out_zip):
+    """Run the real export worker synchronously; returns (outcome, archive names)."""
+    import zipfile
+
+    controller = ZipExportController(parent)
+    controller._export_ctx = controller._snapshot_export_context(export_mode)
+    thread = ZipExportThread(controller, images, export_mode, str(out_zip))
+    outcome = []
+    thread.success.connect(lambda: outcome.append("success"))
+    thread.errorOccurred.connect(lambda message: outcome.append(f"error: {message}"))
+    thread.canceled.connect(lambda: outcome.append("canceled"))
+    thread.run()
+    names = []
+    if os.path.exists(out_zip):
+        with zipfile.ZipFile(out_zip) as archive:
+            names = sorted(archive.namelist())
+    return outcome, names
+
+
+def _bundle_xml_paths(out_zip, tmp_path):
+    """The image paths the bundle's XML records, after unpacking it."""
+    import zipfile
+    from core.services.XmlService import XmlService
+
+    unpacked = tmp_path / "unpacked"
+    with zipfile.ZipFile(out_zip) as archive:
+        archive.extractall(unpacked)
+    service = XmlService(str(unpacked / "ADIAT_Results" / "ADIAT_Data.xml"))
+    return [image_xml.get('path') for image_xml in service.xml.getroot().find('images')], unpacked
+
+
+def test_native_export_leaves_the_viewers_live_xml_untouched(tmp_path):
+    """#1: the bundle's XML is a copy. Rewriting the live tree made the next
+    save write ../images/... paths over the original results file."""
+    parent, images = _native_dataset(tmp_path)
+    live_before = [image['xml'].get('path') for image in images]
+
+    outcome, names = _run_bundle(parent, images, "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    assert [image['xml'].get('path') for image in images] == live_before
+    assert all(os.path.isabs(path) for path in live_before)
+    # ... while the bundle's own copy is portable.
+    bundled, _ = _bundle_xml_paths(tmp_path / "bundle.zip", tmp_path)
+    assert bundled == ["../images/DJI_0001.JPG", "../images/DJI_0002.JPG", "../images/DJI_0003.JPG"]
+    # A save after the export writes the original paths, not the bundle's.
+    parent.xml_service.save_xml_file(parent.xml_path)
+    assert "../images/" not in open(parent.xml_path, encoding="utf-8").read()
+
+
+def test_native_export_keeps_relinked_images_inside_the_bundle(tmp_path):
+    """#2: images relinked away from the recorded input folder used to be
+    copied outside the staging tree, shipping an XML-only bundle."""
+    relinked = tmp_path / "archive" / "2026" / "flight"
+    parent, images = _native_dataset(
+        tmp_path, input_dir_in_xml=str(tmp_path / "original" / "gone"), image_dir=relinked)
+
+    outcome, names = _run_bundle(parent, images, "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    assert [name for name in names if name.startswith("images/")] == [
+        "images/DJI_0001.JPG", "images/DJI_0002.JPG", "images/DJI_0003.JPG"]
+    assert not any(".." in name for name in names)
+    # The recipient's viewer resolves every image the XML lists.
+    bundled, unpacked = _bundle_xml_paths(tmp_path / "bundle.zip", tmp_path)
+    for path in bundled:
+        assert os.path.exists(os.path.normpath(os.path.join(unpacked, "ADIAT_Results", path)))
+
+
+def test_native_export_xml_lists_exactly_the_bundled_images(tmp_path):
+    """#3: with the flagged-AOI filter on, the XML used to list every image
+    while only the flagged ones were copied."""
+    parent, images = _native_dataset(tmp_path)
+
+    outcome, names = _run_bundle(parent, [images[1]], "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    assert [name for name in names if name.startswith("images/")] == ["images/DJI_0002.JPG"]
+    bundled, _ = _bundle_xml_paths(tmp_path / "bundle.zip", tmp_path)
+    assert bundled == ["../images/DJI_0002.JPG"]
+    # Only that image's mask travels, and the live results still list all three.
+    assert [name for name in names if name.endswith("_mask.tif")] == [
+        "ADIAT_Results/DJI_0002.JPG_mask.tif"]
+    assert len(parent.xml_service.xml.getroot().find('images')) == 3
+
+
+def test_native_export_discloses_images_missing_on_disk(tmp_path):
+    parent, images = _native_dataset(tmp_path)
+    os.remove(images[2]['path'])
+
+    outcome, names = _run_bundle(parent, images, "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    assert "ADIAT_Results/MISSING_IMAGES.txt" in names
+    assert "images/DJI_0003.JPG" not in names
+
+
+def test_bundle_records_the_adiat_version_and_altitude_override(tmp_path):
+    """#4: the manual altitude override is stored in no results file, so the
+    bundle states it (and the version) for whoever has to reproduce positions."""
+    import zipfile
+
+    parent, images = _native_dataset(tmp_path)
+
+    for mode in ("native", "results_only"):
+        out_zip = tmp_path / f"{mode}.zip"
+        outcome, names = _run_bundle(parent, images, mode, out_zip)
+        assert outcome == ["success"]
+        assert "ADIAT_Export_Info.txt" in names
+        with zipfile.ZipFile(out_zip) as archive:
+            info = archive.read("ADIAT_Export_Info.txt").decode("utf-8")
+        assert "Generated by ADIAT 9.9.9 Test" in info
+        assert "Manual AGL altitude override: 250.0 ft (76.2 m)" in info
+        assert "Terrain elevation data: used" in info
+
+
+def test_bundle_states_when_no_altitude_override_was_set(tmp_path):
+    import zipfile
+
+    parent, images = _native_dataset(tmp_path)
+    parent.altitude_controller.get_effective_altitude.return_value = None
+    del parent.custom_agl_altitude_ft
+
+    outcome, _ = _run_bundle(parent, images, "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    with zipfile.ZipFile(tmp_path / "bundle.zip") as archive:
+        info = archive.read("ADIAT_Export_Info.txt").decode("utf-8")
+    assert "Manual AGL altitude override: none" in info
+
+
+def test_cancelled_bundle_writes_no_archive_and_removes_its_staging(tmp_path):
+    parent, images = _native_dataset(tmp_path)
+    controller = ZipExportController(parent)
+    controller._export_ctx = controller._snapshot_export_context("native")
+    out_zip = tmp_path / "bundle.zip"
+    thread = ZipExportThread(controller, images, "native", str(out_zip))
+    outcome = []
+    thread.canceled.connect(lambda: outcome.append("canceled"))
+    thread.success.connect(lambda: outcome.append("success"))
+
+    original_copy = controller._export_native_copy_one
+
+    def copy_then_cancel(img, staging_root):
+        original_copy(img, staging_root)
+        thread.cancel()                      # arrives while the export is running
+    controller._export_native_copy_one = copy_then_cancel
+
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.tempfile.mkdtemp",
+        return_value=str(tmp_path / "staging")
+    ):
+        os.makedirs(tmp_path / "staging")
+        thread.run()
+
+    assert outcome == ["canceled"]
+    assert not out_zip.exists()
+    assert not (tmp_path / "staging").exists()
+
+
+def test_augmented_export_keeps_relinked_images_inside_the_bundle(tmp_path):
+    """#2 for the augmented mode: same relative-path escape, same fix."""
+    import cv2
+    import numpy as np
+
+    relinked = tmp_path / "elsewhere"
+    relinked.mkdir()
+    for name in ("a.tif", "a.tiff"):         # both render to a.jpg
+        cv2.imwrite(str(relinked / name), np.zeros((40, 40, 3), dtype=np.uint8))
+    parent = _parent()
+    controller = ZipExportController(parent)
+    controller._export_ctx = {'input_dir': str(tmp_path / "recorded" / "gone"),
+                              'show_aois': False, 'show_pois': False,
+                              'identifier_color': (255, 0, 0)}
+    images = [{"path": str(relinked / "a.tif"), "areas_of_interest": []},
+              {"path": str(relinked / "a.tiff"), "areas_of_interest": []}]
+    staging = tmp_path / "staging"
+
+    controller._export_augmented_prepare(images)
+    with patch("core.controllers.images.viewer.exports.ZipExportController.MetaDataHelper"):
+        for image in images:
+            controller._export_augmented_one(image, str(staging))
+
+    written = sorted(os.listdir(staging / "images"))
+    assert len(written) == 2                 # neither overwrote the other
+    assert "a.jpg" in written
+    assert sorted(os.listdir(tmp_path)) == ["elsewhere", "staging"]   # nothing escaped
+
+
+def test_progress_text_is_translation_ready():
+    """Worker progress goes through tr(); it used to be hard-coded English."""
+    controller = MagicMock()
+    thread = ZipExportThread(controller, [{"path": "a.jpg"}], "native", "/out.zip")
+    messages = []
+    thread.progressUpdated.connect(lambda current, total, message: messages.append(message))
+
+    with patch.object(ZipExportThread, "tr", side_effect=lambda text: f"<{text}>"), \
+            patch("core.controllers.images.viewer.exports.ZipExportController.ZipBundleService"):
+        thread.run()
+
+    assert messages == ["<Copying {name}>".format(name="a.jpg"), "<Finalizing export...>"]
+
+
+# ---------------------------------------------------------------------------
+# The dialog's choices are remembered between exports
+# ---------------------------------------------------------------------------
+
+def test_export_zip_starts_from_and_remembers_the_last_choices(controller):
+    options_service = MagicMock()
+    options_service.load_zip_options.return_value = {'export_mode': 'augmented'}
+    controller._export_options_service = options_service
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.QFileDialog"
+    ) as MockFile:
+        dialog = MockDialog.return_value
+        dialog.exec.return_value = QDialog.Accepted
+        dialog.get_export_mode.return_value = "native"
+        dialog.get_options.return_value = {'export_mode': 'native'}
+        MockFile.getSaveFileName.return_value = ("", "")
+        controller.export_zip([])
+
+    dialog.set_options.assert_called_once_with({'export_mode': 'augmented'})
+    options_service.save_zip_options.assert_called_once_with({'export_mode': 'native'})
+
+
+def test_export_zip_cancelled_dialog_remembers_nothing(controller):
+    options_service = MagicMock()
+    options_service.load_zip_options.return_value = {}
+    controller._export_options_service = options_service
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog:
+        MockDialog.return_value.exec.return_value = QDialog.Rejected
+        controller.export_zip([])
+
+    options_service.save_zip_options.assert_not_called()

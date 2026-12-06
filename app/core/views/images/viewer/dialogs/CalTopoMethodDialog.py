@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QRadioButton, QButtonGroup, QGroupBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from helpers.TranslationMixin import TranslationMixin
 from PySide6.QtGui import QFont
 
@@ -21,7 +21,12 @@ class CalTopoMethodDialog(TranslationMixin, QDialog):
     Provides options to choose between:
     - Browser-based authentication (traditional login)
     - API-based authentication (recommended for Teams accounts)
+
+    Also the one place to sign out: the controller showing the dialog
+    connects ``sign_out_requested``.
     """
+
+    sign_out_requested = Signal()
 
     def __init__(self, parent=None):
         """
@@ -104,6 +109,15 @@ class CalTopoMethodDialog(TranslationMixin, QDialog):
 
         # Buttons
         button_layout = QHBoxLayout()
+
+        self.sign_out_button = QPushButton(self.tr("Sign Out of CalTopo..."))
+        self.sign_out_button.setToolTip(self.tr(
+            "Remove the CalTopo API credentials and browser login saved on this computer."
+        ))
+        self.sign_out_button.setAutoDefault(False)
+        self.sign_out_button.clicked.connect(self.sign_out_requested)
+        button_layout.addWidget(self.sign_out_button)
+
         button_layout.addStretch()
 
         self.continue_button = QPushButton(self.tr("Continue"))

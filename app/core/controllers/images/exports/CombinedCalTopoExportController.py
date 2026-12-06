@@ -16,6 +16,10 @@ from core.services.export.CombinedDetectionsService import CombinedDetectionsSer
 class CombinedCalTopoExportController(CalTopoExportController):
     """CalTopo export of the detections from several scanned runs."""
 
+    # Every visible string is the base class's; without this tr() looked them
+    # up under this class's name and found no translation.
+    _translation_context = "CalTopoExportController"
+
     def __init__(self, parent_widget, runs, use_terrain_elevation=True, logger=None):
         """
         Args:

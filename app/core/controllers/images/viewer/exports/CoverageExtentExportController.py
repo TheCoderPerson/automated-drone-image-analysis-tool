@@ -9,6 +9,8 @@ from PySide6.QtCore import QThread, Signal
 from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgressDialog
 
 from core.services.LoggerService import LoggerService
+from core.services.export.ExportProvenanceService import ExportProvenance
+from helpers.ThreadHelper import release_when_finished
 from helpers.TranslationMixin import TranslationMixin
 from core.services.image.CoverageExtentService import CoverageExtentService
 from core.services.export.KMLGeneratorService import KMLGeneratorService
@@ -45,47 +47,47 @@ class CoverageExtentGenerationThread(QThread):
         Calculates coverage extents, generates KML, and emits appropriate signals.
         """
         try:
-            if not self._is_canceled:
-                # Define progress callback
-                def progress_callback(current, total, message):
-                    if not self._is_canceled:
-                        self.progressUpdated.emit(current, total, message)
+            if self._is_canceled:
+                self.canceled.emit()
+                return
 
-                # Define cancel check
-                def cancel_check():
-                    return self._is_canceled
-
-                # Calculate coverage extents
-                coverage_data = self.coverage_service.calculate_coverage_extents(
-                    self.images,
-                    progress_callback=progress_callback,
-                    cancel_check=cancel_check
-                )
-
-                # Check if cancelled
-                if coverage_data.get('cancelled', False):
-                    self.canceled.emit()
-                    return
-
-                # Check if we got valid data
-                if coverage_data['image_count'] == 0:
-                    # Still emit finished with the data so controller can show appropriate message
-                    self.finished.emit(coverage_data)
-                    return
-
-                # Generate KML file
+            # Define progress callback
+            def progress_callback(current, total, message):
                 if not self._is_canceled:
-                    self.progressUpdated.emit(
-                        len(self.images),
-                        len(self.images),
-                        "Generating KML file..."
-                    )
-                    self.kml_service.generate_coverage_extent_kml(coverage_data, self.output_path)
+                    self.progressUpdated.emit(current, total, message)
 
-                if not self._is_canceled:
-                    self.finished.emit(coverage_data)
-                else:
-                    self.canceled.emit()
+            # Define cancel check
+            def cancel_check():
+                return self._is_canceled
+
+            # Calculate coverage extents
+            coverage_data = self.coverage_service.calculate_coverage_extents(
+                self.images,
+                progress_callback=progress_callback,
+                cancel_check=cancel_check
+            )
+
+            # Nothing has been written yet, so a cancel here leaves no file.
+            if coverage_data.get('cancelled', False) or self._is_canceled:
+                self.canceled.emit()
+                return
+
+            # Check if we got valid data
+            if coverage_data['image_count'] == 0:
+                # Still emit finished with the data so controller can show appropriate message
+                self.finished.emit(coverage_data)
+                return
+
+            # Generate KML file. Past this point the export runs to the end:
+            # a cancel that arrives while the file is being written is too
+            # late to honour without leaving half a document behind.
+            self.progressUpdated.emit(
+                len(self.images),
+                len(self.images),
+                self.tr("Generating KML file...")
+            )
+            self.kml_service.generate_coverage_extent_kml(coverage_data, self.output_path)
+            self.finished.emit(coverage_data)
 
         except Exception as e:
             self.errorOccurred.emit(str(e))
@@ -94,7 +96,8 @@ class CoverageExtentGenerationThread(QThread):
         """
         Cancel the coverage extent generation process.
 
-        Sets the cancellation flag and emits the canceled signal.
+        Only sets the flag; run() stops at its next check and emits
+        ``canceled`` itself.
         """
         self._is_canceled = True
 
@@ -172,8 +175,13 @@ class CoverageExtentExportController(TranslationMixin):
 
             coverage_service = CoverageExtentService(custom_altitude_ft=custom_alt, logger=self.logger, use_terrain=use_terrain)
             kml_service = KMLGeneratorService(custom_altitude_ft=custom_alt)
+            # The polygon depends on the altitude every footprint was sized
+            # with; the document says which ADIAT build and which override
+            # (if any) produced it, so the result can be reproduced.
+            kml_service.set_document_info(provenance_lines=ExportProvenance.from_viewer(self.parent).lines())
 
             # Create and configure thread
+            release_when_finished(self.coverage_thread)
             self.coverage_thread = CoverageExtentGenerationThread(
                 coverage_service,
                 kml_service,
@@ -199,9 +207,8 @@ class CoverageExtentExportController(TranslationMixin):
             self.progress_dialog.show()
             QApplication.processEvents()
 
-            # Block until finished
-            if self.progress_dialog.exec() == QDialog.Rejected:
-                self.coverage_thread.cancel()
+            # Block until the thread reports how it ended.
+            self.progress_dialog.exec()
 
         except Exception as e:
             self.logger.error(f"Error generating coverage extent KML: {str(e)}")
@@ -237,9 +244,9 @@ class CoverageExtentExportController(TranslationMixin):
 
     def _on_generation_cancelled(self):
         """Handle cancellation of coverage extent generation."""
-        if self.coverage_thread and self.coverage_thread.isRunning():
-            self.coverage_thread.terminate()
-            self.coverage_thread.wait()
+        # The worker stopped at a cancel check, before writing anything, and
+        # is returning from run(); it is never terminated.
+        release_when_finished(self.coverage_thread)
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()
         self.parent.status_controller.show_toast(

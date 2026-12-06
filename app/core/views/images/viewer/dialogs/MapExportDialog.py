@@ -86,7 +86,8 @@ class MapExportDialog(TranslationMixin, QDialog):
         self.include_coverage.setToolTip(self.tr("Include polygon(s) showing the geographic coverage extent"))
 
         self.include_images_without_flagged_aois = QCheckBox(self.tr("Include images without flagged AOIs"))
-        self.include_images_without_flagged_aois.setChecked(True)  # Default: on
+        # Default: off, as in the PDF and ZIP exports
+        self.include_images_without_flagged_aois.setChecked(False)
         self.include_images_without_flagged_aois.setToolTip(self.tr("If unchecked, only export locations for images that have flagged AOIs"))
         self.include_images_without_flagged_aois.setEnabled(True)  # Enabled when locations are checked
 
@@ -263,6 +264,60 @@ class MapExportDialog(TranslationMixin, QDialog):
             bool: True if POD is enabled and the show-on-map option is set
         """
         return self.include_pod.isChecked() and self.show_pod_on_map.isChecked()
+
+    def get_options(self):
+        """Every choice in the dialog, for the controller to remember.
+
+        Raw widget states, including options disabled by another choice, so
+        the dialog reopens exactly as it was left.
+
+        Returns:
+            dict: Stable keys (see ExportOptionsService.MAP_EXPORT_DEFAULTS).
+        """
+        return {
+            'export_type': self.get_export_type(),
+            'include_locations': self.include_locations.isChecked(),
+            'include_flagged_aois': self.include_flagged_aois.isChecked(),
+            'include_coverage': self.include_coverage.isChecked(),
+            'include_images_without_flagged_aois': self.include_images_without_flagged_aois.isChecked(),
+            'include_pod': self.include_pod.isChecked(),
+            'show_pod_on_map': self.show_pod_on_map.isChecked(),
+            'include_images': self.include_images.isChecked(),
+            'aoi_photo_mode': self.get_aoi_photo_mode(),
+        }
+
+    def set_options(self, options):
+        """Start the dialog from remembered choices.
+
+        Args:
+            options (dict): As returned by :meth:`get_options`; missing keys
+                keep the dialog's defaults.
+        """
+        if not isinstance(options, dict):
+            return
+        if options.get('export_type') == 'caltopo':
+            self.caltopo_radio.setChecked(True)
+        elif options.get('export_type') == 'kml':
+            self.kml_radio.setChecked(True)
+        checkboxes = {
+            'include_locations': self.include_locations,
+            'include_flagged_aois': self.include_flagged_aois,
+            'include_coverage': self.include_coverage,
+            'include_images_without_flagged_aois': self.include_images_without_flagged_aois,
+            'include_pod': self.include_pod,
+            'show_pod_on_map': self.show_pod_on_map,
+            'include_images': self.include_images,
+        }
+        for key, checkbox in checkboxes.items():
+            if isinstance(options.get(key), bool):
+                checkbox.setChecked(options[key])
+        index = self.aoi_photo_mode.findData(options.get('aoi_photo_mode'))
+        if index >= 0:
+            self.aoi_photo_mode.setCurrentIndex(index)
+        # Dependent enable states follow the restored choices
+        self.show_pod_on_map.setEnabled(self.include_pod.isChecked())
+        self._on_export_type_changed()
+        self._on_locations_changed()
 
     def _on_export_type_changed(self):
         """Handle export type radio button changes."""

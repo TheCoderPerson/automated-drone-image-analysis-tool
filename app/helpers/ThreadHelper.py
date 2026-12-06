@@ -1,6 +1,6 @@
 """Teardown for a QThread that outlived its wait()."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QThread, Qt, SIGNAL
 
 # Threads whose wait() timed out, with the objects they are still using,
 # held until they finish. Keyed by id(thread); see retire_running_thread.
@@ -32,6 +32,34 @@ def retire_running_thread(thread, *companions) -> None:
         if _retired.pop(key, None) is not None:
             thread.deleteLater()
 
-    thread.finished.connect(_release, Qt.QueuedConnection)
+    # By signature, not ``thread.finished``: several worker classes declare
+    # their own ``finished = Signal(...)`` for "the work succeeded", which
+    # shadows QThread's. That one never fires on a cancel or an error, and
+    # fires *before* run() returns on success - releasing on it would either
+    # leak the thread or delete it while it is still running.
+    QObject.connect(thread, SIGNAL("finished()"), _release, Qt.QueuedConnection)
     if thread.isFinished():  # it finished between the timed-out wait and the connect
         _release()
+
+
+def release_when_finished(thread, *companions) -> None:
+    """Let go of a worker thread without blocking on it or killing it.
+
+    For a thread that has been told to stop (or has reported its outcome) but
+    may still be unwinding - closing files, removing a staging directory.
+    ``QThread.terminate()`` would cut that short and can leave locks held;
+    ``wait()`` would freeze the window for as long as it takes. A thread that
+    is still running is parked with :func:`retire_running_thread` instead.
+
+    Args:
+        thread: The QThread to release, or None.
+        companions: Objects the thread is still using.
+    """
+    if not isinstance(thread, QThread):  # None, or a stand-in with nothing to park
+        return
+    try:
+        running = thread.isRunning()
+    except RuntimeError:  # underlying C++ object already deleted
+        return
+    if running:
+        retire_running_thread(thread, *companions)

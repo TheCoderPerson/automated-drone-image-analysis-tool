@@ -128,6 +128,45 @@ class ExportProgressDialog(TranslationMixin, QDialog):
             return self._completed_result
         return super().exec()
 
+    def keyPressEvent(self, event):
+        """Treat Esc as Cancel rather than as "close the window".
+
+        QDialog's default Esc handling rejects the dialog without telling
+        anyone: the window vanished while the worker carried on (an upload
+        kept publishing to CalTopo after the user thought it was stopped) and
+        the caller then blocked the GUI thread waiting for it.
+
+        Args:
+            event: The key event.
+        """
+        if event.key() == Qt.Key_Escape:
+            event.accept()
+            self.request_cancel()
+            return
+        super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        """Treat the window's close button as Cancel while work is running.
+
+        accept()/reject() hide the dialog without a close event, so this only
+        sees the title-bar X (or an explicit close()). Until the operation has
+        reported an outcome the dialog stays up, showing that cancellation is
+        in progress, and closes when the worker confirms it has stopped.
+
+        Args:
+            event: The close event.
+        """
+        if self._completed_result is None:
+            event.ignore()
+            self.request_cancel()
+            return
+        super().closeEvent(event)
+
+    def request_cancel(self):
+        """Ask the running operation to stop; safe to call more than once."""
+        if not self.cancelled:
+            self.on_cancel_clicked()
+
     def on_cancel_clicked(self):
         """Handle cancel button click."""
         self.cancelled = True
@@ -151,7 +190,8 @@ class ExportProgressDialog(TranslationMixin, QDialog):
         if status_message:
             self.status_label.setText(status_message)
         else:
-            self.status_label.setText(f"Processing item {current} of {total}...")
+            self.status_label.setText(
+                self.tr("Processing item {current} of {total}...").format(current=current, total=total))
 
     def set_status(self, message):
         """

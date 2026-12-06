@@ -23,7 +23,7 @@ import os
 from datetime import datetime
 from io import BytesIO
 
-from PySide6.QtCore import QBuffer
+from PySide6.QtCore import QBuffer, QCoreApplication
 from PySide6.QtGui import QPixmap
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -31,10 +31,11 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, PageBreak, Paragraph, Spacer, Table, TableStyle
 
 from core.services import AOIDuplicateService
-from core.services.export.PdfGeneratorService import PdfGeneratorService, PDFDocTemplate
+from core.services.export.ExportProvenanceService import ExportProvenance, app_version
+from core.services.export.PdfGeneratorService import (
+    PdfGeneratorService, PDFDocTemplate, REPORT_WITHOUT_AOIS, markup)
 from core.services.export.ReviewMergeService import ReviewMergeService
 from core.services.image.WingtraDataService import attach_geotags
-from helpers.ColorUtils import ColorUtils
 from helpers.PathHelper import cross_platform_basename
 
 
@@ -261,6 +262,32 @@ class CombinedPdfReportService(PdfGeneratorService):
         self.distance_unit = distance_unit
         self.use_terrain_elevation = use_terrain_elevation
         self.recovery_session = recovery_session
+        # No operator override: it is a viewer-session setting, and these
+        # runs were reviewed elsewhere (see RunReportContext).
+        self.provenance = ExportProvenance(
+            version=app_version(None), altitude_override=None,
+            use_terrain=use_terrain_elevation)
+
+    @staticmethod
+    def _limit_to_reported_aois(ctx):
+        """Give an image included only for the scope flag one page, not one per AOI.
+
+        The shared run contexts keep every AOI of such an image (the combined
+        map exports place them all); a report page per unflagged detection
+        buried the reviewed ones, so the report shows the image instead.
+
+        Args:
+            ctx (RunReportContext): A freshly loaded context; its image dicts
+                are copies and safe to change.
+        """
+        total = 0
+        for img in ctx.images:
+            aois = img.get('areas_of_interest', [])
+            if not any(aoi.get('flagged', False) or aoi.get('user_comment') for aoi in aois):
+                img['areas_of_interest'] = []
+                img[REPORT_WITHOUT_AOIS] = True
+            total += len(img['areas_of_interest'])
+        ctx.total_aoi_count = total
 
     def _path_resolver(self):
         """callable(stored_path) -> located path, from the scan session."""
@@ -298,12 +325,15 @@ class CombinedPdfReportService(PdfGeneratorService):
                 os.makedirs(output_dir)
 
             if progress_callback:
-                progress_callback(0, 100, "Reading results files...")
+                progress_callback(0, 100, QCoreApplication.translate(
+                    "CombinedPdfReportService", "Reading results files..."))
             contexts = self.load_contexts(xml_paths)
             usable = [ctx for ctx in contexts if ctx.images]
             if not usable:
                 raise ValueError(
                     "None of the results contain exportable images on this computer")
+            for ctx in usable:
+                self._limit_to_reported_aois(ctx)
 
             # Unique-per-run image names keep the text-derived TOC bookmark
             # keys collision-free (WALDO names repeat between flights).
@@ -312,10 +342,11 @@ class CombinedPdfReportService(PdfGeneratorService):
                     img['name'] = f"[{run_idx}] {img['name']}"
 
             self.doc = PDFDocTemplate(
-                output_path,
+                self.partial_path(output_path),
                 organization=self.organization,
                 pagesize=letter,
                 progress_callback=progress_callback,
+                cancel_check=cancel_check,
             )
             self.story = []
 
@@ -323,8 +354,9 @@ class CombinedPdfReportService(PdfGeneratorService):
             self._add_logo()
             current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self.story.append(Paragraph(
-                f"{self.organization} - {self.search_name}<br/>{current_datetime}",
+                f"{markup(self.organization)} - {markup(self.search_name)}<br/>{current_datetime}",
                 self.h1))
+            self._add_provenance()
             self.story.append(Spacer(1, 12))
             self.story.append(Paragraph(
                 f"Combined report of {len(usable)} result sets", self.styles['Normal']))
@@ -336,7 +368,8 @@ class CombinedPdfReportService(PdfGeneratorService):
 
             # ---- combined overview map: all runs' images on one map ----
             if progress_callback:
-                progress_callback(0, 100, "Building combined overview map...")
+                progress_callback(0, 100, QCoreApplication.translate(
+                    "CombinedPdfReportService", "Building combined overview map..."))
             self.viewer = usable[0]
             self.images = [img for ctx in usable for img in ctx.images]
             map_path = self._generate_overview_map()
@@ -347,7 +380,7 @@ class CombinedPdfReportService(PdfGeneratorService):
             self.story.append(PageBreak())
 
             # ---- per-run sections ----
-            grand_total = sum(ctx.total_aoi_count for ctx in usable)
+            grand_total = sum(self.report_steps(ctx.images) for ctx in usable)
             offset = 0
             for run_idx, ctx in enumerate(usable, start=1):
                 if cancel_check and cancel_check():
@@ -357,9 +390,9 @@ class CombinedPdfReportService(PdfGeneratorService):
                 self.duplicate_sightings = ctx.duplicate_sightings
 
                 # Unique numeric prefix -> unique h2 bookmark key + TOC entry
-                self.story.append(Paragraph(f"{run_idx}. {ctx.run_name}", self.h2))
+                self.story.append(Paragraph(f"{run_idx}. {markup(ctx.run_name)}", self.h2))
                 if ctx.review_count > 1:
-                    names = ", ".join(ctx.reviewer_names)
+                    names = markup(", ".join(ctx.reviewer_names))
                     self.story.append(Paragraph(
                         f"Merged from {ctx.review_count} reviewer copies "
                         f"({names}). Flags, comments and corrected positions "
@@ -385,7 +418,7 @@ class CombinedPdfReportService(PdfGeneratorService):
                 self._add_image_details(
                     progress_callback=run_progress if progress_callback else None,
                     cancel_check=cancel_check)
-                offset += ctx.total_aoi_count
+                offset += self.report_steps(ctx.images)
 
                 # Bound memory: one run's decoded images must not pile onto
                 # the next run's.
@@ -400,7 +433,8 @@ class CombinedPdfReportService(PdfGeneratorService):
             # ---- TOC (inserted after the cover's PageBreak) + build ----
             if progress_callback:
                 progress_callback(grand_total, max(grand_total, 1),
-                                  "Preparing Table of Contents...")
+                                  QCoreApplication.translate(
+                                      "CombinedPdfReportService", "Preparing Table of Contents..."))
             toc = self._create_toc()
             first_page_break_idx = next(
                 (i for i, flowable in enumerate(self.story)
@@ -413,10 +447,13 @@ class CombinedPdfReportService(PdfGeneratorService):
 
             self.doc.total_flowables = len(self.story)
             if progress_callback:
-                progress_callback(0, 100, "Starting PDF build...")
-            self.doc.multiBuild(self.story)
+                progress_callback(0, 100, QCoreApplication.translate(
+                    "CombinedPdfReportService", "Starting PDF build..."))
+            if not self._build_document(output_path, cancel_check):
+                return
             if progress_callback:
-                progress_callback(100, 100, "PDF generation complete!")
+                progress_callback(100, 100, QCoreApplication.translate(
+                    "CombinedPdfReportService", "PDF generation complete!"))
 
         except Exception as e:
             self.logger.error(f"Combined PDF generation failed: {e}")
@@ -484,27 +521,4 @@ class CombinedPdfReportService(PdfGeneratorService):
         """
         self.story.append(Paragraph(
             "<b>Algorithm Settings</b>", self.styles['Normal']))
-        settings = ctx.settings
-        for key, value in settings.items():
-            rgb_value = (value if isinstance(value, tuple)
-                         else ColorUtils.parse_rgb_string(str(value)))
-            if rgb_value and len(rgb_value) == 3:
-                r, g, b = rgb_value
-                color_hex = f"#{r:02x}{g:02x}{b:02x}"
-                self.story.append(Paragraph(
-                    f"{key}: {value} <font color='{color_hex}'>■</font>",
-                    self.styles['Normal']))
-            elif isinstance(value, dict):
-                nested_values = []
-                for k, v in value.items():
-                    nested_rgb = ColorUtils.parse_rgb_string(str(v))
-                    if nested_rgb and len(nested_rgb) == 3:
-                        r, g, b = nested_rgb
-                        color_hex = f"#{r:02x}{g:02x}{b:02x}"
-                        nested_values.append(f"{k}: {v} <font color='{color_hex}'>■</font>")
-                    else:
-                        nested_values.append(f"{k}: {v}")
-                self.story.append(Paragraph(
-                    f"{key}: {{{', '.join(nested_values)}}}", self.styles['Normal']))
-            else:
-                self.story.append(Paragraph(f"{key}: {value}", self.styles['Normal']))
+        self._add_settings_paragraphs(ctx.settings)

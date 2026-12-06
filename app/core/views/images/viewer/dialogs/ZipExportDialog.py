@@ -87,3 +87,34 @@ class ZipExportDialog(TranslationMixin, QDialog):
     def should_include_images_without_flagged_aois(self):
         """Return whether to include images without flagged AOIs."""
         return self.include_no_flagged_checkbox.isChecked()
+
+    def get_options(self):
+        """Every choice in the dialog, for the controller to remember.
+
+        Returns:
+            dict: Stable keys (see ExportOptionsService.ZIP_EXPORT_DEFAULTS).
+        """
+        return {
+            'export_mode': self.get_export_mode(),
+            'include_images_without_flagged_aois': self.include_no_flagged_checkbox.isChecked(),
+        }
+
+    def set_options(self, options):
+        """Start the dialog from remembered choices.
+
+        Args:
+            options (dict): As returned by :meth:`get_options`.
+        """
+        if not isinstance(options, dict):
+            return
+        radios = {
+            'native': self.native_radio,
+            'augmented': self.augmented_radio,
+            'results_only': self.results_only_radio,
+        }
+        radio = radios.get(options.get('export_mode'))
+        if radio is not None:
+            radio.setChecked(True)
+        if isinstance(options.get('include_images_without_flagged_aois'), bool):
+            self.include_no_flagged_checkbox.setChecked(options['include_images_without_flagged_aois'])
+        self.include_no_flagged_checkbox.setEnabled(not self.results_only_radio.isChecked())

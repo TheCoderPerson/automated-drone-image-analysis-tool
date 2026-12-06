@@ -343,3 +343,20 @@ def test_export_caltopo_method_cancel_exports_nothing(app):
         MockMethod.return_value.exec.return_value = QDialog.Rejected
         assert controller._export_caltopo(['run'], True, True) is False
     MockCalTopo.assert_not_called()
+
+
+def test_the_caltopo_method_dialog_offers_sign_out(app):
+    from core.controllers.images.exports import CombinedExportController as module
+    controller = module.CombinedExportController(None)
+    with patch.object(module, 'CalTopoMethodDialog') as MockMethod:
+        MockMethod.return_value.exec.return_value = QDialog.Rejected
+        assert controller._export_caltopo([], False, True) is False
+    MockMethod.return_value.sign_out_requested.connect.assert_called_once_with(controller._sign_out_of_caltopo)
+
+
+def test_sign_out_delegates_to_the_caltopo_controller(app):
+    from core.controllers.images.exports import CombinedExportController as module
+    controller = module.CombinedExportController(None)
+    with patch.object(module, 'CalTopoExportController') as MockCalTopo:
+        MockCalTopo.return_value.sign_out_of_caltopo.return_value = True
+        assert controller._sign_out_of_caltopo() is True
