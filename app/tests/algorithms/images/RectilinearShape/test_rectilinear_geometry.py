@@ -169,14 +169,6 @@ def test_detect_segments_drops_low_contrast_edges():
     assert len(geometry.detect_segments(faint, 10, 100, 10.0)) == 0
 
 
-def test_the_segment_hash_finds_neighbours_across_a_cell_boundary():
-    segments = np.array([[95, 50, 99, 50], [101, 50, 105, 50], [400, 400, 404, 400]], np.float32)
-    segment_hash = geometry.build_segment_hash(segments, 100)
-    found = segment_hash.query(97, 50, 10)
-    assert 0 in found and 1 in found
-    assert 2 not in found
-
-
 def _assert_near(rect, cx, cy, length, width, angle):
     assert math.hypot(rect.cx - cx, rect.cy - cy) < 3.0
     assert rect.length == pytest.approx(length, abs=4)
@@ -188,36 +180,185 @@ def _assert_near(rect, cx, cy, length, width, angle):
 def test_two_perpendicular_sides_imply_the_whole_rectangle():
     # The bottom and left sides of a 60 x 40 rectangle centred on (100, 100).
     segments = np.array([[70, 120, 130, 120], [70, 120, 70, 80]], np.float32)
-    rects = geometry.corner_hypotheses(segments, geometry.build_segment_hash(segments, 100), 12.0, 4.0, 100)
+    rects = geometry.corner_hypotheses(segments, 12.0, 4.0, 100)
     assert len(rects) == 1
     _assert_near(rects[0], 100, 100, 60, 40, 0)
 
 
 def test_segments_that_do_not_meet_form_no_corner():
     segments = np.array([[70, 120, 130, 120], [70, 100, 70, 60]], np.float32)
-    rects = geometry.corner_hypotheses(segments, geometry.build_segment_hash(segments, 100), 12.0, 4.0, 100)
+    rects = geometry.corner_hypotheses(segments, 12.0, 4.0, 100)
     assert rects == []
 
 
 def test_two_parallel_sides_imply_the_whole_rectangle():
     segments = np.array([[70, 80, 130, 80], [70, 120, 130, 120]], np.float32)
-    rects = geometry.parallel_hypotheses(segments, geometry.build_segment_hash(segments, 100), 12.0, (16, 96), 100)
+    rects = geometry.parallel_hypotheses(segments, 12.0, (16, 96), 100)
     assert len(rects) == 1
     _assert_near(rects[0], 100, 100, 60, 40, 0)
 
 
 def test_parallels_outside_the_separation_range_are_ignored():
     segments = np.array([[70, 80, 130, 80], [70, 90, 130, 90]], np.float32)
-    rects = geometry.parallel_hypotheses(segments, geometry.build_segment_hash(segments, 100), 12.0, (16, 96), 100)
+    rects = geometry.parallel_hypotheses(segments, 12.0, (16, 96), 100)
     assert rects == []
 
 
 def test_a_fragmented_side_also_yields_the_union_hypothesis():
     """One side broken by LSD: the overlap closes short, the union closes true."""
     segments = np.array([[70, 80, 130, 80], [70, 120, 105, 120]], np.float32)
-    rects = geometry.parallel_hypotheses(segments, geometry.build_segment_hash(segments, 100), 12.0, (16, 96), 100)
+    rects = geometry.parallel_hypotheses(segments, 12.0, (16, 96), 100)
     assert len(rects) == 2
     assert max(r.length for r in rects) == pytest.approx(60, abs=1)
+
+
+# Reference pairings: the per-pair logic, written as a plain loop over every
+# pair. The array implementations must reproduce it exactly, in order.
+
+def _direction(segment):
+    return math.degrees(math.atan2(segment[3] - segment[1], segment[2] - segment[0])) % 180.0
+
+
+def _axial(a, b):
+    diff = abs(a - b) % 180.0
+    return min(diff, 180.0 - diff)
+
+
+def _mean_axis(a, b):
+    return (a + (((b - a + 90.0) % 180.0) - 90.0) * 0.5) % 180.0
+
+
+def _reference_corners(segments, angle_tol, join_px):
+    rects = []
+    for i, j in ((i, j) for i in range(len(segments)) for j in range(i + 1, len(segments))):
+        seg_i, seg_j = segments[i], segments[j]
+        dir_i, dir_j = _direction(seg_i), _direction(seg_j)
+        if abs(_axial(dir_i, dir_j) - 90.0) > angle_tol:
+            continue
+        ends_i = ((seg_i[0], seg_i[1]), (seg_i[2], seg_i[3]))
+        ends_j = ((seg_j[0], seg_j[1]), (seg_j[2], seg_j[3]))
+        gap, near_i, near_j = min((math.hypot(ends_i[a][0] - ends_j[b][0], ends_i[a][1] - ends_j[b][1]), a, b)
+                                  for a in range(2) for b in range(2))
+        if gap > join_px:
+            continue
+        x1, y1, x2, y2 = seg_i
+        x3, y3, x4, y4 = seg_j
+        denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+        corner = None
+        if abs(denom) >= 1e-9:
+            det_a, det_b = x1 * y2 - y1 * x2, x3 * y4 - y3 * x4
+            corner = ((det_a * (x3 - x4) - (x1 - x2) * det_b) / denom, (det_a * (y3 - y4) - (y1 - y2) * det_b) / denom)
+        near_point_i, near_point_j = ends_i[near_i], ends_j[near_j]
+        if corner is None or math.hypot(corner[0] - near_point_i[0], corner[1] - near_point_i[1]) > 2.0 * join_px:
+            corner = ((near_point_i[0] + near_point_j[0]) * 0.5, (near_point_i[1] + near_point_j[1]) * 0.5)
+        far_i, far_j = ends_i[1 - near_i], ends_j[1 - near_j]
+        theta = _mean_axis(dir_i, (dir_j - 90.0) % 180.0)
+        ux, uy = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+        side_u = (far_i[0] - corner[0]) * ux + (far_i[1] - corner[1]) * uy
+        side_v = (far_j[0] - corner[0]) * -uy + (far_j[1] - corner[1]) * ux
+        if abs(side_u) < 1.0 or abs(side_v) < 1.0:
+            continue
+        rects.append(geometry._make_rect(corner[0] + (side_u * ux - side_v * uy) * 0.5,
+                                         corner[1] + (side_u * uy + side_v * ux) * 0.5,
+                                         abs(side_u), abs(side_v), theta))
+    return rects
+
+
+def _reference_parallels(segments, angle_tol, sep_range):
+    """Returns the rectangles and the number of pairs that produced them."""
+    rects, pairs = [], 0
+    for i, j in ((i, j) for i in range(len(segments)) for j in range(i + 1, len(segments))):
+        seg_i, seg_j = segments[i], segments[j]
+        dir_i, dir_j = _direction(seg_i), _direction(seg_j)
+        if _axial(dir_i, dir_j) > angle_tol:
+            continue
+        theta = _mean_axis(dir_i, dir_j)
+        ux, uy = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+        ox, oy = seg_i[0], seg_i[1]
+        t_i = sorted(((seg_i[0] - ox) * ux + (seg_i[1] - oy) * uy, (seg_i[2] - ox) * ux + (seg_i[3] - oy) * uy))
+        t_j = sorted(((seg_j[0] - ox) * ux + (seg_j[1] - oy) * uy, (seg_j[2] - ox) * ux + (seg_j[3] - oy) * uy))
+        s_i = ((seg_i[0] + seg_i[2]) * 0.5 - ox) * -uy + ((seg_i[1] + seg_i[3]) * 0.5 - oy) * ux
+        s_j = ((seg_j[0] + seg_j[2]) * 0.5 - ox) * -uy + ((seg_j[1] + seg_j[3]) * 0.5 - oy) * ux
+        separation = abs(s_j - s_i)
+        if separation < sep_range[0] or separation > sep_range[1]:
+            continue
+        overlap_lo, overlap_hi = max(t_i[0], t_j[0]), min(t_i[1], t_j[1])
+        shorter = min(t_i[1] - t_i[0], t_j[1] - t_j[0])
+        if shorter <= 0 or overlap_hi - overlap_lo < 0.5 * shorter:
+            continue
+        pairs += 1
+        extents = [(overlap_lo, overlap_hi)]
+        union_lo, union_hi = min(t_i[0], t_j[0]), max(t_i[1], t_j[1])
+        if union_hi - union_lo > 1.15 * (overlap_hi - overlap_lo):
+            extents.append((union_lo, union_hi))
+        s_mid = (s_i + s_j) * 0.5
+        for lo, hi in extents:
+            t_mid = (lo + hi) * 0.5
+            rects.append(geometry._make_rect(ox + t_mid * ux - s_mid * uy, oy + t_mid * uy + s_mid * ux,
+                                             hi - lo, separation, theta))
+    return rects, pairs
+
+
+def _clutter_segments(rng, count, max_len):
+    """Random segments with rectangles' sides mixed in, so both pairings fire often."""
+    segments = []
+    while len(segments) < count:
+        if rng.random() < 0.5:
+            cx, cy = rng.uniform(0, 400, 2)
+            length, angle = rng.uniform(5, max_len), rng.uniform(0, math.pi)
+            dx, dy = 0.5 * length * math.cos(angle), 0.5 * length * math.sin(angle)
+            segments.append([cx - dx, cy - dy, cx + dx, cy + dy])
+        else:
+            corners = cv2.boxPoints(((rng.uniform(40, 360), rng.uniform(40, 360)),
+                                     (rng.uniform(10, max_len), rng.uniform(10, max_len)), rng.uniform(0, 180)))
+            corners += rng.normal(0, 1.0, corners.shape)
+            for k in range(4):
+                if rng.random() < 0.8:
+                    a, b = corners[k], corners[(k + 1) % 4]
+                    shrink_a, shrink_b = rng.uniform(0, 0.25, 2)
+                    segments.append([*(a + (b - a) * shrink_a), *(b + (a - b) * shrink_b)])
+    return np.array(segments[:count], np.float32)
+
+
+def _assert_same_rects(actual, expected):
+    assert len(actual) == len(expected)
+    for got, want in zip(actual, expected):
+        assert got == pytest.approx(want, abs=1e-6)
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_corner_pairing_matches_the_per_pair_reference(seed):
+    segments = _clutter_segments(np.random.default_rng(seed), 240, 90.0)
+    expected = _reference_corners(segments.astype(np.float64).tolist(), 12.0, 6.0)
+    assert len(expected) > 20
+    _assert_same_rects(geometry.corner_hypotheses(segments, 12.0, 6.0, 90.0), expected)
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_parallel_pairing_matches_the_per_pair_reference(seed):
+    segments = _clutter_segments(np.random.default_rng(100 + seed), 240, 90.0)
+    expected, pairs = _reference_parallels(segments.astype(np.float64).tolist(), 12.0, (8.0, 90.0))
+    assert pairs > 20
+    assert len(expected) > pairs  # some pairs also give a union hypothesis
+    _assert_same_rects(geometry.parallel_hypotheses(segments, 12.0, (8.0, 90.0), 90.0), expected)
+
+
+def test_pairing_reaches_the_farthest_partners_the_tests_allow():
+    """The neighbour search radius is the bound the pair tests imply, not a guess.
+
+    Two longest-possible sides meeting end to end at the join limit, and two
+    longest-possible parallels at the separation limit overlapping by half.
+    """
+    corner = np.array([[0, 0, 100, 0], [100 + 5.9, 0, 100 + 5.9, 100]], np.float32)
+    assert len(geometry.corner_hypotheses(corner, 12.0, 6.0, 100.0)) == 1
+    parallels = np.array([[0, 0, 100, 0], [50, 100, 150, 100]], np.float32)
+    assert len(geometry.parallel_hypotheses(parallels, 12.0, (8.0, 100.0), 100.0)) == 2
+
+
+def test_pairing_handles_no_or_one_segment():
+    for segments in (np.zeros((0, 4), np.float32), np.array([[0, 0, 50, 0]], np.float32)):
+        assert geometry.corner_hypotheses(segments, 12.0, 6.0, 100.0) == []
+        assert geometry.parallel_hypotheses(segments, 12.0, (8.0, 100.0), 100.0) == []
 
 
 def test_boxiness_hypotheses_fit_a_rectangle_without_segments():
