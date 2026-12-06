@@ -820,10 +820,41 @@ class GalleryController:
             self.logger.error(traceback.format_exc())
 
     def refresh_gallery(self):
-        """Refresh the gallery display."""
+        """Rebuild the gallery, keeping the tile the reviewer had selected.
+
+        The rebuild resets the model, which clears the view's current index.
+        After saving a comment (or a bulk edit, or deleting an AOI) the tile
+        being worked on lost its highlight and F / D / Z did nothing until it
+        was clicked again. The tile is found again by its AOI, not by its
+        (image index, AOI index) key, so it survives an AOI before it on the
+        same image being deleted.
+        """
+        selected_aoi = self._selected_aoi()
         self.load_all_aois()
         if self.ui_component:
             self.ui_component.refresh_gallery()
+        self._reselect_aoi(selected_aoi)
+
+    def _selected_aoi(self):
+        """Return the AOI dict of the gallery's current tile, or None."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None:
+            return None
+        current_index = view.currentIndex()
+        if not current_index.isValid():
+            return None
+        aoi_info = self.model.get_aoi_info(current_index)
+        return aoi_info[2] if aoi_info else None
+
+    def _reselect_aoi(self, aoi):
+        """Make the tile showing *aoi* current again, if it is still in the gallery."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None or aoi is None:
+            return
+        for row, item in enumerate(self.model.aoi_items):
+            if item[2] is aoi:
+                view.setCurrentIndex(self.model.index(row, 0))
+                return
 
     def on_aoi_list_changed(self):
         """Rebuild the gallery after an AOI was added to or removed from an image.

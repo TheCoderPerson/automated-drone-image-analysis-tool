@@ -45,6 +45,7 @@ def gallery(app):
     with patch(f"{_GALLERY}.GalleryUIComponent"):
         from core.controllers.images.viewer.gallery.GalleryController import GalleryController
         controller = GalleryController(parent)
+    controller.ui_component.gallery_view = None      # no view until a test attaches one
     controller.load_all_aois()
     yield controller
     controller.model.cleanup()
@@ -91,6 +92,7 @@ def test_flagging_a_tile_after_a_delete_flags_that_tile(gallery):
     model = gallery.model
     row = next(r for r in range(model.rowCount())
                if model.get_aoi_info(model.index(r, 0))[2]["number"] == 2)
+    gallery.ui_component.gallery_view = MagicMock()
     gallery.ui_component.gallery_view.currentIndex.return_value = model.index(row, 0)
 
     gallery.toggle_aoi_flag()
@@ -236,3 +238,73 @@ def test_filtering_or_sorting_keeps_running_thumbnail_loads(gallery):
     with patch.object(gallery.model.thumbnail_loader, "invalidate") as invalidate:
         gallery.model.set_aoi_items(items, skip_color_calc=True, preserve_color_cache=True)
     invalidate.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# A rebuild keeps the reviewer's selected tile
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def gallery_with_view(gallery, qtbot):
+    """The gallery fixture with a real list view on the real model."""
+    from PySide6.QtWidgets import QListView
+    view = QListView()
+    qtbot.addWidget(view)
+    view.setModel(gallery.model)
+    gallery.ui_component.gallery_view = view
+    return gallery
+
+
+def _select_number(controller, number):
+    model = controller.model
+    row = next(r for r in range(model.rowCount())
+               if model.get_aoi_info(model.index(r, 0))[2]["number"] == number)
+    controller.ui_component.gallery_view.setCurrentIndex(model.index(row, 0))
+
+
+def _selected_number(controller):
+    current = controller.ui_component.gallery_view.currentIndex()
+    if not current.isValid():
+        return None
+    return controller.model.get_aoi_info(current)[2]["number"]
+
+
+def test_saving_a_comment_keeps_the_gallery_selection(gallery_with_view):
+    """Comment icon on a tile, save, then F: the rebuild had cleared the
+    current tile, so F was ignored until the tile was clicked again."""
+    _select_number(gallery_with_view, 5)
+
+    gallery_with_view.refresh_gallery()          # what edit_aoi_comment calls after saving
+
+    assert _selected_number(gallery_with_view) == 5
+
+    aoi_controller = gallery_with_view.parent.aoi_controller
+    aoi_controller.flagged_aois = {}
+    aoi_controller.unmark_duplicate.return_value = False
+    gallery_with_view.toggle_aoi_flag()
+    aoi_controller.save_flagged_aoi_to_xml.assert_called_once_with(1, 1, True)
+
+
+def test_selection_survives_an_earlier_aoi_on_the_same_image_being_deleted(gallery_with_view):
+    """Found again by the AOI itself: its index key changed from (0, 2) to (0, 1)."""
+    _select_number(gallery_with_view, 3)
+    gallery_with_view.parent.images[0]["areas_of_interest"].pop(0)
+
+    gallery_with_view.on_aoi_list_changed()
+
+    assert _selected_number(gallery_with_view) == 3
+
+
+def test_selection_is_dropped_when_its_aoi_is_gone(gallery_with_view):
+    _select_number(gallery_with_view, 1)
+    gallery_with_view.parent.images[0]["areas_of_interest"].pop(0)
+
+    gallery_with_view.on_aoi_list_changed()
+
+    assert _selected_number(gallery_with_view) is None
+
+
+def test_refresh_without_a_selection_selects_nothing(gallery_with_view):
+    gallery_with_view.refresh_gallery()
+
+    assert _selected_number(gallery_with_view) is None
