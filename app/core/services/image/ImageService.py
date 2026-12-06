@@ -1003,7 +1003,7 @@ class ImageService:
             LoggerService().debug(
                 f"Terrain prefetch: no camera ground points for {self.path}: {e}")
 
-        from core.services.image.FootprintService import CacheFirstTerrain
+        from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
         reader = CacheFirstTerrain(terrain_service)
         for lat, lon in points:
             reader.get_elevation(lat, lon)

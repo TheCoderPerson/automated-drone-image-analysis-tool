@@ -195,7 +195,8 @@ def test_the_cached_projection_is_dropped_before_the_readouts_recompute(mission)
 
     Viewer.apply_terrain_source_preference(stub)
 
-    # Wingtra AGL feeds the readout's altitude, so it is recomputed first too.
+    # The Wingtra recompute's download is started first; the readouts are
+    # refreshed again when it lands (on_wingtra_agl_recomputed).
     assert order == ['wingtra', 'invalidate', 'readouts']
 
 
@@ -373,3 +374,54 @@ def test_a_hidden_measure_tool_is_left_alone():
     Viewer.apply_terrain_elevation_preference(stub)
 
     stub.measure_dialog.set_context.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The Wingtra AGL recompute landing (its download ran off the UI thread)
+# ---------------------------------------------------------------------------
+
+def test_new_wingtra_agl_redraws_what_depends_on_it(mission):
+    stub = _stub(stored=True, current=True)
+
+    Viewer.on_wingtra_agl_recomputed(stub)
+
+    # An image that gained or lost its AGL changes which frames may anchor.
+    assert mission == [stub.images]
+    stub.current_image_service.invalidate_terrain_results.assert_called_once_with()
+    stub.image_load_controller.refresh_altitude_readouts.assert_called_once_with()
+    stub.gps_map_controller.refresh_terrain_projection.assert_called_once_with(
+        source_changed=False)
+
+
+def test_new_wingtra_agl_for_a_closed_viewer_redraws_nothing(mission):
+    stub = _stub(stored=True, current=True, visible=False)
+
+    Viewer.on_wingtra_agl_recomputed(stub)
+
+    assert mission == []
+    stub.image_load_controller.refresh_altitude_readouts.assert_not_called()
+
+
+def test_new_wingtra_agl_with_no_image_open_still_redraws_the_map(mission):
+    stub = _stub(stored=True, current=True, image_service=False)
+
+    Viewer.on_wingtra_agl_recomputed(stub)
+
+    stub.gps_map_controller.refresh_terrain_projection.assert_called_once_with(
+        source_changed=False)
+    stub.image_load_controller.refresh_altitude_readouts.assert_not_called()
+
+
+def test_closing_waits_for_the_background_terrain_work():
+    """Qt aborts the process if a running thread is destroyed with the window."""
+    from unittest.mock import patch
+
+    stub = MagicMock()
+    stub._threads = []
+    stub.results_save_controller.confirm_close.return_value = True
+
+    with patch("core.controllers.images.TerrainAcquisitionController.TerrainAcquisitionController"):
+        Viewer.closeEvent(stub, MagicMock())
+
+    stub.terrain_prefetch.stop.assert_called_once_with()
+    stub.wingtra_controller.stop.assert_called_once_with()

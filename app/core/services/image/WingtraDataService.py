@@ -409,7 +409,7 @@ def is_wingtra_image(image_path: str) -> bool:
 
 
 def compute_agl(image_data: Dict[str, WingtraImageData],
-                terrain_service=None, logger=None) -> int:
+                terrain_service=None, logger=None, offline_only=False) -> int:
     """Fill in each image's AGL from the terrain beneath it, in place.
 
     ``AGL = orthometric absolute altitude - terrain elevation``. The CSV's
@@ -423,6 +423,10 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             terrain service could answer for, and left alone otherwise.
         terrain_service: Injectable for tests; the shared one otherwise.
         logger: Optional logger.
+        offline_only: Read the DEM cache-only. For the UI thread, once a
+            worker has downloaded what the frames need
+            (:func:`terrain_points`): the arithmetic still happens here,
+            because the geoid it needs is PROJ state the UI thread owns.
 
     Returns:
         int: How many images got an AGL. Zero is a normal outcome - no DEM
@@ -435,7 +439,10 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
 
     computed = 0
     for data in image_data.values():
-        result = terrain.get_elevation(data.latitude, data.longitude)
+        if offline_only:
+            result = terrain.get_elevation(data.latitude, data.longitude, offline_only=True)
+        else:
+            result = terrain.get_elevation(data.latitude, data.longitude)
         if result.source == 'terrain' and result.elevation_m is not None:
             asl_orthometric = data.altitude_asl
             if result.geoid_undulation_m is not None:
@@ -448,6 +455,16 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             computed += 1
 
     return computed
+
+
+def terrain_points(image_data: Dict[str, WingtraImageData]):
+    """Where :func:`compute_agl` reads the DEM: beneath each frame.
+
+    Returns:
+        list: (lat, lon) per frame, for a worker to download before the UI
+        thread computes cache-only.
+    """
+    return [(data.latitude, data.longitude) for data in image_data.values()]
 
 
 def apply_geotag(image: dict, data: WingtraImageData):

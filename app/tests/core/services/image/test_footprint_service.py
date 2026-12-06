@@ -23,7 +23,6 @@ import pytest
 
 from core.services.image import FootprintService
 from core.services.image.FootprintService import (
-    CacheFirstTerrain,
     FootprintCamera,
     FootprintPlan,
     edge_pixels,
@@ -293,45 +292,6 @@ def test_a_plan_is_immutable_data():
         plan.reported_agl_m = 50.0
     with pytest.raises(dataclasses.FrozenInstanceError):
         plan.camera.yaw_deg = 0.0
-
-
-class TestCacheFirstTerrain:
-
-    def test_a_cached_point_is_not_downloaded(self):
-        dem = _Dem(cached={(1.0, 2.0)})
-        reader = CacheFirstTerrain(dem)
-
-        assert reader.get_elevation(1.0, 2.0).source == 'terrain'
-        assert dem.reads == [((1.0, 2.0), True)]
-        assert reader.downloaded is False
-
-    def test_a_miss_is_downloaded_and_noted(self):
-        dem = _Dem()
-        reader = CacheFirstTerrain(dem)
-
-        assert reader.get_elevation(1.0, 2.0).source == 'terrain'
-        assert dem.reads == [((1.0, 2.0), True), ((1.0, 2.0), False)]
-        assert reader.downloaded is True
-
-    def test_a_cache_only_read_stays_cache_only(self):
-        dem = _Dem()
-        reader = CacheFirstTerrain(dem)
-
-        assert reader.get_elevation(1.0, 2.0, offline_only=True).source == 'none'
-        assert dem.points_read(offline_only=False) == set()
-
-    def test_a_failed_download_is_not_noted(self):
-        reader = CacheFirstTerrain(_Dem(offline=True))
-
-        reader.get_elevation(1.0, 2.0)
-
-        assert reader.downloaded is False
-
-    def test_it_reports_the_services_switch(self):
-        dem = _Dem()
-        dem.enabled = False
-
-        assert CacheFirstTerrain(dem).enabled is False
 
 
 class TestCameraFromMetadata:

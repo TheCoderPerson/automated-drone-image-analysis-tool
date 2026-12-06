@@ -18,7 +18,7 @@ orchestration (CLAUDE.md 2.1) - and this class keeps the accessors
 import os
 from typing import Dict, Optional, List
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QThread, Qt, Slot
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QMessageBox, QDialog, QInputDialog
 )
@@ -38,6 +38,7 @@ from core.services.image.WingtraDataService import (
     match_image_names,
     parse_wingtra_csv,
     summarize_errors,
+    terrain_points,
 )
 from core.views.images.viewer.dialogs.WingtraDataDialog import WingtraDataDialog
 from helpers.TranslationMixin import TranslationMixin
@@ -45,6 +46,57 @@ from helpers.TranslationMixin import TranslationMixin
 # Example names shown when nothing matched; enough to spot a naming
 # mismatch, few enough to stay readable in a message box.
 _EXAMPLE_NAMES = 3
+
+
+class _AglTerrainWorker(QThread):
+    """Downloads the DEM beneath every geotagged frame, off the UI thread.
+
+    Only the download: the AGL arithmetic needs the geoid (the CSV altitude
+    is ellipsoidal), and geoid work on a worker thread beside the UI
+    thread's own crashed a real session (PROJ state is thread-affine; see
+    TelemetryEnrichmentService._build_terrain_service). The UI thread does
+    the arithmetic cache-only once this has filled the cache.
+    """
+
+    def __init__(self, points, logger, parent=None):
+        super().__init__(parent)
+        self._points = list(points)
+        self._logger = logger
+
+    def run(self):
+        terrain = None
+        try:
+            from core.services.terrain import TerrainService
+            from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
+            # Built on this thread, without the geoid (see the class doc).
+            terrain = TerrainService(enable_geoid=False)
+            reader = CacheFirstTerrain(terrain)
+            for lat, lon in self._points:
+                if self.isInterruptionRequested():
+                    return
+                reader.get_elevation(lat, lon)
+        except Exception as e:  # noqa: BLE001 - the recompute still runs on what is cached
+            self._logger.warning(
+                f"Wingtra AGL: downloading the new elevation source's data failed: {e}")
+        finally:
+            if terrain is not None:
+                terrain.close()
+
+
+class _AglRecomputeRelay(QObject):
+    """Brings the worker's end back to the UI thread.
+
+    The controller is not a QObject; a slot on one that lives on the UI
+    thread is what makes the cross-thread ``finished`` a queued call there.
+    """
+
+    def __init__(self, on_finished):
+        super().__init__()
+        self._on_finished = on_finished
+
+    @Slot()
+    def finished(self):
+        self._on_finished()
 
 
 class WingtraDataController(TranslationMixin):
@@ -60,6 +112,14 @@ class WingtraDataController(TranslationMixin):
         self.image_data: Dict[str, WingtraImageData] = {}
         self.csv_path: Optional[str] = None
         self.is_active: bool = False  # True when Wingtra data is loaded
+
+        # The AGL recompute after an elevation-source change: its download
+        # runs on a worker, one at a time (see recompute_agl).
+        self._agl_relay = _AglRecomputeRelay(self._on_agl_terrain_fetched)
+        self._agl_worker = None
+        self._agl_worker_data = None
+        self._agl_rerun = False
+        self._agl_stopped = False
 
     def _get_distance_unit(self) -> str:
         """Get user's preferred distance unit."""
@@ -420,22 +480,76 @@ class WingtraDataController(TranslationMixin):
         them. An image the new source cannot answer for loses its AGL rather
         than keeping the old source's.
 
+        The new source's data is downloaded on a worker thread - a frame per
+        image, which on a large flight held the UI behind a wait cursor for
+        as long as the network took. The current AGLs stand until it lands;
+        then they are recomputed here, cache-only, and the viewer is told
+        (``on_wingtra_agl_recomputed``) so it redraws what depends on them.
+        A change made while a download runs is downloaded for when it ends.
+
         Returns:
-            True when loaded data was recomputed; False with nothing loaded.
+            True when a recompute was started or queued; False with nothing
+            loaded.
         """
         if not self.is_active or not self.image_data:
             return False
+        self._agl_stopped = False
+        if self._agl_worker is not None:
+            self._agl_rerun = True
+            return True
+        self._start_agl_worker()
+        return True
+
+    def is_recomputing(self) -> bool:
+        """Whether an AGL recompute's download is running or queued."""
+        return self._agl_worker is not None
+
+    def stop(self):
+        """Abandon a recompute and wait for its download to end.
+
+        For the viewer's close: Qt aborts the process if a running thread is
+        destroyed. The wait is cut short at the next frame.
+        """
+        self._agl_stopped = True
+        self._agl_rerun = False
+        worker = self._agl_worker
+        if worker is not None and worker.isRunning():
+            worker.requestInterruption()
+            worker.wait()
+
+    def _start_agl_worker(self):
+        worker = _AglTerrainWorker(terrain_points(self.image_data), self.logger,
+                                   parent=self._agl_relay)
+        worker.finished.connect(self._agl_relay.finished)
+        self._agl_worker = worker
+        self._agl_worker_data = self.image_data
+        worker.start()
+
+    def _on_agl_terrain_fetched(self):
+        worker, self._agl_worker = self._agl_worker, None
+        data, self._agl_worker_data = self._agl_worker_data, None
+        if worker is not None:
+            worker.deleteLater()
+        if self._agl_stopped:
+            return
+        if self._agl_rerun:
+            self._agl_rerun = False
+            if self.is_active and self.image_data:
+                self._start_agl_worker()
+                return
+        if not self.is_active or self.image_data is not data:
+            # Cleared or replaced meanwhile; a new load computed its own.
+            return
+        self._apply_recomputed_agl()
+        notify = getattr(self.parent, 'on_wingtra_agl_recomputed', None)
+        if callable(notify):
+            notify()
+
+    def _apply_recomputed_agl(self):
+        """The AGL arithmetic, on the UI thread, from the cache the worker filled."""
         for data in self.image_data.values():
             data.altitude_agl = None
-
-        app = QApplication.instance()
-        if app is not None:
-            app.setOverrideCursor(Qt.WaitCursor)
-        try:
-            computed = compute_agl(self.image_data, logger=self.logger)
-        finally:
-            if app is not None:
-                app.restoreOverrideCursor()
+        computed = compute_agl(self.image_data, logger=self.logger, offline_only=True)
 
         for image in self._image_dicts():
             if image.get('name', '') in self.image_data:
@@ -447,7 +561,6 @@ class WingtraDataController(TranslationMixin):
         self.logger.info(
             f"Wingtra AGL recomputed for a new elevation source: "
             f"{computed} of {len(self.image_data)} images")
-        return True
 
     # Override getters for ImageService integration
     def get_wingtra_data(self, image_name: str) -> Optional[WingtraImageData]:

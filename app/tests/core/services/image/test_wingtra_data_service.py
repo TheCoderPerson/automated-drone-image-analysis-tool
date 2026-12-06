@@ -42,6 +42,7 @@ from core.services.image.WingtraDataService import (
     resolve_altitude_ft,
     resolve_geotags_csv,
     summarize_errors,
+    terrain_points,
     wingtra_agl_ft,
 )
 
@@ -237,6 +238,45 @@ class _Terrain:
     def get_elevation(self, lat, lon):
         self.queries.append((lat, lon))
         return self._result
+
+
+class _CacheOnlyTerrain:
+    """Answers from a cache of points; records each read's offline flag."""
+
+    def __init__(self, cached):
+        self.cached = set(cached)
+        self.reads = []
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        self.reads.append(offline_only)
+        if (lat, lon) in self.cached or not offline_only:
+            return SimpleNamespace(elevation_m=100.0, geoid_undulation_m=-26.0, source='terrain')
+        return SimpleNamespace(elevation_m=None, geoid_undulation_m=None, source='flat')
+
+
+def test_cache_only_agl_reads_nothing_from_the_network():
+    """The UI thread's half of the recompute, after a worker's download."""
+    data = _parsed("A.JPG", "B.JPG")
+    data["A.JPG"].altitude_asl = 350.0
+    terrain = _CacheOnlyTerrain(cached={(data["A.JPG"].latitude, data["A.JPG"].longitude)})
+    data["B.JPG"].latitude += 0.5            # somewhere the worker could not fetch
+
+    computed = compute_agl(data, terrain_service=terrain, offline_only=True)
+
+    assert terrain.reads == [True, True]
+    assert computed == 1
+    # The geoid still comes off, on the thread that owns it.
+    assert data["A.JPG"].altitude_agl == pytest.approx(350.0 + 26.0 - 100.0)
+    assert data["B.JPG"].altitude_agl is None
+
+
+def test_the_points_a_worker_downloads_are_the_points_compute_reads():
+    data = _parsed("A.JPG", "B.JPG")
+    terrain = _Terrain(elevation_m=100.0)
+
+    compute_agl(data, terrain_service=terrain)
+
+    assert terrain_points(data) == terrain.queries
 
 
 def test_agl_is_the_difference_from_the_terrain():

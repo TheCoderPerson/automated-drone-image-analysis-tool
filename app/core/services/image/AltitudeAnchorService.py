@@ -784,24 +784,23 @@ def fetch_anchor_terrain(image_path: Optional[str], terrain_service) -> bool:
             return False
         segment = list(_segments[index])
 
-    # Lazy: FootprintService reaches AOIService, which imports ImageService.
-    from core.services.image.FootprintService import CacheFirstTerrain
+    from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain, answered
     reader = CacheFirstTerrain(terrain_service)
     resolver = AltitudeAnchorService(terrain_service=reader, custom_altitude_ft=custom_alt,
                                      strict_datum=True)
-    answered = 0
+    answered_count = 0
     points = resolver.evidence_points(segment)
     for lat, lon in points:
         result = reader.get_elevation(lat, lon)
-        if getattr(result, 'source', None) == 'terrain' and getattr(result, 'elevation_m', None) is not None:
-            answered += 1
+        if answered(result):
+            answered_count += 1
 
     with _registry_lock:
         if _generation != generation:
             # The mission was registered again meanwhile; its anchors start
             # from nothing and will read what was just cached.
             return reader.downloaded
-        if points and answered == len(points):
+        if points and answered_count == len(points):
             _segment_evidence.add(index)
         if reader.downloaded and _segment_offline.get(index):
             held = _segment_anchors.get(index)

@@ -503,6 +503,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         TerrainAcquisitionController.stop_all(self)
         if getattr(self, 'terrain_prefetch', None) is not None:
             self.terrain_prefetch.stop()
+        wingtra = getattr(self, 'wingtra_controller', None)
+        if wingtra is not None and hasattr(wingtra, 'stop'):
+            wingtra.stop()
 
         # Clean up magnifying glass controller
         if hasattr(self, 'magnifying_glass'):
@@ -1718,6 +1721,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         projection. Those are dropped or recomputed here, then the screen is
         refreshed as for the terrain preference. A closed (hidden) viewer
         only records the new source.
+
+        The Wingtra recompute downloads the new source's data off the UI
+        thread; until it lands the screen shows the current Wingtra AGLs,
+        and on landing it is refreshed again (on_wingtra_agl_recomputed).
         """
         source = self._read_terrain_source()
         if source is None or source == getattr(self, '_terrain_source', None):
@@ -1735,6 +1742,25 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if image_service is not None and hasattr(image_service, 'invalidate_terrain_results'):
             image_service.invalidate_terrain_results()
         self._refresh_terrain_dependents(source_changed=True)
+
+    def on_wingtra_agl_recomputed(self):
+        """The Wingtra AGLs were recomputed for a new elevation source.
+
+        Called by the Wingtra controller on the UI thread when its download
+        has landed and the new AGLs are in the image dicts. They feed the
+        readouts, the scale bar, AOI positions, the person-size reference,
+        Measure and the GPS map footprint, so those are redrawn; and an
+        image that gained or lost its AGL changes which frames may anchor
+        its flight, so the mission is registered again.
+        """
+        if not self.isVisible():
+            return
+        from core.services.image.AltitudeAnchorService import set_mission_images
+        set_mission_images(self.images)
+        image_service = getattr(self, 'current_image_service', None)
+        if image_service is not None and hasattr(image_service, 'invalidate_terrain_results'):
+            image_service.invalidate_terrain_results()
+        self._refresh_terrain_dependents(source_changed=False)
 
     def on_terrain_data_arrived(self, image_path=None):
         """Recompute what the open image read from the DEM cache-only, now

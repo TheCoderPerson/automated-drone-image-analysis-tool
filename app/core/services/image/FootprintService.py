@@ -196,33 +196,6 @@ class FootprintProjection:
     complete: bool
 
 
-class CacheFirstTerrain:
-    """A terrain service that downloads only what its cache lacks.
-
-    For a worker thread: each read tries the cache first, and only a miss
-    goes to the network. ``downloaded`` then says whether anything was
-    fetched that a cache-only reader would not have had, i.e. whether the
-    UI thread's cache-only results would now come out differently.
-    """
-
-    def __init__(self, terrain_service):
-        self._terrain = terrain_service
-        self.downloaded = False
-
-    @property
-    def enabled(self):
-        return bool(getattr(self._terrain, 'enabled', False))
-
-    def get_elevation(self, lat, lon, offline_only=False):
-        cached = self._terrain.get_elevation(lat, lon, offline_only=True)
-        if offline_only or _answered(cached):
-            return cached
-        fetched = self._terrain.get_elevation(lat, lon)
-        if _answered(fetched):
-            self.downloaded = True
-        return fetched
-
-
 def _answered(result) -> bool:
     return (result is not None and result.source == 'terrain'
             and result.elevation_m is not None)
@@ -377,6 +350,9 @@ def fetch_footprint_terrain(plan, terrain_service):
         bool: True when something was downloaded, i.e. the map's footprint
         would now be drawn differently.
     """
+    # Lazy: the terrain package brings pyproj, which the map's import of
+    # this module does not otherwise need.
+    from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
     reader = CacheFirstTerrain(terrain_service)
     project_frame(plan, reader, offline_only=False)
     return reader.downloaded
