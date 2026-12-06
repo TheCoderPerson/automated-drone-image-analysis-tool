@@ -699,3 +699,28 @@ def test_mask_reference_written_here_reads_back_to_the_same_file(tmp_path):
     images = XmlService(str(xml_path)).get_images()
 
     assert images[0]["mask_path"] == os.path.join(str(tmp_path), "flight1", "DJI_0042.tif")
+
+
+# --------------------------------------------------------------------------- #
+#  Identifier colour default. A result file that does not say which colour to #
+#  draw in gets one shared default (magenta) on every surface.                #
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize('attribute', ['', 'identifier_color="None"', 'identifier_color=""'])
+def test_missing_identifier_color_defaults_to_magenta(tmp_path, attribute):
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text(f'<data><settings output_dir="/o" input_dir="/i" {attribute}/><images/></data>')
+
+    settings, _ = XmlService(str(xml_path)).get_settings()
+
+    assert settings["identifier_color"] == (255, 0, 255)
+
+
+def test_stored_identifier_color_is_not_overridden_by_the_default(tmp_path):
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text(
+        '<data><settings output_dir="/o" input_dir="/i" identifier_color="(0, 255, 0)"/><images/></data>')
+
+    settings, _ = XmlService(str(xml_path)).get_settings()
+
+    assert settings["identifier_color"] == (0, 255, 0)

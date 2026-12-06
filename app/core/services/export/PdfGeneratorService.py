@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
-from helpers.ColorUtils import ColorUtils
+from helpers.ColorUtils import ColorUtils, DEFAULT_IDENTIFIER_COLOR
 from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
@@ -478,7 +478,7 @@ class PdfGeneratorService:
             progress_callback: Optional callback function(current, total, message) for progress updates
             cancel_check: Optional function that returns True if operation should be cancelled
         """
-        identifier_color = self.viewer.settings.get('identifier_color', (255, 255, 0))
+        identifier_color = self.viewer.settings.get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
 
         # Count total flagged AOIs for progress tracking
         total_flagged_aois = self._count_flagged_aois()
@@ -731,7 +731,7 @@ class PdfGeneratorService:
         try:
             # Collect GPS data for ALL images (not just flagged)
             gps_locations = []
-            identifier_color = self.viewer.settings.get('identifier_color', (255, 255, 0))
+            identifier_color = self.viewer.settings.get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
 
             for idx, img in enumerate(self.images):
                 # Include hidden images in the map

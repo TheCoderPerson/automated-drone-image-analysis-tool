@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QGraphicsLineItem, QGraphicsPolygonItem, QApplication
 )
 from core.views.images.viewer.dialogs.AOICreationDialog import AOICreationDialog
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.TranslationMixin import TranslationMixin
 
 # Optional deps
@@ -932,7 +933,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             self.window.aoi_creation_current = scene_pos
 
             # Create preview circle
-            pen = QPen(QColor(*self.window.settings.get('identifier_color', [255, 0, 255])))
+            pen = QPen(QColor(*self.window.settings.get('identifier_color', DEFAULT_IDENTIFIER_COLOR)))
             pen.setWidth(2)
             pen.setCosmetic(True)
 

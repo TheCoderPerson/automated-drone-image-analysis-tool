@@ -28,6 +28,7 @@ from core.services.image.AOIService import AOIService
 from core.services.image.AOICompositeService import AOICompositeService
 from core.services.image.CoverageExtentService import CoverageExtentService
 from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_agl_ft
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
@@ -743,7 +744,7 @@ class CalTopoExportController(TranslationMixin):
 
     def _identifier_color(self):
         """RGB of the AOI circle drawn on report photos, as the PDF draws it."""
-        identifier_color = (255, 255, 0)
+        identifier_color = DEFAULT_IDENTIFIER_COLOR
         if hasattr(self.parent, 'settings') and isinstance(self.parent.settings, dict):
             identifier_color = self.parent.settings.get('identifier_color', identifier_color)
         return identifier_color

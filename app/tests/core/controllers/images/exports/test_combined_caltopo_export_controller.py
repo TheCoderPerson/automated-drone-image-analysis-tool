@@ -115,7 +115,7 @@ def test_prepare_markers_clears_the_active_run_on_error(controller):
 
 
 def test_hooks_fall_back_outside_a_run(controller):
-    assert controller._identifier_color() == (255, 255, 0)
+    assert controller._identifier_color() == (255, 0, 255)
     with patch(f"{_BASE_MODULE}.AOIDuplicateService.sightings_by_primary", return_value={'x': 1}):
         assert controller._duplicate_sightings([]) == {'x': 1}
 
@@ -123,4 +123,4 @@ def test_hooks_fall_back_outside_a_run(controller):
 def test_run_without_identifier_color_uses_the_default(controller, runs):
     runs[0].settings = {}
     controller._active_run = runs[0]
-    assert controller._identifier_color() == (255, 255, 0)
+    assert controller._identifier_color() == (255, 0, 255)

@@ -22,6 +22,7 @@ from core.services.image.ImageService import (
     get_aoi_circle_thickness,
 )
 from core.services.image.ImageHighlightService import ImageHighlightService
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.PathHelper import resolve_result_relative_path
 
@@ -468,7 +469,7 @@ class ZipExportController(TranslationMixin):
         # Flags from viewer for augmentations
         show_aois = hasattr(self.parent, 'showAOIsButton') and self.parent.showAOIsButton.isChecked()
         show_pois = hasattr(self.parent, 'showPOIsButton') and self.parent.showPOIsButton.isChecked()
-        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', (255, 255, 0))
+        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
 
         src_path = img.get('path', '')
         if not src_path or not os.path.exists(src_path):
@@ -552,7 +553,7 @@ class ZipExportController(TranslationMixin):
                 self.logger.error(f"Could not load {src_path} for AOI close-ups: {e}")
                 return
 
-        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', (255, 255, 0))
+        identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
         thumbnails = AOIThumbnailService(os.path.join(staging_root, "aoi_thumbnails"), logger=self.logger)
         stem = os.path.splitext(os.path.basename(src_path))[0]
         for aoi_idx, aoi in enumerate(aois):

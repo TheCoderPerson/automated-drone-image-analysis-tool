@@ -1,6 +1,12 @@
 import numpy as np
 import cv2
 
+# RGB colour that marks AOIs and detected pixels when nothing says which one
+# to use - a result file without identifier_color, or a caller that passes
+# none. Every surface (viewer, exports, highlight service) falls back to this
+# one value so the same result looks the same everywhere.
+DEFAULT_IDENTIFIER_COLOR = (255, 0, 255)
+
 
 class ColorUtils:
     """Provides functions to aid in the manipulation of colors."""

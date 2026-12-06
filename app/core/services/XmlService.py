@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from core.services.AOIDuplicateService import get_duplicate_of, parse_duplicate_of
 from core.services.GridReviewService import GridReviewService
 from core.services.LoggerService import LoggerService
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.PathHelper import (
     is_absolute_any_platform, canonical_path, portable_relative_path,
     resolve_result_relative_path,
@@ -68,7 +69,12 @@ class XmlService:
             settings['output_dir'] = settings_xml.get('output_dir', "")
             settings['input_dir'] = settings_xml.get('input_dir', "")
             settings['num_processes'] = safe_int(settings_xml.get('num_processes'), 1)
-            settings['identifier_color'] = safe_eval(settings_xml.get('identifier_color'), (0, 0, 0))
+            # A result file that does not carry the colour gets the one shared
+            # default. This used to be black here while the exports assumed
+            # yellow and the highlight service magenta, so the same result
+            # drew its AOIs differently depending on the surface.
+            settings['identifier_color'] = safe_eval(
+                settings_xml.get('identifier_color'), DEFAULT_IDENTIFIER_COLOR)
             settings['aoi_radius'] = safe_int(settings_xml.get('aoi_radius'), 0)
             settings['min_area'] = safe_int(settings_xml.get('min_area'), 10)
             settings['max_area'] = safe_int(settings_xml.get('max_area'), 0)

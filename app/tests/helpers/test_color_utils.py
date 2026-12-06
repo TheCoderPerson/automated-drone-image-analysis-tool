@@ -254,3 +254,38 @@ def test_hsv_ranges_to_bounds_for_a_range_typed_across_zero():
 
     assert [(int(lo[0]), int(hi[0])) for lo, hi in bounds] == [(100, 179), (0, 10)]
     assert all(lo[1] == 110 and hi[1] == 255 and lo[2] == 64 and hi[2] == 255 for lo, hi in bounds)
+
+
+def test_default_identifier_color_is_magenta():
+    from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
+
+    assert DEFAULT_IDENTIFIER_COLOR == (255, 0, 255)
+
+
+def test_no_surface_hard_codes_its_own_identifier_colour_fallback():
+    """A result file without the colour must look the same everywhere.
+
+    The fallback used to be black in XmlService, yellow in the exports and
+    magenta in the highlight service, each written where it was needed. Every
+    reader of settings['identifier_color'] now falls back to
+    DEFAULT_IDENTIFIER_COLOR; a literal tuple there is the old drift returning.
+    """
+    import os
+    import re
+
+    app_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    literal_fallback = re.compile(r"""get\(\s*['"]identifier_color['"]\s*\)?\s*,\s*\(""")
+    offenders = []
+    for folder, _, files in os.walk(app_root):
+        if os.sep + 'tests' in folder:
+            continue
+        for name in files:
+            if not name.endswith('.py'):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding='utf-8', errors='replace') as handle:
+                for number, line in enumerate(handle, 1):
+                    if literal_fallback.search(line):
+                        offenders.append(f"{os.path.relpath(path, app_root)}:{number}")
+
+    assert offenders == []

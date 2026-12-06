@@ -22,6 +22,7 @@ from PySide6.QtGui import QCursor
 from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
 from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -537,7 +538,7 @@ class AOIUIComponent(TranslationMixin):
         """
         if selected:
             # Get the current settings color for the selection (typically magenta/pink)
-            color = self.aoi_controller.parent.settings.get('identifier_color', [255, 255, 0])
+            color = self.aoi_controller.parent.settings.get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
             container.setStyleSheet(
                 f"#AOIItemContainer {{ border: 1px solid #666; border-radius: 5px; background-color: rgba({color[0]}, {color[1]}, {color[2]}, 40); }}"
             )

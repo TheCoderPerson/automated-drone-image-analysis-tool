@@ -659,3 +659,30 @@ def test_native_export_copies_a_windows_authored_subfolder_mask(tmp_path):
     controller._export_native_finalize(str(staging))
 
     assert (staging / "ADIAT_Results" / "flight1" / "DJI_0042.tif").read_text() == "mask"
+
+
+def test_augmented_export_falls_back_to_magenta_without_an_identifier_colour():
+    """A result file that carries no colour draws in the shared default on
+    every surface; this export used to assume yellow."""
+    import cv2
+    import numpy as np
+
+    parent = _parent()
+    parent.settings = {}
+    controller = ZipExportController(parent)
+    controller._aoi_circle_thickness = 8
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src_path = os.path.join(tmp_dir, "src.tif")
+        cv2.imwrite(src_path, np.zeros((100, 100, 3), dtype=np.uint8))
+        staging = os.path.join(tmp_dir, "staging")
+
+        with patch("core.controllers.images.viewer.exports.ZipExportController.MetaDataHelper"):
+            controller._export_augmented_one(
+                {"path": src_path, "areas_of_interest": [{"center": (50, 50), "radius": 20}]}, staging)
+
+        exported = cv2.imread(os.path.join(staging, "images", "src.jpg"))  # BGR
+
+    blue, green, red = (int(c) for c in exported[27, 50])
+    assert red > 200 and blue > 200
+    assert green < 60

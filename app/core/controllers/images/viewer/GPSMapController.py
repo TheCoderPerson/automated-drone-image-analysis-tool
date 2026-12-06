@@ -8,6 +8,7 @@ and coordination between the map and main viewer.
 from PySide6.QtCore import QObject, QThread, Signal, QTimer, QPointF
 from PySide6.QtWidgets import QMenu, QMessageBox
 from PySide6.QtGui import QCursor, QImage, QPixmap
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
 from core.services.LoggerService import LoggerService
@@ -1230,7 +1231,7 @@ class GPSMapController(QObject):
             aoi_gps = self.get_current_aoi_gps()
 
             # Get the identifier color from settings
-            identifier_color = self.parent.settings.get('identifier_color', [255, 255, 0])
+            identifier_color = self.parent.settings.get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
 
             self.map_dialog.update_aoi_marker(aoi_gps, identifier_color)
 

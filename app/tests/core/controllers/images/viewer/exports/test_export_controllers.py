@@ -1003,7 +1003,7 @@ def test_prepare_markers_reads_terrain_and_circle_color_from_the_viewer(
     assert caltopo_controller._identifier_color() == (0, 0, 255)
 
     mock_viewer.settings = None
-    assert caltopo_controller._identifier_color() == (255, 255, 0)
+    assert caltopo_controller._identifier_color() == (255, 0, 255)
 
 
 @pytest.mark.parametrize('override_ft, expected_ft', [(None, 318.0), (250.0, 250.0)])
