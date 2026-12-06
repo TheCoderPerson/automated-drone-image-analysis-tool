@@ -127,12 +127,14 @@ class _GsdRecorder:
     """ImageService stand-in that records the altitude the FOV box asks GSD for."""
 
     altitudes = []
+    offline_only = []
 
     def __init__(self, path, mask_path=None, calculated_bearing=None, **_kwargs):
         self.calculated_bearing = calculated_bearing
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True, offline_only=False):
         type(self).altitudes.append(custom_altitude_ft)
+        type(self).offline_only.append(offline_only)
         return 2.0
 
     def get_image_size(self):
@@ -175,6 +177,7 @@ class _ViewerWidget(QWidget):
 
 def _fov_altitude(qtbot, monkeypatch, viewer, wingtra_agl_ft=None):
     _GsdRecorder.altitudes = []
+    _GsdRecorder.offline_only = []
     monkeypatch.setattr(gmv, 'ImageService', _GsdRecorder)
     monkeypatch.setattr(gmv, '_get_terrain_service', lambda: None)
     dialog = QWidget(viewer)                    # the map view sits in a dialog owned by the viewer
@@ -183,6 +186,9 @@ def _fov_altitude(qtbot, monkeypatch, viewer, wingtra_agl_ft=None):
                       'image_path': '/x/A.JPG', 'wingtra_agl_ft': wingtra_agl_ft}]
     view.update_fov_box(0)
     assert view.fov_box is not None
+    # It runs on the UI thread at every image change: the DEM is read
+    # cache-only, and the viewer redraws the map when the tiles land.
+    assert all(_GsdRecorder.offline_only)
     return _GsdRecorder.altitudes
 
 

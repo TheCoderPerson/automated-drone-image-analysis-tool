@@ -156,15 +156,30 @@ class TerrainService:
     def set_provider(self, provider_id: str):
         """Swap the active provider at runtime."""
         # Close any datasets the previous local-geotiff provider holds open
+        self._close_provider()
+        self.provider_id = provider_id or DEFAULT_PROVIDER_ID
+        self.provider = TerrainProviderFactory.create(provider_id, self._settings_service)
+        self.cache = self._build_cache()
+        self._reset_fallback()
+
+    def _close_provider(self):
+        """Close what the active provider holds open, if it holds anything."""
         prior_close = getattr(self.provider, 'close', None)
         if callable(prior_close):
             try:
                 prior_close()
             except Exception:
                 pass
-        self.provider_id = provider_id or DEFAULT_PROVIDER_ID
-        self.provider = TerrainProviderFactory.create(provider_id, self._settings_service)
-        self.cache = self._build_cache()
+
+    def close(self) -> None:
+        """Release what this service holds open: the local provider's
+        rasterio datasets and the online providers' HTTP sessions.
+
+        Safe while another caller still holds the instance: providers reopen
+        datasets and sessions on demand, so a lookup after ``close()`` costs
+        a reopen, not an error. Idempotent.
+        """
+        self._close_provider()
         self._reset_fallback()
 
     def _reset_fallback(self):

@@ -371,3 +371,154 @@ def test_standard_click_on_a_draggable_item_without_capture_goes_to_the_item(app
 
     assert not viewer._isPanning, "the press belongs to the handle"
     _release(viewer, (300, 200))
+
+
+# --------------------------------------------------------------------------- #
+#  Which tool a click is for                                                   #
+#                                                                              #
+#  Captured clicks go out on leftMouseButtonPressed to every listener. With   #
+#  Measure open while the person tool traced a shadow, both acted on every    #
+#  click: each trace click also planted a measurement point.                  #
+# --------------------------------------------------------------------------- #
+
+def test_the_tool_that_took_capture_last_has_the_clicks(app, qtbot):
+    viewer = _viewer(qtbot)
+    measure, trace = _Tool(), _Tool()
+
+    viewer.begin_point_capture(measure)
+    assert viewer.click_is_for(measure)
+
+    viewer.begin_point_capture(trace)          # a shadow trace starts
+    assert viewer.click_is_for(trace)
+    assert not viewer.click_is_for(measure)
+
+    viewer.end_point_capture(trace)            # ...and ends
+    assert viewer.click_is_for(measure)
+
+
+def test_taking_capture_again_brings_a_tool_forward(app, qtbot):
+    viewer = _viewer(qtbot)
+    measure, trace = _Tool(), _Tool()
+    viewer.begin_point_capture(measure)
+    viewer.begin_point_capture(trace)
+
+    viewer.begin_point_capture(measure)
+
+    assert viewer.click_is_for(measure)
+    assert not viewer.click_is_for(trace)
+
+
+def test_without_capture_every_listener_has_the_clicks(app, qtbot):
+    viewer = _viewer(qtbot)
+    assert viewer.click_is_for(_Tool())
+
+
+def test_an_anonymous_hold_cannot_be_told_apart_so_everyone_has_them(app, qtbot):
+    viewer = _viewer(qtbot)
+    measure = _Tool()
+    viewer.begin_point_capture(measure)
+    viewer.begin_point_capture()
+
+    assert viewer.click_is_for(measure)
+    assert viewer.click_is_for(_Tool())
+
+
+def test_a_destroyed_tool_hands_the_clicks_back(app, qtbot):
+    """Holds are weak: a tool deleted without end_point_capture must not keep
+    the clicks from the one beneath it."""
+    import gc
+    viewer = _viewer(qtbot)
+    measure, trace = _Tool(), _Tool()
+    viewer.begin_point_capture(measure)
+    viewer.begin_point_capture(trace)
+
+    del trace
+    gc.collect()
+
+    assert viewer.click_is_for(measure)
+
+
+# --------------------------------------------------------------------------- #
+#  Presses on a draggable item (the person tool's handles)                     #
+# --------------------------------------------------------------------------- #
+
+def _handle(viewer, scene_pos=(2000, 1500)):
+    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
+    handle = QGraphicsEllipseItem(-30, -30, 60, 60)
+    handle.setFlag(QGraphicsItem.ItemIsMovable, True)
+    handle.setPos(*scene_pos)
+    viewer.scene.addItem(handle)
+    on_screen = viewer.mapFromScene(handle.pos())
+    return handle, (on_screen.x(), on_screen.y())
+
+
+@pytest.mark.parametrize('scheme', ['classic', 'standard'])
+def test_a_tool_that_leaves_handles_alone_lets_them_be_dragged(app, qtbot, scheme):
+    """Measure: grabbing a person handle to move it used to plant a
+    measurement point instead, and the handle stayed put."""
+    viewer = _viewer(qtbot, scheme)
+    handle, at = _handle(viewer)
+    points = _clicks(viewer)
+    measure = _Tool()        # held weakly by the viewer: keep it alive
+    viewer.begin_point_capture(measure, over_items=False)
+    before = QPointF(handle.pos())
+
+    _press(viewer, at)
+    _move(viewer, (at[0] + 40, at[1] + 30))
+    _release(viewer, (at[0] + 40, at[1] + 30))
+
+    assert points == []
+    assert handle.pos() != before, "the handle moves with the drag"
+    assert not viewer._isPanning and not getattr(viewer, '_isZooming', False)
+
+
+@pytest.mark.parametrize('scheme', ['classic', 'standard'])
+def test_a_tool_that_claims_handles_gets_the_click(app, qtbot, scheme):
+    """The shadow trace starts at the person's feet, where the anchor handle
+    sits: that click must land as a point."""
+    viewer = _viewer(qtbot, scheme)
+    handle, at = _handle(viewer)
+    points = _clicks(viewer)
+    trace = _Tool()          # held weakly by the viewer: keep it alive
+    viewer.begin_point_capture(trace)
+    before = QPointF(handle.pos())
+
+    _press(viewer, at)
+    _release(viewer, at)
+
+    assert len(points) == 1
+    assert handle.pos() == before
+
+
+def test_off_a_handle_a_tool_that_leaves_handles_alone_still_gets_points(app, qtbot):
+    viewer = _viewer(qtbot)
+    _handle(viewer)
+    points = _clicks(viewer)
+    measure = _Tool()
+    viewer.begin_point_capture(measure, over_items=False)
+
+    _press(viewer, (100, 100))
+    _release(viewer, (100, 100))
+
+    assert len(points) == 1
+
+
+def test_the_handle_rule_follows_the_tool_in_front(app, qtbot):
+    """Measure (leaves handles) under a trace (claims them): while the trace
+    runs a press on the anchor is a trace point; once it ends, a handle press
+    drags again."""
+    viewer = _viewer(qtbot)
+    handle, at = _handle(viewer)
+    points = _clicks(viewer)
+    measure, trace = _Tool(), _Tool()
+    viewer.begin_point_capture(measure, over_items=False)
+    viewer.begin_point_capture(trace)
+
+    _press(viewer, at)
+    _release(viewer, at)
+    assert len(points) == 1
+
+    viewer.end_point_capture(trace)
+    _press(viewer, at)
+    _release(viewer, at)
+    assert len(points) == 1

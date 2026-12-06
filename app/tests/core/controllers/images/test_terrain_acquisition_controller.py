@@ -177,6 +177,34 @@ class TestReporting:
         assert messages == []
 
 
+class TestDataArrival:
+    """``acquired`` is the event the viewer recomputes its cache-only
+    readouts on; it must fire only when data was actually written."""
+
+    @staticmethod
+    def _run(controller, service, qtbot):
+        fired = []
+        controller.acquired.connect(lambda: fired.append(True))
+        with _patched(service):
+            assert controller.ensure(bounds=(0, 0, 1, 1)) is True
+        qtbot.waitUntil(lambda: controller._worker is None, timeout=3000)
+        return fired
+
+    def test_a_download_announces_its_data(self, controller, qtbot):
+        assert self._run(controller, _service(), qtbot) == [True]
+
+    @pytest.mark.parametrize('outcome', [
+        AcquisitionOutcome(skipped_reason=SKIP_COVERED),
+        AcquisitionOutcome(skipped_reason=SKIP_OFFLINE),
+        AcquisitionOutcome(cancelled=True),
+    ])
+    def test_nothing_written_announces_nothing(self, controller, qtbot, outcome):
+        assert self._run(controller, _service(outcome=outcome), qtbot) == []
+
+    def test_a_failed_download_announces_nothing(self, controller, qtbot):
+        assert self._run(controller, _service(boom=RuntimeError("socket died")), qtbot) == []
+
+
 class TestCancellation:
     def test_cancel_is_safe_when_nothing_is_running(self, controller):
         controller.cancel()          # must not raise

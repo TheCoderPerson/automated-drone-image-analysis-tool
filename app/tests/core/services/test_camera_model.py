@@ -169,3 +169,91 @@ def test_footprint_stays_compact_off_nadir():
 
     for east in (0.0, 20.0, 40.0):
         assert width_m(east) < 0.6  # ~0.44 m shoulders, never a 1.8 m smear
+
+
+# ---------------------------------------------------------------------------
+# Altitude plane: the camera stands at the viewer's working altitude
+# ---------------------------------------------------------------------------
+
+def _altitude_service(reported_m, working_m):
+    """Image service whose reported (ATO) and DEM-derived altitudes differ."""
+    service = MagicMock()
+    service.get_camera_intrinsics.return_value = {
+        'focal_length_mm': FOCAL_MM,
+        'sensor_width_mm': SENSOR_W,
+        'sensor_height_mm': SENSOR_H,
+    }
+    service.get_relative_altitude.return_value = reported_m
+    service.get_working_altitude_m.return_value = working_m
+    service.get_camera_pitch.return_value = -90.0
+    service.get_camera_yaw.return_value = 0.0
+    service.img_array = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+    return service
+
+
+def test_from_image_service_uses_the_working_altitude_with_terrain():
+    """Over relief the camera stands above the ground being photographed.
+
+    100 m above the takeoff point, over ground 40 m higher than takeoff:
+    the DEM-derived working altitude is 60 m, and that - not the reported
+    100 m - is what image scale follows.
+    """
+    service = _altitude_service(reported_m=100.0, working_m=60.0)
+
+    cam = CameraModel.from_image_service(service, use_terrain=True)
+
+    assert cam.agl_m == pytest.approx(60.0)
+    service.get_working_altitude_m.assert_called_once_with(use_terrain=True)
+
+
+def test_from_image_service_keeps_the_reported_altitude_without_terrain():
+    """use_terrain off (the preference, and the default) keeps the reported figure."""
+    service = _altitude_service(reported_m=100.0, working_m=60.0)
+
+    assert CameraModel.from_image_service(service).agl_m == pytest.approx(100.0)
+    assert CameraModel.from_image_service(
+        service, use_terrain=False).agl_m == pytest.approx(100.0)
+    service.get_working_altitude_m.assert_not_called()
+
+
+def test_from_image_service_override_outranks_terrain():
+    """An asserted AGL is used as given; the DEM is not consulted."""
+    service = _altitude_service(reported_m=100.0, working_m=60.0)
+
+    cam = CameraModel.from_image_service(service, agl_override_m=45.0,
+                                         use_terrain=True)
+
+    assert cam.agl_m == pytest.approx(45.0)
+    service.get_working_altitude_m.assert_not_called()
+
+
+def test_from_image_service_override_rescues_a_negative_reported_altitude():
+    """The override exists for exactly this: metadata that cannot be trusted."""
+    service = _altitude_service(reported_m=-12.0, working_m=-12.0)
+
+    assert CameraModel.from_image_service(service, use_terrain=True) is None
+    cam = CameraModel.from_image_service(service, agl_override_m=80.0,
+                                         use_terrain=True)
+    assert cam is not None
+    assert cam.agl_m == pytest.approx(80.0)
+
+
+def test_person_scale_tracks_the_working_altitude():
+    """The same 1.70 m person is drawn larger from 60 m than from 100 m.
+
+    This is the size error the reported altitude produced over relief:
+    drawn at 100 m, a person truly 60 m below the camera came out 40 %
+    too small.
+    """
+    service = _altitude_service(reported_m=100.0, working_m=60.0)
+    height_m = 1.70
+
+    def span_px(cam):
+        head = cam.project(-height_m / 2.0, 0.0, cam.agl_m)
+        feet = cam.project(height_m / 2.0, 0.0, cam.agl_m)
+        return abs(head[1] - feet[1])
+
+    on_terrain = span_px(CameraModel.from_image_service(service, use_terrain=True))
+    on_takeoff = span_px(CameraModel.from_image_service(service, use_terrain=False))
+
+    assert on_terrain / on_takeoff == pytest.approx(100.0 / 60.0, rel=1e-6)

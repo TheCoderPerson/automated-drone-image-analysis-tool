@@ -44,6 +44,8 @@ MAX_SWEEP_TILES = 400
 from core.views.images.viewer.widgets.MapTileLoader import MapTileLoader
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
+from core.services.image import FootprintService
+from core.services.image.FootprintService import FootprintCamera, FootprintPlan
 from core.services.LoggerService import LoggerService
 from helpers.TranslationMixin import TranslationMixin
 from helpers.PhotogrammetryHelper import FovHomography, validate_alignment
@@ -69,6 +71,12 @@ class GPSMapView(TranslationMixin, QGraphicsView):
 
     # Signal emitted when the user asks to clear a user-corrected AOI position
     aoi_reset_requested = Signal()
+
+    # Emitted with a FootprintService.FootprintPlan when the current image's
+    # footprint read the DEM cache-only and missed: the viewer's terrain
+    # prefetch runs the plan off the UI thread and the map redraws when the
+    # data lands (refresh_terrain_projection).
+    footprint_terrain_wanted = Signal(object)
 
     def __init__(self, parent=None, offline_only=False):
         """Initialize the GPS map view."""
@@ -145,6 +153,9 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         # the bearing lookup and the FOV box so a navigation reads the file's
         # metadata once and never decodes its pixels.
         self._metadata_service_cache = None
+        # The current footprint's plan while its DEM reads are incomplete;
+        # see request_missing_terrain.
+        self._unmet_footprint_plan = None
         self._last_visible_rect = None  # Last visible rect for map zoom redraws
 
         # POD coverage overlay (a georeferenced EPSG:3857 raster as a pixmap item)
@@ -1959,18 +1970,55 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         Returns:
             List of (x, y) pixel coordinate tuples tracing all 4 edges
         """
-        step_px = max(1.0, terrain_res_m / gsd_m) if gsd_m > 0 else 1.0
-        edge_pixels = []
-        for i in range(4):
-            x0, y0 = corners_px[i]
-            x1, y1 = corners_px[(i + 1) % 4]
-            dx, dy = x1 - x0, y1 - y0
-            edge_len = math.sqrt(dx * dx + dy * dy)
-            num_steps = max(1, int(edge_len / step_px))
-            for s in range(num_steps):
-                t = s / num_steps
-                edge_pixels.append((x0 + t * dx, y0 + t * dy))
-        return edge_pixels
+        return FootprintService.edge_pixels(corners_px, gsd_m, terrain_res_m)
+
+    def _footprint_plan(self, image_service, image_path, image_lat, image_lon,
+                        bearing, custom_alt, terrain_service):
+        """Everything the current image's footprint needs except the DEM.
+
+        Gathered here, on the UI thread, because the inputs are the map's:
+        its position and bearing for the image, the operator's override and
+        the geoid (thread-affine PROJ state, so a worker cannot read it).
+
+        Returns:
+            FootprintPlan or None: None without a size or intrinsics.
+        """
+        camera = FootprintCamera.from_image_service(image_service, image_lat, image_lon, bearing)
+        if camera is None:
+            return None
+        # Match AOIService.estimate_aoi_gps altitude determination exactly
+        if custom_alt and custom_alt > 0:
+            reported_agl = custom_alt / 3.28084  # ft to m
+        else:
+            reported_agl = image_service.get_relative_altitude('m') or 0
+        # The raw EXIF value: the geoid is subtracted below, and
+        # get_asl_altitude is already orthometric for WALDO imagery, so
+        # starting from it put the camera |N| (~20-30 m) off and skewed the
+        # per-corner terrain refinement (CLAUDE.md 2.11).
+        absolute_alt = image_service.get_gps_altitude('m')
+        drone_elevation = None
+        if absolute_alt is not None and terrain_service is not None and terrain_service.enabled:
+            geoid_undulation = terrain_service.get_geoid_undulation(
+                image_lat, image_lon, offline_only=True)
+            drone_elevation = absolute_alt - (geoid_undulation or 0)
+        return FootprintPlan(
+            image_path=image_path, camera=camera, reported_agl_m=reported_agl,
+            absolute_alt_m=absolute_alt, drone_elevation_m=drone_elevation)
+
+    def _want_footprint_terrain(self, plan):
+        """Ask for the DEM data the current footprint read and missed."""
+        self._unmet_footprint_plan = plan
+        self.footprint_terrain_wanted.emit(plan)
+
+    def request_missing_terrain(self):
+        """Ask again for the DEM data the current footprint is missing.
+
+        The first footprint is drawn while the map is being built, before
+        anything has connected to ``footprint_terrain_wanted``; its owner
+        calls this once connected so that request is not lost.
+        """
+        if self._unmet_footprint_plan is not None:
+            self.footprint_terrain_wanted.emit(self._unmet_footprint_plan)
 
     def _altitude_override_ft(self):
         """The operator's manual AGL override in feet, or None.
@@ -2023,6 +2071,26 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         except Exception:  # noqa: BLE001
             return 'Feet'
 
+    def refresh_terrain_projection(self):
+        """Redraw the footprints projected through the terrain.
+
+        The current image's FOV box and the zoom box are projected with the
+        viewer's terrain preference and DEM when they are drawn, and kept
+        until the image or the view changes. When either setting changes
+        under an open map they are recomputed now: otherwise the map shows a
+        footprint from the old setting beside AOI positions computed under
+        the new one.
+        """
+        # The image's metadata service is kept across redraws, and with it
+        # the DEM results it cached under the old data or source.
+        cached = getattr(self, '_metadata_service_cache', None)
+        if cached is not None and hasattr(cached[1], 'invalidate_terrain_results'):
+            cached[1].invalidate_terrain_results()
+        if 0 <= self.current_image_index < len(self.gps_data):
+            self.update_fov_box(self.current_image_index)
+        if self._last_visible_rect is not None:
+            self.update_zoom_fov_box(self._last_visible_rect)
+
     def _format_ground_distance(self, meters):
         """A ground distance in the operator's DistanceUnit preference."""
         if FormatHelper.prefers_feet(self._distance_unit()):
@@ -2044,6 +2112,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         self.clear_fov_box()
         self._fov_cache = None
         self._fov_geo = None
+        self._unmet_footprint_plan = None
 
         if image_index < 0 or image_index >= len(self.gps_data):
             return
@@ -2089,7 +2158,13 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # Metadata only: nothing below needs the pixels
             image_service = self._metadata_service(image_path, calculated_bearing)
 
-            gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
+            # Every DEM read in this footprint is cache-only, like the zoom
+            # box's: it runs on the UI thread on every image change. The
+            # viewer fetches the image's tiles in the background and redraws
+            # the map when they land (refresh_terrain_projection).
+            gsd_cm = image_service.get_average_gsd(
+                custom_altitude_ft=custom_alt, use_terrain=self._use_terrain_enabled(),
+                offline_only=True)
             if gsd_cm is None or gsd_cm <= 0:
                 return
 
@@ -2108,73 +2183,22 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             if bearing is None:
                 bearing = self.get_image_bearing_lazy(image_path) or 0
 
-            # Attempt terrain-adjusted raycast for accurate FOV
-            intrinsics = image_service.get_camera_intrinsics()
-            pitch = image_service.get_camera_pitch()
-            if pitch is None:
-                pitch = -90  # Assume nadir
-            yaw = image_service.get_camera_yaw()
-            if yaw is None:
-                yaw = bearing
-            # Pull gimbal roll for fixed-wing rigs (WALDO ±22.5°). Skip the
-            # DJI "inverted gimbal" >90° pattern; get_camera_yaw already
-            # compensates that by flipping yaw 180°.
-            roll = image_service.get_gimbal_roll() or 0.0
-            if abs(roll) > 90.0:
-                roll = 0.0
-            # WALDO v6+ expresses roll about the FLIGHT axis, not the camera
-            # yaw axis - rolling about the wrong axis mirrors the footprint
-            # to the opposite side of the track (matches AOIService).
-            roll_axis = image_service.get_roll_axis_azimuth() if roll else None
-
-            # Match AOIService.estimate_aoi_gps altitude determination exactly
-            if custom_alt and custom_alt > 0:
-                reported_agl = custom_alt / 3.28084  # ft to m
-            else:
-                reported_agl = image_service.get_relative_altitude('m') or 0
-            # The raw EXIF value: the geoid is subtracted below, and
-            # get_asl_altitude is already orthometric for WALDO imagery, so
-            # starting from it put the camera |N| (~20-30 m) off and skewed
-            # the per-corner terrain refinement (CLAUDE.md 2.11).
-            absolute_alt = image_service.get_gps_altitude('m')
-
-            effective_agl = reported_agl
-            terrain_elevation = None
-            geoid_undulation = None
-            drone_absolute_elev = None
-
+            # Terrain-adjusted raycast through the frame's edges. The plan and
+            # the projection are FootprintService's: the terrain prefetch
+            # runs the same projection off the UI thread to download what
+            # these cache-only reads miss, so the points it fetches are the
+            # points read here when the map redraws.
             terrain_service = None
             if self._use_terrain_enabled():
                 try:
                     terrain_service = _get_terrain_service()
                 except Exception:
                     pass
-
-            # AOIService special case: unreliable low RelativeAltitude
-            if (reported_agl < 10 and absolute_alt and absolute_alt > 50
-                    and terrain_service and terrain_service.enabled):
-                geoid_undulation = terrain_service.get_geoid_undulation(image_lat, image_lon)
-                drone_ortho = absolute_alt - (geoid_undulation or 0)
-                drone_terrain = terrain_service.get_elevation(image_lat, image_lon)
-                if drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:
-                    terrain_based_agl = drone_ortho - drone_terrain.elevation_m
-                    if terrain_based_agl > 5:
-                        effective_agl = terrain_based_agl
-                        terrain_elevation = drone_terrain.elevation_m
-
-            # Compute drone absolute elevation for per-corner terrain refinement
-            if absolute_alt is not None and terrain_service and terrain_service.enabled:
-                if geoid_undulation is None:
-                    geoid_undulation = terrain_service.get_geoid_undulation(image_lat, image_lon)
-                drone_absolute_elev = absolute_alt - (geoid_undulation or 0)
-
-            if effective_agl <= 0:
-                effective_agl = reported_agl if reported_agl > 0 else 1.0
+            plan = self._footprint_plan(image_service, image_path, image_lat, image_lon,
+                                        bearing, custom_alt, terrain_service)
 
             # Cache FOV parameters for zoom FOV reuse
             has_raycast = False
-            cx = width / 2.0
-            cy = height / 2.0
             self._fov_cache = {
                 'gsd_m': gsd_m,
                 'width': width,
@@ -2185,82 +2209,34 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 'has_raycast': False,
             }
 
-            # Try raycast approach with camera intrinsics
             corners_gps = []
-            terrain_res_m = 38.0
-            if intrinsics and effective_agl > 0:
-                focal_mm = intrinsics['focal_length_mm']
-                sensor_w_mm = intrinsics['sensor_width_mm']
-                sensor_h_mm = intrinsics['sensor_height_mm']
-
-                # Sample along all edges at terrain DEM resolution
-                rect_corners = [(0, 0), (width, 0), (width, height), (0, height)]
-                edge_pixels = self._generate_edge_pixels(rect_corners, gsd_m, terrain_res_m)
-
-                # Raycast all edge points with drone-position AGL
-                edge_gps = []
-                raycast_ok = True
-                for u, v in edge_pixels:
-                    result = AOIService._calculate_ground_position(
-                        image_lat, image_lon, u, v, cx, cy,
-                        width, height, focal_mm, sensor_w_mm, sensor_h_mm,
-                        effective_agl, pitch, yaw, roll,
-                        roll_axis_azimuth_deg=roll_axis
-                    )
-                    if result is None:
-                        raycast_ok = False
-                        break
-                    edge_gps.append(result)
-
-                # Iterative per-point terrain refinement (matches AOIService convergence)
-                if raycast_ok and terrain_service and terrain_service.enabled and drone_absolute_elev:
-                    for i, (pt_lat, pt_lon) in enumerate(edge_gps):
-                        try:
-                            cur_lat, cur_lon = pt_lat, pt_lon
-                            for _iteration in range(3):
-                                pt_terrain = terrain_service.get_elevation(cur_lat, cur_lon)
-                                if pt_terrain.source != 'terrain' or pt_terrain.elevation_m is None:
-                                    break
-                                if pt_terrain.resolution_m:
-                                    terrain_res_m = pt_terrain.resolution_m
-                                pt_agl = max(1.0, drone_absolute_elev - pt_terrain.elevation_m)
-                                u, v = edge_pixels[i]
-                                refined = AOIService._calculate_ground_position(
-                                    image_lat, image_lon, u, v, cx, cy,
-                                    width, height, focal_mm, sensor_w_mm, sensor_h_mm,
-                                    pt_agl, pitch, yaw, roll,
-                                    roll_axis_azimuth_deg=roll_axis
-                                )
-                                if refined is None:
-                                    break
-                                new_lat, new_lon = refined
-                                dlat_m = (new_lat - cur_lat) * 111320
-                                dlon_m = (new_lon - cur_lon) * 111320 * math.cos(math.radians(cur_lat))
-                                displacement = math.sqrt(dlat_m * dlat_m + dlon_m * dlon_m)
-                                cur_lat, cur_lon = new_lat, new_lon
-                                if displacement < 1.0:
-                                    break
-                            edge_gps[i] = (cur_lat, cur_lon)
-                        except Exception:
-                            pass
-
-                if raycast_ok:
-                    corners_gps = list(edge_gps)
+            effective_agl = None
+            terrain_elevation = None
+            if plan is not None:
+                projection = FootprintService.project_frame(
+                    plan, terrain_service, offline_only=True)
+                effective_agl = projection.start_agl_m
+                terrain_elevation = projection.terrain_elevation_m
+                if not projection.complete:
+                    self._want_footprint_terrain(plan)
+                if projection.points is not None:
+                    corners_gps = list(projection.points)
                     has_raycast = True
+                    camera = plan.camera
                     self._fov_cache.update({
                         'has_raycast': True,
-                        'focal_mm': focal_mm,
-                        'sensor_w_mm': sensor_w_mm,
-                        'sensor_h_mm': sensor_h_mm,
-                        'cx': cx,
-                        'cy': cy,
-                        'pitch': pitch,
-                        'yaw': yaw,
-                        'roll': roll,
-                        'roll_axis': roll_axis,
+                        'focal_mm': camera.focal_mm,
+                        'sensor_w_mm': camera.sensor_w_mm,
+                        'sensor_h_mm': camera.sensor_h_mm,
+                        'cx': camera.cx,
+                        'cy': camera.cy,
+                        'pitch': camera.pitch_deg,
+                        'yaw': camera.yaw_deg,
+                        'roll': camera.roll_deg,
+                        'roll_axis': camera.roll_axis_deg,
                         'effective_agl': effective_agl,
-                        'drone_absolute_elev': drone_absolute_elev,
-                        'terrain_res_m': terrain_res_m,
+                        'drone_absolute_elev': plan.drone_elevation_m,
+                        'terrain_res_m': projection.resolution_m,
                     })
 
             # Fallback to flat GSD approach
@@ -2450,69 +2426,36 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             if cache.get('has_raycast'):
                 terrain_res = cache.get('terrain_res_m', 38.0)
                 edge_pixels = self._generate_edge_pixels(rect_corners, gsd_m, terrain_res)
+                camera = FootprintCamera(
+                    lat=image_lat, lon=image_lon, width=imgWidth, height=imgHeight,
+                    focal_mm=cache['focal_mm'], sensor_w_mm=cache['sensor_w_mm'],
+                    sensor_h_mm=cache['sensor_h_mm'], pitch_deg=cache['pitch'],
+                    yaw_deg=cache['yaw'], roll_deg=cache.get('roll', 0.0),
+                    roll_axis_deg=cache.get('roll_axis'))
 
                 edge_gps = []
                 raycast_ok = True
-                roll_cached = cache.get('roll', 0.0)
-                roll_axis_cached = cache.get('roll_axis')
                 for u, v in edge_pixels:
-                    result = AOIService._calculate_ground_position(
-                        image_lat, image_lon, u, v,
-                        cache['cx'], cache['cy'],
-                        imgWidth, imgHeight,
-                        cache['focal_mm'], cache['sensor_w_mm'], cache['sensor_h_mm'],
-                        cache['effective_agl'], cache['pitch'], cache['yaw'],
-                        roll_cached,
-                        roll_axis_azimuth_deg=roll_axis_cached
-                    )
+                    result = camera.ground_position(u, v, cache['effective_agl'])
                     if result is None:
                         raycast_ok = False
                         break
                     edge_gps.append(result)
 
-                # Iterative per-point terrain refinement (matches AOIService convergence)
+                # Per-point terrain refinement, the footprint's own
+                # (FootprintService). offline_only: this runs on the GUI
+                # thread for every viewChanged (pan/zoom), so a cache miss
+                # must fall back to flat instantly rather than block on a
+                # download. The footprint's prefetch has fetched the tiles
+                # its edges cross; the zoom box lies within them.
                 drone_abs = cache.get('drone_absolute_elev')
-                if raycast_ok and drone_abs and self._use_terrain_enabled():
+                if raycast_ok and drone_abs is not None and self._use_terrain_enabled():
                     try:
                         terrain_service = _get_terrain_service()
                         if terrain_service and terrain_service.enabled:
-                            for i, (pt_lat, pt_lon) in enumerate(edge_gps):
-                                try:
-                                    cur_lat, cur_lon = pt_lat, pt_lon
-                                    for _iteration in range(3):
-                                        # offline_only: this runs on the GUI thread for every
-                                        # viewChanged (pan/zoom). A cache miss must fall back to
-                                        # flat instantly rather than block on a network download
-                                        # (10 s timeout x fallback URLs x edge points). Footprint
-                                        # tiles are already prefetched by update_fov_box on load.
-                                        pt_terrain = terrain_service.get_elevation(
-                                            cur_lat, cur_lon, offline_only=True
-                                        )
-                                        if pt_terrain.source != 'terrain' or pt_terrain.elevation_m is None:
-                                            break
-                                        pt_agl = max(1.0, drone_abs - pt_terrain.elevation_m)
-                                        u, v = edge_pixels[i]
-                                        refined = AOIService._calculate_ground_position(
-                                            image_lat, image_lon, u, v,
-                                            cache['cx'], cache['cy'],
-                                            imgWidth, imgHeight,
-                                            cache['focal_mm'], cache['sensor_w_mm'], cache['sensor_h_mm'],
-                                            pt_agl, cache['pitch'], cache['yaw'],
-                                            roll_cached,
-                                            roll_axis_azimuth_deg=roll_axis_cached
-                                        )
-                                        if refined is None:
-                                            break
-                                        new_lat, new_lon = refined
-                                        dlat_m = (new_lat - cur_lat) * 111320
-                                        dlon_m = (new_lon - cur_lon) * 111320 * math.cos(math.radians(cur_lat))
-                                        displacement = math.sqrt(dlat_m * dlat_m + dlon_m * dlon_m)
-                                        cur_lat, cur_lon = new_lat, new_lon
-                                        if displacement < 1.0:
-                                            break
-                                    edge_gps[i] = (cur_lat, cur_lon)
-                                except Exception:
-                                    pass
+                            edge_gps, _resolution, _complete = FootprintService.refine_points(
+                                camera, edge_pixels, edge_gps, drone_abs, terrain_service,
+                                offline_only=True)
                     except Exception:
                         pass
 

@@ -275,7 +275,7 @@ class _FakeImageService:
         self.path = path
         self.calculated_bearing = calculated_bearing
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True, offline_only=False):
         return None if self.path.endswith('B.JPG') else 2.0
 
     def get_image_size(self):

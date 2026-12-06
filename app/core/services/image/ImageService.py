@@ -872,18 +872,25 @@ class ImageService:
             sensor=sensor
         )
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True, offline_only=False):
         """
         Computes the estimated average Ground Sampling Distance (GSD).
 
         Args:
             custom_altitude_ft (float, optional): Custom altitude in feet to use instead of XMP data.
                                                   Useful when XMP altitude is negative or incorrect.
+            use_terrain (bool): Honor the DEM. Viewer surfaces pass the
+                viewer's ``use_terrain_elevation`` so the readout is computed
+                at the same altitude as the tools it sits beside; False
+                computes at the reported (takeoff-relative) altitude.
+            offline_only (bool): Use cached elevation only.
 
         Returns:
             float or None: Average GSD in cm/pixel, or None if required data is missing.
         """
-        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft)
+        gsd_service = self.get_gsd_service(
+            custom_altitude_ft=custom_altitude_ft, use_terrain=use_terrain,
+            offline_only=offline_only)
         if gsd_service is None:
             return None
         avg = gsd_service.compute_average_gsd()
@@ -913,7 +920,10 @@ class ImageService:
         Returns:
             GSD in cm/px, or None if not computable.
         """
-        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft)
+        # use_terrain travels into the base altitude as well: with terrain
+        # off the per-pixel figure must not still be scaled from a DEM AGL.
+        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft,
+                                           use_terrain=use_terrain)
         if gsd_service is None:
             return None
 
@@ -988,6 +998,73 @@ class ImageService:
         )
         cache[cache_key] = fg
         return fg
+
+    def fetch_working_altitude_terrain(self, terrain_service):
+        """Download the elevation data the working altitude samples, if missing.
+
+        The viewer reads the working altitude cache-only on the UI thread,
+        because a tile download there freezes navigation; on a first visit
+        to an area it therefore shows the reported altitude. This is the
+        network half, for a worker thread: the DEM is sampled where
+        :meth:`get_working_altitude_m` samples it - beneath the aircraft and
+        where the camera points - and at the frame's corners, which the GPS
+        map's footprint reaches, so a cache-only read afterwards answers.
+        (The map's footprint samples its whole edge; it asks for those
+        points itself, through FootprintService, when it is open.)
+
+        Args:
+            terrain_service: The calling thread's own TerrainService, built
+                on that thread with the geoid off. PROJ state is
+                thread-affine (see TelemetryEnrichmentService's
+                ``_build_terrain_service``), and only the DEM is needed here.
+
+        Returns:
+            bool: True when data was downloaded that a cache-only read did
+            not have, i.e. the readouts would now come out differently.
+        """
+        fg = self.get_frame_geometry()
+        if fg is None:
+            return False
+        points = [(fg.lat, fg.lon)]
+        try:
+            width, height = self.get_image_size()
+            # Lazy import to dodge circular reference between AOIService/ImageService.
+            from core.services.image.AOIService import AOIService
+            roll_axis = self.get_roll_axis_azimuth() if fg.roll_deg else None
+            # Centre first: it is what the readouts sample.
+            for u, v in ((width / 2.0, height / 2.0), (0, 0), (width, 0),
+                         (width, height), (0, height)):
+                ground = AOIService._calculate_ground_position(
+                    fg.lat, fg.lon, u, v, width / 2.0, height / 2.0,
+                    width, height, fg.focal_mm, fg.sensor_mm[0], fg.sensor_mm[1],
+                    fg.agl_m, fg.pitch_deg, fg.yaw_deg, fg.roll_deg,
+                    roll_axis_azimuth_deg=roll_axis,
+                )
+                # None: a ray above the horizon, which meets no ground.
+                if ground is not None:
+                    points.append(ground)
+        except Exception as e:
+            LoggerService().debug(
+                f"Terrain prefetch: no camera ground points for {self.path}: {e}")
+
+        from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
+        reader = CacheFirstTerrain(terrain_service)
+        for lat, lon in points:
+            reader.get_elevation(lat, lon)
+        return reader.downloaded
+
+    def invalidate_terrain_results(self):
+        """Forget the DEM-derived values cached on this instance.
+
+        The projection context (which holds a terrain service and the
+        elevation beneath the aircraft) and the per-pixel AGLs are kept for
+        the life of the image, which is right while the elevation source is
+        fixed. When Preferences changes the source under an open image they
+        would go on answering from the old DEM; after this the next query
+        uses the new one. The frame geometry is terrain-free and is kept.
+        """
+        self._projection_context_cache = {}
+        self._effective_agl_cache = {}
 
     def _get_projection_context(self, custom_altitude_ft=None, offline_only=False):
         """Collect drone pose, intrinsics and per-image terrain data needed for
@@ -1149,7 +1226,11 @@ class ImageService:
         current_lat, current_lon = initial
         effective_agl = reported_agl
         for _ in range(AOIService.MAX_TERRAIN_ITERATIONS):
-            terrain_result = terrain_service.get_elevation(current_lat, current_lon)
+            # offline_only reaches the per-iteration samples as well as the
+            # projection context: a caller on the UI thread (the person tool
+            # while dragging) must never wait on a tile download here.
+            terrain_result = terrain_service.get_elevation(
+                current_lat, current_lon, offline_only=offline_only)
             if terrain_result.source != 'terrain' or terrain_result.elevation_m is None:
                 cache[ck] = None
                 return None

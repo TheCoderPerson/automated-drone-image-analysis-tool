@@ -622,3 +622,80 @@ def test_provider_id_is_exposed_and_follows_set_provider(tmp_path):
 
     assert _Real.configured_provider_id(_Settings()) == 'usgs_3dep_local'
     assert _Real.configured_provider_id(None) == DEFAULT_PROVIDER_ID
+
+
+# ---------------------------------------------------------------------------
+# close(): the shared instance is closed when a change of DEM source
+# replaces it (AOIService._get_terrain_service)
+# ---------------------------------------------------------------------------
+
+def test_close_releases_the_primary_and_fallback_providers(tmp_path):
+    svc, local = _local_provider_service(tmp_path)
+    fallback, _cache = _inject_fallback(svc)
+
+    svc.close()
+
+    local.close.assert_called_once()
+    fallback.close.assert_called_once()
+    assert svc._fallback_provider is None
+
+
+def test_close_survives_a_provider_that_fails_to_close(tmp_path):
+    svc, local = _local_provider_service(tmp_path)
+    local.close.side_effect = OSError("dataset already gone")
+
+    svc.close()  # must not raise: closing is cleanup, never a failure
+
+
+def test_a_closed_online_service_opens_a_new_session(tmp_path):
+    svc = TerrainService(cache_dir=str(tmp_path), enable_geoid=False)
+    first = svc.provider.session
+
+    svc.close()
+    svc.close()  # idempotent
+
+    assert svc.provider._session is None
+    assert svc.provider.session is not first
+
+
+def test_a_closed_local_service_still_answers(tmp_path):
+    """A caller holding the replaced instance keeps getting answers.
+
+    AOIService closes the instance it replaces while a caller may still
+    hold it; the 3DEP provider must reopen its dataset rather than fail.
+    """
+    import csv
+    import numpy as np
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+    from core.services.terrain.USGS3DEPProvider import USGS3DEPProvider
+
+    tiles_dir = tmp_path / "tiles"
+    tiles_dir.mkdir()
+    west, north, res = -120.6, 38.8, 0.001
+    with rasterio.open(
+            tiles_dir / "t.tif", "w", driver="GTiff", height=200, width=200, count=1,
+            dtype="float32", crs="EPSG:4326", transform=from_origin(west, north, res, res),
+            nodata=-9999.0) as dst:
+        dst.write(np.full((200, 200), 812.0, dtype=np.float32), 1)
+    manifest = tmp_path / "dem_manifest.csv"
+    with open(manifest, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["filename", "minX", "minY", "maxX", "maxY"])
+        writer.writeheader()
+        writer.writerow({"filename": "t.tif", "minX": west, "minY": north - 200 * res,
+                         "maxX": west + 200 * res, "maxY": north})
+
+    svc = TerrainService(cache_dir=str(tmp_path), enable_geoid=False)
+    svc.provider = USGS3DEPProvider(str(manifest), str(tiles_dir))
+    svc.cache = None
+    lat, lon = 38.75, -120.55
+
+    assert svc.get_elevation(lat, lon).elevation_m == pytest.approx(812.0)
+    dataset = next(iter(svc.provider._open_datasets.values()))
+
+    svc.close()
+
+    assert dataset.closed
+    assert svc.provider._open_datasets == {}
+    assert svc.get_elevation(lat, lon).elevation_m == pytest.approx(812.0)
+    svc.close()

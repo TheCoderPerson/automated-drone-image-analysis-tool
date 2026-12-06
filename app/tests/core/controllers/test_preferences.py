@@ -716,3 +716,167 @@ def test_forget_waldo_choices_clears_both_stores(qtbot, monkeypatch):
     assert json.loads(store[FLIGHTLOG_DECISIONS_SETTING]) == {}
     assert dialog.waldoDecisionsCountLabel.text() == "None remembered"
     assert not dialog.forgetWaldoDecisionsButton.isEnabled()
+
+
+# ---------------------------------------------------------------------------
+# "Use terrain elevation" reaches what the viewer actually uses
+# ---------------------------------------------------------------------------
+
+def test_terrain_toggle_is_saved_and_pushed_to_the_open_viewer(preferences):
+    """The viewer's switch is its use_terrain_elevation flag; the toggle
+    used to set ``enabled`` on a terrain service only the dialog held."""
+    parent = preferences.parent
+    parent.viewer = MagicMock()
+    parent.settings_service.set_setting.reset_mock()
+
+    preferences._update_terrain_elevation(False)
+
+    parent.settings_service.set_setting.assert_any_call('UseTerrainElevation', False)
+    parent.viewer.apply_terrain_elevation_preference.assert_called_once_with()
+
+
+def test_terrain_toggle_from_a_window_without_a_viewer(preferences):
+    """The streaming window opens Preferences too; it has no image viewer."""
+    del preferences.parent.viewer
+
+    preferences._update_terrain_elevation(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call(
+        'UseTerrainElevation', True)
+
+
+def test_terrain_toggle_leaves_the_shared_terrain_service_alone(preferences, monkeypatch):
+    """TerrainService.enabled is not the preference: disabling the shared
+    instance would flatten consumers that gate on the flag themselves."""
+    shared = MagicMock()
+    shared.enabled = True
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', lambda: shared)
+    preferences.parent.viewer = MagicMock()
+
+    preferences._update_terrain_elevation(False)
+
+    assert shared.enabled is True
+
+
+def test_terrain_cache_controls_use_the_shared_service(preferences, monkeypatch):
+    """Cache size and Clear act on the instance answering the viewer's
+    lookups, for the source now selected - not on a private copy."""
+    shared = MagicMock()
+    shared.get_service_info.return_value = {
+        'provider': 'AWS Terrain Tiles', 'cache': {'total_tiles': 3, 'total_size_mb': 1.0}}
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', lambda: shared)
+
+    assert preferences._get_terrain_service() is shared
+    preferences._update_terrain_cache_display()
+    assert preferences.terrainCacheSizeLabel.text() == "3 tiles (1.0 MB)"
+
+
+def test_terrain_cache_controls_survive_an_unavailable_service(preferences, monkeypatch):
+    def broken():
+        raise RuntimeError("no terrain stack")
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', broken)
+
+    assert preferences._get_terrain_service() is None
+
+
+# ---------------------------------------------------------------------------
+# A new elevation source reaches an open viewer
+# ---------------------------------------------------------------------------
+
+def _source_edit(preferences, name):
+    """Drive one of the three DEM-source controls the way the operator does."""
+    if name == 'provider':
+        combo = preferences.terrainProviderComboBox
+        combo.setCurrentIndex((combo.currentIndex() + 1) % combo.count())
+    elif name == 'manifest':
+        preferences.terrain3DEPManifestEdit.setText('/data/3dep/manifest.csv')
+        preferences.terrain3DEPManifestEdit.editingFinished.emit()
+    else:
+        preferences.terrain3DEPTilesEdit.setText('/data/3dep/tiles')
+        preferences.terrain3DEPTilesEdit.editingFinished.emit()
+
+
+@pytest.mark.parametrize('name', ['provider', 'manifest', 'tiles'])
+def test_a_source_change_is_pushed_to_the_open_viewer(preferences, name):
+    """Wingtra AGL, flight anchors, readouts and the map were computed from
+    the old DEM and used to keep it until the results were reopened."""
+    preferences.parent.viewer = MagicMock()
+
+    _source_edit(preferences, name)
+
+    preferences.parent.viewer.apply_terrain_source_preference.assert_called_once_with()
+
+
+@pytest.mark.parametrize('name', ['provider', 'manifest', 'tiles'])
+def test_a_source_change_without_a_viewer_is_only_saved(preferences, name):
+    del preferences.parent.viewer
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    _source_edit(preferences, name)
+
+    assert preferences.parent.settings_service.set_setting.called
+
+
+def test_a_registered_download_is_pushed_to_the_open_viewer(preferences, monkeypatch):
+    """The tile fetch writes the new 3DEP paths into settings and the fields
+    by setText, which fires no editingFinished."""
+    fetched = []
+
+    class _Fetch:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run_fetch(self, **kwargs):
+            fetched.append(kwargs)
+
+    monkeypatch.setattr(
+        'core.controllers.images.viewer.exports.TileFetchController.TileFetchController', _Fetch)
+    preferences.parent.viewer = MagicMock()
+    preferences.parent.viewer.source_images = None
+    preferences.parent.viewer.images = []
+    preferences.parent.viewer.xml_path = None
+
+    preferences._open_tile_fetch_dialog()
+
+    assert fetched
+    preferences.parent.viewer.apply_terrain_source_preference.assert_called_once_with()
+
+
+class _TerrainViewer(QWidget):
+    """A top-level results viewer with only the terrain live-apply hooks."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def apply_terrain_elevation_preference(self):
+        self.calls.append('elevation')
+
+    def apply_terrain_source_preference(self):
+        self.calls.append('source')
+
+
+def test_terrain_changes_reach_a_viewer_the_parent_does_not_hold(preferences, qtbot):
+    """The Search Coordinator's batch viewer is no ``parent.viewer``; the
+    terrain pushes used to reach only that one."""
+    coordinator = _TerrainViewer()
+    qtbot.addWidget(coordinator)
+
+    preferences._update_terrain_elevation(False)
+    _source_edit(preferences, 'tiles')
+
+    assert coordinator.calls == ['elevation', 'source']
+
+
+def test_a_viewer_failing_a_terrain_push_does_not_stop_the_others(preferences, qtbot):
+    coordinator = _TerrainViewer()
+    qtbot.addWidget(coordinator)
+    preferences.parent.viewer = MagicMock()
+    preferences.parent.viewer.apply_terrain_source_preference.side_effect = RuntimeError('boom')
+
+    _source_edit(preferences, 'manifest')
+
+    assert coordinator.calls == ['source']

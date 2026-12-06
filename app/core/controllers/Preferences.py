@@ -56,7 +56,6 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             }
         """)
 
-        self._terrain_service = None
         self._add_language_selection()
         self._add_terrain_provider_section()
         self._arrange_terrain_controls()
@@ -545,24 +544,35 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             self.parent.settings_service.set_setting(
                 SETTING_MAX_MB, self.autoAcquireTerrainLimitSpinBox.value())
 
+        # The shared terrain service rebuilds for the new source on its next
+        # fetch (AOIService._get_terrain_service compares the source settings).
         self.parent.settings_service.set_setting('TerrainProviderId', provider_id)
         self._refresh_terrain_provider_visibility()
-        # Force terrain service to rebuild on next access so the new provider is used.
-        self._terrain_service = None
+        self._push_terrain_source()
 
     def _update_terrain_3dep_manifest(self):
         self.parent.settings_service.set_setting(
             'Terrain3DEPManifestPath', self.terrain3DEPManifestEdit.text().strip()
         )
-        self._terrain_service = None
         self._refresh_terrain_provider_visibility()
+        self._push_terrain_source()
 
     def _update_terrain_3dep_tiles(self):
         self.parent.settings_service.set_setting(
             'Terrain3DEPTilesDir', self.terrain3DEPTilesEdit.text().strip()
         )
-        self._terrain_service = None
         self._refresh_terrain_provider_visibility()
+        self._push_terrain_source()
+
+    def _push_terrain_source(self):
+        """Tell every open results viewer the elevation source may have changed.
+
+        A viewer compares the source settings itself, so a field that loses
+        focus unchanged costs nothing; a real change recomputes what it
+        derived from the old DEM (Wingtra AGL, flight anchors, readouts, the
+        person overlay and the GPS map).
+        """
+        self._push_to_results_viewers('apply_terrain_source_preference')
 
     def _browse_terrain_3dep_manifest(self):
         start_dir = self.terrain3DEPManifestEdit.text() or os.path.expanduser("~")
@@ -692,24 +702,35 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             pidx = self.terrainProviderComboBox.findData(provider_id) if provider_id else -1
             if pidx >= 0:
                 self.terrainProviderComboBox.setCurrentIndex(pidx)
+            # setText fires no editingFinished, so a download registered under
+            # an unchanged provider would otherwise not reach an open viewer.
+            self._push_terrain_source()
 
     def _update_terrain_elevation(self, checked: bool):
-        """Update whether terrain elevation data should be used for AOI positioning."""
-        self.parent.settings_service.set_setting('UseTerrainElevation', bool(checked))
+        """Persist whether terrain elevation is used, and push it to an open viewer.
 
-        # Update terrain service if available
-        if self._terrain_service:
-            self._terrain_service.enabled = checked
+        The preference is the viewer's ``use_terrain_elevation`` switch,
+        which every viewer tool consults when it computes; the viewer reads
+        it when it opens, so a viewer open right now is told directly.
+        ``TerrainService.enabled`` is not the switch - nothing in the viewer
+        reads it as a preference - so no terrain service is touched here.
+        """
+        self.parent.settings_service.set_setting('UseTerrainElevation', bool(checked))
+        # Live apply: every viewer open right now recomputes immediately.
+        self._push_to_results_viewers('apply_terrain_elevation_preference')
 
     def _get_terrain_service(self):
-        """Lazy-load terrain service."""
-        if self._terrain_service is None:
-            try:
-                from core.services.terrain import TerrainService
-                self._terrain_service = TerrainService()
-            except Exception:
-                pass
-        return self._terrain_service
+        """The terrain service the viewer's tools use, for the cache controls.
+
+        The shared instance, not one of the dialog's own, so the size shown
+        and the tiles cleared are those of the service actually answering
+        the viewer's lookups, for the elevation source now selected.
+        """
+        try:
+            from core.services.image.AOIService import _get_terrain_service
+            return _get_terrain_service()
+        except Exception:
+            return None
 
     def _update_terrain_cache_display(self):
         """Update the terrain cache size display."""

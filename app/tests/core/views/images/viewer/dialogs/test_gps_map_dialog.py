@@ -535,3 +535,25 @@ def test_status_timer_dies_with_the_dialog(app):
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     assert not shiboken6.isValid(timer)
+
+
+def test_the_maps_footprint_terrain_request_is_relayed(dialog):
+    """The view asks; the dialog is what its controller connects to."""
+    relayed = []
+    dialog.footprint_terrain_wanted.connect(relayed.append)
+    plan = object()
+
+    dialog.map_view.footprint_terrain_wanted.emit(plan)
+
+    assert relayed == [plan]
+
+
+def test_the_dialog_repeats_the_views_unmet_request(dialog):
+    relayed = []
+    dialog.footprint_terrain_wanted.connect(relayed.append)
+    plan = object()
+    dialog.map_view._unmet_footprint_plan = plan
+
+    dialog.request_missing_terrain()
+
+    assert relayed == [plan]

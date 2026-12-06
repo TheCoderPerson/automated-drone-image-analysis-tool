@@ -283,7 +283,8 @@ class CoverageExtentService:
                     gsd_cm = None
                     effective_agl_m = None
             if gsd_cm is None or gsd_cm <= 0:
-                gsd_cm = image_service.get_average_gsd(custom_altitude_ft=altitude_ft)
+                gsd_cm = image_service.get_average_gsd(
+                    custom_altitude_ft=altitude_ft, use_terrain=self.use_terrain)
             if gsd_cm is None or gsd_cm <= 0:
                 self.logger.warning(f"Image {image.get('name', 'unknown')} skipped: no valid GSD")
                 return None

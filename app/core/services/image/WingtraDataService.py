@@ -73,9 +73,6 @@ COLUMN_ALIASES = {
 # export produces one per row and the operator only needs the shape of it.
 MAX_REPORTED_ERRORS = 10
 
-_terrain_service: Optional[TerrainService] = None
-_terrain_attempted = False
-
 
 @dataclass
 class WingtraImageData:
@@ -130,22 +127,34 @@ def resolve_altitude_ft(image: Optional[dict], override_ft: Optional[float]) -> 
 
 
 def get_terrain_service(logger=None) -> Optional[TerrainService]:
-    """The shared terrain service, or None when it cannot be constructed.
+    """The viewer's shared terrain service, or None when there is none.
 
-    A module-level lazy singleton, mirroring
-    :mod:`core.services.image.AOIService`. Construction is attempted once: a
-    missing DEM cache fails the same way every time, and retrying per call
-    turns one warning into one per image.
+    The instance :func:`core.services.image.AOIService._get_terrain_service`
+    keeps, so Wingtra AGL is computed from the same elevation source as AOI
+    positions, the GPS map and the person-size reference, and follows
+    Preferences as they do: a change of DEM provider or local 3DEP tiles
+    rebuilds it, and Offline Only is applied on every fetch. A private
+    instance built on first use kept answering from whatever source was
+    configured then, so after a provider change Wingtra AGL disagreed with
+    every other altitude in the viewer.
+
+    Called once per geotags load, not per image, so a failure costs one
+    warning per load. The instance belongs to the UI thread; a worker thread
+    builds its own (see :func:`attach_geotags`).
     """
-    global _terrain_service, _terrain_attempted
-    if _terrain_service is None and not _terrain_attempted:
-        _terrain_attempted = True
-        try:
-            _terrain_service = TerrainService()
-        except Exception as e:  # noqa: BLE001 - terrain is optional
-            (logger or LoggerService()).warning(
-                f"Could not initialize terrain service: {e}")
-    return _terrain_service
+    # Imported on use: AOIService brings ImageService (OpenCV, pandas) with
+    # it, and nothing else in this module needs them.
+    from core.services.image.AOIService import _get_terrain_service
+    try:
+        service = _get_terrain_service()
+    except Exception as e:  # noqa: BLE001 - terrain is optional
+        (logger or LoggerService()).warning(
+            f"Could not initialize terrain service: {e}")
+        return None
+    if service is None:
+        (logger or LoggerService()).warning(
+            "Terrain service unavailable: Wingtra AGL not computed")
+    return service
 
 
 def kappa_to_bearing(kappa: float) -> float:
@@ -400,7 +409,7 @@ def is_wingtra_image(image_path: str) -> bool:
 
 
 def compute_agl(image_data: Dict[str, WingtraImageData],
-                terrain_service=None, logger=None) -> int:
+                terrain_service=None, logger=None, offline_only=False) -> int:
     """Fill in each image's AGL from the terrain beneath it, in place.
 
     ``AGL = orthometric absolute altitude - terrain elevation``. The CSV's
@@ -414,6 +423,10 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             terrain service could answer for, and left alone otherwise.
         terrain_service: Injectable for tests; the shared one otherwise.
         logger: Optional logger.
+        offline_only: Read the DEM cache-only. For the UI thread, once a
+            worker has downloaded what the frames need
+            (:func:`terrain_points`): the arithmetic still happens here,
+            because the geoid it needs is PROJ state the UI thread owns.
 
     Returns:
         int: How many images got an AGL. Zero is a normal outcome - no DEM
@@ -426,7 +439,10 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
 
     computed = 0
     for data in image_data.values():
-        result = terrain.get_elevation(data.latitude, data.longitude)
+        if offline_only:
+            result = terrain.get_elevation(data.latitude, data.longitude, offline_only=True)
+        else:
+            result = terrain.get_elevation(data.latitude, data.longitude)
         if result.source == 'terrain' and result.elevation_m is not None:
             asl_orthometric = data.altitude_asl
             if result.geoid_undulation_m is not None:
@@ -439,6 +455,16 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             computed += 1
 
     return computed
+
+
+def terrain_points(image_data: Dict[str, WingtraImageData]):
+    """Where :func:`compute_agl` reads the DEM: beneath each frame.
+
+    Returns:
+        list: (lat, lon) per frame, for a worker to download before the UI
+        thread computes cache-only.
+    """
+    return [(data.latitude, data.longitude) for data in image_data.values()]
 
 
 def apply_geotag(image: dict, data: WingtraImageData):
