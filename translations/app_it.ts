@@ -1772,212 +1772,212 @@ Ogni maniglia d&apos;angolo è abbinata per colore a un angolo della foto del dr
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="488"/>
         <source>Batch input folder does not exist: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>La cartella di input dell&apos;elaborazione batch non esiste: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="495"/>
         <source>No folders containing images were found to process.</source>
-        <translation type="unfinished"></translation>
+        <translation>Non sono state trovate cartelle contenenti immagini da elaborare.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="503"/>
         <source>Batch processing started: {count} folder(s) to analyze, {skipped} already complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch avviata: {count} cartella/e da analizzare, {skipped} già completata/e</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="508"/>
         <source>Batch processing started: {count} folder(s) to analyze</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch avviata: {count} cartella/e da analizzare</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="514"/>
         <source>--- Batch processing cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione batch annullata ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="526"/>
         <source>--- Batch {index}/{total}: {folder} -- already complete, skipping ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} -- già completato, saltato ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="534"/>
         <source>--- Batch {index}/{total}: {folder} ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="552"/>
         <source>--- Batch processing finished: {succeeded} succeeded, {failed} failed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione batch terminata: {succeeded} riusciti, {failed} falliti ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="561"/>
         <source>Batch processing error: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Errore nell&apos;elaborazione batch: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="576"/>
         <source>Batch {index}/{total} complete in {duration}: {count} image(s) with areas of interest</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} completato in {duration}: {count} immagine/i con aree di interesse</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="581"/>
         <source>Batch {index}/{total}: {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total}: impossibile analizzare {failed} di {count} immagine/i</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="586"/>
         <source>Batch {index}/{total} cancelled after {duration}; it will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} annullato dopo {duration}; verrà analizzato di nuovo alla ripresa</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="591"/>
         <source>Batch {index}/{total} FAILED after {duration}: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} FALLITO dopo {duration}: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="671"/>
         <source>Analysis did not complete (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;analisi non è stata completata (consulta il registro per i dettagli).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="686"/>
         <source>No readable images were found in this folder.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna immagine leggibile trovata in questa cartella.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="689"/>
         <source>None of the {count} image(s) could be analyzed (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>Non è stato possibile analizzare nessuna delle {count} immagine/i (consulta il registro per i dettagli).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="726"/>
         <source>Batch {index}/{total} ({folder}) - folder ~{folder_eta} left, whole batch ~{total_eta} left</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} ({folder}) - ~{folder_eta} rimanenti per la cartella, ~{total_eta} in totale</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="783"/>
         <source>Could not build the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile creare il progetto del Coordinatore di Ricerca.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="793"/>
         <source>Search Coordinator project saved: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Progetto del Coordinatore di Ricerca salvato: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="796"/>
         <source>Could not save the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile salvare il progetto del Coordinatore di Ricerca.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="799"/>
         <source>Error creating Search Coordinator project: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Errore durante la creazione del progetto del Coordinatore di Ricerca: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="805"/>
         <source>[Completed] {folder} -- skipped, already complete -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Completato] {folder} -- saltato, già completato -- {count} immagine/i con AOI</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="809"/>
         <source>[Completed] {folder} ({duration}) -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Completato] {folder} ({duration}) -- {count} immagine/i con AOI</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="812"/>
         <source>; {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>; impossibile analizzare {failed} di {count} immagine/i</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="816"/>
         <source>[Cancelled] {folder} ({duration}) -- stopped part-way; will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>[Annullato] {folder} ({duration}) -- interrotto a metà; verrà analizzato di nuovo alla ripresa</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="818"/>
         <source>[Failed] {folder} ({duration})</source>
-        <translation type="unfinished"></translation>
+        <translation>[Fallito] {folder} ({duration})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="835"/>
         <source>{succeeded} succeeded, {failed} failed</source>
-        <translation type="unfinished"></translation>
+        <translation>{succeeded} riusciti, {failed} falliti</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="838"/>
         <source>, {cancelled} cancelled part-way, {not_started} not started</source>
-        <translation type="unfinished"></translation>
+        <translation>, {cancelled} annullati a metà, {not_started} non avviati</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="842"/>
         <source>ADIAT Batch Processing Summary</source>
-        <translation type="unfinished"></translation>
+        <translation>Riepilogo elaborazione batch ADIAT</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="844"/>
         <source>Date: {date}</source>
-        <translation type="unfinished"></translation>
+        <translation>Data: {date}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="845"/>
         <source>Input folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Cartella di input: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="846"/>
         <source>Output folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Cartella di output: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="847"/>
         <source>Algorithm: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation>Algoritmo: {name}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="850"/>
         <source>Status: CANCELLED before every folder was analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Stato: ANNULLATO prima che tutte le cartelle fossero analizzate</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="851"/>
         <source>Batches: {total} ({counts})</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch: {total} ({counts})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="854"/>
         <source>Images not analyzed: {count} in {folders} folder(s) that otherwise completed</source>
-        <translation type="unfinished"></translation>
+        <translation>Immagini non analizzate: {count} in {folders} cartella/e per il resto completata/e</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="857"/>
         <source>Total time: {seconds} seconds</source>
-        <translation type="unfinished"></translation>
+        <translation>Tempo totale: {seconds} secondi</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="859"/>
         <source>Search project: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Progetto di ricerca: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="861"/>
         <source>Per-folder results:</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultati per cartella:</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="869"/>
         <source>[Not started] {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>[Non avviato] {folder}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="876"/>
         <source>Batch summary written: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Riepilogo batch salvato: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="907"/>
         <source>--- Cancelling batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Annullamento elaborazione batch ---</translation>
     </message>
 </context>
 <context>
@@ -9928,12 +9928,15 @@ Tutti i file immagine supportati in questa cartella verranno elaborati.</transla
 Every subfolder containing images is analyzed as its own batch with
 its own results, written under the Output Folder. If one folder
 fails, the remaining folders are still processed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Se attivata, la Cartella Input viene trattata come cartella principale.
+Ogni sottocartella contenente immagini viene analizzata come un batch a sé,
+con i propri risultati, scritti nella Cartella Output. Se una cartella
+non riesce, le cartelle rimanenti vengono comunque elaborate.</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="175"/>
         <source>Batch mode - analyze each subfolder of the input folder as a separate batch</source>
-        <translation type="unfinished"></translation>
+        <translation>Modalità batch - analizza ogni sottocartella dell&apos;input come batch separato</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="227"/>
@@ -10178,7 +10181,7 @@ AI PERSON DETECTOR: modello di deep learning per il rilevamento accurato di pers
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="684"/>
         <source>--- Starting batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Avvio elaborazione batch ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="688"/>
@@ -10188,75 +10191,77 @@ AI PERSON DETECTOR: modello di deep learning per il rilevamento accurato di pers
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="755"/>
         <source>--- Batch start cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Avvio batch annullato ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="816"/>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1167"/>
         <source>No folders containing images were found in the input folder.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna cartella contenente immagini trovata nella cartella di input.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="820"/>
         <source>Their results, including any review flags and comments, will be deleted.</source>
-        <translation type="unfinished"></translation>
+        <translation>I loro risultati, compresi eventuali contrassegni di revisione e commenti, verranno eliminati.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="827"/>
         <source>Replace Existing Results?</source>
-        <translation type="unfinished"></translation>
+        <translation>Sostituire i risultati esistenti?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="829"/>
         <source>{different} of {total} folder(s) already have results in the output folder, made with different settings or from different images. Analyzing them again replaces those results.</source>
-        <translation type="unfinished"></translation>
+        <translation>{different} di {total} cartella/e hanno già risultati nella cartella di output, ottenuti con impostazioni diverse o da immagini diverse. Analizzarle di nuovo sostituisce quei risultati.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="832"/>
         <source>Continue?</source>
-        <translation type="unfinished"></translation>
+        <translation>Continuare?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="837"/>
         <source>Batch Already Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch già completato</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="839"/>
         <source>All {total} folder(s) under the input already have finished results made with these settings in the output folder.
 
 Analyze all of them again?</source>
-        <translation type="unfinished"></translation>
+        <translation>Tutte le {total} cartelle dell&apos;input hanno già risultati completi ottenuti con queste impostazioni nella cartella di output.
+
+Analizzarle di nuovo tutte?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="845"/>
         <source>A previous batch run looks incomplete: {complete} of {total} folder(s) already have finished results made with these settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Un&apos;elaborazione batch precedente sembra incompleta: {complete} di {total} cartella/e hanno già risultati completi ottenuti con queste impostazioni.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="849"/>
         <source>Resume keeps those results and analyzes the remaining folders. Restart analyzes every folder again and deletes all existing results, including any review flags and comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>Riprendi mantiene quei risultati e analizza le cartelle rimanenti. Ricomincia analizza di nuovo tutte le cartelle ed elimina tutti i risultati esistenti, compresi eventuali contrassegni di revisione e commenti.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="855"/>
         <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>{different} cartella/e contengono risultati ottenuti con impostazioni diverse o da immagini diverse; vengono sostituiti in entrambi i casi, compresi i relativi contrassegni di revisione e commenti.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="861"/>
         <source>Resume Batch?</source>
-        <translation type="unfinished"></translation>
+        <translation>Riprendere il batch?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="863"/>
         <source>Resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Riprendi</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="864"/>
         <source>Restart</source>
-        <translation type="unfinished"></translation>
+        <translation>Ricomincia</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1080"/>
@@ -10276,82 +10281,87 @@ Analyze all of them again?</source>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1113"/>
         <source>Batch {current} of {total}: {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {current} di {total}: {folder}</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1143"/>
         <source>--- Batch Processing Cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione Batch Annullata ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1144"/>
         <source>Batch processing cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch annullata</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1146"/>
         <source>--- Batch Processing Completed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Elaborazione Batch Completata ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1147"/>
         <source>Batch processing complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione batch completata</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1164"/>
         <source>Batch processing stopped because of an error:
 {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;elaborazione batch si è interrotta a causa di un errore:
+{error}</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
         <source>Batch processing was cancelled.
 
 {succeeded} folder(s) finished, {cancelled} stopped part-way, {not_started} not started, {failed} failed.</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;elaborazione batch è stata annullata.
+
+{succeeded} cartella/e completata/e, {cancelled} interrotta/e a metà, {not_started} non avviata/e, {failed} fallita/e.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1175"/>
         <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
-        <translation type="unfinished"></translation>
+        <translation>Premi di nuovo Avvia per analizzare le cartelle rimanenti; scegli Riprendi per mantenere le cartelle completate.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1180"/>
         <source>Batch processing finished.
 
 {succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
-        <translation type="unfinished"></translation>
+        <translation>L&apos;elaborazione batch è terminata.
+
+{succeeded} cartella/e riuscita/e, {failed} cartella/e fallita/e.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
         <source>{skipped} finished folder(s) were kept from the previous run.</source>
-        <translation type="unfinished"></translation>
+        <translation>{skipped} cartella/e completata/e mantenuta/e dall&apos;esecuzione precedente.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1188"/>
         <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile analizzare {count} immagine/i in {folders} cartella/e. Consulta il registro e batch_summary.txt per i dettagli.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
         <source>A Search Coordinator project linking every batch was created. Open it in the Search Coordinator to review all batches together, or load an individual folder&apos;s ADIAT_Data.xml to review just that batch.</source>
-        <translation type="unfinished"></translation>
+        <translation>È stato creato un progetto del Coordinatore di Ricerca che collega tutti i batch. Aprilo nel Coordinatore di Ricerca per esaminare tutti i batch insieme, oppure carica il file ADIAT_Data.xml di una singola cartella per esaminare solo quel batch.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
         <source>Batch Processing Cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione Batch Annullata</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1205"/>
         <source>Batch Processing Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Elaborazione Batch Completata</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1208"/>
         <source>Open Search Coordinator</source>
-        <translation type="unfinished"></translation>
+        <translation>Apri Coordinatore di Ricerca</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1227"/>
@@ -10394,12 +10404,12 @@ Analyze all of them again?</source>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1673"/>
         <source>These results belong to a batch run: batch mode is on and the input and output folders are set to the whole run.</source>
-        <translation type="unfinished"></translation>
+        <translation>Questi risultati appartengono a un&apos;elaborazione batch: la modalità batch è attiva e le cartelle di input e output sono impostate sull&apos;intera elaborazione.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1697"/>
         <source>Batch mode was turned off: the Image Analysis Guide sets up a single-folder analysis.</source>
-        <translation type="unfinished"></translation>
+        <translation>La modalità batch è stata disattivata: la Guida all&apos;Analisi delle Immagini imposta un&apos;analisi su una singola cartella.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1853"/>

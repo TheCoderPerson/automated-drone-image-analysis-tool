@@ -1772,212 +1772,212 @@ Elke hoekgreep is op kleur gekoppeld aan een hoek van de dronefoto (de kleine ge
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="488"/>
         <source>Batch input folder does not exist: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoermap voor de batchverwerking bestaat niet: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="495"/>
         <source>No folders containing images were found to process.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er zijn geen mappen met afbeeldingen gevonden om te verwerken.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="503"/>
         <source>Batch processing started: {count} folder(s) to analyze, {skipped} already complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking gestart: {count} map(pen) te analyseren, {skipped} al voltooid</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="508"/>
         <source>Batch processing started: {count} folder(s) to analyze</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking gestart: {count} map(pen) te analyseren</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="514"/>
         <source>--- Batch processing cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking geannuleerd ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="526"/>
         <source>--- Batch {index}/{total}: {folder} -- already complete, skipping ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} -- al voltooid, wordt overgeslagen ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="534"/>
         <source>--- Batch {index}/{total}: {folder} ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batch {index}/{total}: {folder} ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="552"/>
         <source>--- Batch processing finished: {succeeded} succeeded, {failed} failed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking voltooid: {succeeded} geslaagd, {failed} mislukt ---</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="561"/>
         <source>Batch processing error: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Fout bij de batchverwerking: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="576"/>
         <source>Batch {index}/{total} complete in {duration}: {count} image(s) with areas of interest</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} voltooid in {duration}: {count} afbeelding(en) met interessegebieden</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="581"/>
         <source>Batch {index}/{total}: {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total}: {failed} van {count} afbeelding(en) konden niet worden geanalyseerd</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="586"/>
         <source>Batch {index}/{total} cancelled after {duration}; it will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} geannuleerd na {duration}; wordt opnieuw geanalyseerd bij hervatten</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="591"/>
         <source>Batch {index}/{total} FAILED after {duration}: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} MISLUKT na {duration}: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="671"/>
         <source>Analysis did not complete (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>De analyse is niet voltooid (zie het logbestand voor details).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="686"/>
         <source>No readable images were found in this folder.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er zijn geen leesbare afbeeldingen gevonden in deze map.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="689"/>
         <source>None of the {count} image(s) could be analyzed (see log for details).</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen van de {count} afbeelding(en) kon worden geanalyseerd (zie het logbestand voor details).</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="726"/>
         <source>Batch {index}/{total} ({folder}) - folder ~{folder_eta} left, whole batch ~{total_eta} left</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {index}/{total} ({folder}) - nog ~{folder_eta} voor de map, nog ~{total_eta} in totaal</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="783"/>
         <source>Could not build the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het Zoekcoördinator-project kon niet worden opgebouwd.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="793"/>
         <source>Search Coordinator project saved: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Zoekcoördinator-project opgeslagen: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="796"/>
         <source>Could not save the Search Coordinator project.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het Zoekcoördinator-project kon niet worden opgeslagen.</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="799"/>
         <source>Error creating Search Coordinator project: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>Fout bij het aanmaken van het Zoekcoördinator-project: {error}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="805"/>
         <source>[Completed] {folder} -- skipped, already complete -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Voltooid] {folder} -- overgeslagen, al voltooid -- {count} afbeelding(en) met AOI&apos;s</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="809"/>
         <source>[Completed] {folder} ({duration}) -- {count} image(s) with AOIs</source>
-        <translation type="unfinished"></translation>
+        <translation>[Voltooid] {folder} ({duration}) -- {count} afbeelding(en) met AOI&apos;s</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="812"/>
         <source>; {failed} of {count} image(s) could not be analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>; {failed} van {count} afbeelding(en) konden niet worden geanalyseerd</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="816"/>
         <source>[Cancelled] {folder} ({duration}) -- stopped part-way; will be analyzed again on resume</source>
-        <translation type="unfinished"></translation>
+        <translation>[Geannuleerd] {folder} ({duration}) -- halverwege gestopt; wordt opnieuw geanalyseerd bij hervatten</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="818"/>
         <source>[Failed] {folder} ({duration})</source>
-        <translation type="unfinished"></translation>
+        <translation>[Mislukt] {folder} ({duration})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="835"/>
         <source>{succeeded} succeeded, {failed} failed</source>
-        <translation type="unfinished"></translation>
+        <translation>{succeeded} geslaagd, {failed} mislukt</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="838"/>
         <source>, {cancelled} cancelled part-way, {not_started} not started</source>
-        <translation type="unfinished"></translation>
+        <translation>, {cancelled} halverwege geannuleerd, {not_started} niet gestart</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="842"/>
         <source>ADIAT Batch Processing Summary</source>
-        <translation type="unfinished"></translation>
+        <translation>ADIAT-samenvatting batchverwerking</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="844"/>
         <source>Date: {date}</source>
-        <translation type="unfinished"></translation>
+        <translation>Datum: {date}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="845"/>
         <source>Input folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoermap: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="846"/>
         <source>Output folder: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Uitvoermap: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="847"/>
         <source>Algorithm: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation>Algoritme: {name}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="850"/>
         <source>Status: CANCELLED before every folder was analyzed</source>
-        <translation type="unfinished"></translation>
+        <translation>Status: GEANNULEERD voordat alle mappen waren geanalyseerd</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="851"/>
         <source>Batches: {total} ({counts})</source>
-        <translation type="unfinished"></translation>
+        <translation>Batches: {total} ({counts})</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="854"/>
         <source>Images not analyzed: {count} in {folders} folder(s) that otherwise completed</source>
-        <translation type="unfinished"></translation>
+        <translation>Niet-geanalyseerde afbeeldingen: {count} in {folders} map(pen) die verder wel zijn voltooid</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="857"/>
         <source>Total time: {seconds} seconds</source>
-        <translation type="unfinished"></translation>
+        <translation>Totale tijd: {seconds} seconden</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="859"/>
         <source>Search project: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Zoekproject: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="861"/>
         <source>Per-folder results:</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaten per map:</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="869"/>
         <source>[Not started] {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>[Niet gestart] {folder}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="876"/>
         <source>Batch summary written: {path}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchsamenvatting opgeslagen: {path}</translation>
     </message>
     <message>
         <location filename="../app/core/services/BatchAnalyzeService.py" line="907"/>
         <source>--- Cancelling batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking annuleren ---</translation>
     </message>
 </context>
 <context>
@@ -9599,12 +9599,15 @@ Alle ondersteunde afbeeldingsbestanden in deze map worden verwerkt.</translation
 Every subfolder containing images is analyzed as its own batch with
 its own results, written under the Output Folder. If one folder
 fails, the remaining folders are still processed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Indien ingeschakeld, wordt de invoermap als bovenliggende map behandeld.
+Elke submap met afbeeldingen wordt als afzonderlijke batch geanalyseerd,
+met eigen resultaten, die in de uitvoermap worden geschreven. Als één map
+mislukt, worden de overige mappen toch verwerkt.</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="175"/>
         <source>Batch mode - analyze each subfolder of the input folder as a separate batch</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchmodus - analyseer elke submap van de invoermap als aparte batch</translation>
     </message>
     <message>
         <location filename="../resources/views/images/MainWindow.ui" line="227"/>
@@ -10583,7 +10586,7 @@ Stel vragen, meld problemen en stel nieuwe functies voor.</translation>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="684"/>
         <source>--- Starting batch processing ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking starten ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="688"/>
@@ -10593,75 +10596,77 @@ Stel vragen, meld problemen en stel nieuwe functies voor.</translation>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="755"/>
         <source>--- Batch start cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Start van batchverwerking geannuleerd ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="816"/>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1167"/>
         <source>No folders containing images were found in the input folder.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er zijn geen mappen met afbeeldingen gevonden in de invoermap.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="820"/>
         <source>Their results, including any review flags and comments, will be deleted.</source>
-        <translation type="unfinished"></translation>
+        <translation>Hun resultaten, inclusief eventuele beoordelingsmarkeringen en opmerkingen, worden verwijderd.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="827"/>
         <source>Replace Existing Results?</source>
-        <translation type="unfinished"></translation>
+        <translation>Bestaande resultaten vervangen?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="829"/>
         <source>{different} of {total} folder(s) already have results in the output folder, made with different settings or from different images. Analyzing them again replaces those results.</source>
-        <translation type="unfinished"></translation>
+        <translation>{different} van {total} map(pen) hebben al resultaten in de uitvoermap, gemaakt met andere instellingen of van andere afbeeldingen. Opnieuw analyseren vervangt die resultaten.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="832"/>
         <source>Continue?</source>
-        <translation type="unfinished"></translation>
+        <translation>Doorgaan?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="837"/>
         <source>Batch Already Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch al voltooid</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="839"/>
         <source>All {total} folder(s) under the input already have finished results made with these settings in the output folder.
 
 Analyze all of them again?</source>
-        <translation type="unfinished"></translation>
+        <translation>Alle {total} map(pen) onder de invoer hebben al voltooide resultaten met deze instellingen in de uitvoermap.
+
+Alles opnieuw analyseren?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="845"/>
         <source>A previous batch run looks incomplete: {complete} of {total} folder(s) already have finished results made with these settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Een eerdere batchverwerking lijkt onvolledig: {complete} van {total} map(pen) hebben al voltooide resultaten met deze instellingen.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="849"/>
         <source>Resume keeps those results and analyzes the remaining folders. Restart analyzes every folder again and deletes all existing results, including any review flags and comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>Hervatten behoudt die resultaten en analyseert de overige mappen. Opnieuw starten analyseert alle mappen opnieuw en verwijdert alle bestaande resultaten, inclusief eventuele beoordelingsmarkeringen en opmerkingen.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="855"/>
         <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>{different} map(pen) bevatten resultaten die met andere instellingen of van andere afbeeldingen zijn gemaakt; die worden in beide gevallen vervangen, inclusief hun beoordelingsmarkeringen en opmerkingen.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="861"/>
         <source>Resume Batch?</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch hervatten?</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="863"/>
         <source>Resume</source>
-        <translation type="unfinished"></translation>
+        <translation>Hervatten</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="864"/>
         <source>Restart</source>
-        <translation type="unfinished"></translation>
+        <translation>Opnieuw starten</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="974"/>
@@ -10701,82 +10706,87 @@ Analyze all of them again?</source>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1113"/>
         <source>Batch {current} of {total}: {folder}</source>
-        <translation type="unfinished"></translation>
+        <translation>Batch {current} van {total}: {folder}</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1143"/>
         <source>--- Batch Processing Cancelled ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking geannuleerd ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1144"/>
         <source>Batch processing cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking geannuleerd</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1146"/>
         <source>--- Batch Processing Completed ---</source>
-        <translation type="unfinished"></translation>
+        <translation>--- Batchverwerking voltooid ---</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1147"/>
         <source>Batch processing complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking voltooid</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1164"/>
         <source>Batch processing stopped because of an error:
 {error}</source>
-        <translation type="unfinished"></translation>
+        <translation>De batchverwerking is gestopt vanwege een fout:
+{error}</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
         <source>Batch processing was cancelled.
 
 {succeeded} folder(s) finished, {cancelled} stopped part-way, {not_started} not started, {failed} failed.</source>
-        <translation type="unfinished"></translation>
+        <translation>De batchverwerking is geannuleerd.
+
+{succeeded} map(pen) voltooid, {cancelled} halverwege gestopt, {not_started} niet gestart, {failed} mislukt.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1175"/>
         <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
-        <translation type="unfinished"></translation>
+        <translation>Klik opnieuw op Starten om de overige mappen te analyseren; kies Hervatten om de voltooide mappen te behouden.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1180"/>
         <source>Batch processing finished.
 
 {succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
-        <translation type="unfinished"></translation>
+        <translation>De batchverwerking is voltooid.
+
+{succeeded} map(pen) geslaagd, {failed} map(pen) mislukt.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
         <source>{skipped} finished folder(s) were kept from the previous run.</source>
-        <translation type="unfinished"></translation>
+        <translation>{skipped} voltooide map(pen) behouden van de vorige uitvoering.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1188"/>
         <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
-        <translation type="unfinished"></translation>
+        <translation>{count} afbeelding(en) in {folders} map(pen) konden niet worden geanalyseerd. Zie het logbestand en batch_summary.txt voor details.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
         <source>A Search Coordinator project linking every batch was created. Open it in the Search Coordinator to review all batches together, or load an individual folder&apos;s ADIAT_Data.xml to review just that batch.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er is een Zoekcoördinator-project aangemaakt dat alle batches koppelt. Open het in de Zoekcoördinator om alle batches samen te beoordelen, of laad het ADIAT_Data.xml-bestand van een afzonderlijke map om alleen die batch te beoordelen.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1203"/>
         <source>Batch Processing Cancelled</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking geannuleerd</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1205"/>
         <source>Batch Processing Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Batchverwerking voltooid</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1208"/>
         <source>Open Search Coordinator</source>
-        <translation type="unfinished"></translation>
+        <translation>Zoekcoördinator openen</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1227"/>
@@ -10947,12 +10957,12 @@ AI-PERSOONSDETECTOR: deep-learning model voor nauwkeurige persoonsdetectie
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1673"/>
         <source>These results belong to a batch run: batch mode is on and the input and output folders are set to the whole run.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze resultaten horen bij een batchverwerking: de batchmodus staat aan en de invoer- en uitvoermap zijn ingesteld op de volledige verwerking.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1697"/>
         <source>Batch mode was turned off: the Image Analysis Guide sets up a single-folder analysis.</source>
-        <translation type="unfinished"></translation>
+        <translation>De batchmodus is uitgeschakeld: de Beeldanalysegids stelt een analyse van één map in.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="1853"/>
