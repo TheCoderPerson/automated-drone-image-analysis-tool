@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MapExportDialog</class>
+ <widget class="QDialog" name="MapExportDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>420</width>
+    <height>560</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>400</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Map Export Options</string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item>
+    <widget class="QLabel" name="title_label">
+     <property name="font">
+      <font>
+       <pointsize>12</pointsize>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Configure Map Export</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="export_type_groupbox">
+     <property name="title">
+      <string>Export Type</string>
+     </property>
+     <layout class="QVBoxLayout" name="exportTypeLayout">
+      <item>
+       <widget class="QRadioButton" name="kml_radio">
+        <property name="toolTip">
+         <string>Export to a KML file for use in Google Earth, etc.</string>
+        </property>
+        <property name="text">
+         <string>KML File</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+        <attribute name="buttonGroup">
+         <string notr="true">export_type_group</string>
+        </attribute>
+       </widget>
+      </item>
+      <item>
+       <widget class="QRadioButton" name="caltopo_radio">
+        <property name="toolTip">
+         <string>Export directly to a CalTopo map</string>
+        </property>
+        <property name="text">
+         <string>CalTopo</string>
+        </property>
+        <attribute name="buttonGroup">
+         <string notr="true">export_type_group</string>
+        </attribute>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="data_groupbox">
+     <property name="title">
+      <string>Data to Include</string>
+     </property>
+     <layout class="QVBoxLayout" name="dataLayout">
+      <item>
+       <widget class="QCheckBox" name="include_locations">
+        <property name="toolTip">
+         <string>Include markers for each drone image location</string>
+        </property>
+        <property name="text">
+         <string>Drone/Image Locations</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="include_flagged_aois">
+        <property name="toolTip">
+         <string>Include markers for flagged AOIs</string>
+        </property>
+        <property name="text">
+         <string>Flagged Areas of Interest</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="include_coverage">
+        <property name="toolTip">
+         <string>Include polygon(s) showing the geographic coverage extent</string>
+        </property>
+        <property name="text">
+         <string>Coverage Area</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="include_images_without_flagged_aois">
+        <property name="toolTip">
+         <string>If unchecked, only export locations for images that have flagged AOIs</string>
+        </property>
+        <property name="text">
+         <string>Include images without flagged AOIs</string>
+        </property>
+        <property name="checked">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="pod_group">
+     <property name="title">
+      <string>Probability of Detection (POD)</string>
+     </property>
+     <layout class="QVBoxLayout" name="podLayout">
+      <item>
+       <widget class="QCheckBox" name="include_pod">
+        <property name="toolTip">
+         <string>Compute a terrain and canopy aware probability-of-detection raster for the whole mission (all non-hidden images, independent of the selections above). KML exports embed the heatmap in the KML/KMZ as an image overlay; the GeoTIFF products (coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also written — the GeoTIFF can be imported into CalTopo Map Sheets. May take several minutes.</string>
+        </property>
+        <property name="text">
+         <string>POD coverage heatmap (terrain-aware)</string>
+        </property>
+        <property name="checked">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="show_pod_on_map">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="text">
+         <string>Show on map when complete</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="caltopo_options_group">
+     <property name="title">
+      <string>CalTopo Options</string>
+     </property>
+     <layout class="QVBoxLayout" name="caltopoOptionsLayout">
+      <item>
+       <widget class="QCheckBox" name="include_images">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="toolTip">
+         <string>Upload photos to CalTopo markers (CalTopo only)</string>
+        </property>
+        <property name="text">
+         <string>Include Images</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="aoiPhotoLayout">
+        <item>
+         <widget class="QLabel" name="aoi_photo_label">
+          <property name="text">
+           <string>Photo for flagged AOIs:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="aoi_photo_mode">
+          <property name="toolTip">
+           <string>Large Image uploads the same multi-zoom composite used in the PDF report
+(full image with 3x and 6x insets). AOI Thumbnail uploads a zoomed crop
+centered on the detection. Both uploads each.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="aoiPhotoSpacer">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="buttonLayout">
+     <item>
+      <spacer name="buttonSpacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="export_button">
+       <property name="text">
+        <string>Export</string>
+       </property>
+       <property name="default">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="cancel_button">
+       <property name="text">
+        <string>Cancel</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>export_button</sender>
+   <signal>clicked()</signal>
+   <receiver>MapExportDialog</receiver>
+   <slot>accept()</slot>
+  </connection>
+  <connection>
+   <sender>cancel_button</sender>
+   <signal>clicked()</signal>
+   <receiver>MapExportDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+  <connection>
+   <sender>include_pod</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>show_pod_on_map</receiver>
+   <slot>setEnabled(bool)</slot>
+  </connection>
+ </connections>
+ <buttongroups>
+  <buttongroup name="export_type_group"/>
+ </buttongroups>
+</ui>

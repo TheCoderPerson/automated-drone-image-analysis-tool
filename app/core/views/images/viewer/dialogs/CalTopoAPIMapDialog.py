@@ -7,22 +7,22 @@ similar to the actual CalTopo interface.
 
 import json
 
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QTreeWidget, QTreeWidgetItem, QLineEdit,
-                               QMessageBox, QHeaderView, QApplication)
+from PySide6.QtWidgets import (QDialog, QTreeWidgetItem, QMessageBox, QHeaderView,
+                               QApplication)
 from PySide6.QtCore import Qt, Signal
 from helpers.TranslationMixin import TranslationMixin
-from PySide6.QtGui import QFont, QIcon
 from datetime import datetime
 from core.views.images.viewer.dialogs.CalTopoCredentialDialog import CalTopoCredentialDialog
+from core.views.images.viewer.ui.CalTopoAPIMapDialog_ui import Ui_CalTopoAPIMapDialog
 from core.services.LoggerService import LoggerService
 
 
-class CalTopoAPIMapDialog(TranslationMixin, QDialog):
+class CalTopoAPIMapDialog(TranslationMixin, QDialog, Ui_CalTopoAPIMapDialog):
     """
     Dialog for selecting a CalTopo map from a nested folder structure.
 
     Displays maps and folders in a tree view similar to CalTopo's interface.
+    The layout lives in resources/views/images/viewer/CalTopoAPIMapDialog.ui.
     """
 
     # Signal emitted when map is selected
@@ -43,9 +43,6 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
                 after the dialog closes: "Update Credentials" can replace them.
         """
         super().__init__(parent)
-        self.setWindowTitle(self.tr("Select CalTopo Map"))
-        self.setModal(True)
-        self.resize(700, 600)
 
         self.account_data = account_data or {}
         self.selected_map = None
@@ -54,83 +51,29 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
         self.credentials = tuple(credentials) if credentials else None
         self.logger = LoggerService()
 
-        self.setup_ui()
+        self.setupUi(self)
+        self._connect_ui()
         self._apply_translations()
         self.populate_tree()
 
-    def setup_ui(self):
-        """
-        Set up the dialog UI.
-
-        Creates and arranges all UI elements including search box, tree widget,
-        and action buttons.
-        """
-        layout = QVBoxLayout()
-        layout.setSpacing(10)
-        layout.setContentsMargins(15, 15, 15, 15)
-
-        # Title
-        title_label = QLabel(self.tr("Select a CalTopo map:"))
-        title_font = QFont()
-        title_font.setPointSize(12)
-        title_font.setBold(True)
-        title_label.setFont(title_font)
-        layout.addWidget(title_label)
-
-        # Search box
-        search_layout = QHBoxLayout()
-        search_label = QLabel(self.tr("Search:"))
-        self.search_box = QLineEdit()
-        self.search_box.setPlaceholderText(self.tr("Filter maps by name..."))
+    def _connect_ui(self):
+        """Wire the widgets built by setupUi() to this dialog's behaviour."""
         self.search_box.textChanged.connect(self.filter_tree)
-        search_layout.addWidget(search_label)
-        search_layout.addWidget(self.search_box)
-        layout.addLayout(search_layout)
-
-        # Tree widget
-        self.tree_widget = QTreeWidget()
-        self.tree_widget.setHeaderLabels(["Name", "Type", "Last Updated"])
-        self.tree_widget.setRootIsDecorated(True)
         self.tree_widget.itemDoubleClicked.connect(self.on_item_double_clicked)
         self.tree_widget.itemClicked.connect(self.on_item_clicked)
-        self.tree_widget.setSelectionMode(QTreeWidget.SingleSelection)
 
-        # Set column widths
         header = self.tree_widget.header()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
 
-        layout.addWidget(self.tree_widget)
-
-        # Info label
-        self.info_label = QLabel("")
-        self.info_label.setStyleSheet("color: gray; padding: 5px;")
-        layout.addWidget(self.info_label)
-
-        # Buttons
-        button_layout = QHBoxLayout()
-
-        # Update Credentials button (only show if credential_helper is provided)
+        # Credentials can only be replaced when there is somewhere to save them.
         if self.credential_helper:
-            self.update_credentials_button = QPushButton(self.tr("Update Credentials"))
             self.update_credentials_button.clicked.connect(self.on_update_credentials_clicked)
-            button_layout.addWidget(self.update_credentials_button)
+        else:
+            self.update_credentials_button.hide()
 
-        button_layout.addStretch()
-
-        self.select_button = QPushButton(self.tr("Select Map"))
         self.select_button.clicked.connect(self.on_select_clicked)
-        self.select_button.setEnabled(False)
-
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-        self.cancel_button.clicked.connect(self.reject)
-
-        button_layout.addWidget(self.select_button)
-        button_layout.addWidget(self.cancel_button)
-        layout.addLayout(button_layout)
-
-        self.setLayout(layout)
 
     def showEvent(self, event):
         """Override showEvent to ensure dialog receives focus on macOS."""

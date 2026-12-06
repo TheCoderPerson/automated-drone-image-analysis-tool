@@ -7,7 +7,7 @@ using QWebEngineView with improved performance and UX.
 
 import traceback
 
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QMessageBox, QApplication
+from PySide6.QtWidgets import QDialog, QMessageBox, QApplication
 from PySide6.QtCore import Qt, Signal, QUrl, QStandardPaths, QTimer, QPoint, QSize
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
@@ -18,6 +18,7 @@ import shutil
 import sqlite3
 import tempfile
 from core.services.LoggerService import LoggerService
+from core.views.images.viewer.ui.CalTopoAuthDialog_ui import Ui_CalTopoAuthDialog
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -63,7 +64,7 @@ class CalTopoWebEnginePage(QWebEnginePage):
             self.log_callback(output)
 
 
-class CalTopoAuthDialog(TranslationMixin, QDialog):
+class CalTopoAuthDialog(TranslationMixin, QDialog, Ui_CalTopoAuthDialog):
     """
     Dialog for CalTopo authentication.
 
@@ -165,11 +166,12 @@ class CalTopoAuthDialog(TranslationMixin, QDialog):
         """
         super().__init__(parent)
         self.logger = LoggerService()
-        self.setWindowTitle(self.tr("CalTopo Login & Map Selection"))
-        self.setMinimumSize(800, 600)
 
-        # Use WindowModal to prevent affecting parent window position
-        self.setWindowModality(Qt.WindowModal)
+        # The layout lives in resources/views/images/viewer/CalTopoAuthDialog.ui.
+        # It is WindowModal so it does not move the parent window. setupUi()
+        # sizes the dialog, so it runs before the dialog is placed over its parent.
+        self.setupUi(self)
+        self.manual_done_button.clicked.connect(self.on_manual_done_clicked)
 
         # Position dialog relative to parent window
         self._position_relative_to_parent()
@@ -184,7 +186,6 @@ class CalTopoAuthDialog(TranslationMixin, QDialog):
         self._cookies_from_js = {}
         self._cookie_monitor_connected = False
 
-        self.setup_ui()
         self._apply_translations()
 
         # Show dialog immediately (before web view loads)
@@ -235,69 +236,17 @@ class CalTopoAuthDialog(TranslationMixin, QDialog):
             self.move(dialog_pos)
             self.resize(dialog_size)
 
-    def setup_ui(self):
-        """
-        Set up the dialog UI.
-
-        Creates and arranges all UI elements including map info label,
-        web view container, and action buttons.
-        """
-        layout = QVBoxLayout()
-        layout.setContentsMargins(5, 5, 5, 5)
-        layout.setSpacing(5)
-
-        # Current map display with instructions
-        map_info_layout = QHBoxLayout()
-        map_info_layout.setContentsMargins(0, 0, 0, 0)
-
-        self.current_map_label = QLabel(self.tr("Current map: Not selected"))
-        self.current_map_label.setStyleSheet("padding: 5px; font-size: 11px; color: palette(placeholder-text);")
-        map_info_layout.addWidget(self.current_map_label)
-
-        info_label = QLabel(self.tr("(Login → Navigate to your map → Click 'I'm Logged In')"))
-        info_label.setStyleSheet("padding: 5px; font-size: 10px; color: #888;")
-        map_info_layout.addWidget(info_label)
-        map_info_layout.addStretch()
-
-        layout.addLayout(map_info_layout)
-
-        # Placeholder for web view (will be added when loaded)
-        self.web_view_container = QVBoxLayout()
-        layout.addLayout(self.web_view_container, 1)
-
-        # Button row
-        button_layout = QHBoxLayout()
-
-        self.manual_done_button = QPushButton(self.tr("I'm Logged In - Export Data"))
-        self.manual_done_button.clicked.connect(self.on_manual_done_clicked)
-        self.manual_done_button.setToolTip(self.tr("Click this after logging in and navigating to your map"))
-        self.manual_done_button.setEnabled(False)  # Disabled until web view loads
-
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-        self.cancel_button.clicked.connect(self.reject)
-
-        # Buttons in a QDialog are autoDefault by default, so pressing Return
-        # while typing into the CalTopo login form fired "I'm Logged In"
-        # instead of submitting the form - which then complained that no map
-        # was selected. The page owns the Return key here, not this dialog.
-        for button in (self.manual_done_button, self.cancel_button):
-            button.setAutoDefault(False)
-            button.setDefault(False)
-
-        button_layout.addStretch()
-        button_layout.addWidget(self.manual_done_button)
-        button_layout.addWidget(self.cancel_button)
-
-        layout.addLayout(button_layout)
-
-        self.setLayout(layout)
-
     def keyPressEvent(self, event):
         """Keep Return/Enter inside the web page instead of closing the dialog.
 
         QDialog treats Return as "activate the default button". In a dialog
         whose whole purpose is an embedded login form, that hijacks the key the
         user is pressing to submit their password.
+
+        The .ui also turns off autoDefault on both buttons: buttons in a QDialog
+        are autoDefault by default, so pressing Return while typing into the
+        CalTopo login form fired "I'm Logged In" instead of submitting the
+        form - which then complained that no map was selected.
 
         Args:
             event: The QKeyEvent being delivered.
@@ -424,12 +373,16 @@ class CalTopoAuthDialog(TranslationMixin, QDialog):
         Args:
             success: True if page loaded successfully, False otherwise.
 
-        Shows a warning message if the page failed to load.
+        Shows a warning message if the page failed to load while the dialog is
+        still open. Cancelling does not stop a load in progress, and the dialog
+        lives on until its deleteLater() runs, so a load that fails after the
+        user has closed it would otherwise raise a warning about a window that
+        is no longer there.
         """
         # Enabled either way: a failed load still needs a way out of the
         # dialog, and the warning below says what happened.
         self.manual_done_button.setEnabled(True)
-        if not success:
+        if not success and self.isVisible():
             QMessageBox.warning(
                 self,
                 self.tr("Failed to Load"),

@@ -3,14 +3,18 @@ ExportProgressDialog - Generic progress dialog for export operations.
 
 Shows progress bar, status message, and cancel button during export operations.
 Can be used for PDF exports, KML exports, and other export operations.
+
+Layout lives in resources/views/images/viewer/ExportProgressDialog.ui.
 """
 
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar, QWidget
+from PySide6.QtWidgets import QDialog, QWidget
 from PySide6.QtCore import Qt, Signal
+
+from core.views.images.viewer.ui.ExportProgressDialog_ui import Ui_ExportProgressDialog
 from helpers.TranslationMixin import TranslationMixin
 
 
-class ExportProgressDialog(TranslationMixin, QDialog):
+class ExportProgressDialog(TranslationMixin, QDialog, Ui_ExportProgressDialog):
     """
     Generic progress dialog for export operations.
 
@@ -43,10 +47,9 @@ class ExportProgressDialog(TranslationMixin, QDialog):
                 parent = None
 
         super().__init__(parent)
+        self.setupUi(self)
         self.setWindowTitle(title)
-        self.setModal(True)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.setFixedSize(400, 150)
 
         self.total_items = total_items
         self.cancelled = False
@@ -58,38 +61,8 @@ class ExportProgressDialog(TranslationMixin, QDialog):
         # left exec() re-showing a dialog nothing would ever close again.
         self._completed_result = None
 
-        # Layout
-        layout = QVBoxLayout()
-
-        # Title label
-        self.title_label = QLabel(self.tr("Processing..."))
-        self.title_label.setAlignment(Qt.AlignCenter)
-        font = self.title_label.font()
-        font.setBold(True)
-        self.title_label.setFont(font)
-
-        # Progress bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setMinimum(0)
         self.progress_bar.setMaximum(total_items if total_items > 0 else 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(True)
 
-        # Status label
-        self.status_label = QLabel(self.tr("Starting..."))
-        self.status_label.setAlignment(Qt.AlignCenter)
-
-        # Cancel button
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-
-        # Add widgets to layout
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.progress_bar)
-        layout.addWidget(self.status_label)
-        layout.addStretch()
-        layout.addWidget(self.cancel_button, alignment=Qt.AlignCenter)
-
-        self.setLayout(layout)
         self._apply_translations()
 
         # Connect signal after layout is set to ensure widget hierarchy is established
