@@ -521,14 +521,17 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
 
         if not self.api_service:
             # Nothing to check them with: keep them, and say the list is stale.
-            self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
+            remembered = self.credential_helper.save_credentials(
+                team_id, credential_id, credential_secret)
             self.credentials = tuple(credentials)
             QMessageBox.information(
                 self,
                 self.tr("Credentials Updated"),
-                self.tr(
-                    "Credentials have been updated. Please close and reopen this dialog to refresh the map list."
-                )
+                self._with_session_only_note(
+                    self.tr(
+                        "Credentials have been updated. Please close and reopen this dialog to refresh the map list."
+                    ),
+                    remembered)
             )
             return
 
@@ -562,7 +565,8 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
             )
             return
 
-        self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
+        remembered = self.credential_helper.save_credentials(
+            team_id, credential_id, credential_secret)
         self.credentials = tuple(credentials)
         self.account_data = account_data
         # The selection belonged to the old account's list.
@@ -572,7 +576,26 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
         QMessageBox.information(
             self,
             self.tr("Credentials Updated"),
-            self.tr("Credentials have been updated and the map list has been refreshed.")
+            self._with_session_only_note(
+                self.tr("Credentials have been updated and the map list has been refreshed."),
+                remembered)
+        )
+
+    def _with_session_only_note(self, message, remembered):
+        """Append the session-only notice to *message* when the secret will not survive a restart.
+
+        Args:
+            message (str): The translated confirmation.
+            remembered (bool): What ``save_credentials`` returned.
+
+        Returns:
+            str: The text to show.
+        """
+        if remembered:
+            return message
+        return message + "\n\n" + self.tr(
+            "This computer has no system credential store ADIAT can use, so these "
+            "credentials will be remembered only until ADIAT is closed."
         )
 
     def on_select_clicked(self):

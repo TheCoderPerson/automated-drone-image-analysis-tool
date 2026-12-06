@@ -50,7 +50,7 @@ class RunReportContext:
     def __init__(self, xml_path, run_name, images, xml_service, settings,
                  position_format, distance_unit, use_terrain_elevation,
                  unavailable_count, total_aoi_count, reviewer_names=None,
-                 duplicate_sightings=None):
+                 duplicate_sightings=None, map_images=None):
         self.xml_path = xml_path
         self.run_name = run_name
         self.images = images
@@ -64,6 +64,10 @@ class RunReportContext:
         self.reviewer_names = reviewer_names or []
         # Primary AOI number -> other sightings, from the run's unfiltered images
         self.duplicate_sightings = duplicate_sightings or {}
+        # Every image of the run found on this computer, hidden and unflagged
+        # ones included, with all their AOIs: the overview map shows where the
+        # flight went, not only the images the report has pages for.
+        self.map_images = map_images if map_images is not None else list(images)
 
     @property
     def review_count(self):
@@ -123,11 +127,11 @@ class RunReportContext:
         ])
 
         images = []
+        map_images = []
         unavailable = 0
         total_aois = 0
         for img in merged_run.images:
-            if img.get('hidden', False):
-                continue
+            hidden = img.get('hidden', False)
             path = img.get('path', '')
             if path and not os.path.exists(path) and path_resolver is not None:
                 located = path_resolver(path)
@@ -135,14 +139,21 @@ class RunReportContext:
                     img = dict(img)
                     img['path'] = located
                     path = located
-            if not path or not os.path.exists(path):
-                unavailable += 1
-                continue
-            img = dict(img)
+            available = bool(path) and os.path.exists(path)
             # The merge key carries the distinguishing flight/subfolder for
             # runs holding same-named images in different folders; a plain
             # basename key renders as before.
-            img['name'] = img.get('merge_key') or cross_platform_basename(path)
+            name = img.get('merge_key') or cross_platform_basename(path)
+            if available:
+                # Hidden images too, as on the single-run report's map.
+                map_images.append(dict(img, name=name))
+            if hidden:
+                continue
+            if not available:
+                unavailable += 1
+                continue
+            img = dict(img)
+            img['name'] = name
             aois = img.get('areas_of_interest', [])
             reviewed = [aoi for aoi in aois
                         if aoi.get('flagged', False) or aoi.get('user_comment')]
@@ -166,6 +177,7 @@ class RunReportContext:
             total_aoi_count=total_aois,
             reviewer_names=merged_run.reviewer_names,
             duplicate_sightings=duplicate_sightings,
+            map_images=map_images,
         )
 
 
@@ -366,12 +378,16 @@ class CombinedPdfReportService(PdfGeneratorService):
             self._add_run_summary_table(contexts)
             self.story.append(Spacer(1, 20))
 
-            # ---- combined overview map: all runs' images on one map ----
+            # ---- combined overview map: every scanned run's flight on one map ----
             if progress_callback:
                 progress_callback(0, 100, QCoreApplication.translate(
                     "CombinedPdfReportService", "Building combined overview map..."))
             self.viewer = usable[0]
             self.images = [img for ctx in usable for img in ctx.images]
+            # The whole of every run, as on the single-run report: a flight
+            # that found nothing, or an image with no flagged AOI, is still
+            # ground that was searched. It used to show only the report pages.
+            self.all_images_for_map = [img for ctx in contexts for img in ctx.map_images]
             map_path = self._generate_overview_map()
             if map_path:
                 map_img = Image(map_path, width=7 * inch, height=5.25 * inch)

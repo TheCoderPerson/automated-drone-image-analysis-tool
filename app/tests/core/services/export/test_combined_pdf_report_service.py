@@ -378,3 +378,48 @@ def test_cancel_during_the_build_leaves_no_file(tmp_path):
 
     assert not output.exists()
     assert not os.path.exists(f"{output}.part")
+
+
+# ---------------------------------------------------------------------------
+# Overview map: the whole of every run
+# ---------------------------------------------------------------------------
+
+def test_context_map_images_cover_the_whole_run(tmp_path):
+    xml_path = _write_run(tmp_path, "Flight1", [
+        ("keep.jpg", True, "False", ["True", "False"]),
+        ("plain.jpg", True, "False", ["False"]),
+        ("hidden.jpg", True, "True", ["True"]),
+        ("gone.jpg", False, "False", ["True"]),   # not on this computer: no position to read
+    ])
+
+    ctx = RunReportContext.from_xml(
+        xml_path, 'Lat/Long - Decimal Degrees', 'ft',
+        include_images_without_flagged_aois=False)
+
+    # The report pages are still filtered...
+    assert [img['name'] for img in ctx.images] == ['keep.jpg']
+    # ...but the map gets every image the computer has, with all its AOIs.
+    assert [img['name'] for img in ctx.map_images] == ['keep.jpg', 'plain.jpg', 'hidden.jpg']
+    assert len(ctx.map_images[0]['areas_of_interest']) == 2
+    assert ctx.map_images[0] is not ctx.images[0]
+
+
+def test_overview_map_shows_every_run_not_only_the_report_pages(tmp_path):
+    run1 = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"]),
+                                            ("a2.jpg", True, "False", ["False"])])
+    nothing_found = _write_run(tmp_path, "Flight2", [("b.jpg", True, "False", ["False"])])
+    output = tmp_path / "combined.pdf"
+    service = _service()
+    seen = {}
+
+    def fake_map():
+        seen['map'] = [img['name'] for img in service.all_images_for_map]
+        seen['pages'] = [img['name'] for img in service.images]
+        return None
+
+    with patch.object(service, '_generate_overview_map', side_effect=fake_map), \
+            patch.object(service, '_add_image_details'):
+        service.generate_combined_report(str(output), [run1, nothing_found])
+
+    assert seen['pages'] == ['[1] a.jpg']
+    assert seen['map'] == ['a.jpg', 'a2.jpg', 'b.jpg']

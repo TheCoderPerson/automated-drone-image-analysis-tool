@@ -96,3 +96,29 @@ def test_clear_stored_login_deletes_the_browser_profile_cookies():
         assert CalTopoAuthDialog._disk_cookies == {}
     finally:
         CalTopoAuthDialog._disk_cookies = {}
+
+
+SESSION_ONLY = "remembered only until ADIAT is closed"
+
+
+@pytest.mark.parametrize("remembered", [True, False])
+def test_updated_credentials_say_when_they_last_only_this_session(dialog, remembered):
+    """With no system credential store the secret is gone after a restart;
+    the confirmation says so, as the export's own credential prompt does."""
+    dialog.api_service.get_account_data.return_value = (True, NEW_ACCOUNT)
+    dialog.credential_helper.save_credentials.return_value = remembered
+    _, mock_box = _update(dialog)
+
+    text = mock_box.information.call_args[0][2]
+    assert text.startswith("Credentials have been updated and the map list has been refreshed.")
+    assert (SESSION_ONLY in text) is not remembered
+
+
+@pytest.mark.parametrize("remembered", [True, False])
+def test_unchecked_update_also_says_when_credentials_last_only_this_session(dialog, remembered):
+    dialog.api_service = None
+    dialog.credential_helper.save_credentials.return_value = remembered
+    _, mock_box = _update(dialog)
+
+    dialog.credential_helper.save_credentials.assert_called_once_with(*NEW)
+    assert (SESSION_ONLY in mock_box.information.call_args[0][2]) is not remembered
