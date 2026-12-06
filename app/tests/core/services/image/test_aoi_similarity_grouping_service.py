@@ -266,6 +266,36 @@ class TestProgressAndCancel:
             images, locate, progress_callback=lambda done, total: progress.append((done, total)))
         assert progress == [(100, 250), (200, 250), (250, 250)]
 
+    def test_linking_progress_reports_comparable_aois_only(self):
+        # 45 comparable AOIs plus one unlocated and one unreadable
+        spec = [(f'{i}.jpg', [((i, i), 'red', north_of(i * 100))]) for i in range(45)]
+        spec += [('x.jpg', [((1, 1), 'red', None)]), ('y.jpg', [((2, 2), None, north_of(0))])]
+        images, similarity, locate = dataset(spec)
+        linking = []
+        result = AOISimilarityGroupingService(similarity).group(
+            images, locate, link_progress_callback=lambda done, total: linking.append((done, total)))
+        assert linking == [(0, 45), (20, 45), (40, 45), (45, 45)]
+        assert result.comparable_count == 45
+        assert (result.unlocated_count, result.unanalyzed_count) == (1, 1)
+
+    def test_linking_progress_is_optional(self):
+        images, similarity, locate = dataset([
+            ('a.jpg', [((10, 10), 'red', north_of(0))]),
+            ('b.jpg', [((20, 20), 'red', north_of(1))]),
+        ])
+        result = AOISimilarityGroupingService(similarity).group(images, locate)
+        assert result.groups == [[(0, 0), (1, 0)]]
+        assert result.comparable_count == 2
+
+    def test_comparable_count_with_fewer_than_two_usable(self):
+        result, _ = run([
+            ('a.jpg', [((10, 10), 'red', north_of(0))]),
+            ('b.jpg', [((20, 20), None, north_of(1))]),
+        ])
+        assert result.groups == []
+        assert result.comparable_count == 1
+        assert result.unanalyzed_count == 1
+
     def test_cancel_during_analysis_returns_none(self):
         images, similarity, locate = dataset([('a.jpg', [((10, 10), 'red', north_of(0))])])
         result = AOISimilarityGroupingService(similarity).group(images, locate, cancel_check=lambda: True)
