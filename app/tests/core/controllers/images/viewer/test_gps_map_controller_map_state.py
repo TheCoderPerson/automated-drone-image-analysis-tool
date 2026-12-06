@@ -290,6 +290,62 @@ def test_closing_the_map_during_a_canopy_build_neither_waits_nor_crashes(app, qt
     assert toasts == ["Building canopy overlay..."]
 
 
+_QUIT_DURING_BUILD = r"""
+import os, sys, time, types
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from core.controllers.images.viewer.GPSMapController import GPSMapController
+
+app = QApplication([])
+
+
+class SlowCanopy:
+    def sample_grid_spec(self, spec):
+        time.sleep(1.5)                      # a canopy read still in flight when the app quits
+        return None
+
+    def close(self):
+        pass
+
+
+parent = types.SimpleNamespace(
+    status_controller=types.SimpleNamespace(show_toast=lambda *a, **k: None), images=[], current_image=0)
+ctrl = GPSMapController(parent)
+canopy = SlowCanopy()
+ctrl._canopy_svc = canopy
+ctrl._canopy_service = lambda: canopy
+ctrl._canopy_extent_spec = lambda: types.SimpleNamespace(
+    crs='EPSG:3857', transform=(2.0, 0, 0, 0, -2.0, 0), width=8, height=8)
+ctrl._pod_overlay_enabled = True
+ctrl._pod_overlay_mode = 'canopy'
+ctrl._start_canopy_overlay_build(70)
+assert ctrl._canopy_worker.isRunning()
+ctrl.on_map_dialog_closed()                  # the map is closed mid-build...
+QTimer.singleShot(0, app.quit)               # ...and the application is quit straight away
+app.exec()
+print("exited cleanly")
+"""
+
+
+def test_quitting_the_app_during_an_abandoned_canopy_build_does_not_abort(tmp_path):
+    """In a child process: the abort would otherwise take pytest down with it."""
+    import subprocess
+    import sys
+    script = tmp_path / "quit_during_build.py"
+    script.write_text(_QUIT_DURING_BUILD, encoding="utf-8")
+    app_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))))))
+    env = dict(os.environ, PYTHONPATH=app_root, QT_QPA_PLATFORM="offscreen")
+
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True,
+                            env=env, timeout=120)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "exited cleanly" in result.stdout
+    assert "Destroyed while thread" not in result.stderr
+
+
 def test_changing_the_canopy_source_during_a_build_parks_the_old_reader(app, qtbot):
     canopy = _SlowCanopy()
     ctrl = _building_controller(canopy)

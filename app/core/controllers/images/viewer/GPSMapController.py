@@ -5,7 +5,9 @@ This controller handles the GPS map window lifecycle, data extraction,
 and coordination between the map and main viewer.
 """
 
-from PySide6.QtCore import QObject, QThread, Signal, QTimer, QPointF, Qt
+from functools import partial
+
+from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal, QTimer, QPointF, Qt
 from PySide6.QtWidgets import QCheckBox, QMenu, QMessageBox
 from PySide6.QtGui import QCursor, QImage, QPixmap
 from helpers.LocationInfo import LocationInfo
@@ -54,6 +56,24 @@ def _close_quietly(service):
         service.close()
     except Exception:
         pass
+
+
+# How long quitting the application waits for a canopy read that was let go
+# of. The read cannot be interrupted, but it does end.
+CANOPY_EXIT_WAIT_MS = 20000
+
+
+def _wait_for_thread_at_exit(thread, timeout_ms):
+    """Let a parked thread finish before the application exits.
+
+    A QThread still running when the interpreter tears down aborts the
+    process just as surely as dropping it mid-session does.
+    """
+    try:
+        if thread.isRunning():
+            thread.wait(timeout_ms)
+    except RuntimeError:
+        pass  # finished and released long ago
 
 
 class GPSMapController(QObject):
@@ -832,6 +852,12 @@ class GPSMapController(QObject):
             worker.finished.connect(
                 lambda svc=service: _close_quietly(svc), Qt.QueuedConnection)
         retire_running_thread(worker, service)
+        # Parked, not gone: if the application quits before the read ends,
+        # wait for it there rather than be destroyed while running.
+        app = QCoreApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(
+                partial(_wait_for_thread_at_exit, worker, CANOPY_EXIT_WAIT_MS))
         return service
 
     def _canopy_extent_spec(self):
