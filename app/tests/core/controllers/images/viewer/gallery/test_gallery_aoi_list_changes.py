@@ -308,3 +308,45 @@ def test_refresh_without_a_selection_selects_nothing(gallery_with_view):
     gallery_with_view.refresh_gallery()
 
     assert _selected_number(gallery_with_view) is None
+
+
+# ---------------------------------------------------------------------------
+# A gallery with no AOIs still finishes loading
+# ---------------------------------------------------------------------------
+
+def test_loading_a_gallery_without_aois_takes_the_loading_overlay_down(gallery):
+    """The colour pass returned without reporting completion when there was
+    nothing to colour, so the "loading" overlay stayed over the AOI panel."""
+    for image in gallery.parent.images:
+        image["areas_of_interest"].clear()
+    gallery.parent.reset_mock()
+    gallery.ui_component.reset_mock()
+
+    gallery.load_all_aois()
+
+    gallery.parent.show_gallery_loading_overlay.assert_called_once()
+    gallery.parent.hide_gallery_loading_overlay.assert_called_once()
+    assert gallery._color_calc_complete_connected is False
+    assert gallery.model.rowCount() == 0
+    gallery.ui_component._update_count_label.assert_called_with(0)
+
+
+def test_the_colour_pass_reports_completion_when_there_is_nothing_to_colour(gallery):
+    done = []
+    gallery.model.color_calc_complete.connect(lambda: done.append(True))
+    gallery.model.aoi_items = []
+
+    gallery.model._precalculate_color_info()
+
+    assert done == [True]
+
+
+def test_deleting_the_last_aoi_leaves_a_usable_empty_gallery(gallery):
+    for image in gallery.parent.images:
+        image["areas_of_interest"].clear()
+    gallery.parent.reset_mock()
+
+    gallery.on_aoi_list_changed()
+
+    assert gallery.model.rowCount() == 0
+    gallery.parent.hide_gallery_loading_overlay.assert_called_once()

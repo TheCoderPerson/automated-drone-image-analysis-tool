@@ -682,9 +682,15 @@ class AOIGalleryModel(QAbstractListModel):
         Pre-calculate color information for all AOIs to avoid expensive calculations during scrolling.
 
         Checks per-dataset cache first, only calculates if not cached.
-        Emits progress signals for UI updates.
+        Emits progress signals for UI updates, and color_calc_complete when
+        done - also when there was nothing to do.
         """
         if not self.viewer or not self.aoi_items:
+            # Nothing to calculate is still a finished calculation. The
+            # gallery waits for this signal to finish its load and take the
+            # loading overlay down; returning silently left the overlay over
+            # the AOI panel for good when the results held no AOIs.
+            self.color_calc_complete.emit()
             return
 
         total_aois = len(self.aoi_items)
