@@ -123,6 +123,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 scan (behavior unchanged).
         """
         super().__init__()
+        # True when the viewer gave up opening the results (the user cancelled
+        # locating missing images). Such a viewer has told the user, cleaned
+        # up after itself and is only partly built: callers must check this
+        # before showing or keeping it.
+        self.load_cancelled = False
         self.settings_service = SettingsService()
         self.app_version = self.settings_service.get_setting('app_version', '2.0.0') or '2.0.0'
         self._threads = []
@@ -212,7 +217,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                     "The viewer will now close."
                 )
             )
-            QTimer.singleShot(0, self.close)  # Close after __init__ completes
+            # Nothing was shown, so there is no window to close later: release
+            # what was started (the review-activity log session) right here,
+            # while this object is certain to exist. A deferred close never
+            # ran once the caller had dropped its reference.
+            self.load_cancelled = True
+            self.close()
             return
 
         self._loading_dialog.set_status(self.tr("Scanning source folder for full flight..."))
@@ -920,6 +930,19 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         """Close the help dialog if it's open. Called before opening other dialogs."""
         if hasattr(self, 'help_dialog') and self.help_dialog and self.help_dialog.isVisible():
             self.help_dialog.close()
+
+    def setVisible(self, visible):
+        """Show or hide the window; a viewer whose load was cancelled stays hidden.
+
+        Its __init__ returned before most of the window was built, so showing
+        it raised from the first event handler that touched a missing
+        attribute - and an uncaught error in an event handler ends the
+        application. Callers are expected to check load_cancelled; this keeps
+        one that does not from putting a broken window on screen.
+        """
+        if visible and getattr(self, 'load_cancelled', False):
+            return
+        super().setVisible(visible)
 
     def showEvent(self, event):
         """Handle the show event - widget is now visible."""

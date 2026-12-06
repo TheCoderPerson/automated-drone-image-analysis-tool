@@ -29,6 +29,7 @@ def window(tmp_path):
         tr=lambda text: text,
         _show_error=MagicMock(),
         _recovery_session=None,
+        _show_if_opened=MainWindow._show_if_opened,
     )
 
 
@@ -69,9 +70,48 @@ def test_an_open_viewer_is_closed_before_it_is_replaced(window, how):
     window.viewer = old_viewer
 
     with patch(_VIEWER) as viewer_cls:
+        viewer_cls.return_value.load_cancelled = False
         _open(window, how)
 
     old_viewer.close.assert_called_once()
     assert window.viewer is viewer_cls.return_value
     viewer_cls.return_value.show.assert_called_once()
+    assert QApplication.overrideCursor() is None
+
+
+@pytest.mark.parametrize("how", ['button', 'path'])
+def test_a_viewer_whose_load_was_cancelled_is_not_shown_or_kept(window, how):
+    """Cancel on "Source Images Not Found": the viewer returns from __init__
+    half built. Showing it raised AttributeError from showEvent - out of the
+    button's slot, into the excepthook that ends the application - and left
+    the wait cursor set."""
+    with patch(_VIEWER) as viewer_cls:
+        viewer_cls.return_value.load_cancelled = True
+        _open(window, how)
+
+    viewer_cls.return_value.show.assert_not_called()
+    assert window.viewer is None
+    window._show_error.assert_not_called()      # the viewer already explained itself
+    assert QApplication.overrideCursor() is None
+
+
+@pytest.mark.parametrize("how", ['button', 'path'])
+def test_an_error_while_opening_the_viewer_is_reported_not_raised(window, how):
+    """An unreadable results file must not leave the slot as an exception."""
+    with patch(_VIEWER, side_effect=ValueError("not well-formed")):
+        _open(window, how)
+
+    window._show_error.assert_called_once()
+    assert "not well-formed" in window._show_error.call_args[0][0]
+    assert QApplication.overrideCursor() is None
+
+
+def test_a_missing_results_file_still_restores_the_cursor(window):
+    window.results_path = window.results_path + ".gone"
+
+    with patch(_VIEWER) as viewer_cls:
+        MainWindow._viewResultsButton_clicked(window)
+
+    viewer_cls.assert_not_called()
+    window._show_error.assert_called_once()
     assert QApplication.overrideCursor() is None
