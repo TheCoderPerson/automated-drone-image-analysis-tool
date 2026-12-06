@@ -265,3 +265,154 @@ def test_aoi_circles_fall_back_to_the_default_thickness_when_unset():
     controller._apply_augmentations(service, {'areas_of_interest': []}, '')
 
     service.circle_areas_of_interest.assert_called_once_with((255, 0, 0), [], thickness=2)
+
+
+# ---------------------------------------------------------------------------
+#  Show Pixels of Interest with a detection mask that cannot be used
+#
+#  The overlay is optional. A mask that is missing or damaged used to raise
+#  out of _apply_augmentations: toggling the button did nothing (lit, no
+#  highlight, no message) and navigating with it on replaced the photo with
+#  "Error Loading Image".
+# ---------------------------------------------------------------------------
+
+def _poi_controller(image_array, settings=None):
+    parent = _augmentation_parent('2')
+    parent.showAOIsButton.isChecked.return_value = False
+    parent.showPOIsButton.isChecked.return_value = True
+    if settings is not None:
+        parent.settings = settings
+    controller = ImageLoadController(parent)
+    service = MagicMock()
+    service.img_array = image_array
+    return controller, parent, service
+
+
+def _mask_tiff(path, mask):
+    import tifffile
+    tifffile.imwrite(str(path), mask)
+    return str(path)
+
+
+def test_a_readable_mask_is_highlighted_in_the_identifier_colour(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    mask = np.zeros((8, 8), dtype=np.uint8)
+    mask[3, 4] = 255
+    controller, parent, service = _poi_controller(image)
+
+    result = controller._apply_augmentations(
+        service, {'areas_of_interest': []}, _mask_tiff(tmp_path / 'm.tif', mask))
+
+    assert tuple(result[3, 4]) == (178, 0, 0)
+    assert tuple(result[0, 0]) == (0, 0, 0)
+    parent.status_controller.show_toast.assert_not_called()
+
+
+def test_a_damaged_mask_leaves_the_photo_shown_and_tells_the_operator(tmp_path):
+    import numpy as np
+    image = np.full((8, 8, 3), 90, dtype=np.uint8)
+    damaged = tmp_path / 'm.tif'
+    damaged.write_bytes(b'II*\x00 truncated')
+    controller, parent, service = _poi_controller(image)
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, str(damaged))
+
+    assert np.array_equal(result, image), "the photo must come through untouched"
+    parent.status_controller.show_toast.assert_called_once()
+    message = parent.status_controller.show_toast.call_args.args[0]
+    assert 'mask' in message.lower()
+
+
+def test_a_missing_mask_leaves_the_photo_shown_and_tells_the_operator(tmp_path):
+    import numpy as np
+    image = np.full((8, 8, 3), 90, dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+
+    result = controller._apply_augmentations(
+        service, {'areas_of_interest': []}, str(tmp_path / 'gone.tif'))
+
+    assert np.array_equal(result, image)
+    parent.status_controller.show_toast.assert_called_once()
+
+
+def test_cache_refreshes_reuse_the_mask_and_do_not_repeat_the_notice(tmp_path):
+    """Histogram hover re-renders from cache on every mouse move. That path
+    must not go back to disk for the mask, nor toast again for a bad one."""
+    import numpy as np
+    from unittest.mock import patch
+    from core.services.image.ImageHighlightService import ImageHighlightService
+
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    missing = str(tmp_path / 'gone.tif')
+
+    with patch.object(ImageHighlightService, 'read_mask', wraps=ImageHighlightService.read_mask) as read_mask:
+        controller._apply_augmentations(service, {'areas_of_interest': []}, missing)
+        for _ in range(5):
+            controller._apply_augmentations(service, {'areas_of_interest': []}, missing, reread_mask=False)
+
+        assert read_mask.call_count == 1
+        assert parent.status_controller.show_toast.call_count == 1
+
+        # A real reload (the toggle, or navigating back) reads it again: the
+        # file may have been restored since.
+        controller._apply_augmentations(service, {'areas_of_interest': []}, missing)
+        assert read_mask.call_count == 2
+
+
+def test_a_cache_refresh_for_a_different_image_reads_that_images_mask(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    first = np.zeros((8, 8), dtype=np.uint8)
+    first[0, 0] = 255
+    second = np.zeros((8, 8), dtype=np.uint8)
+    second[7, 7] = 255
+    controller, parent, service = _poi_controller(image)
+
+    controller._apply_augmentations(service, {'areas_of_interest': []}, _mask_tiff(tmp_path / 'a.tif', first))
+    result = controller._apply_augmentations(
+        service, {'areas_of_interest': []}, _mask_tiff(tmp_path / 'b.tif', second), reread_mask=False)
+
+    assert tuple(result[7, 7]) == (178, 0, 0)
+    assert tuple(result[0, 0]) == (0, 0, 0)
+
+
+def test_the_held_mask_is_released_when_the_overlay_is_switched_off(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    mask_path = _mask_tiff(tmp_path / 'm.tif', np.full((8, 8), 255, dtype=np.uint8))
+
+    controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path)
+    assert controller._detection_mask_array is not None
+
+    parent.showPOIsButton.isChecked.return_value = False
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path)
+
+    assert controller._detection_mask_array is None
+    assert np.array_equal(result, image)
+
+
+def test_a_result_file_without_an_identifier_colour_highlights_in_magenta(tmp_path):
+    """Settings from an older or hand-edited result may not carry the colour;
+    that must fall back to the shared default, not fail the image load."""
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image, settings={})
+    mask_path = _mask_tiff(tmp_path / 'm.tif', np.full((8, 8), 255, dtype=np.uint8))
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path)
+
+    assert tuple(result[0, 0]) == (178, 0, 178)
+
+
+def test_aoi_circles_default_to_magenta_without_an_identifier_colour():
+    parent = _augmentation_parent('2')
+    parent.settings = {}
+    controller = ImageLoadController(parent)
+    service = MagicMock()
+
+    controller._apply_augmentations(service, {'areas_of_interest': []}, '')
+
+    service.circle_areas_of_interest.assert_called_once_with((255, 0, 255), [], thickness=2)

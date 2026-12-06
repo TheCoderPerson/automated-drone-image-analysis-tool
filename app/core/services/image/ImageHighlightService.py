@@ -10,7 +10,9 @@ import cv2
 import numpy as np
 import tifffile
 
+from core.services.LoggerService import LoggerService
 from helpers.AOIPixelHelper import in_bounds_coordinates
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 
 
 class ImageHighlightService:
@@ -22,7 +24,51 @@ class ImageHighlightService:
     """
 
     @staticmethod
-    def apply_mask_highlight(image_array, mask_path, identifier_color=(255, 0, 255), areas_of_interest=None):
+    def read_mask(mask_path):
+        """
+        Reads the detection mask stored for an image.
+
+        A mask file that is missing, truncated or otherwise unreadable yields
+        None instead of raising: the mask only drives an optional overlay, and
+        an unreadable one used to take the whole image down with it (the
+        viewer refused to show the photo while the overlay was switched on).
+        The reason is logged here; callers decide whether to tell the user.
+
+        Args:
+            mask_path (str): Path to the mask file (.tif or .png).
+
+        Returns:
+            np.ndarray or None: 2-D uint8 mask, 255 on detected pixels, at the
+                resolution it was stored at; None when there is no usable mask.
+        """
+        if not mask_path:
+            return None
+        if not os.path.exists(mask_path):
+            LoggerService().warning(f"Detection mask not found: {mask_path}")
+            return None
+
+        try:
+            # Load the mask depending on format
+            if mask_path.lower().endswith((".tif", ".tiff")):
+                # Read multi-band GeoTIFF and pull first band as mask
+                data = tifffile.imread(mask_path)
+                mask = data[0] if data.ndim == 3 else data  # (bands, height, width)
+            else:
+                # Fallback: load grayscale PNG
+                mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        except Exception as e:
+            LoggerService().warning(f"Could not read detection mask {mask_path}: {e}")
+            return None
+
+        if mask is None or getattr(mask, 'ndim', 0) != 2:
+            LoggerService().warning(f"Detection mask {mask_path} does not hold a usable mask band")
+            return None
+
+        return np.where(mask > 0, 255, 0).astype(np.uint8)
+
+    @staticmethod
+    def apply_mask_highlight(image_array, mask_path, identifier_color=DEFAULT_IDENTIFIER_COLOR,
+                             areas_of_interest=None, mask=None):
         """
         Applies a mask overlay to highlight detected pixels.
 
@@ -32,24 +78,15 @@ class ImageHighlightService:
             mask_path (str): Path to the mask file (.tif or .png).
             identifier_color (tuple): RGB color tuple for highlighting (uses Object Identifier color).
             areas_of_interest (list, optional): Not used currently, but kept for future filtering.
+            mask (np.ndarray, optional): The mask as read_mask() returned it, for
+                callers that already hold it; mask_path is not read again.
 
         Returns:
-            np.ndarray: The image array with mask applied.
+            np.ndarray: The image array with mask applied. The input is returned
+                unchanged when there is no usable mask.
         """
-        if not mask_path or not os.path.exists(mask_path):
-            return image_array
-
-        # Load the mask depending on format
-        if mask_path.lower().endswith((".tif", ".tiff")):
-            # Read multi-band GeoTIFF and pull first band as mask
-            data = tifffile.imread(mask_path)
-            if data.ndim == 3:  # (bands, height, width)
-                mask = data[0].astype(np.uint8)
-            else:
-                mask = data.astype(np.uint8)
-        else:
-            # Fallback: load grayscale PNG
-            mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            mask = ImageHighlightService.read_mask(mask_path)
 
         if mask is None:
             return image_array
@@ -68,7 +105,7 @@ class ImageHighlightService:
         # Create a blended overlay where mask pixels are highlighted
         mask_indices = mask > 0
         if np.any(mask_indices):
-            # Blend with 70% original image and 30% highlight color for visibility
+            # Blend 70% highlight color with 30% original image for visibility
             alpha = 0.7  # Highlight strength
             highlighted_image[mask_indices] = (
                 highlighted_image[mask_indices] * (1 - alpha) + rgb_color * alpha
@@ -77,7 +114,7 @@ class ImageHighlightService:
         return highlighted_image
 
     @staticmethod
-    def highlight_aoi_pixels(image_array, areas_of_interest, highlight_color=(255, 0, 255)):
+    def highlight_aoi_pixels(image_array, areas_of_interest, highlight_color=DEFAULT_IDENTIFIER_COLOR):
         """
         Highlights detected pixels within areas of interest.
 

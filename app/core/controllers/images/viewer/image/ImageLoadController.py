@@ -15,6 +15,7 @@ from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService, get_aoi_circle_thickness
 from core.services.image.ImageHighlightService import ImageHighlightService
 from core.services.image.WingtraDataService import wingtra_agl_ft
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.LocationInfo import LocationInfo
 from helpers.TranslationMixin import TranslationMixin
 from helpers.FormatHelper import FormatHelper
@@ -37,6 +38,11 @@ class ImageLoadController(TranslationMixin):
         """
         self.parent = parent_viewer
         self.logger = LoggerService()
+        # The current image's detection mask, read once per image (re)load
+        # and reused by the cache-based refreshes in between (see
+        # _detection_mask). The array is None when the mask is unusable.
+        self._detection_mask_path = None
+        self._detection_mask_array = None
 
     def load_image(self):
         """Load the image at the current index along with areas of interest and GPS data."""
@@ -277,7 +283,8 @@ class ImageLoadController(TranslationMixin):
         aoi_scroll_pos = self.parent.aoiListWidget.verticalScrollBar().value() if hasattr(self.parent, 'aoiListWidget') else 0
 
         mask_path = image.get('mask_path', '')
-        augmented_image = self._apply_augmentations(image_service, image, mask_path)
+        # Nothing on disk is re-read on this path, the detection mask included.
+        augmented_image = self._apply_augmentations(image_service, image, mask_path, reread_mask=False)
         img = QImage(qimage2ndarray.array2qimage(augmented_image))
 
         self.parent.main_image.zoomStack = saved_zoom_stack
@@ -313,7 +320,7 @@ class ImageLoadController(TranslationMixin):
         else:
             self.parent.current_image_array = None
 
-    def _apply_augmentations(self, image_service, image, mask_path):
+    def _apply_augmentations(self, image_service, image, mask_path, reread_mask=True):
         """
         Apply image augmentations (circles, highlights).
 
@@ -321,14 +328,22 @@ class ImageLoadController(TranslationMixin):
             image_service: ImageService instance
             image: Image dictionary
             mask_path: Path to mask file
+            reread_mask: Read the detection mask from disk again (an image
+                load or reload). False reuses the one already read for this
+                image, for refreshes that re-render from cached data.
 
         Returns:
             np.ndarray: Augmented image array
         """
+        # A result file without the colour falls back to the shared default
+        # rather than failing the image load on a missing key.
+        identifier_color = (getattr(self.parent, 'settings', None) or {}).get(
+            'identifier_color', DEFAULT_IDENTIFIER_COLOR)
+
         # Draw AOI boundaries (circles or contours) if button is enabled
         if hasattr(self.parent, 'showAOIsButton') and self.parent.showAOIsButton.isChecked():
             augmented_image = image_service.circle_areas_of_interest(
-                self.parent.settings['identifier_color'],
+                identifier_color,
                 image['areas_of_interest'],
                 thickness=get_aoi_circle_thickness(getattr(self.parent, 'settings_service', None))
             )
@@ -339,19 +354,28 @@ class ImageLoadController(TranslationMixin):
         # Highlight pixels of interest if button is enabled
         if hasattr(self.parent, 'showPOIsButton') and self.parent.showPOIsButton.isChecked():
             if mask_path:
-                # Use mask-based highlighting (new efficient approach)
-                augmented_image = ImageHighlightService.apply_mask_highlight(
-                    augmented_image,
-                    mask_path,
-                    self.parent.settings['identifier_color'],
-                    image['areas_of_interest']
-                )
+                # Use mask-based highlighting (new efficient approach).
+                # An unusable mask leaves the image as it is: the overlay is
+                # optional and must never stop the photo from being shown.
+                mask = self._detection_mask(mask_path, reread_mask)
+                if mask is not None:
+                    augmented_image = ImageHighlightService.apply_mask_highlight(
+                        augmented_image,
+                        mask_path,
+                        identifier_color,
+                        image['areas_of_interest'],
+                        mask=mask
+                    )
             else:
                 # Fall back to old method for backward compatibility
                 augmented_image = ImageHighlightService.highlight_aoi_pixels(
                     augmented_image,
                     image['areas_of_interest']
                 )
+        else:
+            # Overlay off: do not keep a full-frame mask in memory for it.
+            self._detection_mask_path = None
+            self._detection_mask_array = None
 
         histogram_controller = None
         if getattr(self.parent, 'is_thermal', False):
@@ -377,6 +401,49 @@ class ImageLoadController(TranslationMixin):
                 )
 
         return augmented_image
+
+    def _detection_mask(self, mask_path, reread):
+        """
+        Return the current image's detection mask, or None if it is unusable.
+
+        The mask is read from disk once per image load or reload and reused
+        by the cache-based refreshes in between. Those run on every histogram
+        hover, where reading the file again each time was wasted work and,
+        for a mask that cannot be read, would repeat the failure on every
+        mouse move. The operator is told once per read that the overlay is
+        unavailable; the reason is in the log (ImageHighlightService).
+
+        Args:
+            mask_path: Path to the image's mask file.
+            reread: Read the file even if it was already read for this image.
+
+        Returns:
+            np.ndarray or None: The mask, or None when missing or unreadable.
+        """
+        if reread or mask_path != self._detection_mask_path:
+            self._detection_mask_path = mask_path
+            self._detection_mask_array = ImageHighlightService.read_mask(mask_path)
+            if self._detection_mask_array is None:
+                self._notify_mask_unavailable()
+        return self._detection_mask_array
+
+    def _notify_mask_unavailable(self):
+        """Tell the operator why Show Pixels of Interest is drawing nothing.
+
+        Without this the button stays lit over an unchanged image, which reads
+        as "nothing was detected here" rather than "the mask could not be read".
+        """
+        status = getattr(self.parent, 'status_controller', None)
+        if status is None:
+            return
+        status.show_toast(
+            self.tr(
+                "Pixels of interest cannot be shown for this image: its "
+                "detection mask file is missing or cannot be read."
+            ),
+            6000,
+            color="#FF9800"
+        )
 
     def _reset_zoom_if_valid(self):
         """Reset zoom if main_image is valid."""
