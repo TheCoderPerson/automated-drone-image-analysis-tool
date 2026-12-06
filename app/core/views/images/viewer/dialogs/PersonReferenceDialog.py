@@ -538,7 +538,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         try:
             from core.services.waldo import WaldoMetadataService
             return (self.image_path is not None
-                    and WaldoMetadataService.is_waldo_image(self.image_path) is not None)
+                    and WaldoMetadataService.is_waldo_capture(self.image_path) is not None)
         except Exception:
             return False
 
@@ -558,7 +558,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         try:
             folder = _os.path.dirname(self.image_path)
             paths = [p for p in sorted(_glob.glob(_os.path.join(folder, '*.jpg')))
-                     if WaldoMetadataService.is_waldo_image(p) is not None]
+                     if WaldoMetadataService.is_waldo_capture(p) is not None]
             if not paths:
                 return
             service = WaldoMetadataService(terrain_service=None)
@@ -596,7 +596,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         from core.services.waldo import WaldoMetadataService
         folder = _os.path.dirname(self.image_path)
         return [p for p in sorted(_glob.glob(_os.path.join(folder, '*.jpg')))
-                if WaldoMetadataService.is_waldo_image(p) is not None]
+                if WaldoMetadataService.is_waldo_capture(p) is not None]
 
     def _invalidate_viewer_caches(self):
         """Drop viewer caches built from the (just restamped) attitude XMP."""

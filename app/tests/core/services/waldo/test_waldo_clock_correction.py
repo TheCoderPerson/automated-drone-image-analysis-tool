@@ -62,8 +62,13 @@ def test_compute_corrected_utc_no_timezone_raises():
 # propose_clock_correction
 # --------------------------------------------------------------------------
 
+# WALDO captures are recognised by filename prefix AND camera maker.
+_CANON = {piexif.ImageIFD.Make: b'Canon', piexif.ImageIFD.Model: b'Canon EOS 5DS R'}
+
+
 def _fault_exif(face="2026:07:23 18:49:37", offset="-06:00"):
     return {
+        '0th': dict(_CANON),
         'Exif': {
             piexif.ExifIFD.DateTimeOriginal: face.encode(),
             piexif.ExifIFD.OffsetTimeOriginal: offset.encode(),
@@ -264,7 +269,8 @@ def test_amendment_repro_resolved_time_follows_the_new_clock(monkeypatch):
     from helpers.MetaDataHelper import MetaDataHelper
     from core.services.shadow.SolarPosition import resolve_capture_utc
 
-    exif = {'Exif': {piexif.ExifIFD.DateTimeOriginal: b'2026:08:07 12:00:00'},
+    exif = {'0th': dict(_CANON),
+            'Exif': {piexif.ExifIFD.DateTimeOriginal: b'2026:08:07 12:00:00'},
             'GPS': {}}
     xmp = {'waldo:CaptureUtcCorrected': '2026-08-07T12:00:00+00:00',
            'waldo:CaptureUtcRefined': '2026-08-07T12:00:17+00:00',
@@ -297,7 +303,7 @@ def test_apply_skips_non_waldo_and_reports_missing_exif(tmp_path, monkeypatch):
     waldo = _make_image(tmp_path, name="0_000_02_035.jpg")
     other = _make_image(tmp_path, name="DJI_0001.jpg")
     monkeypatch.setattr(waldo_module.MetaDataHelper, 'get_exif_data_piexif',
-                        staticmethod(lambda p: {'Exif': {}, 'GPS': {}}))
+                        staticmethod(lambda p: {'0th': dict(_CANON), 'Exif': {}, 'GPS': {}}))
     monkeypatch.setattr(WaldoMetadataService, 'get_corrected_utc_stamp',
                         staticmethod(lambda p: None))
 

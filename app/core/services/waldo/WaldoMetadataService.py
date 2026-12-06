@@ -151,8 +151,25 @@ ORIENTATION_MIN_INLIERS = 20       # ORB/RANSAC inliers required per pair
 ORIENTATION_DOWNSCALE = 6          # feature matching runs at 1/N resolution
 ORIENTATION_OVERRIDE_DEG = 60.0    # measured-vs-model gap that trips the override
 
-# Filename prefix → cam index. 0_* = left, 1_* = right.
+# Filename prefix → cam index (see MODEL_IMAGE_UP_OFFSET_DEG for which pod
+# each index is).
 _WALDO_PREFIX_RE = re.compile(r'^(?P<cam>[01])_')
+
+# Camera makers whose bodies fly in the WALDO pods. The filename prefix
+# alone is NOT evidence of a WALDO capture: drone imagery renamed with a
+# camera-index prefix (export tools, operators sorting by camera) would
+# otherwise have its real gimbal/altitude XMP overwritten by synthesis.
+# Matched on EXIF Make rather than Model so a body swap within the maker
+# keeps working; drone makers (DJI, Autel, Skydio, Parrot, ...) never match.
+WALDO_CAMERA_MAKES = ("canon",)
+
+# drone-dji tags the synthesis writes. Present WITHOUT the waldo Processed
+# marker they were written by the aircraft that took the image, and the
+# pre-pass must never overwrite them.
+_SYNTHESISED_DRONE_TAGS = (
+    'GimbalPitchDegree', 'GimbalYawDegree', 'GimbalRollDegree',
+    'FlightYawDegree', 'RelativeAltitude', 'AbsoluteAltitude',
+)
 
 
 class WaldoHeadingUnavailable(Exception):
@@ -268,24 +285,92 @@ class WaldoMetadataService:
         return int(m.group('cam'))
 
     @staticmethod
-    def is_already_processed(image_path: str) -> bool:
+    def exif_camera(exif: Optional[dict]) -> Tuple[str, str]:
+        """Return (make, model) from piexif EXIF, '' for any that is absent."""
+        zeroth = (exif or {}).get('0th') or {}
+
+        def text(tag) -> str:
+            raw = zeroth.get(tag)
+            if raw is None:
+                return ''
+            if isinstance(raw, bytes):
+                raw = raw.decode('utf-8', 'ignore')
+            return str(raw).replace('\x00', '').strip()
+
+        return text(piexif.ImageIFD.Make), text(piexif.ImageIFD.Model)
+
+    @classmethod
+    def is_waldo_camera(cls, exif: Optional[dict]) -> bool:
+        """True when the EXIF camera maker is one the WALDO pods fly."""
+        make, _model = cls.exif_camera(exif)
+        make = make.lower()
+        return any(make.startswith(m) for m in WALDO_CAMERA_MAKES)
+
+    @classmethod
+    def is_waldo_capture(cls, image_path: str, exif: Optional[dict] = None) -> Optional[int]:
+        """Return cam_idx for a WALDO capture; None otherwise.
+
+        Unlike is_waldo_image (filename only), this also requires the EXIF
+        camera to be a WALDO body, so a renamed drone image is never
+        mistaken for one. ``exif`` may be passed when the caller already
+        read it; an unreadable file is not a WALDO capture.
+        """
+        cam_idx = cls.is_waldo_image(image_path)
+        if cam_idx is None:
+            return None
+        if exif is None:
+            try:
+                exif = MetaDataHelper.get_exif_data_piexif(image_path)
+            except Exception:
+                return None
+        return cam_idx if cls.is_waldo_camera(exif) else None
+
+    @classmethod
+    def waldo_capture_paths(cls, image_paths: List[str]) -> List[str]:
+        """The subset of ``image_paths`` that are WALDO captures, order kept."""
+        return [p for p in image_paths if p and cls.is_waldo_capture(p) is not None]
+
+    @staticmethod
+    def _xmp_get(xmp: dict, tag: str, ns_prefix: str) -> Optional[str]:
+        for key in (f'{ns_prefix}:{tag}', tag, f'XMP-{ns_prefix}:{tag}'):
+            value = xmp.get(key)
+            if value is not None and str(value) != '':
+                return str(value)
+        return None
+
+    @classmethod
+    def has_waldo_marker(cls, xmp: Optional[dict]) -> bool:
+        """True when the XMP carries a waldo:Processed marker (any version)."""
+        value = cls._xmp_get(xmp or {}, 'Processed', 'waldo')
+        return value is not None and value.lower() in ('true', '1', 'yes')
+
+    @classmethod
+    def has_foreign_drone_xmp(cls, xmp: Optional[dict]) -> bool:
+        """True when drone-dji attitude/altitude tags were written by an aircraft.
+
+        The synthesis writes the same tags, so they only count as foreign
+        when no waldo:Processed marker says ADIAT wrote them.
+        """
+        xmp = xmp or {}
+        if cls.has_waldo_marker(xmp):
+            return False
+        return any(cls._xmp_get(xmp, tag, 'drone-dji') is not None
+                   for tag in _SYNTHESISED_DRONE_TAGS)
+
+    @classmethod
+    def _is_current_synthesis(cls, xmp: Optional[dict]) -> bool:
+        if not cls.has_waldo_marker(xmp):
+            return False
+        return cls._xmp_get(xmp, 'ProcessorVersion', 'waldo') == WALDO_PROCESSOR_VERSION
+
+    @classmethod
+    def is_already_processed(cls, image_path: str) -> bool:
         """True if the image's XMP carries the WALDO processed marker at the current version."""
         try:
             xmp = MetaDataHelper.get_xmp_data_merged(image_path) or {}
         except Exception:
             return False
-        for key in ('waldo:Processed', 'Processed', 'XMP-waldo:Processed'):
-            if key in xmp and str(xmp[key]).lower() in ('true', '1', 'yes'):
-                version = (
-                    xmp.get('waldo:ProcessorVersion')
-                    or xmp.get('ProcessorVersion')
-                    or xmp.get('XMP-waldo:ProcessorVersion')
-                )
-                if str(version) == WALDO_PROCESSOR_VERSION:
-                    return True
-                # Marker present but version mismatch: re-process.
-                return False
-        return False
+        return cls._is_current_synthesis(xmp)
 
     # ------------------------------------------------------------------
     # Geometry helpers
@@ -490,13 +575,18 @@ class WaldoMetadataService:
                 except Exception:
                     pass
             rec = FlightLogImageRecord(path=path, name=os.path.basename(path), cam_idx=cam_idx)
-            records.append(rec)
             try:
                 exif = MetaDataHelper.get_exif_data_piexif(path)
                 xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
             except Exception as e:
                 rec.error = f"Metadata read failed: {e}"
+                records.append(rec)
                 continue
+            # A renamed drone image carries its own FlightYaw/GimbalYaw; the
+            # stage would recompose (overwrite) them. Not a WALDO capture.
+            if not self.is_waldo_camera(exif) or self.has_foreign_drone_xmp(xmp):
+                continue
+            records.append(rec)
 
             gps = LocationInfo.get_gps(exif_data=exif)
             if gps:
@@ -1302,6 +1392,9 @@ class WaldoMetadataService:
                 continue
             try:
                 exif = MetaDataHelper.get_exif_data_piexif(path)
+                if not self.is_waldo_camera(exif):
+                    result.skipped += 1
+                    continue
                 face_dt = self._parse_exif_face_time(exif)
                 if face_dt is None:
                     result.errors.append((name, "No DateTimeOriginal to correct"))
@@ -1365,14 +1458,15 @@ class WaldoMetadataService:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _read_record(path: str, cam_idx: int) -> WaldoImageRecord:
+    def _read_record(path: str, cam_idx: int, exif: Optional[dict] = None) -> WaldoImageRecord:
         """Read EXIF/GPS/timestamp into a WaldoImageRecord (errors land in record.error)."""
         rec = WaldoImageRecord(path=path, name=os.path.basename(path), cam_idx=cam_idx)
-        try:
-            exif = MetaDataHelper.get_exif_data_piexif(path)
-        except Exception as e:
-            rec.error = f"EXIF read failed: {e}"
-            return rec
+        if exif is None:
+            try:
+                exif = MetaDataHelper.get_exif_data_piexif(path)
+            except Exception as e:
+                rec.error = f"EXIF read failed: {e}"
+                return rec
 
         gps = LocationInfo.get_gps(exif_data=exif)
         if not gps:
@@ -1660,6 +1754,7 @@ class WaldoMetadataService:
         emit(0, 0, "Reading image metadata...")
         records: List[WaldoImageRecord] = []
         waldo_paths: List[str] = []
+        not_waldo: List[Tuple[str, str]] = []  # (name, why) for prefix look-alikes
         n_paths = len(image_paths)
         for i, path in enumerate(image_paths):
             if cancel_cb():
@@ -1671,12 +1766,42 @@ class WaldoMetadataService:
             if cam_idx is None:
                 result.skipped += 1
                 continue
+            try:
+                exif = MetaDataHelper.get_exif_data_piexif(path)
+            except Exception:
+                exif = None  # _read_record reports the read failure below
+            if exif is not None and not self.is_waldo_camera(exif):
+                make, model = self.exif_camera(exif)
+                result.skipped += 1
+                not_waldo.append((os.path.basename(path),
+                                  (f"{make} {model}".strip() or "unknown camera")))
+                continue
+            try:
+                xmp = MetaDataHelper.get_xmp_data_merged(path) or {}
+            except Exception:
+                xmp = {}
+            if self.has_foreign_drone_xmp(xmp):
+                # Aircraft-written attitude/altitude: never overwrite it.
+                result.skipped += 1
+                not_waldo.append((os.path.basename(path), "drone XMP present"))
+                continue
             waldo_paths.append(path)
-            if self.is_already_processed(path):
+            if self._is_current_synthesis(xmp):
                 result.already_current += 1
                 continue
-            rec = self._read_record(path, cam_idx)
+            rec = self._read_record(path, cam_idx, exif=exif)
             records.append(rec)
+
+        if not_waldo:
+            name, why = not_waldo[0]
+            result.notes.append(
+                f"{len(not_waldo)} image(s) named like WALDO captures were left "
+                f"untouched because they were not taken by a WALDO camera "
+                f"(e.g. {name}: {why})."
+            )
+            self.logger.info(
+                f"WALDO pre-pass skipped {len(not_waldo)} non-WALDO 0_/1_ image(s), "
+                f"first {name} ({why})")
 
         # Capture-time audit runs on every open (already-current files too):
         # a mis-set camera clock stays wrong until the operator fixes it

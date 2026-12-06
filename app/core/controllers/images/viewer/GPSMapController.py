@@ -448,7 +448,7 @@ class GPSMapController(QObject):
                     # BearingRecoveryController before WALDO synthesised the XMP,
                     # so it's stale. Force GPSMapView's lazy lookup to read the
                     # authoritative Gimbal Yaw from the now-present XMP.
-                    is_waldo = WaldoMetadataService.is_waldo_image(path) is not None
+                    is_waldo = WaldoMetadataService.is_waldo_capture(path, exif=exif_data) is not None
                     cached_bearing = None if is_waldo else image.get('bearing')
                     self.gps_data.append({
                         'index': idx,

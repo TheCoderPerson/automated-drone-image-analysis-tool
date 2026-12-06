@@ -510,6 +510,7 @@ def test_parse_offset_hours():
 def _audit_exif(dt_bytes, offset_bytes):
     import piexif
     return {
+        '0th': {piexif.ImageIFD.Make: b'Canon', piexif.ImageIFD.Model: b'Canon EOS 5DS R'},
         'Exif': {
             piexif.ExifIFD.DateTimeOriginal: dt_bytes,
             piexif.ExifIFD.OffsetTimeOriginal: offset_bytes,

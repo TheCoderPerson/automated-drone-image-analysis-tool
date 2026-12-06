@@ -2,7 +2,7 @@
 WaldoPrePassController - Orchestrates the one-time WALDO metadata synthesis pass.
 
 Hooks into the viewer's image-load sequence: detects WALDO folders by filename
-prefix, builds a TerrainService configured against the user's preferred DEM
+prefix plus EXIF camera maker, builds a TerrainService configured against the user's preferred DEM
 provider, opens a modal WaldoPrePassDialog and blocks until the synthesis
 finishes (or the user cancels). After this returns, the standard ImageService
 metadata path will read the synthesised drone-dji XMP fields written to disk.
@@ -82,12 +82,17 @@ class WaldoPrePassController:
 
     @staticmethod
     def is_waldo_folder(images: List[dict]) -> bool:
-        """True if any image in the folder has a WALDO `0_*` / `1_*` filename prefix."""
+        """True if any image is a WALDO capture.
+
+        A `0_*` / `1_*` filename prefix alone is not enough: the EXIF camera
+        must be a WALDO body too, so renamed drone imagery never triggers
+        the pre-pass (which would overwrite its real metadata).
+        """
         if not images:
             return False
         for img in images:
             path = img.get('path') or ''
-            if WaldoMetadataService.is_waldo_image(path) is not None:
+            if WaldoMetadataService.is_waldo_capture(path) is not None:
                 return True
         return False
 
@@ -97,19 +102,14 @@ class WaldoPrePassController:
         Returns silently if there are no WALDO images, or if every WALDO image
         already has the current waldo:Processed marker.
         """
-        if not self.is_waldo_folder(images):
+        waldo_paths: List[str] = WaldoMetadataService.waldo_capture_paths(
+            [img.get('path') or '' for img in images or []])
+        if not waldo_paths:
             return
 
         # Quick scan: any WALDO image that is NOT already processed?
-        any_pending = False
-        waldo_paths: List[str] = []
-        for img in images:
-            path = img.get('path') or ''
-            if WaldoMetadataService.is_waldo_image(path) is None:
-                continue
-            waldo_paths.append(path)
-            if not any_pending and not WaldoMetadataService.is_already_processed(path):
-                any_pending = True
+        any_pending = any(not WaldoMetadataService.is_already_processed(path)
+                          for path in waldo_paths)
 
         # Detect the clock fault BEFORE any stamping: the pre-pass rewrites
         # the files, which resets their mtime and destroys the file-time
