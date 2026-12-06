@@ -296,6 +296,26 @@ def test_add_xmp_fields_multi_namespace_round_trip():
             os.unlink(tmp_path)
 
 
+def test_add_xmp_fields_none_removes_the_tag(tmp_path):
+    """A restamp must be able to retire a field, not leave '' or a stale value."""
+    drone_ns = "http://www.dji.com/drone-dji/1.0/"
+    path = str(tmp_path / "x.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+    MetaDataHelper.add_xmp_fields(path, [
+        (drone_ns, "FlightRollDegree", "+12.0000"),
+        (drone_ns, "FlightPitchDegree", "+3.0000"),
+        (drone_ns, "GimbalRollDegree", "-22.5000"),
+    ])
+    MetaDataHelper.add_xmp_fields(path, [
+        (drone_ns, "FlightRollDegree", None),
+        (drone_ns, "FlightPitchDegree", None),
+        (drone_ns, "Absent", None),
+    ])
+    xmp = MetaDataHelper.get_xmp_data_merged(path)
+    assert 'FlightRollDegree' not in xmp and 'FlightPitchDegree' not in xmp
+    assert xmp.get('GimbalRollDegree') == "-22.5000"
+
+
 def test_get_xmp_data_direct_delegates_to_parse_xmp_direct():
     """The public get_xmp_data_direct wrapper must delegate straight to
     _parse_xmp_direct and return its result unchanged -- no extra processing,

@@ -51,12 +51,16 @@ class FrameGeometry:
     principal_point_mm: Optional[Tuple[float, float]]  # None -> image center
     yaw_source: str                              # 'gimbal' | 'flight' | 'calculated' | 'default'
     bearing_confidence: float                    # 1.0 for gimbal/flight; mapped for 'calculated'; 0.25 for 'default'
-    asl_alt_m: Optional[float] = None            # raw EXIF ASL altitude (datum fallback only)
+    asl_alt_m: Optional[float] = None            # raw EXIF GPSAltitude (datum fallback only)
     cam_elev_m: Optional[float] = None           # filled by the caller: DEM(nadir) + agl_m
     # Azimuth of the axis roll_deg rotates about; None = camera-yaw axis.
     # WALDO processor version >= 6 expresses roll about the FLIGHT axis -
     # rolling about the wrong axis mirrors the footprint across the track.
     roll_axis_deg: Optional[float] = None
+    # True when agl_m came from the image and is already height above the
+    # TERRAIN (WALDO pre-pass), not above the takeoff point. Such a frame
+    # must neither inform nor receive the takeoff-altitude anchor.
+    agl_terrain_referenced: bool = False
 
     @classmethod
     def from_image_service(cls, image_service: "ImageService",
@@ -130,9 +134,11 @@ class FrameGeometry:
                 principal_point_mm=None,
                 yaw_source=yaw_source,
                 bearing_confidence=cls._confidence_for(yaw_source, bearing_quality),
-                asl_alt_m=image_service.get_asl_altitude('m'),
+                asl_alt_m=cls._gps_altitude_m(image_service),
                 cam_elev_m=None,
                 roll_axis_deg=roll_axis_deg,
+                agl_terrain_referenced=cls._agl_terrain_referenced(
+                    image_service, custom_altitude_ft, agl_override_ft),
             )
         except Exception:
             return None
@@ -166,6 +172,31 @@ class FrameGeometry:
         except Exception:
             pass
         return None
+
+    @staticmethod
+    def _gps_altitude_m(image_service) -> Optional[float]:
+        """Raw EXIF GPS altitude: the input the geoid-subtracting chains expect.
+
+        ``get_asl_altitude`` is already orthometric for WALDO imagery, so
+        reading it here subtracted the geoid twice downstream.
+        """
+        getter = getattr(image_service, 'get_gps_altitude', None)
+        if getter is None:  # duck-typed services predating the split
+            getter = image_service.get_asl_altitude
+        return getter('m')
+
+    @staticmethod
+    def _agl_terrain_referenced(image_service, custom_altitude_ft, agl_override_ft) -> bool:
+        """Whether the image's own AGL (no override in force) is terrain-referenced."""
+        if agl_override_ft is not None and agl_override_ft > 0:
+            return False
+        if custom_altitude_ft is not None and custom_altitude_ft > 0:
+            return False
+        predicate = getattr(image_service, 'agl_is_terrain_referenced', None)
+        try:
+            return predicate() is True if predicate is not None else False
+        except Exception:
+            return False
 
     @staticmethod
     def _resolve_agl_m(image_service, custom_altitude_ft, agl_override_ft) -> Optional[float]:

@@ -112,7 +112,9 @@ class CoverageResult:
     # takeoff elevation + reported AGL, correct across relief), 'agl_nadir'
     # (fallback DEM(nadir) + reported AGL, correct only where the ground under
     # the drone is at takeoff elevation), 'agl_override' (explicit user or
-    # flight-log AGL). None when the calculation produced no frames.
+    # flight-log AGL), 'agl_terrain' (the image's own AGL is already
+    # terrain-referenced, e.g. WALDO). None when the calculation produced no
+    # frames.
     altitude_source_counts: Optional[dict] = None
     # Mission takeoff elevation in the DEM's datum, or None when none could be
     # validated (``altitude_anchor_reason`` says why - see

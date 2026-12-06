@@ -1083,7 +1083,7 @@ class GPSMapController(QObject):
             image_service = coverage.get('image_service')
             if not image_service:
                 return
-            absolute_alt = image_service.get_asl_altitude('m')
+            absolute_alt = image_service.get_gps_altitude('m')
             if not absolute_alt:
                 return
             geoid = terrain_service.get_geoid_undulation(coverage['center_lat'], coverage['center_lon'])

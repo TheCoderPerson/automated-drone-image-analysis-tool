@@ -777,7 +777,7 @@ class MetaDataHelper:
 
         Each entry of `fields` is a (namespace_uri, tag_name, value_str) tuple. All
         values must fit in the base packet (no extended-XMP path); for large values
-        keep using add_xmp_field.
+        keep using add_xmp_field. A value of None removes the tag.
         """
         if not fields:
             return
@@ -842,7 +842,17 @@ class MetaDataHelper:
             ET.register_namespace(prefix, ns_uri)
 
         for ns_uri, tag, value in fields:
-            desc.set(f"{{{ns_uri}}}{tag}", str(value))
+            qname = f"{{{ns_uri}}}{tag}"
+            if value is None:
+                # None REMOVES the tag (attribute or element form, from every
+                # Description) - so a restamp can retire a field outright
+                # instead of leaving a stale value or an empty string behind.
+                for description in root.iter(f"{rdf_ns}Description"):
+                    description.attrib.pop(qname, None)
+                    for child in list(description.findall(qname)):
+                        description.remove(child)
+                continue
+            desc.set(qname, str(value))
 
         base_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=False)
         if b"<?xpacket" not in base_bytes:
