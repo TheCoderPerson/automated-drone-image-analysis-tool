@@ -12,6 +12,7 @@ from core.services.LoggerService import LoggerService
 from core.services.streaming import StreamAlgorithmCapabilities
 from core.services.streaming.adapters import ColorDetectionStreamAdapter
 from core.controllers.streaming.base import StreamAlgorithmController
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QGroupBox
@@ -203,8 +204,8 @@ class ColorDetectionController(TranslationMixin, StreamAlgorithmController):
 
                 # Convert thresholds from OpenCV format to normalized format
                 # hue_minus/hue_plus are in 0-179 range, convert to normalized 0-1
-                h_minus = color_range.get('hue_minus', 20) / 179.0
-                h_plus = color_range.get('hue_plus', 20) / 179.0
+                h_minus = ColorUtils.cv_hue_to_fraction(color_range.get('hue_minus', 20))
+                h_plus = ColorUtils.cv_hue_to_fraction(color_range.get('hue_plus', 20))
                 # sat_minus/sat_plus are in 0-255 range, convert to normalized 0-1
                 s_minus = color_range.get('sat_minus', 50) / 255.0
                 s_plus = color_range.get('sat_plus', 50) / 255.0

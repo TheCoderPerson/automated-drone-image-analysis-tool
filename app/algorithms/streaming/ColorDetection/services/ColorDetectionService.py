@@ -270,85 +270,20 @@ class ColorDetectionService(QObject):
                 rgb_array = np.uint8([[self._config.target_color_rgb]])
                 self._target_hsv = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2HSV)[0][0]
 
-            # Check if we have multiple HSV ranges for multi-color detection
+            # Fractional HSV ranges are converted by the same helper the image
+            # algorithm and the settings screens use. It rounds to the nearest
+            # OpenCV unit and splits a hue range that crosses the 179/0
+            # boundary into two, so reds are matched on both sides of it.
             if self._config.hsv_ranges_list and len(self._config.hsv_ranges_list) > 0:
-                # Process all color ranges
+                # Multiple HSV ranges for multi-color detection
                 all_ranges = []
                 for hsv_data in self._config.hsv_ranges_list:
-                    h, s, v = hsv_data['h'], hsv_data['s'], hsv_data['v']
-                    h_minus, h_plus = hsv_data['h_minus'], hsv_data['h_plus']
-                    s_minus, s_plus = hsv_data['s_minus'], hsv_data['s_plus']
-                    v_minus, v_plus = hsv_data['v_minus'], hsv_data['v_plus']
-
-                    # Calculate bounds in OpenCV format (H: 0-179, S: 0-255, V: 0-255)
-                    h_center = int(h * 179)
-                    s_center = int(s * 255)
-                    v_center = int(v * 255)
-
-                    h_low = max(0, h_center - int(h_minus * 179))
-                    h_high = min(179, h_center + int(h_plus * 179))
-                    s_low = max(0, s_center - int(s_minus * 255))
-                    s_high = min(255, s_center + int(s_plus * 255))
-                    v_low = max(0, v_center - int(v_minus * 255))
-                    v_high = min(255, v_center + int(v_plus * 255))
-
-                    # Handle hue wrapping if necessary
-                    if h_low > h_high:
-                        # Hue wraps around (e.g., 350° to 10°) - create two ranges
-                        all_ranges.append(
-                            (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                             np.array([179, s_high, v_high], dtype=np.uint8))
-                        )
-                        all_ranges.append(
-                            (np.array([0, s_low, v_low], dtype=np.uint8),
-                             np.array([h_high, s_high, v_high], dtype=np.uint8))
-                        )
-                    else:
-                        # Normal range - single range
-                        all_ranges.append(
-                            (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                             np.array([h_high, s_high, v_high], dtype=np.uint8))
-                        )
-
+                    all_ranges.extend(ColorUtils.hsv_fraction_ranges_to_cv_bounds(hsv_data))
                 self._hsv_ranges = all_ranges
-                # self.logger.info(f"Loaded {len(self._config.hsv_ranges_list)} color ranges ({len(all_ranges)} HSV ranges after hue wrapping)")
 
-            # Check if we have a single precise HSV range from the new picker (backward compatibility)
             elif self._config.hsv_ranges:
-                # Use precise HSV ranges from the new picker
-                hsv_data = self._config.hsv_ranges
-                h, s, v = hsv_data['h'], hsv_data['s'], hsv_data['v']
-                h_minus, h_plus = hsv_data['h_minus'], hsv_data['h_plus']
-                s_minus, s_plus = hsv_data['s_minus'], hsv_data['s_plus']
-                v_minus, v_plus = hsv_data['v_minus'], hsv_data['v_plus']
-
-                # Calculate bounds in OpenCV format (H: 0-179, S: 0-255, V: 0-255)
-                h_center = int(h * 179)
-                s_center = int(s * 255)
-                v_center = int(v * 255)
-
-                h_low = max(0, h_center - int(h_minus * 179))
-                h_high = min(179, h_center + int(h_plus * 179))
-                s_low = max(0, s_center - int(s_minus * 255))
-                s_high = min(255, s_center + int(s_plus * 255))
-                v_low = max(0, v_center - int(v_minus * 255))
-                v_high = min(255, v_center + int(v_plus * 255))
-
-                # Handle hue wrapping if necessary
-                if h_low > h_high:
-                    # Hue wraps around (e.g., 350° to 10°) - create two ranges
-                    self._hsv_ranges = [
-                        (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                         np.array([179, s_high, v_high], dtype=np.uint8)),
-                        (np.array([0, s_low, v_low], dtype=np.uint8),
-                         np.array([h_high, s_high, v_high], dtype=np.uint8))
-                    ]
-                else:
-                    # Normal range - single range
-                    self._hsv_ranges = [
-                        (np.array([h_low, s_low, v_low], dtype=np.uint8),
-                         np.array([h_high, s_high, v_high], dtype=np.uint8))
-                    ]
+                # A single precise HSV range from the picker (backward compatibility)
+                self._hsv_ranges = ColorUtils.hsv_fraction_ranges_to_cv_bounds(self._config.hsv_ranges)
 
             elif self._target_hsv is not None:
                 # Fallback to old ColorUtils method for backward compatibility
@@ -941,24 +876,12 @@ class ColorDetectionService(QObject):
         # Build color range mapping if we have multiple colors
         color_range_map = {}  # Maps range index to color_id
         if config.hsv_ranges_list and hsv_ranges:
-            # Map each HSV range to its color_id
+            # Map each HSV range to its color_id. A color has one range, or
+            # two when its hue range crosses the 179/0 boundary; counting them
+            # with the helper that built them keeps the two in step.
             range_idx = 0
             for color_id, hsv_data in enumerate(config.hsv_ranges_list):
-                # Each color can have 1 or 2 ranges (if hue wraps)
-                h = hsv_data['h']
-                h_center = int(h * 179)
-                h_minus, h_plus = hsv_data['h_minus'], hsv_data['h_plus']
-                h_low = max(0, h_center - int(h_minus * 179))
-                h_high = min(179, h_center + int(h_plus * 179))
-
-                if h_low > h_high:
-                    # Hue wraps - two ranges for this color
-                    color_range_map[range_idx] = color_id
-                    range_idx += 1
-                    color_range_map[range_idx] = color_id
-                    range_idx += 1
-                else:
-                    # Single range
+                for _ in ColorUtils.hsv_fraction_ranges_to_cv_bounds(hsv_data):
                     color_range_map[range_idx] = color_id
                     range_idx += 1
 
@@ -1019,15 +942,18 @@ class ColorDetectionService(QObject):
                     if color_id is None and config.hsv_ranges_list:
                         min_dist = float('inf')
                         best_color_id = 0
+                        # Plain ints: uint8 arithmetic would wrap instead of going negative
+                        mean_h, mean_s, mean_v = (int(channel) for channel in mean_hsv)
                         for cid, hsv_data in enumerate(config.hsv_ranges_list):
-                            h_center = int(hsv_data['h'] * 179)
-                            s_center = int(hsv_data['s'] * 255)
-                            v_center = int(hsv_data['v'] * 255)
+                            h_center = ColorUtils.hue_fraction_to_cv(hsv_data['h'])
+                            s_center = ColorUtils.unit_fraction_to_u8(hsv_data['s'])
+                            v_center = ColorUtils.unit_fraction_to_u8(hsv_data['v'])
 
-                            # Calculate distance in HSV space
-                            h_dist = min(abs(mean_hsv[0] - h_center), 179 - abs(mean_hsv[0] - h_center))
-                            s_dist = abs(mean_hsv[1] - s_center)
-                            v_dist = abs(mean_hsv[2] - v_center)
+                            # Calculate distance in HSV space (hue is circular, period 180)
+                            h_diff = abs(mean_h - h_center)
+                            h_dist = min(h_diff, ColorUtils.HUE_UNITS - h_diff)
+                            s_dist = abs(mean_s - s_center)
+                            v_dist = abs(mean_v - v_center)
                             dist = h_dist + s_dist + v_dist
 
                             if dist < min_dist:

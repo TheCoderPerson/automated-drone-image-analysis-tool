@@ -21,6 +21,7 @@ from algorithms.Shared.views import HSVColorRowWidget
 from algorithms.Shared.views.HSVColorRangeRangeViewer import HSVColorRangeRangeViewer
 from algorithms.Shared.views.ColorSelectionMenu import ColorSelectionMenu
 from core.services.color.RecentColorsService import get_recent_colors_service
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -309,18 +310,18 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
             h, s, v = hsv_data['center_hsv']
         elif 'h' in hsv_data and 's' in hsv_data and 'v' in hsv_data:
             # Convert from 0-1 range to OpenCV range (0-179, 0-255, 0-255)
-            h = int(hsv_data['h'] * 179)
-            s = int(hsv_data['s'] * 255)
-            v = int(hsv_data['v'] * 255)
+            h = ColorUtils.hue_fraction_to_cv(hsv_data['h'])
+            s = ColorUtils.unit_fraction_to_u8(hsv_data['s'])
+            v = ColorUtils.unit_fraction_to_u8(hsv_data['v'])
         else:
             return  # Invalid data
 
         # Convert HSV to RGB (OpenCV format: H=0-179, S=0-255, V=0-255)
         if 'h' in hsv_data and isinstance(hsv_data['h'], float) and 0 <= hsv_data['h'] <= 1:
             # Already in 0-1 range, convert to OpenCV for RGB conversion
-            h_cv = int(hsv_data['h'] * 179)
-            s_cv = int(hsv_data['s'] * 255)
-            v_cv = int(hsv_data['v'] * 255)
+            h_cv = ColorUtils.hue_fraction_to_cv(hsv_data['h'])
+            s_cv = ColorUtils.unit_fraction_to_u8(hsv_data['s'])
+            v_cv = ColorUtils.unit_fraction_to_u8(hsv_data['v'])
         else:
             # Already in OpenCV range
             h_cv, s_cv, v_cv = h, s, v
@@ -341,12 +342,12 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
         new_range = {
             'name': self.tr("Color_{index}").format(index=len(self.color_ranges) + 1),
             'color': color,
-            'hue_minus': int(h_minus_frac * 179),
-            'hue_plus': int(h_plus_frac * 179),
-            'sat_minus': int(s_minus_frac * 255),
-            'sat_plus': int(s_plus_frac * 255),
-            'val_minus': int(v_minus_frac * 255),
-            'val_plus': int(v_plus_frac * 255)
+            'hue_minus': ColorUtils.hue_width_fraction_to_cv(h_minus_frac),
+            'hue_plus': ColorUtils.hue_width_fraction_to_cv(h_plus_frac),
+            'sat_minus': ColorUtils.unit_fraction_to_u8(s_minus_frac),
+            'sat_plus': ColorUtils.unit_fraction_to_u8(s_plus_frac),
+            'val_minus': ColorUtils.unit_fraction_to_u8(v_minus_frac),
+            'val_plus': ColorUtils.unit_fraction_to_u8(v_plus_frac)
         }
         self.color_ranges.append(new_range)
         self._update_color_ranges_display()
@@ -394,12 +395,12 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
                 new_range = {
                     'name': self.tr("Color_{index}").format(index=len(self.color_ranges) + 1),
                     'color': color,
-                    'hue_minus': int(h_minus_frac * 179),
-                    'hue_plus': int(h_plus_frac * 179),
-                    'sat_minus': int(s_minus_frac * 255),
-                    'sat_plus': int(s_plus_frac * 255),
-                    'val_minus': int(v_minus_frac * 255),
-                    'val_plus': int(v_plus_frac * 255)
+                    'hue_minus': ColorUtils.hue_width_fraction_to_cv(h_minus_frac),
+                    'hue_plus': ColorUtils.hue_width_fraction_to_cv(h_plus_frac),
+                    'sat_minus': ColorUtils.unit_fraction_to_u8(s_minus_frac),
+                    'sat_plus': ColorUtils.unit_fraction_to_u8(s_plus_frac),
+                    'val_minus': ColorUtils.unit_fraction_to_u8(v_minus_frac),
+                    'val_plus': ColorUtils.unit_fraction_to_u8(v_plus_frac)
                 }
                 self.color_ranges.append(new_range)
             else:
@@ -465,12 +466,12 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
 
                     # Update self.color_ranges with current widget values
                     self.color_ranges[i]['color'] = color
-                    self.color_ranges[i]['hue_minus'] = int(hsv_ranges['h_minus'] * 179)
-                    self.color_ranges[i]['hue_plus'] = int(hsv_ranges['h_plus'] * 179)
-                    self.color_ranges[i]['sat_minus'] = int(hsv_ranges['s_minus'] * 255)
-                    self.color_ranges[i]['sat_plus'] = int(hsv_ranges['s_plus'] * 255)
-                    self.color_ranges[i]['val_minus'] = int(hsv_ranges['v_minus'] * 255)
-                    self.color_ranges[i]['val_plus'] = int(hsv_ranges['v_plus'] * 255)
+                    self.color_ranges[i]['hue_minus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_minus'])
+                    self.color_ranges[i]['hue_plus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_plus'])
+                    self.color_ranges[i]['sat_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_minus'])
+                    self.color_ranges[i]['sat_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_plus'])
+                    self.color_ranges[i]['val_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_minus'])
+                    self.color_ranges[i]['val_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_plus'])
 
         if not self.color_ranges:
             return
@@ -528,12 +529,12 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
                         hsv_ranges = w.get_hsv_ranges()
                         color = w.get_color()
                         self.color_ranges[i]['color'] = color
-                        self.color_ranges[i]['hue_minus'] = int(hsv_ranges['h_minus'] * 179)
-                        self.color_ranges[i]['hue_plus'] = int(hsv_ranges['h_plus'] * 179)
-                        self.color_ranges[i]['sat_minus'] = int(hsv_ranges['s_minus'] * 255)
-                        self.color_ranges[i]['sat_plus'] = int(hsv_ranges['s_plus'] * 255)
-                        self.color_ranges[i]['val_minus'] = int(hsv_ranges['v_minus'] * 255)
-                        self.color_ranges[i]['val_plus'] = int(hsv_ranges['v_plus'] * 255)
+                        self.color_ranges[i]['hue_minus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_minus'])
+                        self.color_ranges[i]['hue_plus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_plus'])
+                        self.color_ranges[i]['sat_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_minus'])
+                        self.color_ranges[i]['sat_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_plus'])
+                        self.color_ranges[i]['val_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_minus'])
+                        self.color_ranges[i]['val_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_plus'])
 
             # Now remove from color_ranges using the correct index
             if index < len(self.color_ranges):
@@ -561,12 +562,12 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
 
                     # Update self.color_ranges with current widget values
                     self.color_ranges[i]['color'] = color
-                    self.color_ranges[i]['hue_minus'] = int(hsv_ranges['h_minus'] * 179)
-                    self.color_ranges[i]['hue_plus'] = int(hsv_ranges['h_plus'] * 179)
-                    self.color_ranges[i]['sat_minus'] = int(hsv_ranges['s_minus'] * 255)
-                    self.color_ranges[i]['sat_plus'] = int(hsv_ranges['s_plus'] * 255)
-                    self.color_ranges[i]['val_minus'] = int(hsv_ranges['v_minus'] * 255)
-                    self.color_ranges[i]['val_plus'] = int(hsv_ranges['v_plus'] * 255)
+                    self.color_ranges[i]['hue_minus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_minus'])
+                    self.color_ranges[i]['hue_plus'] = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_plus'])
+                    self.color_ranges[i]['sat_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_minus'])
+                    self.color_ranges[i]['sat_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_plus'])
+                    self.color_ranges[i]['val_minus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_minus'])
+                    self.color_ranges[i]['val_plus'] = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_plus'])
 
         # Clear existing widgets
         for widget in self.color_range_widgets:
@@ -599,8 +600,8 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
                 'h': h,
                 's': s,
                 'v': v,
-                'h_minus': color_range.get('hue_minus', 20) / 179.0,
-                'h_plus': color_range.get('hue_plus', 20) / 179.0,
+                'h_minus': ColorUtils.cv_hue_to_fraction(color_range.get('hue_minus', 20)),
+                'h_plus': ColorUtils.cv_hue_to_fraction(color_range.get('hue_plus', 20)),
                 's_minus': color_range.get('sat_minus', 50) / 255.0,
                 's_plus': color_range.get('sat_plus', 50) / 255.0,
                 'v_minus': color_range.get('val_minus', 50) / 255.0,
@@ -652,14 +653,14 @@ class ColorDetectionControlWidget(TranslationMixin, QWidget, Ui_HSVControlWidget
 
             # Convert normalized ranges back to OpenCV format
             # h_minus/h_plus are fractions of 360°, convert to 0-179
-            hue_minus = int(hsv_ranges['h_minus'] * 179)
-            hue_plus = int(hsv_ranges['h_plus'] * 179)
+            hue_minus = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_minus'])
+            hue_plus = ColorUtils.hue_width_fraction_to_cv(hsv_ranges['h_plus'])
             # s_minus/s_plus are fractions of 100%, convert to 0-255
-            sat_minus = int(hsv_ranges['s_minus'] * 255)
-            sat_plus = int(hsv_ranges['s_plus'] * 255)
+            sat_minus = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_minus'])
+            sat_plus = ColorUtils.unit_fraction_to_u8(hsv_ranges['s_plus'])
             # v_minus/v_plus are fractions of 100%, convert to 0-255
-            val_minus = int(hsv_ranges['v_minus'] * 255)
-            val_plus = int(hsv_ranges['v_plus'] * 255)
+            val_minus = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_minus'])
+            val_plus = ColorUtils.unit_fraction_to_u8(hsv_ranges['v_plus'])
 
             updated_color_ranges.append({
                 'name': self.tr("Color_{index}").format(index=len(updated_color_ranges) + 1),

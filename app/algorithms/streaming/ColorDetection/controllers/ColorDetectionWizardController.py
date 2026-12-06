@@ -16,6 +16,7 @@ from algorithms.streaming.ColorDetection.views.ColorDetectionWizard_ui import Ui
 from algorithms.Shared.views.HSVColorRowWizardWidget import HSVColorRowWizardWidget
 from algorithms.Shared.views.HSVColorRangeRangeViewer import HSVColorRangeRangeViewer
 from algorithms.Shared.views.ColorSelectionMenu import ColorSelectionMenu
+from helpers.ColorUtils import ColorUtils
 from helpers.IconHelper import IconHelper
 from core.services.color.RecentColorsService import get_recent_colors_service
 from helpers.TranslationMixin import TranslationMixin
@@ -134,18 +135,18 @@ class ColorDetectionWizardController(TranslationMixin, QWidget, Ui_ColorDetectio
             h, s, v = hsv_data['center_hsv']
         elif 'h' in hsv_data and 's' in hsv_data and 'v' in hsv_data:
             # Convert from 0-1 range to OpenCV range (0-179, 0-255, 0-255)
-            h = int(hsv_data['h'] * 179)
-            s = int(hsv_data['s'] * 255)
-            v = int(hsv_data['v'] * 255)
+            h = ColorUtils.hue_fraction_to_cv(hsv_data['h'])
+            s = ColorUtils.unit_fraction_to_u8(hsv_data['s'])
+            v = ColorUtils.unit_fraction_to_u8(hsv_data['v'])
         else:
             return  # Invalid data
 
         # Convert HSV to RGB (OpenCV format: H=0-179, S=0-255, V=0-255)
         if 'h' in hsv_data and isinstance(hsv_data['h'], float) and 0 <= hsv_data['h'] <= 1:
             # Already in 0-1 range, convert to OpenCV for RGB conversion
-            h_cv = int(hsv_data['h'] * 179)
-            s_cv = int(hsv_data['s'] * 255)
-            v_cv = int(hsv_data['v'] * 255)
+            h_cv = ColorUtils.hue_fraction_to_cv(hsv_data['h'])
+            s_cv = ColorUtils.unit_fraction_to_u8(hsv_data['s'])
+            v_cv = ColorUtils.unit_fraction_to_u8(hsv_data['v'])
         else:
             # Already in OpenCV range
             h_cv, s_cv, v_cv = h, s, v
@@ -218,12 +219,12 @@ class ColorDetectionWizardController(TranslationMixin, QWidget, Ui_ColorDetectio
                 ranges = row.get_hsv_ranges_fractional()
                 hsv_ranges_list.append({
                     'rgb': rgb,
-                    'hue_minus': int(ranges.get('h_minus', 0.1) * 179),  # Convert fractional to OpenCV (0-179)
-                    'hue_plus': int(ranges.get('h_plus', 0.1) * 179),
-                    'sat_minus': int(ranges.get('s_minus', 0.2) * 255),  # Convert fractional to OpenCV (0-255)
-                    'sat_plus': int(ranges.get('s_plus', 0.2) * 255),
-                    'val_minus': int(ranges.get('v_minus', 0.2) * 255),
-                    'val_plus': int(ranges.get('v_plus', 0.2) * 255)
+                    'hue_minus': ColorUtils.hue_width_fraction_to_cv(ranges.get('h_minus', 0.1)),  # Convert fractional to OpenCV (0-179)
+                    'hue_plus': ColorUtils.hue_width_fraction_to_cv(ranges.get('h_plus', 0.1)),
+                    'sat_minus': ColorUtils.unit_fraction_to_u8(ranges.get('s_minus', 0.2)),  # Convert fractional to OpenCV (0-255)
+                    'sat_plus': ColorUtils.unit_fraction_to_u8(ranges.get('s_plus', 0.2)),
+                    'val_minus': ColorUtils.unit_fraction_to_u8(ranges.get('v_minus', 0.2)),
+                    'val_plus': ColorUtils.unit_fraction_to_u8(ranges.get('v_plus', 0.2))
                 })
             else:
                 # Tolerance mode: get tolerance values (already in OpenCV format)
@@ -277,12 +278,12 @@ class ColorDetectionWizardController(TranslationMixin, QWidget, Ui_ColorDetectio
                     'name': f"Color_{len(options['color_ranges']) + 1}",
                     'color': color,
                     'rgb': rgb,
-                    'hue_minus': int(h_minus_frac * 179),  # Convert fractional to OpenCV (0-179)
-                    'hue_plus': int(h_plus_frac * 179),
-                    'sat_minus': int(s_minus_frac * 255),  # Convert fractional to OpenCV (0-255)
-                    'sat_plus': int(s_plus_frac * 255),
-                    'val_minus': int(v_minus_frac * 255),  # Convert fractional to OpenCV (0-255)
-                    'val_plus': int(v_plus_frac * 255)
+                    'hue_minus': ColorUtils.hue_width_fraction_to_cv(h_minus_frac),  # Convert fractional to OpenCV (0-179)
+                    'hue_plus': ColorUtils.hue_width_fraction_to_cv(h_plus_frac),
+                    'sat_minus': ColorUtils.unit_fraction_to_u8(s_minus_frac),  # Convert fractional to OpenCV (0-255)
+                    'sat_plus': ColorUtils.unit_fraction_to_u8(s_plus_frac),
+                    'val_minus': ColorUtils.unit_fraction_to_u8(v_minus_frac),  # Convert fractional to OpenCV (0-255)
+                    'val_plus': ColorUtils.unit_fraction_to_u8(v_plus_frac)
                 }
             else:
                 # Use tolerance-based ranges
@@ -359,8 +360,8 @@ class ColorDetectionWizardController(TranslationMixin, QWidget, Ui_ColorDetectio
                     if 'hue_minus' in color_config:
                         # Convert from OpenCV format to fractional format for hsv_ranges
                         hsv_ranges = {
-                            'h_minus': color_config.get('hue_minus', 20) / 179.0,  # Convert to fractional
-                            'h_plus': color_config.get('hue_plus', 20) / 179.0,
+                            'h_minus': ColorUtils.cv_hue_to_fraction(color_config.get('hue_minus', 20)),  # Convert to fractional
+                            'h_plus': ColorUtils.cv_hue_to_fraction(color_config.get('hue_plus', 20)),
                             's_minus': color_config.get('sat_minus', 50) / 255.0,  # Convert to fractional
                             's_plus': color_config.get('sat_plus', 50) / 255.0,
                             'v_minus': color_config.get('val_minus', 50) / 255.0,  # Convert to fractional
