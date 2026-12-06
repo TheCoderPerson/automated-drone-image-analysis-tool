@@ -15,6 +15,7 @@ import qtawesome as qta
 from algorithms.Shared.views.ColorRangeDialog import ColorRangeDialog
 import cv2
 import numpy as np
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -150,7 +151,8 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
             "Very Wide": self.tr("Very Wide"),
         }.get(key, key)
 
-    def __init__(self, parent=None, color=None, tolerance_index=2, from_hsv_picker=False, row_width=None):
+    def __init__(self, parent=None, color=None, tolerance_index=2, from_hsv_picker=False, row_width=None,
+                 ignore_hue_when_achromatic=False):
         """
         Initialize an HSV color row wizard widget.
 
@@ -160,8 +162,12 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
             tolerance_index: Index into TOLERANCE_PRESETS (0-4, default 2 = Moderate)
             from_hsv_picker: If True, color was added via HSV picker (show message instead of tolerance dropdown)
             row_width: Optional fixed width for the row (defaults to DEFAULT_ROW_WIDTH)
+            ignore_hue_when_achromatic: Set when the algorithm matches a white,
+                grey or black colour on every hue (see
+                ColorUtils.hsv_ranges_to_bounds); the row then says so.
         """
         super().__init__(parent)
+        self._ignore_hue_when_achromatic = ignore_hue_when_achromatic
 
         # Store color
         if color is None:
@@ -400,29 +406,56 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         v_minus = max(0.0, min(1.0, float(v_minus)))
         v_plus = max(0.0, min(1.0, float(v_plus)))
 
-        # Calculate min/max values
+        # Calculate min/max values - the bounds detection uses
         # Hue: convert to degrees (0-360) for display, handle circular wrapping
-        h_min_deg = int((h_center - h_minus) * 360) % 360
-        h_max_deg = int((h_center + h_plus) * 360) % 360
+        h_min_deg = int(round((h_center - h_minus) * 360)) % 360
+        h_max_deg = int(round((h_center + h_plus) * 360)) % 360
         # Saturation and Value: use OpenCV scale (0-255) for display
-        s_min = max(0, int((s_center - s_minus) * 255))
-        s_max = min(255, int((s_center + s_plus) * 255))
-        v_min = max(0, int((v_center - v_minus) * 255))
-        v_max = min(255, int((v_center + v_plus) * 255))
+        s_min = ColorUtils.fraction_to_u8(s_center - s_minus)
+        s_max = ColorUtils.fraction_to_u8(s_center + s_plus)
+        v_min = ColorUtils.fraction_to_u8(v_center - v_minus)
+        v_max = ColorUtils.fraction_to_u8(v_center + v_plus)
 
-        # Format as "H: min-max°, S: min-max, V: min-max"
-        ranges_text = self.tr("H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}").format(
-            h_min=h_min_deg,
-            h_max=h_max_deg,
-            s_min=s_min,
-            s_max=s_max,
-            v_min=v_min,
-            v_max=v_max
-        )
+        if self.hue_is_ignored():
+            ranges_text = self.tr("H: any, S: {s_min}-{s_max}, V: {v_min}-{v_max}").format(
+                s_min=s_min, s_max=s_max, v_min=v_min, v_max=v_max)
+        else:
+            # Format as "H: min-max°, S: min-max, V: min-max"
+            ranges_text = self.tr("H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}").format(
+                h_min=h_min_deg,
+                h_max=h_max_deg,
+                s_min=s_min,
+                s_max=s_max,
+                v_min=v_min,
+                v_max=v_max
+            )
         self.hsvRangesLabel.setText(ranges_text)
+
+    def _centre(self):
+        """The colour's centre as fractions (h, s, v): the picker's when it set one."""
+        if isinstance(self.hsv_ranges, dict) and all(self.hsv_ranges.get(k) is not None for k in ('h', 's', 'v')):
+            h, s, v = (float(self.hsv_ranges[k]) for k in ('h', 's', 'v'))
+        else:
+            h, s, v, _ = self.color.getHsvF()
+        return max(0.0, h) % 1.0, s, v
+
+    def hue_is_ignored(self):
+        """Whether this colour matches every hue: a white, grey or black
+        centre in a row built with ignore_hue_when_achromatic."""
+        return self._ignore_hue_when_achromatic and ColorUtils.is_achromatic(self._centre()[1])
+
+    def _update_hue_hint(self):
+        """Tell the operator when hue plays no part in matching this colour."""
+        hint = ""
+        if self.hue_is_ignored():
+            hint = self.tr("White, grey and black have no hue, so this colour matches every hue: "
+                           "saturation and value alone define it.")
+        for widget in (self.toleranceLabel, self.toleranceCombo, self.hsvRangesLabel):
+            widget.setToolTip(hint)
 
     def _apply_mode_visibility(self):
         """Show/hide controls based on HSV picker mode."""
+        self._update_hue_hint()
         if self.from_hsv_picker:
             self.toleranceLabel.hide()
             self.toleranceCombo.hide()
@@ -437,12 +470,9 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         """Open the HSV color range picker dialog and update this row."""
         try:
 
-            # Initial HSV values from current color (0-1 floats)
-            h_f, s_f, v_f, _ = self.color.getHsvF()
-            if h_f < 0:  # Handle grayscale case where hue may be -1
-                h_f = 0.0
-
-            initial_hsv = (h_f, s_f, v_f)
+            # Initial HSV values: the picker's centre when it set one - the
+            # colour is only its 8-bit RGB rendering - else the colour's
+            initial_hsv = self._centre()
 
             # Initial ranges - use existing picker ranges if present, else derive from tolerance
             if self.hsv_ranges:
@@ -457,8 +487,8 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
             else:
                 h_range, s_range, v_range = self.get_tolerance_values()
                 initial_ranges = {
-                    'h_minus': h_range / 179.0,
-                    'h_plus': h_range / 179.0,
+                    'h_minus': h_range / 180.0,
+                    'h_plus': h_range / 180.0,
                     's_minus': s_range / 255.0,
                     's_plus': s_range / 255.0,
                     'v_minus': v_range / 255.0,
@@ -497,7 +527,7 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         if self.from_hsv_picker:
             self.hsv_ranges = None
             self.from_hsv_picker = False
-            self._apply_mode_visibility()
+        self._apply_mode_visibility()
         self.changed.emit()
 
     def _on_tolerance_changed(self, index):
@@ -515,7 +545,7 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
         if self.from_hsv_picker:
             self.hsv_ranges = None
             self.from_hsv_picker = False
-            self._apply_mode_visibility()
+        self._apply_mode_visibility()
         self.colorSwatch.blockSignals(True)
         self.colorSwatch.setColor(self.color)
         self.colorSwatch.blockSignals(False)
@@ -554,14 +584,12 @@ class HSVColorRowWizardWidget(TranslationMixin, QWidget):
             return self.hsv_ranges
         # Derive symmetrical ranges from tolerance selection
         h_range, s_range, v_range = self.get_tolerance_values()
-        h_f = max(0.0, min(1.0, self.color.getHsvF()[0] if self.color.getHsvF()[0] >= 0 else 0.0))
-        s_f = max(0.0, min(1.0, self.color.getHsvF()[1]))
-        v_f = max(0.0, min(1.0, self.color.getHsvF()[2]))
+        h_f, s_f, v_f = self._centre()
 
         # Convert to fractional
-        # h_range is in OpenCV scale (0-179), convert to fractional
-        h_minus_frac = h_range / 179.0
-        h_plus_frac = h_range / 179.0
+        # h_range is in OpenCV units: 180 of them make a full turn
+        h_minus_frac = h_range / 180.0
+        h_plus_frac = h_range / 180.0
         # s_range and v_range are in OpenCV scale (0-255), convert to fractional (0-1)
         s_minus_frac = s_range / 255.0
         s_plus_frac = s_range / 255.0

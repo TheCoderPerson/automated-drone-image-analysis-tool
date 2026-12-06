@@ -1891,67 +1891,77 @@ Each corner handle is colour-matched to a corner of the drone photo (the small c
 <context>
     <name>AnalyzeService</name>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="168"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="142"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, or raise the resolution, to drop single-pixel detections.</source>
+        <translation>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, or raise the resolution, to drop single-pixel detections.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="148"/>
+        <source>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Max Object Area ({max_area} px) excludes every detection.</source>
+        <translation>At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, so Max Object Area ({max_area} px) excludes every detection.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/AnalyzeService.py" line="202"/>
         <source>Processing {count} files</source>
         <translation>Processing {count} files</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="223"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="259"/>
         <source>Skipping {file} :: File is not an image</source>
         <translation>Skipping {file} :: File is not an image</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="235"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="271"/>
         <source>All {count} images queued, processing started...</source>
         <translation>All {count} images queued, processing started...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="285"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="321"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} images with {aois} areas of interest identified</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="291"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="327"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Total Processing Time: {seconds} seconds</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="294"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="330"/>
         <source>Total Images Processed: {count}</source>
         <translation>Total Images Processed: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="540"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="555"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>Unable to process {file} :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="567"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="582"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} areas of interest identified in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="584"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="599"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>No areas of interest identified in {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="612"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="627"/>
         <source>Checking elevation data for this area before analysis...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="619"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="634"/>
         <source>Downloaded {count} elevation tile(s) for this area.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="624"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="639"/>
         <source>Elevation download skipped: {reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="675"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="690"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Cancelling Image Processing ---</translation>
     </message>
@@ -3360,7 +3370,7 @@ Higher values = merge detections that are farther apart (may over-merge).</trans
 <context>
     <name>ClickableColorSwatch</name>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="83"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="92"/>
         <location filename="../app/algorithms/images/ColorRange/views/ColorRowWizardWidget.py" line="64"/>
         <location filename="../app/algorithms/images/ColorRange/views/ColorRowWidget.py" line="55"/>
         <source>RGB: ({r}, {g}, {b})
@@ -3369,15 +3379,15 @@ Click to change color</source>
 Click to change color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="71"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="71"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="72"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="72"/>
         <source>HSV: ({h}, {s}, {v})
 Click to change color</source>
         <translation>HSV: ({h}, {s}, {v})
 Click to change color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="78"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="87"/>
         <source>HSV: ({h}°, {s}%, {v}%)
 RGB: ({r}, {g}, {b})
 Click to change color</source>
@@ -6714,91 +6724,91 @@ This downloads Meta/WRI canopy height (1 m) and sets it as the canopy source, re
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="712"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="715"/>
         <source>Not covered — no looks</source>
         <translation>Not covered — no looks</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="716"/>
         <source>Terrain occlusion</source>
         <translation>Terrain occlusion</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="714"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="717"/>
         <source>Canopy</source>
         <translation>Canopy</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="715"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
         <source>Image resolution (GSD)</source>
         <translation>Image resolution (GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="716"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="719"/>
         <source>None</source>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="721"/>
         <source>Unknown</source>
         <translation>Unknown</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="745"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="748"/>
         <source>Altitude basis: reported ATO (approximate over terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="962"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="965"/>
         <source>Building canopy overlay...</source>
         <translation>Building canopy overlay...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="994"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="997"/>
         <source>No canopy data covers this area</source>
         <translation>No canopy data covers this area</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1063"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1066"/>
         <source>Limiting factor: {factor}</source>
         <translation>Limiting factor: {factor}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1102"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1115"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1105"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1118"/>
         <source>Image {n}</source>
         <translation>Image {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1103"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1118"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1106"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1121"/>
         <source>View {name}</source>
         <translation>View {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1501"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1504"/>
         <source>Update AOI Location?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1502"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1505"/>
         <source>Move this AOI to {lat:.6f}, {lon:.6f}?
 
 That is {dist:.1f} m from its previous position. The corrected location is saved with the results and used for exports.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1516"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1519"/>
         <source>AOI location updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1526"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1529"/>
         <source>AOI location reset to the computed estimate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1075"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1078"/>
         <source>Find location in images</source>
         <translation>Find location in images</translation>
     </message>
@@ -6823,32 +6833,32 @@ That is {dist:.1f} m from its previous position. The corrected location is saved
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1060"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1063"/>
         <source>EAC: {eac}% (beta)   Looks: {looks}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1122"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1125"/>
         <source>{name} (no flagged AOIs)</source>
         <translation>{name} (no flagged AOIs)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1266"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1269"/>
         <source>GPS coordinate not in any images</source>
         <translation>GPS coordinate not in any images</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="736"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="739"/>
         <source>{value} ft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="738"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="741"/>
         <source>{value} m</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="739"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="742"/>
         <source>Altitude basis: takeoff elevation {elev}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7060,7 +7070,7 @@ The map will continue to work with cached tiles where available.</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2075"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2278"/>
         <source>Image FOV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7070,38 +7080,38 @@ The map will continue to work with cached tiles where available.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2275"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2279"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2277"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2281"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2280"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2284"/>
         <source>GSD: {gsd} cm/px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2281"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2285"/>
         <source>Bearing: {bearing}°</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2302"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2306"/>
         <source>Projection: Raycast</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2421"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2532"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2425"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2536"/>
         <source>Zoom FOV</source>
         <translation>Zoom FOV</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2535"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2539"/>
         <source>Ground</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7505,12 +7515,12 @@ Use this to see what colors are going to be detected and optimize the color rang
 <context>
     <name>HSVColorRangeAssistant</name>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="662"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="666"/>
         <source>HSV Color Range Assistant - Click Selection</source>
         <translation>HSV Color Range Assistant - Click Selection</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="695"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="699"/>
         <source>Interactive image viewer with color selection.
 
 NAVIGATION:
@@ -7549,12 +7559,12 @@ DISPLAY:
 • Circular cursor appears when holding CTRL</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="742"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="746"/>
         <source>Browse...</source>
         <translation>Browse...</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="744"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="748"/>
         <source>Browse for an image file to load.
 Opens a file dialog to select an image from your computer.
 • Supported formats: PNG, JPG, JPEG, BMP
@@ -7567,12 +7577,12 @@ Opens a file dialog to select an image from your computer.
 The image will be displayed in the main viewer on the left.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="754"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="758"/>
         <source>Reset</source>
         <translation>Reset</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="756"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="760"/>
         <source>Reset all selections and start over.
 • Clears all selected pixels (white overlay)
 • Resets HSV ranges to defaults
@@ -7587,19 +7597,19 @@ Use this to start fresh without reloading the image.</source>
 Use this to start fresh without reloading the image.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="767"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="771"/>
         <source>Selection Radius:</source>
         <translation>Selection Radius:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="769"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="773"/>
         <source>Size of the circular selection cursor.
 Determines how many pixels are sampled when you CTRL+Click.</source>
         <translation>Size of the circular selection cursor.
 Determines how many pixels are sampled when you CTRL+Click.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="778"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="782"/>
         <source>Set the selection cursor radius in pixels.
 • Range: 1-50 pixels
 • Default: 1 pixel (single pixel selection)
@@ -7624,19 +7634,19 @@ Smaller radius:
 Keyboard shortcuts: [ decrease, ] increase by 2 pixels</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="794"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="798"/>
         <source>Color Tolerance:</source>
         <translation>Color Tolerance:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="796"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="800"/>
         <source>HSV color matching tolerance.
 Controls how similar colors must be to get selected.</source>
         <translation>HSV color matching tolerance.
 Controls how similar colors must be to get selected.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="804"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="808"/>
         <source>Set color tolerance for similar pixel detection.
 • Range: 0-50
 • Default: 2
@@ -7667,17 +7677,17 @@ Lower tolerance:
 • May miss some pixels of target color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="826"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="830"/>
         <source>CTRL+Click: Select similar colors | CTRL+SHIFT+Click: Remove | [ ] : Radius</source>
         <translation>CTRL+Click: Select similar colors | CTRL+SHIFT+Click: Remove | [ ] : Radius</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="832"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="836"/>
         <source>Help</source>
         <translation>Help</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="834"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="838"/>
         <source>Show detailed help and instructions.
 Opens a dialog with:
 • Step-by-step usage instructions
@@ -7694,81 +7704,81 @@ Opens a dialog with:
 Click here if you&apos;re unsure how to use this tool.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="860"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="864"/>
         <source>Selected Color</source>
         <translation>Selected Color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="862"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="866"/>
         <source>Average color of all selected pixels.
 Shows the center/mean color that will be used for HSV range detection.</source>
         <translation>Average color of all selected pixels.
 Shows the center/mean color that will be used for HSV range detection.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="867"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="871"/>
         <source>Color:</source>
         <translation>Color:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="869"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="873"/>
         <source>Visual preview of the average selected color.
 This is the center color calculated from all selected pixels.</source>
         <translation>Visual preview of the average selected color.
 This is the center color calculated from all selected pixels.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="877"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="881"/>
         <source>Color swatch showing the average of all selected pixels.
 This becomes the center color for HSV range detection.</source>
         <translation>Color swatch showing the average of all selected pixels.
 This becomes the center color for HSV range detection.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="882"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="886"/>
         <source>HEX:</source>
         <translation>HEX:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="884"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="888"/>
         <source>Hexadecimal representation of the selected color.
 Format: #RRGGBB</source>
         <translation>Hexadecimal representation of the selected color.
 Format: #RRGGBB</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="890"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="894"/>
         <source>Hex color code of the average selected color.
 Can be used to identify the exact RGB color value.</source>
         <translation>Hex color code of the average selected color.
 Can be used to identify the exact RGB color value.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="895"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="899"/>
         <source>HSV:</source>
         <translation>HSV:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="897"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="901"/>
         <source>HSV values of the selected color.
 H = Hue (0-360°), S = Saturation (0-100%), V = Value (0-100%)</source>
         <translation>HSV values of the selected color.
 H = Hue (0-360°), S = Saturation (0-100%), V = Value (0-100%)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="903"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="907"/>
         <source>HSV color values of the average selected color.
 This is the center point of your color range.</source>
         <translation>HSV color values of the average selected color.
 This is the center point of your color range.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="911"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="915"/>
         <source>HSV Ranges</source>
         <translation>HSV Ranges</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="913"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="917"/>
         <source>HSV color range configuration.
 Defines the detection range for each HSV channel.
 Center values are calculated from selected pixels.
@@ -7779,67 +7789,67 @@ Center values are calculated from selected pixels.
 Buffer values add extra tolerance to catch color variations.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="921"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="925"/>
         <source>Channel</source>
         <translation>Channel</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="922"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="926"/>
         <source>HSV color channel (Hue, Saturation, Value)</source>
         <translation>HSV color channel (Hue, Saturation, Value)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="925"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="929"/>
         <source>Center</source>
         <translation>Center</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="926"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="930"/>
         <source>Average value of selected pixels for this channel</source>
         <translation>Average value of selected pixels for this channel</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="929"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="933"/>
         <source>- Buffer</source>
         <translation>- Buffer</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="930"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="934"/>
         <source>Extra tolerance below center value (lower bound buffer)</source>
         <translation>Extra tolerance below center value (lower bound buffer)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="933"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="937"/>
         <source>+ Buffer</source>
         <translation>+ Buffer</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="934"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="938"/>
         <source>Extra tolerance above center value (upper bound buffer)</source>
         <translation>Extra tolerance above center value (upper bound buffer)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="937"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="941"/>
         <source>Final Range</source>
         <translation>Final Range</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="938"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="942"/>
         <source>Complete detection range (min-max) after applying buffers</source>
         <translation>Complete detection range (min-max) after applying buffers</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="942"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="946"/>
         <source>Hue:</source>
         <translation>Hue:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="943"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="947"/>
         <source>Hue channel (color type): 0-360 degrees on color wheel</source>
         <translation>Hue channel (color type): 0-360 degrees on color wheel</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="948"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="952"/>
         <source>Center hue value (average of selected pixels).
 Automatically calculated from your selection.
 Range: 0-360° (red=0°, green=120°, blue=240°)</source>
@@ -7848,7 +7858,7 @@ Automatically calculated from your selection.
 Range: 0-360° (red=0°, green=120°, blue=240°)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="958"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="962"/>
         <source>Hue lower bound buffer (subtract from center).
 • Range: 0-360°
 • Adds tolerance below the center hue
@@ -7863,7 +7873,7 @@ WARNING: Total hue range (minus + plus) &gt; 60° may cause false positives</sou
 WARNING: Total hue range (minus + plus) &gt; 60° may cause false positives</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="972"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="976"/>
         <source>Hue upper bound buffer (add to center).
 • Range: 0-360°
 • Adds tolerance above the center hue
@@ -7878,7 +7888,7 @@ WARNING: Total hue range (minus + plus) &gt; 60° may cause false positives</sou
 WARNING: Total hue range (minus + plus) &gt; 60° may cause false positives</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="984"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="988"/>
         <source>Final hue detection range.
 Shows the complete min-max hue range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</source>
@@ -7887,12 +7897,12 @@ Shows the complete min-max hue range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="991"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="995"/>
         <source>WARNING: Too wide of a Hue range can result in false positives!</source>
         <translation>WARNING: Too wide of a Hue range can result in false positives!</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="995"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="999"/>
         <source>Hue range warning.
 Your total hue range exceeds 60°.
 Wide hue ranges may detect many different colors.
@@ -7903,17 +7913,17 @@ Wide hue ranges may detect many different colors.
 Consider narrowing the buffers for more accurate detection.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1003"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1007"/>
         <source>Sat:</source>
         <translation>Sat:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1004"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1008"/>
         <source>Saturation channel (color intensity): 0-100%</source>
         <translation>Saturation channel (color intensity): 0-100%</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1009"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1013"/>
         <source>Center saturation value (average of selected pixels).
 Automatically calculated from your selection.
 Range: 0-100% (0%=gray, 100%=vivid color)</source>
@@ -7922,7 +7932,7 @@ Automatically calculated from your selection.
 Range: 0-100% (0%=gray, 100%=vivid color)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1019"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1023"/>
         <source>Saturation lower bound buffer (subtract from center).
 • Range: 0-100%
 • Adds tolerance below the center saturation
@@ -7937,7 +7947,7 @@ WARNING: Lower bound &lt; 25% may include unwanted gray/desaturated colors</sour
 WARNING: Lower bound &lt; 25% may include unwanted gray/desaturated colors</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1033"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1037"/>
         <source>Saturation upper bound buffer (add to center).
 • Range: 0-100%
 • Adds tolerance above the center saturation
@@ -7950,7 +7960,7 @@ WARNING: Lower bound &lt; 25% may include unwanted gray/desaturated colors</tran
 • Higher saturation generally safe to increase</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1044"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1048"/>
         <source>Final saturation detection range.
 Shows the complete min-max saturation range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</source>
@@ -7959,12 +7969,12 @@ Shows the complete min-max saturation range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1051"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1055"/>
         <source>WARNING: Too low of a Saturation level can result in false positives!</source>
         <translation>WARNING: Too low of a Saturation level can result in false positives!</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1055"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1059"/>
         <source>Saturation range warning.
 Your lower saturation bound is below 25%.
 Low saturation includes grayish/washed out colors.
@@ -7975,17 +7985,17 @@ Low saturation includes grayish/washed out colors.
 May detect unwanted gray or desaturated objects.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1063"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1067"/>
         <source>Val:</source>
         <translation>Val:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1064"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1068"/>
         <source>Value channel (brightness): 0-100%</source>
         <translation>Value channel (brightness): 0-100%</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1069"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1073"/>
         <source>Center value/brightness (average of selected pixels).
 Automatically calculated from your selection.
 Range: 0-100% (0%=black, 100%=bright)</source>
@@ -7994,7 +8004,7 @@ Automatically calculated from your selection.
 Range: 0-100% (0%=black, 100%=bright)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1079"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1083"/>
         <source>Value lower bound buffer (subtract from center).
 • Range: 0-100%
 • Adds tolerance below the center brightness
@@ -8009,7 +8019,7 @@ WARNING: Lower bound &lt; 25% may include unwanted shadows or dark objects</sour
 WARNING: Lower bound &lt; 25% may include unwanted shadows or dark objects</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1093"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1097"/>
         <source>Value upper bound buffer (add to center).
 • Range: 0-100%
 • Adds tolerance above the center brightness
@@ -8022,7 +8032,7 @@ WARNING: Lower bound &lt; 25% may include unwanted shadows or dark objects</tran
 • Higher brightness generally safe to increase</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1104"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1108"/>
         <source>Final value/brightness detection range.
 Shows the complete min-max brightness range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</source>
@@ -8031,12 +8041,12 @@ Shows the complete min-max brightness range that will be detected.
 Calculated as: (center - minus buffer) to (center + plus buffer)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1111"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1115"/>
         <source>WARNING: Too low of a Value level can result in false positives!</source>
         <translation>WARNING: Too low of a Value level can result in false positives!</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1115"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1119"/>
         <source>Value range warning.
 Your lower value bound is below 25%.
 Low value includes very dark colors.
@@ -8047,25 +8057,25 @@ Low value includes very dark colors.
 May detect unwanted shadows or dark objects.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1125"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1129"/>
         <source>Statistics</source>
         <translation>Statistics</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1127"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1131"/>
         <source>Statistics about your current selection.
 Shows how many pixels are selected and what percentage of the image they represent.</source>
         <translation>Statistics about your current selection.
 Shows how many pixels are selected and what percentage of the image they represent.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1131"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1226"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1135"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1230"/>
         <source>Selected Pixels: 0</source>
         <translation>Selected Pixels: 0</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1133"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1137"/>
         <source>Number of pixels currently selected.
 Shows the total count of white-highlighted pixels in the main viewer.
 Updates in real-time as you select colors.</source>
@@ -8074,13 +8084,13 @@ Shows the total count of white-highlighted pixels in the main viewer.
 Updates in real-time as you select colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1138"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1227"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1142"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1231"/>
         <source>Coverage: 0%</source>
         <translation>Coverage: 0%</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1140"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1144"/>
         <source>Percentage of image covered by selection.
 Shows what portion of the total image is selected.
 • Low %: Precise selection, may miss some target pixels
@@ -8091,19 +8101,19 @@ Shows what portion of the total image is selected.
 • High %: Broad selection, may include unwanted areas</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1149"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1153"/>
         <source>Mask Preview</source>
         <translation>Mask Preview</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1151"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1155"/>
         <source>Black and white preview of the detection mask.
 Shows what pixels will be detected with current HSV ranges and buffers.</source>
         <translation>Black and white preview of the detection mask.
 Shows what pixels will be detected with current HSV ranges and buffers.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1162"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1166"/>
         <source>Grayscale mask preview.
 • White pixels: Will be detected with current settings
 • Black pixels: Will NOT be detected
@@ -8116,27 +8126,27 @@ Updates automatically when you adjust buffers.
 Use this to verify your HSV range captures the target without false positives.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1180"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1184"/>
         <source>Select Image</source>
         <translation>Select Image</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1181"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1185"/>
         <source>Images (*.png *.jpg *.jpeg *.bmp)</source>
         <translation>Images (*.png *.jpg *.jpeg *.bmp)</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1238"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1242"/>
         <source>Selected Pixels: {0:,}</source>
         <translation>Selected Pixels: {0:,}</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1239"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1243"/>
         <source>Coverage: {0:.1f}%</source>
         <translation>Coverage: {0:.1f}%</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1474"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1483"/>
         <source>
 &lt;h2&gt;HSV Color Range Assistant - Help&lt;/h2&gt;
 
@@ -8191,7 +8201,7 @@ Click on the BROWSE button to open an image.&lt;/p&gt;
 </translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1502"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRangeAssistant.py" line="1511"/>
         <source>HSV Color Range Assistant - Help</source>
         <translation>HSV Color Range Assistant - Help</translation>
     </message>
@@ -8199,32 +8209,34 @@ Click on the BROWSE button to open an image.&lt;/p&gt;
 <context>
     <name>HSVColorRangeController</name>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="98"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="97"/>
         <source>No Colors Selected</source>
         <translation>No Colors Selected</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="121"/>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="126"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="120"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="125"/>
         <source>Add Color</source>
         <translation>Add Color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="177"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="176"/>
         <source>Hue Expansion</source>
         <translation>Hue Expansion</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="179"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</translation>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="178"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="469"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeController.py" line="453"/>
         <source>Please add at least one color to detect.</source>
         <translation>Please add at least one color to detect.</translation>
     </message>
@@ -8240,31 +8252,33 @@ Pixels with saturation below {1}% or value below {2}% are excluded.</translation
 <context>
     <name>HSVColorRangeWizardController</name>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="54"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="55"/>
         <source>No Colors Selected</source>
         <translation>No Colors Selected</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="64"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="65"/>
         <source>View Range</source>
         <translation>View Range</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="100"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="101"/>
         <source>Hue Expansion</source>
         <translation>Hue Expansion</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="102"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</translation>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="103"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="409"/>
+        <location filename="../app/algorithms/images/HSVColorRange/controllers/HSVColorRangeWizardController.py" line="366"/>
         <source>Please add at least one color to detect.</source>
         <translation>Please add at least one color to detect.</translation>
     </message>
@@ -8272,62 +8286,84 @@ Pixels with saturation below {1}% or value below {2}% are excluded.</translation
 <context>
     <name>HSVColorRowWidget</name>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="242"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="246"/>
         <source>H (°):</source>
         <translation>H (°):</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="272"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="276"/>
         <source>S (%):</source>
         <translation>S (%):</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="300"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="304"/>
         <source>V (%):</source>
         <translation>V (%):</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="505"/>
+        <source>White, grey and black have no hue, so this colour matches every hue: saturation and value alone define it.</source>
+        <translation>White, grey and black have no hue, so this colour matches every hue: saturation and value alone define it.</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWidget.py" line="509"/>
+        <source>any</source>
+        <translation>any</translation>
     </message>
 </context>
 <context>
     <name>HSVColorRowWizardWidget</name>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="146"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="146"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="147"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="147"/>
         <source>Very Narrow</source>
         <translation>Very Narrow</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="147"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="147"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="148"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="148"/>
         <source>Narrow</source>
         <translation>Narrow</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="148"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="148"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="149"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="149"/>
         <source>Moderate</source>
         <translation>Moderate</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="149"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="149"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="150"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="150"/>
         <source>Wide</source>
         <translation>Wide</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="150"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="150"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="151"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="151"/>
         <source>Very Wide</source>
         <translation>Very Wide</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="414"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="414"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="420"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="420"/>
+        <source>H: any, S: {s_min}-{s_max}, V: {v_min}-{v_max}</source>
+        <translation>H: any, S: {s_min}-{s_max}, V: {v_min}-{v_max}</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="424"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="424"/>
         <source>H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}</source>
         <translation>H: {h_min}-{h_max}°, S: {s_min}-{s_max}, V: {v_min}-{v_max}</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="234"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="234"/>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="451"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="451"/>
+        <source>White, grey and black have no hue, so this colour matches every hue: saturation and value alone define it.</source>
+        <translation>White, grey and black have no hue, so this colour matches every hue: saturation and value alone define it.</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/Shared/views/HSVColorRowWizardWidget.py" line="240"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVColorRowWizardWidget.py" line="240"/>
         <source>Match
 Tolerance:</source>
         <translation>Match
@@ -8405,12 +8441,12 @@ Type or paste a hex code to quickly set a specific color.
 The color will be converted to HSV automatically.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="112"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="115"/>
         <source>Reset to Default</source>
         <translation>Reset to Default</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="115"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="118"/>
         <source>Reset to default color and ranges.
 • Color: Pure red (H:0°, S:100%, V:100%)
 • Hue range: ±20° (total 40° range)
@@ -8425,12 +8461,12 @@ Use this to start over with standard settings.</source>
 Use this to start over with standard settings.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="138"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="141"/>
         <source>Saturation / Value</source>
         <translation>Saturation / Value</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="142"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="145"/>
         <source>Saturation and Value (brightness) selector.
 Saturation controls color intensity (left=gray, right=vivid).
 Value controls brightness (bottom=dark, top=bright).</source>
@@ -8439,7 +8475,7 @@ Saturation controls color intensity (left=gray, right=vivid).
 Value controls brightness (bottom=dark, top=bright).</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="150"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="153"/>
         <source>Interactive Saturation/Value selector.
 • Click anywhere to set the center color&apos;s saturation and brightness
 • White circle = current center color position
@@ -8458,19 +8494,19 @@ Larger ranges detect more color variations but may include unwanted colors.</sou
 Larger ranges detect more color variations but may include unwanted colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="166"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="169"/>
         <source>Hue</source>
         <translation>Hue</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="170"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="173"/>
         <source>Hue (color type) selector.
 Hue represents the actual color: red, orange, yellow, green, cyan, blue, purple, magenta.</source>
         <translation>Hue (color type) selector.
 Hue represents the actual color: red, orange, yellow, green, cyan, blue, purple, magenta.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="177"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="180"/>
         <source>Interactive Hue color ring selector.
 • Click on the ring to select a hue (color type)
 • White line = current center hue
@@ -8489,12 +8525,12 @@ Warning: Hue ranges wider than 60° may detect too many colors.</source>
 Warning: Hue ranges wider than 60° may detect too many colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="206"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="209"/>
         <source>Use Image</source>
         <translation>Use Image</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="209"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="212"/>
         <source>Open HSV Color Range Assistant.
 Advanced tool for selecting colors from an image:
 • Load an image from your input folder
@@ -8511,12 +8547,12 @@ Advanced tool for selecting colors from an image:
 Recommended for finding the best color range for your target.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="220"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="223"/>
         <source>Pick Screen Color</source>
         <translation>Pick Screen Color</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="223"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="226"/>
         <source>Pick a color from anywhere on your screen.
 Opens a color picker that lets you:
 • Click anywhere on your screen to sample a color
@@ -8531,12 +8567,12 @@ The picked color will be set as the center color.
 Ranges remain unchanged - adjust manually after picking.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="233"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="236"/>
         <source>Add to Custom Colors</source>
         <translation>Add to Custom Colors</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="236"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="239"/>
         <source>Save current color to Custom Colors palette.
 Adds the current center color to the first empty slot in Custom Colors.
 • Only saves the color, not the ranges
@@ -8551,12 +8587,12 @@ Adds the current center color to the first empty slot in Custom Colors.
 Useful for building a palette of frequently used colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="254"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="257"/>
         <source>Basic Colors:</source>
         <translation>Basic Colors:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="257"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="260"/>
         <source>Preset basic color palette.
 Quick access to common colors like red, orange, yellow, green, cyan, blue, purple, and grayscale.
 Click any color swatch to set it as the center color.</source>
@@ -8565,7 +8601,7 @@ Quick access to common colors like red, orange, yellow, green, cyan, blue, purpl
 Click any color swatch to set it as the center color.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="265"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="268"/>
         <source>Basic color swatches.
 Click any color to quickly set it as your center color.
 • Top row: Primary colors and tints
@@ -8578,12 +8614,12 @@ Click any color to quickly set it as your center color.
 Useful for quickly selecting standard colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="275"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="278"/>
         <source>Custom Colors:</source>
         <translation>Custom Colors:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="278"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="281"/>
         <source>Your saved custom color palette.
 Colors you&apos;ve saved using &apos;Add to Custom Colors&apos; button.
 Click any saved color to reuse it.</source>
@@ -8592,7 +8628,7 @@ Colors you&apos;ve saved using &apos;Add to Custom Colors&apos; button.
 Click any saved color to reuse it.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="286"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="289"/>
         <source>Custom color swatches.
 Click any color to set it as your center color.
 • Empty slots shown as gray
@@ -8607,7 +8643,7 @@ Click any color to set it as your center color.
 Build your own palette of frequently used colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="462"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="465"/>
         <source>Current HSV color range summary.
 Shows the center color and detection ranges in real-time.
 Warning indicators appear when ranges may cause detection issues.</source>
@@ -8616,60 +8652,60 @@ Shows the center color and detection ranges in real-time.
 Warning indicators appear when ranges may cause detection issues.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="471"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="474"/>
         <source>Center HSV:</source>
         <translation>Center HSV:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="471"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="474"/>
         <source>Hue Range:</source>
         <translation>Hue Range:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="471"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="474"/>
         <source>Sat Range:</source>
         <translation>Sat Range:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="471"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="474"/>
         <source>Val Range:</source>
         <translation>Val Range:</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="473"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="476"/>
         <source>Current center HSV color values.
 H = Hue (0-360°), S = Saturation (0-100%), V = Value/brightness (0-100%).</source>
         <translation>Current center HSV color values.
 H = Hue (0-360°), S = Saturation (0-100%), V = Value/brightness (0-100%).</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="474"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="477"/>
         <source>Hue detection range (minus/plus from center).
 Total range = minus + plus. Warning shown if total &gt; 60°.</source>
         <translation>Hue detection range (minus/plus from center).
 Total range = minus + plus. Warning shown if total &gt; 60°.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="475"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="478"/>
         <source>Saturation detection range (minus/plus from center).
 Warning shown if lower bound &lt; 25%.</source>
         <translation>Saturation detection range (minus/plus from center).
 Warning shown if lower bound &lt; 25%.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="476"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="479"/>
         <source>Value detection range (minus/plus from center).
 Warning shown if lower bound &lt; 25%.</source>
         <translation>Value detection range (minus/plus from center).
 Warning shown if lower bound &lt; 25%.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="498"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="501"/>
         <source>⚠ Too wide!</source>
         <translation>⚠ Too wide!</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="503"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="506"/>
         <source>Hue range warning.
 Your hue range is wider than 60° total.
 Wide hue ranges may detect too many different colors.
@@ -8680,13 +8716,13 @@ Wide hue ranges may detect too many different colors.
 Consider narrowing the range for more accurate detection.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="511"/>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="524"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="514"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="527"/>
         <source>⚠ Too low!</source>
         <translation>⚠ Too low!</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="516"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="519"/>
         <source>Saturation range warning.
 Your saturation lower bound is below 25%.
 Low saturation includes grayish/washed out colors.
@@ -8697,7 +8733,7 @@ Low saturation includes grayish/washed out colors.
 May detect unintended gray or desaturated colors.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="529"/>
+        <location filename="../app/algorithms/images/HSVColorRange/views/HSVRangePickerWidget.py" line="532"/>
         <source>Value range warning.
 Your value lower bound is below 25%.
 Low value includes very dark colors.
@@ -10347,8 +10383,8 @@ Higher values = more detections.</source>
     <name>MRMapController</name>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="40"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Detection Expansion (optional)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Highlight Expansion (optional)</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="48"/>
@@ -10357,26 +10393,30 @@ Higher values = more detections.</source>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="49"/>
-        <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</source>
-        <translation>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</translation>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="57"/>
-        <source>Hue Expansion</source>
-        <translation>Hue Expansion</translation>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="59"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="58"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</translation>
+        <source>Hue Expansion</source>
+        <translation>Hue Expansion</translation>
     </message>
 </context>
 <context>
@@ -10440,8 +10480,30 @@ Aggressive</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="60"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Detection Expansion (optional)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Highlight Expansion (optional)</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="68"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
+    </message>
+    <message>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="78"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="67"/>
@@ -10449,27 +10511,9 @@ Aggressive</translation>
         <translation>Threshold Expansion</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="68"/>
-        <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</source>
-        <translation>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</translation>
-    </message>
-    <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="76"/>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="77"/>
         <source>Hue Expansion</source>
         <translation>Hue Expansion</translation>
-    </message>
-    <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="77"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</translation>
     </message>
 </context>
 <context>

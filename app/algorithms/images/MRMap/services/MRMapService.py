@@ -195,8 +195,12 @@ class MRMapService(AlgorithmService):
             if areas_of_interest:
                 areas_of_interest = self._add_confidence_scores(areas_of_interest, bin_counts, anomaly_limit)
 
-            # Optional anomaly / hue expansion. Overwrites detected_pixels and area
-            # on each AOI and rewrites `mask` to match the expanded pixel set.
+            # Optional threshold / hue expansion is display only: it grows each
+            # detection towards the whole object (a shirt rather than the few
+            # pixels on it that were rare enough to detect) in the saved mask,
+            # which is what the viewer highlights. The AOIs - count, pixels,
+            # area, position, confidence - stay exactly as detected, so the
+            # area filters and everything downstream see the detection.
             if areas_of_interest and (self.threshold_expansion > 0 or self.hue_expansion > 0):
                 expanded_bin_mask = None
                 if self.threshold_expansion > 0:
@@ -209,9 +213,9 @@ class MRMapService(AlgorithmService):
                 if self.hue_expansion > 0:
                     hsv_img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
-                areas_of_interest, mask = self._apply_expansion(
+                mask = cv2.bitwise_or(mask, self._apply_expansion(
                     areas_of_interest, img.shape, expanded_bin_mask, hsv_img
-                )
+                ))
 
             output_path = self._construct_output_path(full_path, input_dir, output_dir)
 
@@ -283,10 +287,10 @@ class MRMapService(AlgorithmService):
 
         Anomalous pixels within the window distance of each other are grouped
         into components (see _label_window_components). Components smaller
-        than min_area are dropped. Each remaining component, taken in the
-        order a row-by-row scan first meets it, is merged into the first
-        existing cluster whose bounding rectangle it overlaps, or starts a
-        new cluster. The returned mask contains only the actual flagged
+        than min_area (original-image pixels) are dropped. Each remaining
+        component, taken in the order a row-by-row scan first meets it, is
+        merged into the first existing cluster whose bounding rectangle it
+        overlaps, or starts a new cluster. The returned mask contains only the actual flagged
         pixels of valid clusters - not filled bounding rectangles.
 
         Args:
@@ -324,7 +328,8 @@ class MRMapService(AlgorithmService):
         y_max = ys_grouped[starts + counts - 1]
 
         scan_order = np.argsort(first_seen)
-        valid = scan_order[counts[scan_order] >= self.min_area]
+        # Min Area is in original-image pixels at every Processing Resolution
+        valid = scan_order[self.area_at_original_resolution(counts[scan_order]) >= self.min_area]
 
         # Merge by bounding rectangle, in scan order. `rects` holds the
         # clusters built so far; `members` the components each one absorbed.
@@ -448,9 +453,7 @@ class MRMapService(AlgorithmService):
         for cluster in clusters:
             pixels = cluster['pixels']
             area = len(pixels)
-            if area < self.min_area:
-                continue
-            if self.max_area > 0 and area > self.max_area:
+            if not self.area_within_limits(area):
                 continue
 
             coords = np.asarray(pixels)  # shape (N, 2), columns are (x, y)
@@ -460,7 +463,7 @@ class MRMapService(AlgorithmService):
             contour_pts = coords.reshape(-1, 1, 2).astype(np.int32)
             (cx, cy), radius = cv2.minEnclosingCircle(contour_pts)
             center = (int(cx), int(cy))
-            radius = int(radius) + self.aoi_radius
+            radius = self.padded_circle_radius(radius)
 
             xmin, ymin, xmax, ymax = (int(v) for v in cluster['rect'])
             contour_rect = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]]
@@ -475,7 +478,7 @@ class MRMapService(AlgorithmService):
 
             # Stamp the expanded circle onto temp_mask for the optional
             # combine_aois pass below.
-            cv2.circle(temp_mask, center, radius, 255, -1)
+            cv2.circle(temp_mask, center, self.drawable_radius(radius), 255, -1)
 
         if not base_aois:
             return None, None
@@ -492,7 +495,7 @@ class MRMapService(AlgorithmService):
         while True:
             for cnt in combined_contours:
                 (mx, my), mradius = cv2.minEnclosingCircle(cnt)
-                cv2.circle(temp_mask, (int(mx), int(my)), int(mradius), 255, -1)
+                cv2.circle(temp_mask, (int(mx), int(my)), self.drawable_radius(self.circle_radius(mradius)), 255, -1)
             next_contours, _ = cv2.findContours(temp_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
             if len(next_contours) == len(combined_contours):
                 combined_contours = next_contours
@@ -523,7 +526,8 @@ class MRMapService(AlgorithmService):
 
             (cx, cy), radius = cv2.minEnclosingCircle(cnt)
             center = (int(cx), int(cy))
-            radius = int(radius)
+            radius = self.merged_circle_radius(
+                cnt, center, radius, [(aoi['center'], aoi['radius']) for aoi in base_aois])
 
             xmin, ymin = int(xs.min()), int(ys.min())
             xmax, ymax = int(xs.max()), int(ys.max())
@@ -541,7 +545,7 @@ class MRMapService(AlgorithmService):
         return combined_aois, base_contour_count
 
     def _apply_expansion(self, areas_of_interest, img_shape, expanded_bin_mask, hsv_img):
-        """Apply threshold and/or hue expansion to each AOI.
+        """Compute the display-only threshold and/or hue expansion of each AOI.
 
         Threshold expansion (MRMap-specific): per AOI, expand to all pixels
         inside the cluster rectangle that pass bin_counts < threshold+expansion,
@@ -554,17 +558,16 @@ class MRMapService(AlgorithmService):
         (circular distance) reachable by 8-connected flood from the current
         selection is added. Safety-capped per AOI.
 
-        Area is replaced with convex-hull area of the expanded pixel set.
+        The AOIs are not modified: the expansion is for display only.
 
         Args:
-            areas_of_interest: List of AOIs (modified in place; also returned).
+            areas_of_interest: List of AOIs to expand from (read only).
             img_shape: (H, W[, C]) of processing image.
             expanded_bin_mask: Global bool mask for threshold expansion, or None.
             hsv_img: HxWx3 HSV image for hue expansion, or None.
 
         Returns:
-            (areas_of_interest, combined_mask). combined_mask is uint8 with
-            255 on every expanded pixel across all AOIs.
+            numpy.ndarray: uint8 mask, 255 on every expanded pixel across all AOIs.
         """
         h, w = int(img_shape[0]), int(img_shape[1])
         combined_mask = np.zeros((h, w), dtype=np.uint8)
@@ -596,18 +599,10 @@ class MRMapService(AlgorithmService):
                 continue
             x0, y0 = origin
 
-            # Commit expanded selection back to AOI (ROI coords -> image coords).
-            ys2, xs2 = np.nonzero(selected_roi)
-            if len(xs2) == 0:
-                continue
-            aoi['detected_pixels'] = np.stack([xs2 + x0, ys2 + y0], axis=1).tolist()
-            # Hull area is translation-invariant, so the ROI mask suffices
-            aoi['area'] = int(round(DetectionExpansion.convex_hull_area_from_mask(selected_roi)))
-
             roi_view = combined_mask[y0:y0 + selected_roi.shape[0], x0:x0 + selected_roi.shape[1]]
             roi_view[selected_roi] = 255
 
-        return areas_of_interest, combined_mask
+        return combined_mask
 
     def _expand_single_aoi(self, aoi, coords, cluster_rect, expanded_bin_mask, hsv_img, h, w):
         """Run both expansion stages for one AOI inside a bounded window.

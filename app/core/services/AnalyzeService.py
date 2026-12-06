@@ -14,7 +14,7 @@ from pathlib import Path
 from multiprocessing import Pipe
 from PySide6.QtCore import QObject, Signal, Slot
 
-from algorithms.AlgorithmService import AnalysisResult
+from algorithms.AlgorithmService import AlgorithmService, AnalysisResult
 from core.services.LoggerService import LoggerService
 from core.services.advancedFeatures.HistogramNormalizationService import HistogramNormalizationService
 from core.services.advancedFeatures.KMeansClustersService import KMeansClustersService
@@ -116,6 +116,40 @@ class AnalyzeService(QObject):
         self._cancel_reader, self._cancel_writer = Pipe(duplex=False)
 
     @Slot()
+    def area_limit_warnings(self):
+        """Explain Min/Max Area settings that cannot act at this Processing Resolution.
+
+        Below 100% every detection is at least one analysed pixel, which covers
+        1 / resolution^2 image pixels, so a Min Area at or below that removes
+        nothing and a Max Area below it excludes everything. The limits are
+        honoured exactly as entered; this only tells the operator why.
+
+        Returns:
+            list[str]: Translated run-log messages; empty when the limits can act.
+        """
+        resolution = self.processing_resolution
+        # Thermal algorithms detect on native radiometric data, which
+        # Processing Resolution does not touch
+        if self.is_thermal or not resolution or resolution >= 1.0:
+            return []
+        footprint = int(round(AlgorithmService.processing_pixel_footprint(resolution)))
+        if footprint <= 1:
+            return []
+        percent = int(round(resolution * 100))
+        warnings = []
+        if self.min_area and 1 < self.min_area <= footprint:
+            warnings.append(self.tr(
+                "At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, "
+                "so Min Object Area ({min_area} px) removes nothing. Set it above {footprint} px, "
+                "or raise the resolution, to drop single-pixel detections."
+            ).format(percent=percent, footprint=footprint, min_area=self.min_area))
+        if self.max_area and self.max_area < footprint:
+            warnings.append(self.tr(
+                "At {percent}% Processing Resolution each analysed pixel covers {footprint} image pixels, "
+                "so Max Object Area ({max_area} px) excludes every detection."
+            ).format(percent=percent, footprint=footprint, max_area=self.max_area))
+        return warnings
+
     def process_files(self):
         """Process all files in the input directory using the selected algorithm and settings.
 
@@ -167,6 +201,8 @@ class AnalyzeService(QObject):
             self.sig_msg.emit(
                 self.tr("Processing {count} files").format(count=self.ttl_images)
             )
+            for warning in self.area_limit_warnings():
+                self.sig_msg.emit(warning)
 
             # Dataset-relative cache identities, computed once here because
             # the per-image workers never see the whole set. Every input file
@@ -362,28 +398,6 @@ class AnalyzeService(QObject):
         raise ValueError(f"Unknown algorithm service: {service_name}") from last_error
 
     @staticmethod
-    def _scale_area_limit(area, scale_factor):
-        """Scale a min/max area limit to a reduced processing resolution.
-
-        Area scales by the square of the resolution factor, which takes small
-        limits below one pixel quickly: the default minimum of 10 px is 0.6 px
-        at 25%. Truncating that to 0 turned the limit off - 0 means "no
-        limit" for both the minimum and the maximum - so a run at reduced
-        resolution silently stopped filtering by size. A limit that was set
-        therefore stays at least 1 px; one that was not set (0) stays unset.
-
-        Args:
-            area: Area limit in pixels at full resolution; 0 means no limit.
-            scale_factor: Processing resolution as a fraction (0 < f <= 1).
-
-        Returns:
-            int: The limit in pixels at processing resolution.
-        """
-        if area <= 0:
-            return 0
-        return max(1, int(area * scale_factor * scale_factor))
-
-    @staticmethod
     def process_file(algorithm, identifier_color, min_area, max_area, aoi_radius, options, full_path, input_dir, output_dir, hist_ref_path, kmeans_clusters,
                      thermal, processing_resolution=1.0, image_identity=None):
         """Process a single image using the selected algorithm and settings.
@@ -438,10 +452,11 @@ class AnalyzeService(QObject):
                 if new_width >= 10 and new_height >= 10:
                     # Use INTER_AREA for best quality when downscaling
                     img = cv2.resize(img, (new_width, new_height), interpolation=cv2.INTER_AREA)
-
-                    # Scale area thresholds to match processing resolution (area scales by factor²)
-                    min_area = AnalyzeService._scale_area_limit(min_area, scale_factor)
-                    max_area = AnalyzeService._scale_area_limit(max_area, scale_factor)
+                    # min_area/max_area stay in original-image pixels: the
+                    # service converts each detection's area instead
+                    # (AlgorithmService.area_within_limits). Scaling and
+                    # truncating the limits here took Min Area to 0 and Max
+                    # Area to "no limit" at low resolutions.
                 else:
                     # Image too small to scale, process at original resolution
                     scale_factor = 1.0

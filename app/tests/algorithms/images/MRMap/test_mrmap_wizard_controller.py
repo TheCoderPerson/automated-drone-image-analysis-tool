@@ -11,6 +11,7 @@ import tempfile
 
 import numpy as np
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from algorithms.images.MRMap.controllers.MRMapWizardController import MRMapWizardController
 from algorithms.images.MRMap.services.MRMapService import MRMapService
@@ -161,3 +162,19 @@ def test_complex_scene_answer_changes_what_is_detected(app, qtbot):
     found = detections(complex_scene=True)
     assert len(found) == 1
     assert {tuple(p) for p in found[0]['detected_pixels']} == {(300, 200), (301, 200), (300, 201), (301, 201)}
+
+
+def _label_texts(widget):
+    return [label.text() for label in widget.findChildren(QLabel)]
+
+
+def test_expansion_section_is_labelled_as_a_highlight(app, qtbot):
+    """Threshold/hue expansion only grows the viewer highlight, so the section must not promise to change detection."""
+    controller = MRMapWizardController(_config(), 'Dark')
+    qtbot.addWidget(controller)
+
+    labels = _label_texts(controller)
+    assert 'Highlight Expansion (optional)' in labels
+    assert not any('Detection Expansion' in text for text in labels)
+    for checkbox in (controller.thresholdExpansionCheck, controller.hueExpansionCheck):
+        assert 'Display only' in checkbox.toolTip()

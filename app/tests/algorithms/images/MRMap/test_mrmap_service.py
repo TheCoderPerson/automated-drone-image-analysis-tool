@@ -600,7 +600,7 @@ def _service_with_expansion(**opts):
 def test_apply_expansion_empty_pixels_skipped():
     service = _service_with_expansion(threshold_expansion=10)
     aois = [{'center': (10, 10), 'detected_pixels': [], 'contour': []}]
-    result_aois, mask = service._apply_expansion(aois, (50, 50, 3), None, None)
+    mask = service._apply_expansion(aois, (50, 50, 3), None, None)
     assert mask.sum() == 0
 
 
@@ -613,7 +613,7 @@ def test_apply_expansion_derives_rect_from_contour():
     }]
     expanded_bin_mask = np.zeros((50, 50), dtype=bool)
     expanded_bin_mask[5:25, 5:25] = True
-    result_aois, mask = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
+    mask = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
     assert mask.sum() > 0
 
 
@@ -625,7 +625,7 @@ def test_apply_expansion_without_contour_uses_pixel_bounds():
         # No contour key
     }]
     expanded_bin_mask = np.ones((50, 50), dtype=bool)
-    result_aois, mask = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
+    mask = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
     assert mask.sum() > 0
 
 
@@ -638,24 +638,29 @@ def test_apply_expansion_hue_path():
     }]
     hsv_img = np.zeros((50, 50, 3), dtype=np.uint8)
     hsv_img[:, :] = [90, 200, 200]  # uniform saturated
-    result_aois, mask = service._apply_expansion(aois, (50, 50, 3), None, hsv_img)
+    mask = service._apply_expansion(aois, (50, 50, 3), None, hsv_img)
     assert mask.sum() > 0
 
 
-def test_apply_expansion_preserves_area_and_pixels():
+def test_apply_expansion_is_display_only():
+    """The expansion fills the mask the viewer highlights; the AOI keeps its
+    detected pixels and area, so filters and everything downstream see the
+    detection itself."""
     service = _service_with_expansion(threshold_expansion=10)
     aois = [{
         'center': (10, 10),
+        'area': 2,
         'detected_pixels': [(8, 8), (12, 12)],
         'contour': [[5, 5], [15, 5], [15, 15], [5, 15]],
     }]
+    before = [dict(aoi) for aoi in aois]
     expanded_bin_mask = np.zeros((50, 50), dtype=bool)
     expanded_bin_mask[5:16, 5:16] = True
-    result_aois, _ = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
-    aoi = result_aois[0]
-    assert 'detected_pixels' in aoi
-    assert 'area' in aoi
-    assert aoi['area'] > 0
+
+    mask = service._apply_expansion(aois, (50, 50, 3), expanded_bin_mask, None)
+
+    assert aois == before
+    assert (mask[5:16, 5:16] == 255).all()
 
 
 def test_process_image_with_threshold_expansion_and_hue():
@@ -731,7 +736,8 @@ def test_bin_count_for_image_matches_bin_count():
 
 # ---------------------------------------------------------------------------
 # Windowed expansion equivalence: _apply_expansion must reproduce the old
-# full-frame implementation exactly, including window-regrowth and cap cases.
+# full-frame implementation's expanded pixels exactly, including
+# window-regrowth and cap cases.
 # ---------------------------------------------------------------------------
 
 
@@ -778,14 +784,9 @@ def _reference_apply_expansion(service, areas_of_interest, img_shape, expanded_b
                 if not cap_hit:
                     selected = flooded
 
-        ys2, xs2 = np.where(selected)
-        if len(xs2) == 0:
-            continue
-        aoi['detected_pixels'] = np.stack([xs2, ys2], axis=1).tolist()
-        aoi['area'] = int(round(DetectionExpansion.convex_hull_area_from_mask(selected)))
         combined_mask[selected] = 255
 
-    return areas_of_interest, combined_mask
+    return combined_mask
 
 
 def _expansion_service(**overrides):
@@ -814,14 +815,11 @@ def _assert_expansion_equivalent(service, aois, shape, expanded_bin_mask, hsv_im
     actual_aois = copy.deepcopy(aois)
     expected_aois = copy.deepcopy(aois)
 
-    actual, actual_mask = service._apply_expansion(actual_aois, shape, expanded_bin_mask, hsv_img)
-    expected, expected_mask = _reference_apply_expansion(
-        service, expected_aois, shape, expanded_bin_mask, hsv_img)
+    actual_mask = service._apply_expansion(actual_aois, shape, expanded_bin_mask, hsv_img)
+    expected_mask = _reference_apply_expansion(service, expected_aois, shape, expanded_bin_mask, hsv_img)
 
     assert np.array_equal(actual_mask, expected_mask)
-    for got, want in zip(actual, expected):
-        assert sorted(map(tuple, got['detected_pixels'])) == sorted(map(tuple, want['detected_pixels']))
-        assert got['area'] == want['area']
+    assert actual_aois == aois   # display only: the AOIs are untouched
 
 
 def test_windowed_expansion_matches_full_frame_locally():
@@ -859,9 +857,8 @@ def test_windowed_expansion_follows_long_ribbon_across_windows():
     _assert_expansion_equivalent(service, aois, hsv.shape, None, hsv)
 
     # And the ribbon really was followed beyond the first window
-    xs = [p[0] for p in aois and service._apply_expansion(
-        [_aoi_from_pixels(seeds)], hsv.shape, None, hsv)[0][0]['detected_pixels']]
-    assert max(xs) >= 2890
+    mask = service._apply_expansion([_aoi_from_pixels(seeds)], hsv.shape, None, hsv)
+    assert np.nonzero(mask)[1].max() >= 2890
 
 
 def test_windowed_expansion_cap_hit_matches_full_frame():
@@ -918,12 +915,13 @@ def test_threshold_expansion_is_capped_like_hue_expansion():
 
     service = _expansion_service(hue_expansion=0)
     service.logger = MagicMock()
-    result, mask = service._apply_expansion(aois, shape, bin_mask, None)
+    mask = service._apply_expansion(aois, shape, bin_mask, None)
 
     # Everything inside the cluster rectangle [450..452, 300..302], nothing beyond
-    pixels = {tuple(p) for p in result[0]['detected_pixels']}
-    assert pixels == {(x, y) for x in range(450, 453) for y in range(300, 303)}
-    assert int(np.count_nonzero(mask)) == 9
+    ys, xs = np.nonzero(mask)
+    assert set(zip(xs.tolist(), ys.tolist())) == {(x, y) for x in range(450, 453) for y in range(300, 303)}
+    # Display only: the AOI keeps the pixels it was detected with
+    assert {tuple(p) for p in aois[0]['detected_pixels']} == set(seeds)
 
     warnings = [str(call.args[0]) for call in service.logger.warning.call_args_list]
     assert len(warnings) == 1  # once per AOI, not once per window regrowth
@@ -941,9 +939,10 @@ def test_threshold_expansion_below_the_cap_still_floods():
 
     service = _expansion_service(hue_expansion=0)
     service.logger = MagicMock()
-    result, mask = service._apply_expansion(aois, shape, bin_mask, None)
+    mask = service._apply_expansion(aois, shape, bin_mask, None)
 
-    assert len(result[0]['detected_pixels']) == 2000
+    assert int(np.count_nonzero(mask)) == 2000
+    assert {tuple(p) for p in aois[0]['detected_pixels']} == set(seeds)
     assert not service.logger.warning.called
 
 
@@ -1487,3 +1486,126 @@ def test_combine_pass_matches_full_frame_reference(seed):
         xs = [p[0] for p in aoi['detected_pixels']]
         ys = [p[1] for p in aoi['detected_pixels']]
         assert aoi['contour'] == [[min(xs), min(ys)], [max(xs), min(ys)], [max(xs), max(ys)], [min(xs), max(ys)]]
+
+
+def _mrmap_at_half_resolution(min_area, max_area):
+    """A 2x2 cluster at 50% Processing Resolution: 16 original-image pixels."""
+    service = MRMapService(identifier=(255, 0, 0), min_area=min_area, max_area=max_area, aoi_radius=0,
+                           combine_aois=False, options={'threshold': 95, 'segments': 1, 'window': 1,
+                                                        'colorspace': 'RGB'})
+    service.set_scale_factor(0.5)
+    pixel_anom = np.zeros((30, 30), dtype=bool)
+    pixel_anom[10:12, 10:12] = True
+    _, clusters = service._getMRMapsContours(pixel_anom)
+    aois, _ = service._build_aois_from_clusters(clusters, (30, 30, 3))
+    return service, aois
+
+
+@pytest.mark.parametrize('min_area, max_area, kept', [
+    (16, 0, True), (17, 0, False), (1, 16, True), (1, 15, False),
+])
+def test_mrmap_area_limits_are_in_original_pixels_at_reduced_resolution(min_area, max_area, kept):
+    """Min/Max Area mean image pixels at every Processing Resolution; the
+    limits used to be scaled down and truncated instead."""
+    _, aois = _mrmap_at_half_resolution(min_area, max_area)
+    assert (aois is not None) is kept
+
+
+def test_mrmap_reported_area_is_in_original_pixels():
+    service, aois = _mrmap_at_half_resolution(1, 0)
+    (aoi,) = service.transform_aois_to_original_resolution(aois)
+    assert aoi['area'] == 16
+
+
+def test_mrmap_aoi_radius_is_in_original_pixels_at_reduced_resolution():
+    """Two 2x2 clusters 60 image pixels apart at 10%: separate AOIs whose
+    circles are their 7-pixel extent plus AOI Radius 5. AOI Radius used to be
+    added in analysed pixels, which made it act like 50 and merged them."""
+    service = MRMapService(identifier=(255, 0, 0), min_area=1, max_area=0, aoi_radius=5, combine_aois=True,
+                           options={'threshold': 95, 'segments': 1, 'window': 1, 'colorspace': 'RGB'})
+    service.set_scale_factor(0.1)
+    pixel_anom = np.zeros((50, 50), dtype=bool)
+    pixel_anom[20:22, 10:12] = True
+    pixel_anom[20:22, 16:18] = True
+    _, clusters = service._getMRMapsContours(pixel_anom)
+    aois, _ = service._build_aois_from_clusters(clusters, (50, 50, 3))
+
+    assert len(aois) == 2
+    assert [a['radius'] for a in service.transform_aois_to_original_resolution(aois)] == [12, 12]
+
+
+# ---------------------------------------------------------------------------
+# Threshold and hue expansion are display only (process_image)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope='module')
+def jacket_image():
+    """An orange 'jacket' on grass: a small bright core MRMap finds rare, and a
+    large shaded body of the same hue that it does not - the case expansion
+    exists for."""
+    import cv2
+    rng = np.random.default_rng(1)
+    h, w = 1500, 2000
+    hsv = np.empty((h, w, 3), np.uint8)
+    hsv[..., 0] = rng.integers(38, 46, (h, w))
+    hsv[..., 1] = rng.integers(120, 140, (h, w))
+    hsv[..., 2] = rng.integers(90, 110, (h, w))
+    yy, xx = np.ogrid[0:h, 0:w]
+    d = np.hypot(xx - 200, yy - 300)
+    body, core = d <= 30, d <= 6
+    hsv[body, 0] = 15 + rng.integers(-2, 3, body.sum())
+    hsv[body, 1] = rng.integers(150, 200, body.sum())
+    hsv[body, 2] = rng.integers(100, 160, body.sum())
+    hsv[core, 1] = rng.integers(190, 256, core.sum())
+    hsv[core, 2] = rng.integers(190, 256, core.sum())
+    return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+
+
+def _run_mrmap(img, max_area=0, **expansion):
+    options = {'threshold': 100, 'segments': 1, 'window': 5, 'colorspace': 'HSV', **expansion}
+    service = MRMapService((0, 255, 0), 10, max_area, 5, False, options)
+    masks = []
+    service.store_mask = lambda full_path, output_path, mask, *a, **k: masks.append(mask.copy()) or 'mask.tif'
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(img, os.path.join(tmpdir, 'jacket.png'), tmpdir, tmpdir)
+    assert result.error_message is None
+    return result.areas_of_interest, (masks[0] > 0) if masks else None
+
+
+_EXPANSIONS = {
+    'threshold': {'threshold_expansion': 400},
+    'hue': {'hue_expansion': DetectionExpansion.DEFAULT_HUE_EXPANSION,
+            'hue_expansion_sat_floor': DetectionExpansion.DEFAULT_HUE_EXPANSION_SAT_FLOOR_PCT,
+            'hue_expansion_val_floor': DetectionExpansion.DEFAULT_HUE_EXPANSION_VAL_FLOOR_PCT},
+}
+
+
+@pytest.mark.parametrize('expansion', list(_EXPANSIONS), ids=list(_EXPANSIONS))
+def test_expansion_only_grows_the_highlight(jacket_image, expansion):
+    """The AOIs - count, pixels, area, circle, confidence - are exactly as
+    detected; only the saved mask the viewer highlights grows."""
+    plain_aois, plain_mask = _run_mrmap(jacket_image)
+    aois, mask = _run_mrmap(jacket_image, **_EXPANSIONS[expansion])
+
+    assert plain_aois
+    assert aois == plain_aois
+    assert (mask | ~plain_mask).all()          # everything detected is still highlighted
+    assert mask.sum() > plain_mask.sum()
+
+
+def test_hue_expansion_highlights_the_whole_object(jacket_image):
+    """The jacket core is ~110 pixels; its 2,800-pixel body is highlighted."""
+    _, mask = _run_mrmap(jacket_image, **_EXPANSIONS['hue'])
+    yy, xx = np.ogrid[0:mask.shape[0], 0:mask.shape[1]]
+    body = np.hypot(xx - 200, yy - 300) <= 30
+    assert mask[body].mean() > 0.9
+
+
+def test_expansion_does_not_change_the_area_filter(jacket_image):
+    """Max Object Area applies to the detection: a limit just below the
+    jacket's detected size excludes it with or without expansion, and one
+    just above keeps it however far the highlight grows."""
+    (aoi,) = _run_mrmap(jacket_image)[0]
+    both = {**_EXPANSIONS['threshold'], **_EXPANSIONS['hue']}
+    assert _run_mrmap(jacket_image, max_area=aoi['area'] - 1, **both)[0] is None
+    assert _run_mrmap(jacket_image, max_area=aoi['area'], **both)[0] == [aoi]

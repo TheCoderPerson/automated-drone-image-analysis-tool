@@ -25,6 +25,7 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
             v_range (int, optional): Value range (for single color mode).
             hsv_ranges_list (list[dict], optional): List of HSV range configs for multi-color mode.
                 Each dict should have: 'rgb', 'hue_minus', 'hue_plus', 'sat_minus', 'sat_plus', 'val_minus', 'val_plus'
+                - or 'hsv_ranges', see generate_combined_hsv_mask.
                 Values should be in OpenCV format (hue: 0-179, sat/val: 0-255)
         """
         QDialog.__init__(self)
@@ -158,7 +159,12 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
 
         Args:
             img (numpy.ndarray): HSV palette image to be processed.
-            hsv_ranges_list (list[dict]): List of HSV range configs.
+            hsv_ranges_list (list[dict]): List of HSV range configs. An entry
+                carrying 'hsv_ranges' - the fractional centre-and-offsets dict
+                the HSV Color Range service runs - is drawn with exactly the
+                bounds the service uses (ColorUtils.hsv_ranges_to_bounds, with
+                the entry's 'ignore_hue_when_achromatic'). Otherwise the centre
+                is the 'rgb' colour and the offsets are in OpenCV units.
 
         Returns:
             numpy.ndarray: Combined mask (0/255) where any HSV range matches.
@@ -166,6 +172,14 @@ class HSVColorRangeRangeViewer(QDialog, Ui_ColorRangeViewer):
         combined = np.zeros(img.shape[:2], dtype=np.uint8)
 
         for hsv_config in hsv_ranges_list:
+            if hsv_config.get('hsv_ranges'):
+                bounds = ColorUtils.hsv_ranges_to_bounds(
+                    hsv_config['hsv_ranges'],
+                    ignore_hue_when_achromatic=bool(hsv_config.get('ignore_hue_when_achromatic')))
+                for lower, upper in bounds:
+                    combined = cv2.bitwise_or(combined, cv2.inRange(img, lower, upper))
+                continue
+
             rgb = hsv_config.get('rgb', (255, 0, 0))
             hue_minus = hsv_config.get('hue_minus', 20)
             hue_plus = hsv_config.get('hue_plus', 20)

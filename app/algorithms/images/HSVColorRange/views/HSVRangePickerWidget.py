@@ -106,7 +106,10 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
             "Type or paste a hex code to quickly set a specific color.\n"
             "The color will be converted to HSV automatically."
         ))
-        self.hex_input.textChanged.connect(self.on_hex_changed)
+        # textEdited, not textChanged: update_display() writes the hex of the
+        # current centre back here, and reacting to that re-derived the centre
+        # from 8-bit RGB - shifting it, and wiping the hue of any grey.
+        self.hex_input.textEdited.connect(self.on_hex_changed)
 
         # Reset button
         self.reset_button = QPushButton(self.tr("Reset to Default"))
@@ -548,7 +551,14 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
             rgb = self.hex_to_rgb(hex_value)
             if rgb:
                 h, s, v = self.rgb_to_hsv(*rgb)
-                self.set_hsv(h, s, v, update_hex=False)
+                # Leave the field as typed: writing back the expanded form of
+                # a short prefix ("#00F" -> "#0000FF") filled it to its maximum
+                # length and swallowed the rest of the hex being typed
+                self._editing_hex = True
+                try:
+                    self.set_hsv(h, s, v, update_hex=False)
+                finally:
+                    self._editing_hex = False
 
     def on_sv_changed(self, s, v, s_minus, s_plus, v_minus, v_plus):
         """Handle SV widget changes."""
@@ -592,20 +602,21 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
         self.update_info_panel()
 
         # Update hex input to reflect current HSV values
-        rgb = self.hsv_to_rgb(self.h, self.s, self.v)
-        hex_value = self.rgb_to_hex(*rgb)
-        self.hex_input.setText(hex_value)
+        if not getattr(self, '_editing_hex', False):
+            rgb = self.hsv_to_rgb(self.h, self.s, self.v)
+            hex_value = self.rgb_to_hex(*rgb)
+            self.hex_input.setText(hex_value)
 
     def update_info_panel(self):
         """Update info panel text."""
         if hasattr(self, 'info_labels') and self.info_labels:
             # Center HSV
-            self.info_labels[0].setText(f"H: {int(self.h * 360)}°, S: {int(self.s * 100)}%, V: {int(self.v * 100)}%")
+            self.info_labels[0].setText(f"H: {round(self.h * 360) % 360}°, S: {round(self.s * 100)}%, V: {round(self.v * 100)}%")
 
             # Ranges
-            self.info_labels[1].setText(f"-{int(self.h_minus * 360)}° / +{int(self.h_plus * 360)}°")
-            self.info_labels[2].setText(f"-{int(self.s_minus * 100)}% / +{int(self.s_plus * 100)}%")
-            self.info_labels[3].setText(f"-{int(self.v_minus * 100)}% / +{int(self.v_plus * 100)}%")
+            self.info_labels[1].setText(f"-{round(self.h_minus * 360)}° / +{round(self.h_plus * 360)}°")
+            self.info_labels[2].setText(f"-{round(self.s_minus * 100)}% / +{round(self.s_plus * 100)}%")
+            self.info_labels[3].setText(f"-{round(self.v_minus * 100)}% / +{round(self.v_plus * 100)}%")
 
             # Check and update warnings
             self.check_range_warnings()
@@ -661,7 +672,7 @@ class HSVRangePickerWidget(TranslationMixin, QWidget):
     def hsv_to_rgb(self, h, s, v):
         """Convert HSV to RGB (0-255 range)."""
         r, g, b = colorsys.hsv_to_rgb(h, s, v)
-        return int(r * 255), int(g * 255), int(b * 255)
+        return int(round(r * 255)), int(round(g * 255)), int(round(b * 255))
 
     def rgb_to_hsv(self, r, g, b):
         """Convert RGB to HSV (0-1 range)."""

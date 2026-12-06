@@ -52,30 +52,36 @@ _TYPED_ACROSS_ZERO = {'h': 0.0, 's': 1.0, 'v': 1.0, 'h_minus': 160 / 360, 'h_plu
 class _Row:
     """The slice of a colour row the View Range buttons read."""
 
+    def __init__(self, ranges=None, rgb=(255, 0, 0)):
+        self._ranges = dict(ranges or _TYPED_ACROSS_ZERO)
+        self._rgb = rgb
+
     def get_rgb(self):
-        return (255, 0, 0)
+        return self._rgb
 
     def get_hsv_ranges(self):
-        return dict(_TYPED_ACROSS_ZERO)
+        return dict(self._ranges)
 
     # Wizard rows
     def has_hsv_ranges(self):
         return True
 
     def get_hsv_ranges_fractional(self):
-        return dict(_TYPED_ACROSS_ZERO)
+        return dict(self._ranges)
 
 
-@pytest.mark.parametrize('module_path, class_name', [
+_CONTROLLERS = pytest.mark.parametrize('module_path, class_name', [
     ('algorithms.images.HSVColorRange.controllers.HSVColorRangeController', 'HSVColorRangeController'),
     ('algorithms.images.HSVColorRange.controllers.HSVColorRangeWizardController', 'HSVColorRangeWizardController'),
 ], ids=['main', 'wizard'])
-def test_view_range_previews_the_typed_range_exactly(monkeypatch, module_path, class_name):
-    """Both View Range buttons hand the viewer the typed bounds: 200 degrees is
-    hue 100 and 20 degrees is hue 10 (x179-and-truncate gave 202 and 18)."""
+
+
+def _viewer_configs(monkeypatch, module_path, class_name, rows):
+    """The list each View Range button hands the viewer."""
     import importlib
     from types import SimpleNamespace
     module = importlib.import_module(module_path)
+    controller = getattr(module, class_name)
     captured = {}
 
     class _Viewer:
@@ -86,12 +92,48 @@ def test_view_range_previews_the_typed_range_exactly(monkeypatch, module_path, c
             pass
 
     monkeypatch.setattr(module, 'HSVColorRangeRangeViewer', _Viewer)
-    getattr(module, class_name).view_range_button_clicked(SimpleNamespace(color_rows=[_Row()]))
+    self = SimpleNamespace(color_rows=rows)
+    if hasattr(controller, '_row_hsv_ranges'):
+        self._row_hsv_ranges = controller._row_hsv_ranges
+    controller.view_range_button_clicked(self)
+    return captured['configs']
 
-    (config,) = captured['configs']
-    assert (config['hue_minus'], config['hue_plus']) == (80, 10)
+
+def _previewed_hues(config, s=255, v=255):
     every_hue = np.zeros((1, 180, 3), dtype=np.uint8)
     every_hue[0, :, 0] = np.arange(180)
-    every_hue[0, :, 1:] = 255
+    every_hue[0, :, 1] = s
+    every_hue[0, :, 2] = v
     mask = HSVColorRangeRangeViewer.generate_combined_hsv_mask(None, every_hue, [config])
-    assert set(np.nonzero(mask[0])[0].tolist()) == set(range(100, 180)) | set(range(0, 11))
+    return set(np.nonzero(mask[0])[0].tolist())
+
+
+@_CONTROLLERS
+def test_view_range_previews_the_typed_range_exactly(monkeypatch, module_path, class_name):
+    """Both View Range buttons hand the viewer the typed bounds: 200 degrees is
+    hue 100 and 20 degrees is hue 10 (x179-and-truncate gave 202 and 18)."""
+    (config,) = _viewer_configs(monkeypatch, module_path, class_name, [_Row()])
+
+    assert _previewed_hues(config) == set(range(100, 180)) | set(range(0, 11))
+
+
+@_CONTROLLERS
+def test_view_range_previews_the_stored_centre_not_the_swatch(monkeypatch, module_path, class_name):
+    """The centre the service runs is the stored one; the swatch RGB is only its
+    8-bit rendering. A swatch that disagrees must not move the preview."""
+    ranges = {'h': 120 / 360, 's': 1.0, 'v': 1.0, 'h_minus': 10 / 180, 'h_plus': 10 / 180,
+              's_minus': 0.5, 's_plus': 0.0, 'v_minus': 0.5, 'v_plus': 0.0}
+    (config,) = _viewer_configs(monkeypatch, module_path, class_name, [_Row(ranges, rgb=(255, 0, 0))])
+
+    assert _previewed_hues(config) == set(range(50, 71))
+
+
+@_CONTROLLERS
+def test_view_range_previews_a_white_target_on_every_hue(monkeypatch, module_path, class_name):
+    """Detection matches a white, grey or black colour on every hue; the
+    preview must show the same."""
+    ranges = {'h': 0.0, 's': 0.02, 'v': 0.95, 'h_minus': 10 / 180, 'h_plus': 10 / 180,
+              's_minus': 0.02, 's_plus': 0.1, 'v_minus': 0.2, 'v_plus': 0.05}
+    (config,) = _viewer_configs(monkeypatch, module_path, class_name, [_Row(ranges, rgb=(242, 242, 242))])
+
+    assert _previewed_hues(config, s=10, v=240) == set(range(180))
