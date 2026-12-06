@@ -154,6 +154,211 @@ def test_sort_global_by_y(controller):
     assert result[0][2]["center"][1] == 10
 
 
+@pytest.mark.parametrize("method, expected", [
+    ("confidence_asc", [0.2, 0.5, None]),
+    ("confidence_desc", [0.5, 0.2, None]),
+])
+def test_sort_global_by_confidence_puts_missing_last(controller, method, expected):
+    items = [(0, 0, _aoi()), (0, 1, _aoi(confidence=0.5)), (1, 0, _aoi(confidence=0.2))]
+    controller.sort_method = method
+    result = controller._sort_aois_global(items)
+    assert [a.get("confidence") for _, _, a in result] == expected
+
+
+@pytest.mark.parametrize("method, expected", [
+    ("temperature_asc", [10.0, 20.0, 30.0]),
+    ("temperature_desc", [30.0, 20.0, 10.0]),
+])
+def test_sort_global_by_temperature_nan_goes_last_and_keeps_order(controller, method, expected):
+    controller.parent.images = [{"areas_of_interest": [
+        _aoi(temperature=30.0), _aoi(temperature=float("nan")), _aoi(temperature=10.0), _aoi(temperature=20.0)]}]
+    controller.model._temperature_info_cache = {}
+    controller.sort_method = method
+    result = controller._sort_aois_global(controller._collect_all_aois())
+    temps = [a["temperature"] for _, _, a in result]
+    assert temps[:3] == expected
+    assert temps[3] != temps[3]  # NaN
+
+
+def _hue_items(controller):
+    hues = {(0, 0): 10, (0, 1): 200, (0, 2): 120}
+    controller._get_aoi_hue = MagicMock(side_effect=lambda i, j: hues[(i, j)])
+    return [(0, 0, _aoi()), (0, 1, _aoi()), (0, 2, _aoi())]
+
+
+def test_sort_global_by_color_orders_by_hue_distance(controller):
+    controller.parent.is_thermal = False
+    controller.sort_method, controller.sort_color_hue = "color", 190
+    result = controller._sort_aois_global(_hue_items(controller))
+    assert [j for _, j, _ in result] == [1, 2, 0]
+
+
+def test_sort_global_by_color_is_skipped_on_thermal(controller):
+    # The single-image list has no AOI hues on thermal datasets, so the
+    # gallery must not reorder by palette colour either.
+    controller.parent.is_thermal = True
+    controller.sort_method, controller.sort_color_hue = "color", 190
+    result = controller._sort_aois_global(_hue_items(controller))
+    assert [j for _, j, _ in result] == [0, 1, 2]
+    controller._get_aoi_hue.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Sort changes reorder the loaded gallery instead of reloading it
+# ---------------------------------------------------------------------------
+
+def _loaded_gallery(controller, gallery_mode=True):
+    """Run a real gallery load of three AOIs over two images, colour pass finished."""
+    parent = controller.parent
+    parent.images = [
+        {"path": "a.jpg", "areas_of_interest": [_aoi(area=300), _aoi(area=100)]},
+        {"path": "b.jpg", "areas_of_interest": [_aoi(area=200)]},
+    ]
+    parent.is_thermal = False
+    parent.gallery_mode = gallery_mode
+    controller.heatmap_service = MagicMock()
+    controller.model.aoi_to_row = {}
+    controller.ui_component.gallery_view.currentIndex.return_value.isValid.return_value = False
+    controller.load_all_aois()
+    controller._on_color_calc_complete()
+    controller.model.reset_mock()
+    controller.heatmap_service.reset_mock()
+    parent.show_gallery_loading_overlay.reset_mock()
+    return controller
+
+
+def _shown_areas(controller):
+    items = controller.model.set_aoi_items.call_args[0][0]
+    return [aoi["area"] for _, _, aoi in items]
+
+
+def test_sort_change_in_gallery_mode_reorders_without_reloading(controller):
+    _loaded_gallery(controller)
+
+    controller.set_sort_method("area_asc")
+
+    controller.model.set_aoi_items.assert_called_once()
+    assert controller.model.set_aoi_items.call_args.kwargs == {
+        "skip_color_calc": True, "preserve_color_cache": True}  # thumbnails and colours kept
+    assert _shown_areas(controller) == [100, 200, 300]
+    controller.heatmap_service.compute_heatmap.assert_not_called()
+    controller.model._precalculate_color_info.assert_not_called()
+    controller.parent.show_gallery_loading_overlay.assert_not_called()
+
+
+def test_sort_change_keeps_the_selected_aoi_selected(controller):
+    _loaded_gallery(controller)
+    view = controller.ui_component.gallery_view
+    view.currentIndex.return_value.isValid.return_value = True
+    controller.model.get_aoi_info.return_value = (1, 0, {})
+    controller.model.aoi_to_row = {(0, 1): 0, (1, 0): 1, (0, 0): 2}
+
+    controller.set_sort_method("area_asc")
+
+    controller.model.index.assert_called_with(1, 0)
+    view.setCurrentIndex.assert_called_once_with(controller.model.index.return_value)
+    view.scrollTo.assert_called_once_with(controller.model.index.return_value)
+
+
+def test_sort_change_outside_gallery_mode_waits_for_the_gallery(controller):
+    _loaded_gallery(controller, gallery_mode=False)
+
+    controller.set_sort_method("area_asc")
+
+    controller.model.set_aoi_items.assert_not_called()
+    assert controller._sort_pending is True
+    assert controller.sort_method == "area_asc"
+
+
+def test_sort_change_after_aois_changed_reloads(controller):
+    _loaded_gallery(controller)
+    controller.parent.images[1]["areas_of_interest"][0] = _aoi(area=200)  # e.g. deleted and re-added
+    controller.load_all_aois = MagicMock()
+
+    controller.set_sort_method("area_asc")
+
+    controller.load_all_aois.assert_called_once()
+    controller.model.set_aoi_items.assert_not_called()
+
+
+def test_sort_change_after_an_aoi_was_added_reloads(controller):
+    _loaded_gallery(controller)
+    controller.parent.images[0]["areas_of_interest"].append(_aoi(area=50))
+    controller.load_all_aois = MagicMock()
+
+    controller.set_sort_method("area_asc")
+
+    controller.load_all_aois.assert_called_once()
+
+
+def test_sort_change_during_the_colour_pass_is_applied_when_it_finishes(controller):
+    _loaded_gallery(controller)
+    controller.load_all_aois()                  # a new load, colour pass still running
+    controller.model.reset_mock()
+
+    controller.set_sort_method("area_asc")
+    controller.model.set_aoi_items.assert_not_called()
+
+    controller.model.aoi_items = controller._collect_all_aois()
+    controller._on_color_calc_complete()
+    assert _shown_areas(controller) == [100, 200, 300]
+
+
+def _aoi_controller_state(controller, **overrides):
+    state = dict(filter_flagged_only=False, filter_hide_duplicates=False, filter_color_hue=None,
+                 filter_color_range=None, filter_area_min=None, filter_area_max=None,
+                 sort_method=None, sort_color_hue=None)
+    state.update(overrides)
+    for name, value in state.items():
+        setattr(controller.parent.aoi_controller, name, value)
+
+
+def _open_gallery(controller):
+    controller.model.rowCount.return_value = 0
+    controller._resort_in_place = MagicMock()
+    controller.load_all_aois = MagicMock()
+    controller.logger = MagicMock()
+    controller.toggle_gallery_mode()
+    controller.logger.error.assert_not_called()
+
+
+def test_opening_the_gallery_after_a_hidden_sort_change_reorders_in_place(controller):
+    _loaded_gallery(controller, gallery_mode=False)
+    _aoi_controller_state(controller)
+    controller.parent._last_filter_sync = controller._aoi_view_state()
+    _aoi_controller_state(controller, sort_method="area_asc")
+    controller.set_sort_method("area_asc")
+
+    _open_gallery(controller)
+
+    controller._resort_in_place.assert_called_once()
+    controller.load_all_aois.assert_not_called()
+    assert controller.parent._last_filter_sync[1] == ("area_asc", None)
+
+
+def test_opening_the_gallery_after_a_filter_change_reloads(controller):
+    _loaded_gallery(controller, gallery_mode=False)
+    _aoi_controller_state(controller)
+    controller.parent._last_filter_sync = controller._aoi_view_state()
+    _aoi_controller_state(controller, filter_area_min=50)
+
+    _open_gallery(controller)
+
+    controller.load_all_aois.assert_called_once()
+    controller._resort_in_place.assert_not_called()
+
+
+def test_opening_the_gallery_with_nothing_changed_does_nothing(controller):
+    _loaded_gallery(controller, gallery_mode=False)
+    _aoi_controller_state(controller)
+    controller.parent._last_filter_sync = controller._aoi_view_state()
+
+    _open_gallery(controller)
+
+    controller.load_all_aois.assert_not_called()
+    controller._resort_in_place.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # _filter_aois_global
 # ---------------------------------------------------------------------------

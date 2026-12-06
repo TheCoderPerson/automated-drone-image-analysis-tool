@@ -72,7 +72,8 @@ class SimilaritySearchWorker(QObject):
 class SimilarityGroupingWorker(QObject):
     """Worker that orders every AOI into similar-and-nearby groups off the GUI thread."""
 
-    progress = Signal(int, int)  # done, total
+    progress = Signal(int, int)  # done, total: AOIs analyzed
+    linking_progress = Signal(int, int)  # done, total: AOIs compared with their neighbours
     # object, not list: the result is a dataclass, and Qt's list marshalling
     # would rewrite its tuples anyway
     finished = Signal(object)    # SimilarityGroupingResult, or None when cancelled
@@ -104,6 +105,7 @@ class SimilarityGroupingWorker(QObject):
                 max_distance_m=self.max_distance_m,
                 min_similarity=self.min_similarity,
                 progress_callback=self._emit_progress,
+                link_progress_callback=self._emit_linking_progress,
                 cancel_check=lambda: self._cancelled,
             )
 
@@ -115,6 +117,10 @@ class SimilarityGroupingWorker(QObject):
     def _emit_progress(self, done, total):
         if not self._cancelled:
             self.progress.emit(done, total)
+
+    def _emit_linking_progress(self, done, total):
+        if not self._cancelled:
+            self.linking_progress.emit(done, total)
 
 
 class DuplicateCandidateWorker(QObject):
@@ -360,6 +366,7 @@ class AOISimilarityController(TranslationMixin, QObject):
             max_distance_m=max_distance_m,
             min_similarity=min_similarity,
         )
+        worker.linking_progress.connect(self._on_linking_progress)
         self._start_worker(
             worker, self._on_grouping_complete, self._on_grouping_error,
             title=self.tr("Sort: Similar & Nearby"),
@@ -442,6 +449,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_duplicate_candidates_complete(self, payload):
         """Show the picker for a finished candidate ranking and store the choice."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_duplicate_candidates_complete, payload):
             return
         try:
@@ -471,6 +480,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_duplicate_candidates_error(self, error_msg):
         """Report a failed candidate ranking."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_duplicate_candidates_error, error_msg):
             return
         try:
@@ -564,6 +575,22 @@ class AOISimilarityController(TranslationMixin, QObject):
 
         self._thread.start()
 
+    def _from_retired_worker(self):
+        """True when the signal being handled came from a worker no longer current.
+
+        Cancelling retires a worker without waiting for it (_cleanup_thread),
+        and it can be stuck in one slow step - a metadata read on a network
+        share, a terrain lookup - when the user starts the next run. Its
+        signals are still connected, so its late `finished(None)` used to run
+        the completion handler for the *new* run: closing that run's progress
+        dialog, retiring its thread and restoring the old sort. A signal from
+        any worker other than the current one is therefore ignored.
+
+        Direct calls (no sending object) are treated as current.
+        """
+        sender = self.sender()
+        return sender is not None and sender is not self._worker
+
     def _on_progress(self, done, total):
         """Handle progress updates from the worker.
 
@@ -579,6 +606,26 @@ class AOISimilarityController(TranslationMixin, QObject):
         Hence the local reference, the re-checks around the pumping call, and
         the completion deferral in _defer_while_pumping.
         """
+        if self._from_retired_worker():
+            return
+        self._update_progress(
+            done, total, self.tr("Analyzing AOI {done} of {total}...").format(done=done, total=total))
+
+    def _on_linking_progress(self, done, total):
+        """Progress of the "Similar & Nearby" comparison phase.
+
+        Every AOI is analyzed first (_on_progress), then compared with the
+        AOIs near it. At large distances that second phase is most of the
+        work, and without its own progress the dialog sat at "N of N".
+        """
+        if self._from_retired_worker():
+            return
+        self._update_progress(
+            done, total,
+            self.tr("Comparing AOI {done} of {total} with nearby AOIs...").format(done=done, total=total))
+
+    def _update_progress(self, done, total, label):
+        """Show *done* of *total* with *label* in the progress dialog (see _on_progress)."""
         dialog = self.progress_dialog
         if dialog is None or total <= 0:
             return
@@ -590,9 +637,7 @@ class AOISimilarityController(TranslationMixin, QObject):
             dialog.setValue(done)          # may re-enter the event loop
             if self.progress_dialog is not dialog:
                 return                     # torn down while we were pumping
-            dialog.setLabelText(
-                self.tr("Analyzing AOI {done} of {total}...").format(done=done, total=total)
-            )
+            dialog.setLabelText(label)
         except RuntimeError:
             return  # dialog's C++ object was destroyed during the nested loop
         finally:
@@ -624,6 +669,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_search_complete(self, results):
         """Handle search completion."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_search_complete, results):
             return
         try:
@@ -658,6 +705,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_search_error(self, error_msg):
         """Handle search error."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_search_error, error_msg):
             return
         try:
@@ -682,6 +731,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_grouping_complete(self, result):
         """Apply a finished similar-and-nearby grouping as the AOI sort."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_grouping_complete, result):
             return
         try:
@@ -705,6 +756,16 @@ class AOISimilarityController(TranslationMixin, QObject):
                 )
                 return
 
+            if result.unanalyzed_count == result.total:
+                self._restore_sort_selection()
+                QMessageBox.information(
+                    self.parent,
+                    self.tr("No AOI Thumbnails"),
+                    self.tr("None of the AOI thumbnails could be read, so AOIs that look "
+                            "alike cannot be grouped.")
+                )
+                return
+
             self.parent.aoi_controller.apply_similarity_groups(result)
             self._show_grouping_toast(result)
             self.grouping_completed.emit(result)
@@ -714,6 +775,8 @@ class AOISimilarityController(TranslationMixin, QObject):
 
     def _on_grouping_error(self, error_msg):
         """Handle a failed grouping: keep the previous sort and report it."""
+        if self._from_retired_worker():
+            return
         if self._defer_while_pumping(self._on_grouping_error, error_msg):
             return
         try:
@@ -743,6 +806,12 @@ class AOISimilarityController(TranslationMixin, QObject):
                               "({grouped} of {total} AOIs)").format(
                 groups=len(result.groups), grouped=result.grouped_count, total=result.total)
             color = "#00C853"
+        elif result.comparable_count is not None and result.comparable_count < 2:
+            # Nothing to compare: the distance and similarity settings are not
+            # the reason, so do not suggest changing them.
+            message = self.tr("Not enough AOIs with both a GPS position and a readable "
+                              "thumbnail to compare")
+            color = "#FFA726"
         else:
             message = self.tr("No similar AOIs found close together - try a larger distance "
                               "or a lower similarity")
@@ -750,7 +819,12 @@ class AOISimilarityController(TranslationMixin, QObject):
         if result.unlocated_count:
             message += self.tr("; {count} AOI(s) without a GPS position left ungrouped").format(
                 count=result.unlocated_count)
-        self.parent.status_controller.show_toast(message, 4000, color=color)
+        if result.unanalyzed_count:
+            message += self.tr("; {count} AOI(s) whose thumbnail could not be read left ungrouped").format(
+                count=result.unanalyzed_count)
+        # Longer when there is more to read
+        duration = 6000 if (result.unlocated_count or result.unanalyzed_count) else 4000
+        self.parent.status_controller.show_toast(message, duration, color=color)
 
     def _restore_sort_selection(self):
         """Point the sort combo back at the sort that is actually applied."""
@@ -759,9 +833,15 @@ class AOISimilarityController(TranslationMixin, QObject):
             aoi_controller.restore_sort_selection()
 
     def _on_cancelled(self):
-        """Handle cancellation from the progress dialog."""
+        """Handle cancellation from the progress dialog.
+
+        The dialog is released here rather than by the cancelled worker's
+        late `finished`: that signal now comes from a retired worker and is
+        ignored (_from_retired_worker).
+        """
         self._cancelled = True
         self._cleanup_thread()
+        self._close_progress_dialog()
         if self._grouping:
             self._restore_sort_selection()
 

@@ -1,11 +1,12 @@
 """Tests for helpers.WidgetHelper."""
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QLabel, QPushButton, QVBoxLayout,
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtWidgets import (QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
-from helpers.WidgetHelper import hand_off_focus, retire_widget
+from helpers.WidgetHelper import guard_combo_input, hand_off_focus, retire_widget
 
 
 @pytest.fixture(scope='session')
@@ -109,3 +110,86 @@ def test_hand_off_focus_skips_none_entries(app, qtbot):
     hand_off_focus(successor, None, clicked, None)
 
     assert host.focusWidget() is successor
+
+
+# ---------------------------------------------------------------------------
+# guard_combo_input
+# ---------------------------------------------------------------------------
+
+def _combo_host(qtbot, guarded=True):
+    """Shown host with a line edit, then a three-item combo parked on item 1."""
+    host = QWidget()
+    qtbot.addWidget(host)
+    layout = QVBoxLayout(host)
+    line_edit = QLineEdit(host)
+    combo = QComboBox(host)
+    combo.addItems(["first", "second", "third"])
+    combo.setCurrentIndex(1)
+    layout.addWidget(line_edit)
+    layout.addWidget(combo)
+    if guarded:
+        guard_combo_input(combo)
+    host.show()
+    qtbot.waitExposed(host)
+    return host, line_edit, combo
+
+
+def _wheel(combo, steps=-1):
+    centre = QPointF(combo.rect().center())
+    event = QWheelEvent(centre, QPointF(combo.mapToGlobal(centre.toPoint())), QPoint(0, 0),
+                        QPoint(0, 120 * steps), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False)
+    QApplication.sendEvent(combo, event)
+
+
+def test_unguarded_combo_changes_on_wheel(app, qtbot):
+    """Control: the wheel event used below does change a plain combo."""
+    _host, _line_edit, combo = _combo_host(qtbot, guarded=False)
+    _wheel(combo)
+    assert combo.currentIndex() != 1
+
+
+def test_guarded_combo_ignores_wheel_while_closed(app, qtbot):
+    _host, _line_edit, combo = _combo_host(qtbot)
+    changes = []
+    combo.currentIndexChanged.connect(changes.append)
+
+    _wheel(combo, -1)
+    _wheel(combo, 1)
+
+    assert combo.currentIndex() == 1
+    assert changes == []
+
+
+def test_guarded_combo_does_not_take_focus_on_click(app, qtbot):
+    _host, line_edit, combo = _combo_host(qtbot)
+    line_edit.setFocus()
+    qtbot.waitUntil(line_edit.hasFocus)
+
+    qtbot.mouseClick(combo, Qt.LeftButton)   # opens the popup
+    combo.hidePopup()
+
+    assert not combo.hasFocus()
+    assert combo.focusPolicy() == Qt.TabFocus
+
+
+def test_guarded_combo_is_still_reachable_with_tab(app, qtbot):
+    host, line_edit, combo = _combo_host(qtbot)
+    host.activateWindow()
+    line_edit.setFocus()
+    qtbot.waitUntil(line_edit.hasFocus)
+
+    qtbot.keyClick(line_edit, Qt.Key_Tab)
+
+    assert combo.hasFocus()
+
+
+def test_guard_is_installed_once(app, qtbot):
+    _host, _line_edit, combo = _combo_host(qtbot)
+    guard_combo_input(combo)
+    guard_combo_input(combo)
+    guards = [child for child in combo.children() if child.objectName() == "closedComboWheelGuard"]
+    assert len(guards) == 1
+
+
+def test_guard_none_is_a_noop(app):
+    guard_combo_input(None)

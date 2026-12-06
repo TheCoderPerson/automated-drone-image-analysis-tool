@@ -27,6 +27,9 @@ DEFAULT_MAX_DISTANCE_M = 15.0
 DEFAULT_MIN_SIMILARITY = 70
 EARTH_RADIUS_M = 6371008.8
 PROGRESS_EVERY = 100
+# Comparing an AOI with its neighbours can cost thousands of descriptor
+# comparisons at large distances, so the linking phase reports more often.
+LINK_PROGRESS_EVERY = 20
 
 LatLon = Tuple[float, float]
 AOIKey = Tuple[Any, int, int]
@@ -92,6 +95,9 @@ class SimilarityGroupingResult:
     groups: List[List[Tuple[int, int]]] = field(default_factory=list)  # 2+ member groups, in order
     unlocated_count: int = 0                       # AOIs with no GPS position
     unanalyzed_count: int = 0                      # AOIs whose thumbnail could not be read
+    # AOIs with both a position and a readable thumbnail - the only ones that
+    # can be grouped. None when the producer did not report it.
+    comparable_count: Optional[int] = None
 
     @property
     def total(self) -> int:
@@ -119,7 +125,9 @@ class AOISimilarityGroupingService:
               max_distance_m: float = DEFAULT_MAX_DISTANCE_M,
               min_similarity: int = DEFAULT_MIN_SIMILARITY,
               progress_callback: Optional[Callable[[int, int], None]] = None,
-              cancel_check: Optional[Callable[[], bool]] = None) -> Optional[SimilarityGroupingResult]:
+              cancel_check: Optional[Callable[[], bool]] = None,
+              link_progress_callback: Optional[Callable[[int, int], None]] = None
+              ) -> Optional[SimilarityGroupingResult]:
         """
         Order every AOI in the dataset into similar-and-nearby groups.
 
@@ -132,6 +140,9 @@ class AOISimilarityGroupingService:
                 linked AOIs, on the Find Similar AOIs scale.
             progress_callback: Optional callable(done, total) over AOIs analyzed.
             cancel_check: Optional callable returning True to abort.
+            link_progress_callback: Optional callable(done, total) over AOIs
+                compared with their neighbours, the phase after analysis.
+                Only AOIs with a position and a readable thumbnail count.
 
         Returns:
             SimilarityGroupingResult, or None when cancelled.
@@ -166,7 +177,7 @@ class AOISimilarityGroupingService:
         unlocated = sum(1 for entry in entries if entry[3] is None)
         unanalyzed = sum(1 for entry in entries if entry[2] is None)
 
-        links = self._link(entries, max_distance_m, min_similarity, cancel_check)
+        links = self._link(entries, max_distance_m, min_similarity, cancel_check, link_progress_callback)
         if links is None:
             return None
 
@@ -187,6 +198,7 @@ class AOISimilarityGroupingService:
             groups=[[(entries[index][0], entries[index][1]) for index in group] for group in groups],
             unlocated_count=unlocated,
             unanalyzed_count=unanalyzed,
+            comparable_count=len(links),
         )
 
     def _locate(self, locate_aois, image, count) -> List[Optional[LatLon]]:
@@ -218,7 +230,7 @@ class AOISimilarityGroupingService:
             )
             return None
 
-    def _link(self, entries, max_distance_m, min_similarity, cancel_check):
+    def _link(self, entries, max_distance_m, min_similarity, cancel_check, progress_callback=None):
         """
         Find every pair that is both near and similar.
 
@@ -226,9 +238,13 @@ class AOISimilarityGroupingService:
         latitude, exact enough at flight scale) and bucketed into a grid of
         max_distance_m cells, so only pairs in neighbouring cells are compared.
 
+        Args:
+            progress_callback: Optional callable(done, total) over the usable
+                AOIs, each counted once its neighbours have been compared.
+
         Returns:
-            {entry index: [(other entry index, similarity, distance_m), ...]},
-            or None when cancelled.
+            {entry index: [(other entry index, similarity, distance_m), ...]}
+            with a key for every usable AOI, or None when cancelled.
         """
         usable = [index for index, entry in enumerate(entries)
                   if entry[2] is not None and entry[3] is not None]
@@ -251,7 +267,10 @@ class AOISimilarityGroupingService:
             cells.setdefault(cell, []).append(index)
 
         compare = self.similarity_service.compare
-        for index in usable:
+        total = len(usable)
+        for done, index in enumerate(usable):
+            if progress_callback and done % LINK_PROGRESS_EVERY == 0:
+                progress_callback(done, total)
             if cancel_check and cancel_check():
                 return None
             x, y = metres[index]
@@ -272,6 +291,8 @@ class AOISimilarityGroupingService:
                             continue
                         links[index].append((other, similarity, distance))
                         links[other].append((index, similarity, distance))
+        if progress_callback:
+            progress_callback(total, total)
         return links
 
     @staticmethod
