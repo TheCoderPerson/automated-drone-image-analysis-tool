@@ -11,6 +11,7 @@ import tempfile
 
 import numpy as np
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from algorithms.images.MRMap.controllers.MRMapWizardController import MRMapWizardController
 from algorithms.images.MRMap.services.MRMapService import MRMapService
@@ -124,3 +125,19 @@ def test_very_aggressive_finds_more_than_very_conservative(app, qtbot, rare_colo
     aggressive_hits = _detected_pixels(aggressive, rare_color_image)
 
     assert aggressive_hits > conservative_hits
+
+
+def _label_texts(widget):
+    return [label.text() for label in widget.findChildren(QLabel)]
+
+
+def test_expansion_section_is_labelled_as_a_highlight(app, qtbot):
+    """Threshold/hue expansion only grows the viewer highlight, so the section must not promise to change detection."""
+    controller = MRMapWizardController(_config(), 'Dark')
+    qtbot.addWidget(controller)
+
+    labels = _label_texts(controller)
+    assert 'Highlight Expansion (optional)' in labels
+    assert not any('Detection Expansion' in text for text in labels)
+    for checkbox in (controller.thresholdExpansionCheck, controller.hueExpansionCheck):
+        assert 'Display only' in checkbox.toolTip()

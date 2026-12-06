@@ -37,7 +37,7 @@ class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
         v.setContentsMargins(0, 6, 0, 0)
         v.setSpacing(4)
 
-        header = QLabel(self.tr("Detection Expansion (optional)"))
+        header = QLabel(self.tr("Highlight Expansion (optional)"))
         hf = header.font()
         hf.setPointSize(10)
         hf.setBold(True)

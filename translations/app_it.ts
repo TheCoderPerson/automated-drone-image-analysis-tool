@@ -9015,8 +9015,8 @@ Valori più bassi = rilevamento più sensibile.</translation>
     <name>MRMapController</name>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="40"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Espansione Rilevamento (opzionale)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Espansione Evidenziazione (opzionale)</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="48"/>
@@ -9112,8 +9112,8 @@ Aggressivo</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="60"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Espansione Rilevamento (opzionale)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Espansione Evidenziazione (opzionale)</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="67"/>

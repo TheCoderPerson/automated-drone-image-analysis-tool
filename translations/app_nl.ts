@@ -9015,8 +9015,8 @@ Lagere waarden = gevoeliger detectie.</translation>
     <name>MRMapController</name>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="40"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Detectie-uitbreiding (optioneel)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Markeringsuitbreiding (optioneel)</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="48"/>
@@ -9112,8 +9112,8 @@ agressief</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="60"/>
-        <source>Detection Expansion (optional)</source>
-        <translation>Detectie-uitbreiding (optioneel)</translation>
+        <source>Highlight Expansion (optional)</source>
+        <translation>Markeringsuitbreiding (optioneel)</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="67"/>
