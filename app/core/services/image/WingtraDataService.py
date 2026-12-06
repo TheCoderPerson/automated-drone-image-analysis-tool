@@ -457,14 +457,20 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
     return computed
 
 
-def terrain_points(image_data: Dict[str, WingtraImageData]):
+def terrain_points(image_data: Dict[str, WingtraImageData], missing_only=False):
     """Where :func:`compute_agl` reads the DEM: beneath each frame.
+
+    Args:
+        image_data: The geotags rows.
+        missing_only: Only the frames with no AGL yet - after a cache-only
+            :func:`compute_agl`, the ones whose DEM data is not on disk.
 
     Returns:
         list: (lat, lon) per frame, for a worker to download before the UI
         thread computes cache-only.
     """
-    return [(data.latitude, data.longitude) for data in image_data.values()]
+    return [(data.latitude, data.longitude) for data in image_data.values()
+            if not missing_only or data.altitude_agl is None]
 
 
 def apply_geotag(image: dict, data: WingtraImageData):

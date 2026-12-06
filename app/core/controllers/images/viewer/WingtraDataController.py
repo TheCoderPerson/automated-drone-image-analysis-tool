@@ -13,6 +13,12 @@ The reading, matching and altitude work lives in
 :mod:`core.services.image.WingtraDataService` - it is parsing and I/O, not UI
 orchestration (CLAUDE.md 2.1) - and this class keeps the accessors
 ``ImageService`` calls into.
+
+The DEM data the AGL needs is downloaded on a worker thread, both when a CSV
+loads and when the elevation source changes: a frame per image, which on a
+large flight held the UI behind a wait cursor for as long as the network
+took. The arithmetic stays on the UI thread, cache-only, because the geoid
+it needs is PROJ state that thread owns.
 """
 
 import os
@@ -20,7 +26,7 @@ from typing import Dict, Optional, List
 
 from PySide6.QtCore import QObject, QThread, Qt, Slot
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QMessageBox, QDialog, QInputDialog
+    QFileDialog, QMessageBox, QDialog, QInputDialog, QProgressDialog, QWidget
 )
 
 from core.services.LoggerService import LoggerService
@@ -75,19 +81,19 @@ class _AglTerrainWorker(QThread):
                 if self.isInterruptionRequested():
                     return
                 reader.get_elevation(lat, lon)
-        except Exception as e:  # noqa: BLE001 - the recompute still runs on what is cached
-            self._logger.warning(
-                f"Wingtra AGL: downloading the new elevation source's data failed: {e}")
+        except Exception as e:  # noqa: BLE001 - the AGL is still computed from what is cached
+            self._logger.warning(f"Wingtra AGL: downloading the elevation data failed: {e}")
         finally:
             if terrain is not None:
                 terrain.close()
 
 
 class _AglRecomputeRelay(QObject):
-    """Brings the worker's end back to the UI thread.
+    """Brings a worker's end back to the UI thread.
 
     The controller is not a QObject; a slot on one that lives on the UI
     thread is what makes the cross-thread ``finished`` a queued call there.
+    The callback is given the worker that ended.
     """
 
     def __init__(self, on_finished):
@@ -96,11 +102,30 @@ class _AglRecomputeRelay(QObject):
 
     @Slot()
     def finished(self):
-        self._on_finished()
+        self._on_finished(self.sender())
+
+
+class _PendingLoad:
+    """A geotags load waiting for its elevation data to download."""
+
+    __slots__ = ('file_path', 'confirm', 'applied', 'matched',
+                 'unmatched_csv', 'unmatched_images')
+
+    def __init__(self, file_path, confirm, applied, matched, unmatched_csv, unmatched_images):
+        self.file_path = file_path
+        self.confirm = confirm
+        self.applied = applied
+        self.matched = matched
+        self.unmatched_csv = unmatched_csv
+        self.unmatched_images = unmatched_images
 
 
 class WingtraDataController(TranslationMixin):
     """Controller for managing Wingtra CSV data overrides."""
+
+    #: How long a load's download may run before its progress dialog
+    #: appears: a load from a warm cache should not flash one.
+    LOAD_PROGRESS_DELAY_MS = 500
 
     def __init__(self, parent_viewer):
         """Initialize the Wingtra data controller."""
@@ -120,6 +145,15 @@ class WingtraDataController(TranslationMixin):
         self._agl_worker_data = None
         self._agl_rerun = False
         self._agl_stopped = False
+
+        # A CSV load's download (see load_csv): the load waiting for it, its
+        # worker and progress dialog, and workers of loads skipped or
+        # replaced that have yet to end.
+        self._load_relay = _AglRecomputeRelay(self._on_load_terrain_fetched)
+        self._load = None
+        self._load_worker = None
+        self._load_progress = None
+        self._retired_load_workers = []
 
     def _get_distance_unit(self) -> str:
         """Get user's preferred distance unit."""
@@ -206,13 +240,20 @@ class WingtraDataController(TranslationMixin):
     def load_csv(self, file_path: str, confirm: bool) -> bool:
         """Read a Wingtra CSV, match it to the results and apply it.
 
+        The AGL needs the DEM beneath every frame. What the cache holds is
+        used at once; what it lacks is downloaded on a worker thread, behind
+        a progress dialog the operator can skip, and the load completes when
+        the download ends - so the geotags are never applied without the
+        AGLs the elevation source can give.
+
         Args:
             file_path: The geotags CSV.
             confirm: Show the match summary and let the operator cancel. False
                 when they have already agreed to this file.
 
         Returns:
-            True when the data was applied.
+            True when the data was applied, or will be offered or applied
+            when its elevation data has downloaded; False otherwise.
         """
         parsed_data, errors = parse_wingtra_csv(file_path)
 
@@ -241,26 +282,32 @@ class WingtraDataController(TranslationMixin):
             parsed_data, self._source_only_image_names())
         applied = dict(source_only)
         applied.update(matched)
+        load = _PendingLoad(file_path, confirm, applied, matched,
+                            unmatched_csv, unmatched_images)
 
-        # Per-image AGL from terrain elevation, geoid-corrected. A terrain
-        # lookup per image takes seconds on a full flight.
-        app = QApplication.instance()
-        if app is not None:
-            app.setOverrideCursor(Qt.WaitCursor)
-        try:
-            compute_agl(applied, logger=self.logger)
-        finally:
-            if app is not None:
-                app.restoreOverrideCursor()
+        # Per-image AGL from terrain elevation, geoid-corrected: from the
+        # cache now, and from the network once the worker has downloaded
+        # what the cache lacked.
+        self._abandon_load()
+        compute_agl(applied, logger=self.logger, offline_only=True)
+        missing = terrain_points(applied, missing_only=True)
+        if missing and self._can_download_terrain():
+            self._start_load_download(load, missing)
+            return True
+        return self._finish_load(load)
+
+    def _finish_load(self, load: _PendingLoad) -> bool:
+        """Offer (with ``confirm``) and apply a load whose AGLs are computed."""
+        matched = load.matched
         # Reported against the results, which is what the operator matched.
         agl_count = sum(1 for data in matched.values() if data.altitude_agl is not None)
 
-        if confirm:
+        if load.confirm:
             dialog = WingtraDataDialog(
                 self.parent,
                 matched_count=len(matched),
-                unmatched_csv_count=len(unmatched_csv),
-                unmatched_images_count=len(unmatched_images),
+                unmatched_csv_count=len(load.unmatched_csv),
+                unmatched_images_count=len(load.unmatched_images),
                 agl_computed_count=agl_count,
                 distance_unit=self._get_distance_unit()
             )
@@ -269,6 +316,8 @@ class WingtraDataController(TranslationMixin):
                 return False  # User cancelled
 
         # Store the data
+        applied = load.applied
+        file_path = load.file_path
         self.image_data = applied
         self.csv_path = file_path
         self.is_active = True
@@ -294,6 +343,102 @@ class WingtraDataController(TranslationMixin):
         if hasattr(self.parent, 'image_load_controller'):
             self.parent.image_load_controller.load_image()
         return True
+
+    @staticmethod
+    def _can_download_terrain() -> bool:
+        """Whether a download could add anything: a terrain source, on, online."""
+        from core.services.image.WingtraDataService import get_terrain_service
+        terrain = get_terrain_service()
+        return (terrain is not None and bool(getattr(terrain, 'enabled', False))
+                and not getattr(terrain, 'offline_only', False))
+
+    def _start_load_download(self, load: _PendingLoad, points):
+        self._load = load
+        worker = _AglTerrainWorker(points, self.logger, parent=self._load_relay)
+        worker.finished.connect(self._load_relay.finished)
+        self._load_worker = worker
+        self._show_load_progress()
+        worker.start()
+
+    def _show_load_progress(self):
+        """An indeterminate progress dialog with Skip, shown if the download lingers.
+
+        Its value is never set after the start: a modal QProgressDialog's
+        setValue pumps the event loop, which would deliver the worker's end
+        inside it (see AOISimilarityController._on_progress).
+        """
+        parent = self.parent if isinstance(self.parent, QWidget) else None
+        dialog = QProgressDialog(
+            self.tr("Downloading elevation data for the Wingtra AGL...\n\n"
+                    "Skip to load the geotags now: images whose elevation data "
+                    "has not arrived get no AGL."),
+            self.tr("Skip"), 0, 0, parent)
+        dialog.setWindowTitle(self.tr("Wingtra Geotags"))
+        dialog.setWindowModality(Qt.WindowModal)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        dialog.setMinimumDuration(self.LOAD_PROGRESS_DELAY_MS)
+        dialog.canceled.connect(self._on_load_skipped)
+        dialog.setValue(0)
+        self._load_progress = dialog
+
+    def _close_load_progress(self):
+        """Close the progress dialog without it reporting a Skip.
+
+        QProgressDialog emits canceled() from its closeEvent, so the handler
+        is disconnected first.
+        """
+        dialog, self._load_progress = self._load_progress, None
+        if dialog is None:
+            return
+        try:
+            dialog.canceled.disconnect(self._on_load_skipped)
+        except (RuntimeError, TypeError):
+            pass
+        dialog.close()
+        dialog.deleteLater()
+
+    def _retire_load_worker(self):
+        """Let the current load's worker wind down without it completing a load."""
+        worker, self._load_worker = self._load_worker, None
+        if worker is not None:
+            worker.requestInterruption()
+            self._retired_load_workers.append(worker)
+
+    def _abandon_load(self):
+        """Drop a load still downloading: a newer load or the viewer's close replaces it."""
+        self._load = None
+        self._close_load_progress()
+        self._retire_load_worker()
+
+    def _on_load_skipped(self):
+        """Skip: complete the load now, with the AGLs the cache can give."""
+        load, self._load = self._load, None
+        self._close_load_progress()
+        self._retire_load_worker()
+        if load is not None:
+            compute_agl(load.applied, logger=self.logger, offline_only=True)
+            self._finish_load(load)
+
+    def _on_load_terrain_fetched(self, worker=None):
+        if worker in self._retired_load_workers:
+            self._retired_load_workers.remove(worker)
+            worker.deleteLater()
+            return
+        if worker is not self._load_worker:
+            return
+        self._load_worker = None
+        worker.deleteLater()
+        load, self._load = self._load, None
+        self._close_load_progress()
+        if load is None:
+            return
+        compute_agl(load.applied, logger=self.logger, offline_only=True)
+        self._finish_load(load)
+
+    def is_loading(self) -> bool:
+        """Whether a CSV load is waiting for its elevation data."""
+        return self._load is not None
 
     def _ask_to_load(self, candidates: List[WingtraCsvCandidate]) -> Optional[WingtraCsvCandidate]:
         """Ask whether to load the geotags found; with several, which one.
@@ -505,17 +650,19 @@ class WingtraDataController(TranslationMixin):
         return self._agl_worker is not None
 
     def stop(self):
-        """Abandon a recompute and wait for its download to end.
+        """Abandon a recompute or a load, and wait for their downloads to end.
 
         For the viewer's close: Qt aborts the process if a running thread is
-        destroyed. The wait is cut short at the next frame.
+        destroyed. Each wait is cut short at the next frame.
         """
         self._agl_stopped = True
         self._agl_rerun = False
-        worker = self._agl_worker
-        if worker is not None and worker.isRunning():
-            worker.requestInterruption()
-            worker.wait()
+        self._abandon_load()
+        workers = [self._agl_worker] + list(self._retired_load_workers)
+        for worker in workers:
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                worker.wait()
 
     def _start_agl_worker(self):
         worker = _AglTerrainWorker(terrain_points(self.image_data), self.logger,
@@ -525,7 +672,7 @@ class WingtraDataController(TranslationMixin):
         self._agl_worker_data = self.image_data
         worker.start()
 
-    def _on_agl_terrain_fetched(self):
+    def _on_agl_terrain_fetched(self, _worker=None):
         worker, self._agl_worker = self._agl_worker, None
         data, self._agl_worker_data = self._agl_worker_data, None
         if worker is not None:

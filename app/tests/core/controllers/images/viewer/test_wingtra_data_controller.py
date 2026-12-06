@@ -56,6 +56,14 @@ def controller():
     return WingtraDataController(_viewer("IMG_0001.JPG", "IMG_0002.JPG"))
 
 
+@pytest.fixture(autouse=True)
+def no_terrain(monkeypatch):
+    """No elevation source unless a test sets one: a load then has nothing
+    to download and completes at once, and no test reaches the network."""
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: None)
+
+
 # ---------------------------------------------------------------------------
 # injection into the viewer's image dicts
 # ---------------------------------------------------------------------------
@@ -137,10 +145,14 @@ class _ElevationBySource:
 
 class _WorkerTerrain:
     """The worker's own TerrainService: records where it was asked, and on
-    which thread, and whether it was built with the geoid."""
+    which thread, and whether it was built with the geoid. What it is asked
+    online is "downloaded" into ``downloaded``, shared by every instance;
+    with ``remember``, cache-only reads answer from it."""
 
     built = []
     gate = None
+    downloaded = set()
+    remember = False
 
     def __init__(self, enable_geoid=True):
         self.enable_geoid = enable_geoid
@@ -154,8 +166,9 @@ class _WorkerTerrain:
         if gate is not None:
             gate.wait(5)
         self.points.append((lat, lon, offline_only))
-        if offline_only:
+        if offline_only and not (type(self).remember and (lat, lon) in type(self).downloaded):
             return SimpleNamespace(source='none', elevation_m=None)
+        type(self).downloaded.add((lat, lon))
         return SimpleNamespace(source='terrain', elevation_m=100.0)
 
     def close(self):
@@ -166,6 +179,8 @@ class _WorkerTerrain:
 def worker_terrain(monkeypatch):
     _WorkerTerrain.built = []
     _WorkerTerrain.gate = None
+    _WorkerTerrain.downloaded = set()
+    _WorkerTerrain.remember = False
     monkeypatch.setattr('core.services.terrain.TerrainService', _WorkerTerrain)
     return _WorkerTerrain
 
@@ -319,6 +334,179 @@ def test_stop_waits_for_the_download_and_applies_nothing(controller, monkeypatch
 def test_stop_with_nothing_running_is_safe(controller):
     controller.stop()
     assert not controller.is_recomputing()
+
+
+# ---------------------------------------------------------------------------
+# loading a CSV: its elevation data downloads off the UI thread
+# ---------------------------------------------------------------------------
+
+class _DiskCache:
+    """The UI thread's shared terrain service over the worker's downloads:
+    cache-only reads answer for what the worker fetched (or ``warm``)."""
+
+    enabled = True
+    offline_only = False
+
+    def __init__(self, warm=()):
+        self.warm = set(warm)
+        self.reads = []
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        self.reads.append(offline_only)
+        if (lat, lon) in self.warm or (lat, lon) in _WorkerTerrain.downloaded:
+            return SimpleNamespace(source='terrain', elevation_m=100.0, geoid_undulation_m=None)
+        return SimpleNamespace(source='flat', elevation_m=None, geoid_undulation_m=None)
+
+
+def _rows(*names_and_points):
+    return {name: WingtraImageData(
+        image_name=name, latitude=lat, longitude=lon, altitude_asl=350.0,
+        omega=0.5, phi=1.0, kappa=90.0, accuracy_h=0.0, accuracy_v=0.0)
+        for name, (lat, lon) in names_and_points}
+
+
+ROWS = (("IMG_0001.JPG", (30.0, -97.0)), ("IMG_0002.JPG", (30.001, -97.0)))
+
+
+@pytest.fixture
+def csv_load(controller, monkeypatch, worker_terrain):
+    """A CSV of two rows that match both results, read without a file."""
+    module = importlib.import_module(MODULE)
+    worker_terrain.remember = True
+    monkeypatch.setattr(module, 'parse_wingtra_csv', lambda path: (_rows(*ROWS), []))
+    monkeypatch.setattr(module, 'match_image_names',
+                        lambda parsed, names: ({n: parsed[n] for n in names if n in parsed}, [], []))
+    shared = _DiskCache()
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: shared)
+    return shared
+
+
+def _loaded_csv(qtbot, controller):
+    qtbot.waitUntil(lambda: not controller.is_loading() and not controller._retired_load_workers,
+                    timeout=5000)
+
+
+def test_a_load_from_a_warm_cache_completes_at_once(controller, csv_load, worker_terrain):
+    csv_load.warm = {point for _name, point in ROWS}
+
+    assert controller.load_csv('/x/flight.csv', confirm=False) is True
+
+    assert not controller.is_loading()
+    assert worker_terrain.built == []
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+    # The AGL arithmetic read the cache only.
+    assert csv_load.reads and all(csv_load.reads)
+
+
+def test_a_cold_cache_is_downloaded_on_a_worker_before_the_load_applies(
+        controller, csv_load, worker_terrain, qtbot):
+    worker_terrain.gate = gate = threading.Event()
+
+    assert controller.load_csv('/x/flight.csv', confirm=False) is True
+
+    # Waiting for its data: nothing is applied yet, and the UI is not held.
+    assert controller.is_loading()
+    assert controller.is_active is False
+    assert 'bearing' not in controller.parent.images[0]
+    assert controller._load_progress is not None
+
+    gate.set()
+    _loaded_csv(qtbot, controller)
+
+    (built,) = worker_terrain.built
+    assert built.thread != threading.get_ident()
+    assert built.enable_geoid is False
+    assert controller.is_active is True
+    assert controller._load_progress is None
+    for image in controller.parent.images:
+        assert image['bearing'] == pytest.approx(270.0)
+        assert image['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+    # Everything the UI thread read was cache-only.
+    assert all(csv_load.reads)
+
+
+def test_only_what_the_cache_lacks_is_downloaded(controller, csv_load, worker_terrain, qtbot):
+    csv_load.warm = {ROWS[0][1]}
+
+    controller.load_csv('/x/flight.csv', confirm=False)
+    _loaded_csv(qtbot, controller)
+
+    (built,) = worker_terrain.built
+    assert {(lat, lon) for lat, lon, _offline in built.points} == {ROWS[1][1]}
+
+
+def test_the_summary_is_offered_with_the_downloaded_agl(controller, csv_load, worker_terrain,
+                                                        qtbot, monkeypatch):
+    module = importlib.import_module(MODULE)
+    offered = []
+    monkeypatch.setattr(module, 'WingtraDataDialog', lambda *a, **k: (
+        offered.append(k['agl_computed_count']) or MagicMock(exec=lambda: 1)))
+    monkeypatch.setattr(module.QDialog, 'Accepted', 1, raising=False)
+
+    controller.load_csv('/x/flight.csv', confirm=True)
+    assert offered == []
+    _loaded_csv(qtbot, controller)
+
+    assert offered == [2]
+    assert controller.is_active is True
+
+
+def test_skip_completes_the_load_with_what_is_cached(controller, csv_load, worker_terrain, qtbot):
+    csv_load.warm = {ROWS[0][1]}
+    worker_terrain.gate = gate = threading.Event()
+    controller.load_csv('/x/flight.csv', confirm=False)
+
+    from PySide6.QtWidgets import QPushButton
+    skip = controller._load_progress.findChild(QPushButton)
+    assert skip.text() == "Skip"
+    skip.click()
+
+    # At once, not when the download ends.
+    assert not controller.is_loading()
+    assert controller.is_active is True
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+    assert 'wingtra_agl_ft' not in controller.parent.images[1]
+
+    gate.set()
+    _loaded_csv(qtbot, controller)
+    # The skipped download's end applies nothing a second time.
+    assert 'wingtra_agl_ft' not in controller.parent.images[1]
+
+
+def test_a_newer_load_replaces_one_still_downloading(controller, csv_load, worker_terrain, qtbot):
+    worker_terrain.gate = gate = threading.Event()
+    controller.load_csv('/x/first.csv', confirm=False)
+    controller.load_csv('/x/second.csv', confirm=False)
+    gate.set()
+    _loaded_csv(qtbot, controller)
+
+    assert controller.csv_path == '/x/second.csv'
+    assert controller._load_progress is None
+
+
+def test_offline_the_load_completes_at_once_without_a_download(controller, csv_load, worker_terrain):
+    csv_load.offline_only = True
+
+    controller.load_csv('/x/flight.csv', confirm=False)
+
+    assert worker_terrain.built == []
+    assert controller.is_active is True
+    assert all('wingtra_agl_ft' not in image for image in controller.parent.images)
+
+
+def test_stop_abandons_a_load_and_waits_for_its_download(controller, csv_load, worker_terrain, qtbot):
+    worker_terrain.gate = gate = threading.Event()
+    controller.load_csv('/x/flight.csv', confirm=False)
+    worker = controller._load_worker
+    threading.Timer(0.2, gate.set).start()
+
+    controller.stop()
+
+    assert not worker.isRunning()
+    assert controller._load_progress is None
+    _loaded_csv(qtbot, controller)
+    assert controller.is_active is False
 
 
 # ---------------------------------------------------------------------------
