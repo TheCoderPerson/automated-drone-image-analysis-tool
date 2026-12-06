@@ -1001,7 +1001,7 @@ Selects that AOI and scrolls it into view in the gallery or single-image list.</
               <item>
                <widget class="QToolButton" name="filterButton">
                 <property name="toolTip">
-                 <string>Filter AOIs by color and pixel area</string>
+                 <string>Filter AOIs by flag, comment, color, pixel area, temperature, density or mask</string>
                 </property>
                 <property name="styleSheet">
                  <string notr="true">QToolButton {

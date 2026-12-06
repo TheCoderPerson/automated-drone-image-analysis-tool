@@ -23,7 +23,11 @@ from PySide6.QtGui import QCursor, QColor
 
 from core.services import AOIDuplicateService
 from core.services.AOIInteractionLogService import REASON_DESELECT
+from core.services.HeatmapService import HeatmapService
 from core.services.LoggerService import LoggerService
+from core.services.XmlService import XmlService
+from core.services.image import AOIMeasurementService
+from core.services.image.AOIFilterService import AOIFilterCriteria, AOIFilterService, color_hue, hue_distance
 from core.services.image.MaskFilterService import MaskFilterService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOISimilarityGroupingService import aoi_sort_key
@@ -56,6 +60,9 @@ class AOIController(TranslationMixin):
 
         # AOI state
         self.selected_aoi_index = -1
+        # Image the selection belongs to. An AOI index means nothing on
+        # another image, so the selection is dropped when the image changes.
+        self._selection_image_index = None
         self.flagged_aois = {}
         self.filter_flagged_only = False
         self.filter_hide_duplicates = False  # Hide AOIs marked as a duplicate of another AOI
@@ -81,6 +88,11 @@ class AOIController(TranslationMixin):
         # image work, not UI orchestration; the controller keeps only the
         # filter's view state (path and mode) above.
         self._mask_service = MaskFilterService(self.logger)
+
+        # The filter decision itself, shared with the gallery (which adopts
+        # this instance) so both views use one mask, one density grid and
+        # one set of rules.
+        self.filter_service = AOIFilterService(self._mask_service, HeatmapService(), self.logger)
 
         # Index mapping from original AOI index to visible container index
         # This is rebuilt when thumbnails are loaded (after sorting and filtering)
@@ -192,13 +204,13 @@ class AOIController(TranslationMixin):
                     # Convert to user's preferred unit
                     if temperature_unit == 'F':
                         temp_display = (temp_c * 1.8) + 32.0
-                        return f"Temp: {temp_display:.1f}°F", None
+                        return self.tr("Temp: {value}°F").format(value=f"{temp_display:.1f}"), None
                     else:
-                        return f"Temp: {temp_c:.1f}°C", None
+                        return self.tr("Temp: {value}°C").format(value=f"{temp_c:.1f}"), None
 
                 # Fall back to calculating from temperature_data array if available
                 if temperature_data is None:
-                    return "Temp: N/A", None
+                    return self.tr("Temp: N/A"), None
 
                 center = area_of_interest['center']
                 radius = area_of_interest.get('radius', 0)
@@ -225,7 +237,8 @@ class AOIController(TranslationMixin):
 
                 if temps:
                     avg_temp = sum(temps) / len(temps)
-                    return f"Avg Temp: {avg_temp:.1f}° {temperature_unit}", None
+                    return self.tr("Avg Temp: {value}° {unit}").format(
+                        value=f"{avg_temp:.1f}", unit=temperature_unit), None
                 else:
                     return None, None
 
@@ -243,7 +256,7 @@ class AOIController(TranslationMixin):
                     hex_color = color_info.get('hex', '')
                     hue_degrees = int(round(float(color_info.get('hue_degrees', 0))))
                     full_sat_rgb = tuple(color_info['rgb'])
-                    return f"Hue: {hue_degrees}° {hex_color}", full_sat_rgb
+                    return self.tr("Hue: {hue}° {hex}").format(hue=hue_degrees, hex=hex_color), full_sat_rgb
 
                 # Fall back to a live calculation when no cached color is available
                 # (e.g. user-created AOIs or legacy result files without color_info).
@@ -257,7 +270,7 @@ class AOIController(TranslationMixin):
                     hex_color = color_result['hex']
                     hue_degrees = color_result['hue_degrees']
                     full_sat_rgb = color_result['rgb']
-                    return f"Hue: {hue_degrees}° {hex_color}", full_sat_rgb
+                    return self.tr("Hue: {hue}° {hex}").format(hue=hue_degrees, hex=hex_color), full_sat_rgb
 
         except Exception as e:
             self.logger.error(f"Error calculating AOI average info: {e}")
@@ -272,6 +285,12 @@ class AOIController(TranslationMixin):
             augmented_image: The image array to create thumbnails from
             areas_of_interest: List of AOI dictionaries
         """
+        current_image = getattr(self.parent, 'current_image', None)
+        if current_image != self._selection_image_index:
+            # The previous image's selection index would name a different
+            # AOI here; F would have flagged it.
+            self.selected_aoi_index = -1
+            self._selection_image_index = None
         if self.ui_component:
             self.ui_component.load_areas_of_interest(augmented_image, areas_of_interest)
 
@@ -335,6 +354,7 @@ class AOIController(TranslationMixin):
         """
         # Set new selection (business logic)
         self.selected_aoi_index = aoi_index
+        self._selection_image_index = getattr(self.parent, 'current_image', None) if aoi_index >= 0 else None
 
         # Review-activity log: every selection path (sidebar click, gallery
         # click, Shift+F, jump-to-number, arrow keys) converges on this
@@ -857,10 +877,23 @@ class AOIController(TranslationMixin):
 
     def toggle_aoi_flag(self):
         """Toggle the flag status of the currently selected AOI."""
-        if self.selected_aoi_index < 0:
+        if not self.has_actionable_selection():
             return
         # Delegate to index-based toggle (suppresses comment dialog)
         self.toggle_aoi_flag_by_index(self.selected_aoi_index)
+
+    def has_actionable_selection(self):
+        """True when the selected AOI is on this image and shown in the list.
+
+        A keyboard action must never reach an AOI the operator cannot see:
+        one hidden by a filter applied after it was selected, or one on an
+        image the selection was not made on.
+        """
+        if self.selected_aoi_index < 0:
+            return False
+        if self._selection_image_index != getattr(self.parent, 'current_image', None):
+            return False
+        return self.selected_aoi_index in self.aoi_index_to_visible_index
 
     def toggle_aoi_flag_by_index(self, aoi_index):
         """Toggle the flag status of the specified AOI without launching dialogs.
@@ -894,6 +927,9 @@ class AOIController(TranslationMixin):
         # Refresh the AOI display to show/hide flag icon (UI component handles this)
         if self.ui_component:
             self.ui_component.refresh_aoi_display()
+
+        # A flagged-only gallery gains or loses this tile
+        self._notify_gallery_aois_changed(self.parent.current_image)
 
         # Update GPS map if it's open to reflect flagged status change
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller.map_dialog:
@@ -1315,25 +1351,20 @@ class AOIController(TranslationMixin):
         Returns:
             float: Shortest distance between hues (0-180)
         """
-        # Calculate both directions around the color wheel
-        direct = abs(hue1 - hue2)
-        around = 360 - direct
-        # Return the shorter distance
-        return min(direct, around)
+        return hue_distance(hue1, hue2)
 
-    def get_aoi_hue(self, aoi):
-        """Get the hue value for an AOI.
+    def get_aoi_color_info(self, aoi):
+        """Representative colour of an AOI on the current image, or None.
 
-        Args:
-            aoi: AOI dictionary
-
-        Returns:
-            int: Hue value (0-360) or None if cannot be calculated
+        None on thermal imagery: its "colour" is a palette entry, not
+        something a hue filter or sort can mean.
         """
         try:
-            # Only works for non-thermal images
-            if self.parent.is_thermal:
+            if self._is_thermal():
                 return None
+            if aoi.get('color_info'):
+                # Analysis-time colour: no image decode needed.
+                return aoi['color_info']
 
             # Use cached AOIService for current image
             aoi_service = self._get_aoi_service()
@@ -1342,15 +1373,77 @@ class AOIController(TranslationMixin):
 
             # Prefer the analysis-time color so color sort/filter matches the hue
             # shown on the AOI swatch (see get_cached_or_representative_color).
-            color_result = aoi_service.get_cached_or_representative_color(aoi)
-
-            if color_result:
-                return color_result['hue_degrees']
-
-            return None
+            return aoi_service.get_cached_or_representative_color(aoi)
         except Exception as e:
-            self.logger.error(f"Error getting AOI hue: {e}")
+            self.logger.error(f"Error getting AOI colour: {e}")
             return None
+
+    def current_temperature_data(self):
+        """Temperature array of the image on screen, or None if it is not loaded yet."""
+        thermal = getattr(self.parent, 'thermal_controller', None)
+        if thermal is None or not hasattr(thermal, 'temperature_data_for'):
+            return None
+        images = getattr(self.parent, 'images', None) or []
+        current = getattr(self.parent, 'current_image', None)
+        if not isinstance(current, int) or not (0 <= current < len(images)):
+            return None
+        return thermal.temperature_data_for(images[current].get('path'))
+
+    def on_thermal_data_loaded(self, image_index, temperature_data, temperature_unit):
+        """Measure the temperature of this image's AOIs that have none stored.
+
+        Kept in memory (Celsius, like analysis): the list then shows, and the
+        temperature filter and sort then use, one value per AOI.
+        """
+        images = getattr(self.parent, 'images', None) or []
+        if temperature_data is None or not (0 <= image_index < len(images)):
+            return
+        filled = AOIMeasurementService.backfill_temperatures(
+            images[image_index].get('areas_of_interest', []), temperature_data, temperature_unit)
+        if not filled:
+            return
+        if image_index == getattr(self.parent, 'current_image', None) and self.ui_component:
+            self.ui_component.refresh_aoi_display()
+        self._notify_gallery_aois_changed(image_index)
+
+    def _measure_new_aoi(self, aoi):
+        """Give an operator-drawn AOI the colour or temperature analysis would have."""
+        try:
+            if self._is_thermal():
+                value = AOIMeasurementService.average_temperature(self.current_temperature_data(), aoi)
+                if value is not None:
+                    aoi['temperature'] = AOIMeasurementService.to_celsius(value, self._temperature_unit())
+                return
+            aoi_service = self._get_aoi_service()
+            if aoi_service is not None:
+                color_info = AOIMeasurementService.color_info_from_result(
+                    aoi_service.get_aoi_representative_color(aoi))
+                if color_info:
+                    aoi['color_info'] = color_info
+        except Exception as e:
+            self.logger.error(f"Could not measure the new AOI at {aoi.get('center')}: {e}")
+
+    def _notify_gallery_aois_changed(self, image_index=None, structural=False):
+        """Tell the gallery an edit here changed AOIs it may be showing."""
+        gallery = getattr(self.parent, 'gallery_controller', None)
+        if gallery is None or not hasattr(gallery, 'notify_aois_changed'):
+            return
+        try:
+            gallery.notify_aois_changed(image_index, structural=structural)
+        except Exception as e:
+            self.logger.error(f"Error refreshing the gallery after an AOI change on image {image_index}: {e}")
+
+    def get_aoi_hue(self, aoi):
+        """Get the hue value for an AOI.
+
+        Args:
+            aoi: AOI dictionary
+
+        Returns:
+            float: Hue value (0-360), or None when it cannot be calculated or
+            the AOI is grey/white/black (see AOIFilterService.color_hue)
+        """
+        return color_hue(self.get_aoi_color_info(aoi))
 
     def sort_aois_with_indices(self, areas_of_interest):
         """Sort AOIs based on current sort method, preserving original indices.
@@ -1440,122 +1533,45 @@ class AOIController(TranslationMixin):
     def filter_aois_with_indices(self, aois_with_indices, img_idx):
         """Filter AOIs based on current filter settings.
 
+        The decision is AOIFilterService's, shared with the gallery so the two
+        views cannot disagree about the same AOI; this controller supplies the
+        facts it holds (flag state, colour, temperature).
+
         Args:
             aois_with_indices: List of tuples (original_index, aoi)
-            img_idx: Current image index for flag filtering
+            img_idx: Image index the AOIs belong to
 
         Returns:
             list: Filtered list of tuples (original_index, aoi)
         """
-        filtered = []
-        flagged_set = self.flagged_aois.get(img_idx, set())
-        images = getattr(self.parent, 'images', None) or []
-        uses_duplicates = self.filter_flagged_only or self.filter_hide_duplicates
-        numbers = AOIDuplicateService.index_by_number(images) if uses_duplicates else {}
+        criteria = self.get_filter_criteria()
+        if not criteria.is_active(self._is_thermal()):
+            return list(aois_with_indices)
+        items = [(img_idx, original_idx, aoi) for original_idx, aoi in aois_with_indices]
+        kept = self.filter_service.filter_items(
+            items, getattr(self.parent, 'images', None) or [], criteria,
+            is_flagged=lambda i, a, _aoi: a in self.flagged_aois.get(i, set()),
+            color_of=lambda _i, _a, aoi: self.get_aoi_color_info(aoi),
+            temperature_of=lambda _i, _a, aoi: aoi.get('temperature'),
+            is_thermal=self._is_thermal(),
+            temperature_unit=self._temperature_unit())
+        return [(original_idx, aoi) for _, original_idx, aoi in kept]
 
-        for original_idx, aoi in aois_with_indices:
-            is_duplicate = uses_duplicates and AOIDuplicateService.is_duplicate(images, aoi, numbers)
+    def get_filter_criteria(self):
+        """The current filter settings as an AOIFilterCriteria."""
+        return AOIFilterCriteria.from_controller(self)
 
-            # Apply flag filter (a duplicate shows its flag in the duplicate colour)
-            if self.filter_flagged_only and original_idx not in flagged_set and not is_duplicate:
-                continue
+    def _is_thermal(self):
+        return getattr(self.parent, 'is_thermal', False) is True
 
-            # Apply duplicate filter: the primary represents the object, so its repeats go
-            if self.filter_hide_duplicates and is_duplicate:
-                continue
-
-            # Apply color filter
-            if self.filter_color_hue is not None and self.filter_color_range is not None:
-                hue = self.get_aoi_hue(aoi)
-                if self.filter_color_mode == 'exclude':
-                    # Exclude mode: remove AOIs that match the color, keep the rest
-                    if hue is not None:
-                        distance = self.calculate_hue_distance(hue, self.filter_color_hue)
-                        if distance <= self.filter_color_range:
-                            continue
-                    # AOIs without hue data are kept in exclude mode
-                else:
-                    # Include mode: keep only AOIs that match the color
-                    if hue is not None:
-                        distance = self.calculate_hue_distance(hue, self.filter_color_hue)
-                        if distance > self.filter_color_range:
-                            continue
-                    else:
-                        continue
-
-            # Apply pixel area filter
-            area = aoi.get('area', 0)
-            if self.filter_area_min is not None and area < self.filter_area_min:
-                continue
-            if self.filter_area_max is not None and area > self.filter_area_max:
-                continue
-
-            # Apply comment filter — case-insensitive substring match.
-            # Any '*' characters are stripped so saved wildcard patterns from
-            # earlier versions (e.g. "*blue*", "crack*") keep working.
-            if self.filter_comment_pattern is not None:
-                comment = aoi.get('user_comment', '').strip()
-                if not comment:
-                    continue
-                needle = self.filter_comment_pattern.replace('*', '').lower()
-                if needle and needle not in comment.lower():
-                    continue
-
-            # Apply temperature filter (in Celsius)
-            if self.filter_temperature_min is not None or self.filter_temperature_max is not None:
-                temp = aoi.get('temperature')
-                if temp is None:
-                    continue
-                if self.filter_temperature_min is not None and temp < self.filter_temperature_min:
-                    continue
-                if self.filter_temperature_max is not None and temp > self.filter_temperature_max:
-                    continue
-
-            # Apply heatmap density filter
-            if self.filter_heatmap_mode != 'off' and hasattr(self.parent, 'gallery_controller'):
-                hs = self.parent.gallery_controller.heatmap_service
-                if hs.is_valid():
-                    image = self.parent.images[img_idx] if hasattr(self.parent, 'images') else None
-                    if image:
-                        imgWidth = image.get('width')
-                        imgHeight = image.get('height')
-                        if imgWidth and imgHeight:
-                            inHotZone = hs.is_in_hot_zone(
-                                aoi.get('center', (0, 0)), imgWidth, imgHeight,
-                                self.filter_heatmap_threshold
-                            )
-                            if self.filter_heatmap_mode == 'filter' and inHotZone:
-                                continue
-                            if self.filter_heatmap_mode == 'display' and not inHotZone:
-                                continue
-
-            # Apply image mask filter
-            if self.filter_mask_path is not None:
-                image = self.parent.images[img_idx] if hasattr(self.parent, 'images') else None
-                if image:
-                    imgWidth = image.get('width')
-                    imgHeight = image.get('height')
-                    if imgWidth and imgHeight:
-                        # None means the mask is unusable - do not filter,
-                        # rather than hide every AOI.
-                        in_mask = self._mask_service.contains(
-                            aoi.get('center', (0, 0)), imgWidth, imgHeight)
-                        if in_mask is not None:
-                            if self.filter_mask_mode == 'include' and not in_mask:
-                                continue
-                            if self.filter_mask_mode == 'exclude' and in_mask:
-                                continue
-
-            # AOI passed all filters
-            filtered.append((original_idx, aoi))
-
-        return filtered
+    def _temperature_unit(self):
+        unit = getattr(self.parent, 'temperature_unit', 'C')
+        return unit if unit in ('C', 'F') else 'C'
 
     def _get_scaled_mask(self, width, height):
         """Binary mask at these dimensions, or None.
 
-        Delegates to :class:`~core.services.image.MaskFilterService.MaskFilterService`. Kept as a method because the gallery's own filter loop
-        samples the same mask through this controller.
+        Delegates to :class:`~core.services.image.MaskFilterService.MaskFilterService`.
         """
         return self._mask_service.get_scaled_mask(width, height)
 
@@ -1599,24 +1615,11 @@ class AOIController(TranslationMixin):
                 'temperature_max': float or None
             }
         """
-        self.filter_flagged_only = filters.get('flagged_only', False)
-        self.filter_hide_duplicates = filters.get('hide_duplicates', False)
-        self.filter_color_hue = filters.get('color_hue')
-        self.filter_color_range = filters.get('color_range')
-        self.filter_color_mode = filters.get('color_filter_mode', 'include')
-        self.filter_area_min = filters.get('area_min')
-        self.filter_area_max = filters.get('area_max')
-        self.filter_comment_pattern = filters.get('comment_filter')
-        self.filter_temperature_min = filters.get('temperature_min')
-        self.filter_temperature_max = filters.get('temperature_max')
-        self.filter_heatmap_mode = filters.get('heatmap_mode', 'off')
-        self.filter_heatmap_threshold = filters.get('heatmap_threshold', 75)
-        new_mask_path = filters.get('mask_filter_path')
+        criteria = AOIFilterCriteria.from_filters(filters)
+        criteria.apply_to(self)
         # set_mask_path is a no-op when unchanged, so the scaling cache
         # survives a filter pass that did not touch the mask.
-        self._mask_service.set_mask_path(new_mask_path)
-        self.filter_mask_path = new_mask_path
-        self.filter_mask_mode = filters.get('mask_filter_mode', 'include')
+        self._mask_service.set_mask_path(criteria.mask_path)
 
         # Refresh AOI display
         self.refresh_aoi_display()
@@ -1624,6 +1627,65 @@ class AOIController(TranslationMixin):
         # Always sync to gallery (it's kept alive)
         if hasattr(self.parent, 'gallery_controller'):
             self.parent.gallery_controller.set_filters(filters)
+
+        self._report_filter_problems()
+        self.update_filter_indicator()
+
+    def _report_filter_problems(self):
+        """Tell the operator when a filter they turned on cannot be applied.
+
+        An unreadable mask is not applied (hiding every AOI would be worse),
+        which used to happen silently: the filter looked on and did nothing.
+        """
+        problem = self.filter_service.mask_problem()
+        if problem is None:
+            return
+        status = getattr(self.parent, 'status_controller', None)
+        if status is not None:
+            status.show_toast(
+                self.tr("Mask filter not applied: the mask image could not be read"), 5000, color="#F44336")
+
+    def filter_status_text(self):
+        """One-line description of the active filters for tooltips, or ''."""
+        criteria = self.get_filter_criteria()
+        names = {
+            'flagged': self.tr("flagged only"),
+            'duplicates': self.tr("duplicates hidden"),
+            'comment': self.tr("comment"),
+            'color': self.tr("color"),
+            'area': self.tr("pixel area"),
+            'temperature': self.tr("temperature"),
+            'heatmap': self.tr("detection density"),
+            'mask': self.tr("image mask"),
+        }
+        active = [names[key] for key in criteria.active_filters(self._is_thermal())]
+        if not active:
+            return ''
+        text = self.tr("Active filters: {filters}").format(filters=", ".join(active))
+        if self.filter_service.mask_problem() is not None:
+            text += "\n" + self.tr("The mask image could not be read, so the mask filter is not applied.")
+        return text
+
+    def update_filter_indicator(self):
+        """Show on the Filter button whether any filter is narrowing the AOIs.
+
+        Both the AOI list and the gallery are filtered by the same settings,
+        but only the list's header said so ("N of M"); in gallery mode an
+        active filter left no trace.
+        """
+        button = getattr(self.parent, 'filterButton', None)
+        style = getattr(self.parent, 'ui_style_controller', None)
+        if button is None:
+            return
+        status = self.filter_status_text()
+        try:
+            if style is not None:
+                style.update_toolbutton_style(button, bool(status), 'filter_active')
+            base = self.tr("Filter AOIs by flag, comment, color, pixel area, temperature, density or mask")
+            button.setToolTip(base + ("\n" + status if status else ''))
+        except RuntimeError:
+            # The button was destroyed with the viewer window.
+            pass
 
     def refresh_aoi_display(self):
         """Refresh the AOI display with current sort/filter settings (delegated to UI component)."""
@@ -1642,16 +1704,16 @@ class AOIController(TranslationMixin):
 
         # Define sort options with their display text, data, and icons
         sort_options = [
-            ("Default", None, qta.icon('fa6s.sort', color='#888888')),
-            ("Pixel Area (Smallest First)", 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
-            ("Pixel Area (Largest First)", 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
-            ("Confidence (Highest First)", 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
-            ("Confidence (Lowest First)", 'confidence_asc', qta.icon('fa6s.star-half-stroke', color='#FFD700')),
-            ("Temperature (Lowest First)", 'temperature_asc', qta.icon('fa6s.temperature-low', color='#2196F3')),
-            ("Temperature (Highest First)", 'temperature_desc', qta.icon('fa6s.temperature-high', color='#F44336')),
-            ("Color (Closest to Target)", 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
-            ("Left to Right", 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
-            ("Top to Bottom", 'y', qta.icon('fa6s.arrow-down', color='#2196F3')),
+            (self.tr("Default"), None, qta.icon('fa6s.sort', color='#888888')),
+            (self.tr("Pixel Area (Smallest First)"), 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
+            (self.tr("Pixel Area (Largest First)"), 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
+            (self.tr("Confidence (Highest First)"), 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
+            (self.tr("Confidence (Lowest First)"), 'confidence_asc', qta.icon('fa6s.star-half-stroke', color='#FFD700')),
+            (self.tr("Temperature (Lowest First)"), 'temperature_asc', qta.icon('fa6s.temperature-low', color='#2196F3')),
+            (self.tr("Temperature (Highest First)"), 'temperature_desc', qta.icon('fa6s.temperature-high', color='#F44336')),
+            (self.tr("Color (Closest to Target)"), 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
+            (self.tr("Left to Right"), 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
+            (self.tr("Top to Bottom"), 'y', qta.icon('fa6s.arrow-down', color='#2196F3')),
             (self.tr("Similar & Nearby (Groups)"), 'similarity_groups',
              qta.icon('fa6s.object-group', color='#9C27B0'))
         ]
@@ -1703,6 +1765,14 @@ class AOIController(TranslationMixin):
                 item.setToolTip(
                     self.tr("Temperature sorting unavailable (no thermal data)")
                 )
+
+            # Thermal AOIs have no detection colour (only a palette entry), so
+            # a colour sort would order them by the palette - and the AOI list
+            # and gallery disagreed about it.
+            if data == 'color' and is_thermal:
+                item = combo.model().item(idx)
+                item.setEnabled(False)
+                item.setToolTip(self.tr("Color sorting unavailable for thermal imagery"))
 
         # Set current selection based on current sort method
         if self.sort_method is None:
@@ -1881,7 +1951,7 @@ class AOIController(TranslationMixin):
             color = QColorDialog.getColor(
                 initial_color,
                 self.parent,
-                "Select Target Color for Sorting",
+                self.tr("Select Target Color for Sorting"),
                 QColorDialog.DontUseNativeDialog  # Use Qt dialog for consistency
             )
 
@@ -1906,40 +1976,22 @@ class AOIController(TranslationMixin):
     def open_filter_dialog(self):
         """Open the filter dialog."""
         # Get current filter settings
-        current_filters = {
-            'flagged_only': self.filter_flagged_only,
-            'hide_duplicates': self.filter_hide_duplicates,
-            'color_hue': self.filter_color_hue,
-            'color_range': self.filter_color_range if self.filter_color_range is not None else 30,
-            'color_filter_mode': self.filter_color_mode,
-            'area_min': self.filter_area_min,
-            'area_max': self.filter_area_max,
-            'comment_filter': self.filter_comment_pattern,
-            'temperature_min': self.filter_temperature_min,
-            'temperature_max': self.filter_temperature_max,
-            'heatmap_mode': self.filter_heatmap_mode,
-            'heatmap_threshold': self.filter_heatmap_threshold,
-            'mask_filter_path': self.filter_mask_path,
-            'mask_filter_mode': self.filter_mask_mode
-        }
+        current_filters = self.get_filter_criteria().to_filters()
+        if current_filters['color_range'] is None:
+            current_filters['color_range'] = 30
 
-        # Get temperature unit and thermal flag from parent viewer
-        temperature_unit = getattr(self.parent, 'temperature_unit', 'C')
-        is_thermal = getattr(self.parent, 'is_thermal', False)
+        images = getattr(self.parent, 'images', None) or []
+        # Computed here even if gallery mode hasn't been entered yet; image
+        # dimensions the results file lacks are read from the files once.
+        heatmap_available = self.filter_service.ensure_heatmap(images)
+        missing_dimensions = sum(
+            1 for image in images
+            if image.get('areas_of_interest') and self.filter_service.image_dimensions(image) is None)
 
-        # Get heatmap service and availability from gallery controller
-        heatmap_service = None
-        heatmap_available = False
-        if hasattr(self.parent, 'gallery_controller'):
-            gc = self.parent.gallery_controller
-            heatmap_service = gc.heatmap_service
-            # Ensure heatmap is computed even if gallery mode hasn't been entered yet
-            if not heatmap_service.is_valid() and self.parent.images:
-                heatmap_service.compute_heatmap(self.parent.images)
-            heatmap_available = heatmap_service.has_data()
-
-        dialog = AOIFilterDialog(self.parent, current_filters, temperature_unit, is_thermal,
-                                 heatmap_available=heatmap_available, heatmap_service=heatmap_service)
+        dialog = AOIFilterDialog(self.parent, current_filters, self._temperature_unit(), self._is_thermal(),
+                                 heatmap_available=heatmap_available,
+                                 heatmap_service=self.filter_service.heatmap_service,
+                                 missing_dimensions=missing_dimensions)
         if dialog.exec():
             # User clicked Apply
             filters = dialog.get_filters()
@@ -2012,6 +2064,10 @@ class AOIController(TranslationMixin):
                 'user_created': True  # Mark as manually created
             }
 
+            # Measure it the way analysis measures detections, so the colour
+            # and temperature filters see a drawn AOI as the list shows it.
+            self._measure_new_aoi(new_aoi)
+
             # Add to current image's areas of interest
             if 'areas_of_interest' not in image:
                 image['areas_of_interest'] = []
@@ -2030,6 +2086,9 @@ class AOIController(TranslationMixin):
                 aoi_xml.set('number', str(new_aoi['number']))
                 aoi_xml.set('flagged', 'False')
                 aoi_xml.set('user_created', 'True')
+                if new_aoi.get('temperature') is not None:
+                    aoi_xml.set('temperature', str(new_aoi['temperature']))
+                XmlService.write_color_info(aoi_xml, new_aoi.get('color_info'))
 
                 # Store reference to XML element
                 new_aoi['xml'] = aoi_xml
@@ -2044,11 +2103,14 @@ class AOIController(TranslationMixin):
             # Show success message with hue information
             hue_degrees = int(h * 360)
             if hasattr(self.parent, 'status_controller'):
-                self.parent.status_controller.show_toast(
-                    f"AOI created: Hue {hue_degrees}°, Area {aoi_area:.0f} px",
-                    3000,
-                    color="#00C853"
-                )
+                if self._is_thermal():
+                    message = self.tr("AOI created: Area {area} px").format(area=f"{aoi_area:.0f}")
+                else:
+                    message = self.tr("AOI created: Hue {hue}°, Area {area} px").format(
+                        hue=hue_degrees, area=f"{aoi_area:.0f}")
+                self.parent.status_controller.show_toast(message, 3000, color="#00C853")
+
+            self._notify_gallery_aois_changed(self.parent.current_image, structural=True)
 
             # Reload the image to display the new AOI
             self.parent._load_image()
@@ -2190,10 +2252,14 @@ class AOIController(TranslationMixin):
             # Show success message
             if hasattr(self.parent, 'status_controller'):
                 self.parent.status_controller.show_toast(
-                    "AOI deleted",
+                    self.tr("AOI deleted"),
                     2000,
                     color="#FFA726"
                 )
+
+            # Every later AOI on this image moved down one index; the
+            # gallery's tiles for it now name the wrong AOIs.
+            self._notify_gallery_aois_changed(img_idx, structural=True)
 
             # Reload the image to update the display
             self.parent._load_image()

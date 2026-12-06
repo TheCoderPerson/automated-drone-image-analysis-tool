@@ -271,10 +271,12 @@ def test_gallery_column_width_constants(controller):
 # clear_gallery / clear_cache
 # ---------------------------------------------------------------------------
 
-def test_clear_cache_clears_aoi_cache(controller):
-    controller._aoi_service_cache = {0: MagicMock(), 1: MagicMock()}
+def test_clear_cache_clears_model_caches(controller):
+    # The controller's own per-image AOIService cache was never read and
+    # pinned decoded images; the model's caches are the ones that matter.
     controller.clear_cache()
-    assert controller._aoi_service_cache == {}
+    controller.model.clear_cache.assert_called_once()
+    assert not hasattr(controller, '_aoi_service_cache')
 
 
 # ---------------------------------------------------------------------------
@@ -680,3 +682,187 @@ def test_flag_toggle_on_plain_aoi_still_flags(controller):
 
     aoi_controller.save_flagged_aoi_to_xml.assert_called_once_with(1, 0, True)
     assert aoi_controller.flagged_aois == {1: {0}}
+
+
+# ---------------------------------------------------------------------------
+# Freshness: the gallery follows edits made in single-image mode
+# ---------------------------------------------------------------------------
+
+def test_filter_change_while_hidden_defers_the_reload(controller):
+    controller.load_all_aois = MagicMock()
+    controller.parent.gallery_mode = False
+
+    controller.set_filters({"area_min": 5})
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._needs_reload is True
+
+
+def test_filter_change_while_shown_reloads(controller):
+    controller.load_all_aois = MagicMock()
+    controller.parent.gallery_mode = True
+
+    controller.set_sort_method('area_asc')
+
+    controller.load_all_aois.assert_called_once()
+
+
+def test_structural_edit_drops_that_images_caches_and_the_density_grid(controller):
+    controller.filter_service.invalidate_heatmap = MagicMock()
+    controller.load_all_aois = MagicMock()
+    controller.parent.gallery_mode = False
+
+    controller.notify_aois_changed(2, structural=True)
+
+    controller.model.invalidate_image.assert_called_once_with(2)
+    controller.filter_service.invalidate_heatmap.assert_called_once()
+    assert controller._needs_reload is True
+    controller.load_all_aois.assert_not_called()
+
+
+def test_flag_edit_keeps_caches_and_reloads_when_shown(controller):
+    controller._reload_keeping_selection = MagicMock()
+    controller.parent.gallery_mode = True
+
+    controller.notify_aois_changed(0)
+
+    controller.model.invalidate_image.assert_not_called()
+    controller.model.clear_cache.assert_not_called()
+    controller._reload_keeping_selection.assert_called_once()
+
+
+def test_entering_the_gallery_reloads_only_when_something_changed(controller):
+    controller.parent.aoi_controller = MagicMock()
+    from core.services.image.AOIFilterService import AOIFilterCriteria
+    AOIFilterCriteria().apply_to(controller.parent.aoi_controller)
+    controller.parent.aoi_controller.sort_method = None
+    controller.parent.aoi_controller.sort_color_hue = None
+    controller._needs_reload = False
+
+    controller.sync_filters_from_aoi_controller()
+    assert controller._needs_reload is False
+
+    controller.parent.aoi_controller.filter_area_min = 10
+    controller.sync_filters_from_aoi_controller()
+    assert controller._needs_reload is True
+    assert controller.filter_area_min == 10
+
+
+def test_reload_keeps_cached_thumbnails_unless_asked(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+    controller._start_color_calculation_with_progress = MagicMock()
+
+    controller.load_all_aois()
+    controller.model.clear_cache.assert_not_called()
+
+    controller.load_all_aois(reset_caches=True)
+    controller.model.clear_cache.assert_called_once()
+    assert controller.total_aoi_count == 1
+
+
+def test_flag_on_a_stale_tile_reloads_instead_of_flagging(controller):
+    aoi = _aoi()
+    controller.parent.images = [{"areas_of_interest": [_aoi(), aoi]}]
+    view = controller.ui_component.gallery_view
+    view.currentIndex.return_value.isValid.return_value = True
+    # The tile still names AOI 0, but AOI 0 is now a different dict (deleted/re-added).
+    controller.model.get_aoi_info.return_value = (0, 0, aoi)
+    controller.toggle_aoi_flag_by_index = MagicMock()
+    controller._reload_keeping_selection = MagicMock()
+
+    controller.toggle_aoi_flag()
+
+    controller.toggle_aoi_flag_by_index.assert_not_called()
+    controller._reload_keeping_selection.assert_called_once()
+
+
+def test_flag_on_a_current_tile_flags(controller):
+    aoi = _aoi()
+    controller.parent.images = [{"areas_of_interest": [aoi]}]
+    view = controller.ui_component.gallery_view
+    view.currentIndex.return_value.isValid.return_value = True
+    controller.model.get_aoi_info.return_value = (0, 0, aoi)
+    controller.toggle_aoi_flag_by_index = MagicMock()
+
+    controller.toggle_aoi_flag()
+
+    controller.toggle_aoi_flag_by_index.assert_called_once_with(0, 0)
+
+
+def test_count_label_shows_filtered_of_total(controller):
+    items = [(0, 0, _aoi(area=5)), (0, 1, _aoi(area=50))]
+    controller.parent.images = [{"areas_of_interest": [a for _, _, a in items]}]
+    controller.model.aoi_items = items
+    controller.filter_area_min = 10
+
+    controller._finalize_gallery_load()
+
+    controller.ui_component._update_count_label.assert_called_once_with(1, 2)
+
+
+# ---------------------------------------------------------------------------
+# Same decision as the AOI list
+# ---------------------------------------------------------------------------
+
+def test_filter_global_flagged_only_hides_duplicates_of_unflagged(controller):
+    controller.parent.images = [
+        {"areas_of_interest": [_aoi(number=1, flagged=True), _aoi(number=2)]},
+        {"areas_of_interest": [_aoi(number=3, duplicate_of=1), _aoi(number=4, duplicate_of=2)]},
+    ]
+    controller.filter_flagged_only = True
+
+    result = controller._filter_aois_global(controller._collect_all_aois())
+
+    assert [(img, aoi) for img, aoi, _ in result] == [(0, 0), (1, 0)]
+
+
+def test_filter_global_colour_is_not_applied_to_thermal(controller):
+    controller.parent.is_thermal = True
+    controller.parent.images = [{"areas_of_interest": [_aoi(color_info={"hue_degrees": 200})]}]
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 10
+
+    assert len(controller._filter_aois_global(controller._collect_all_aois())) == 1
+
+
+def test_filter_global_comment_wildcard(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi(user_comment="red sports car"), _aoi(user_comment="car red")]}]
+    controller.filter_comment_pattern = "red*car"
+
+    result = controller._filter_aois_global(controller._collect_all_aois())
+
+    assert [aoi for _, aoi, _ in result] == [0]
+
+
+def test_gallery_shares_the_list_filter_service():
+    from core.services.HeatmapService import HeatmapService
+    from core.services.image.AOIFilterService import AOIFilterService
+    from core.services.image.MaskFilterService import MaskFilterService
+    parent = _mock_parent()
+    shared = AOIFilterService(MaskFilterService(logger=MagicMock()), HeatmapService(), logger=MagicMock())
+    parent.aoi_controller.filter_service = shared
+    with patch(
+        "core.controllers.images.viewer.gallery.GalleryController.GalleryUIComponent"
+    ), patch(
+        "core.controllers.images.viewer.gallery.GalleryController.AOIGalleryModel"
+    ):
+        from core.controllers.images.viewer.gallery.GalleryController import GalleryController
+        gallery = GalleryController(parent)
+
+    assert gallery.filter_service is shared
+    assert gallery.heatmap_service is shared.heatmap_service
+
+
+def test_a_dataset_without_aois_does_not_leave_the_loading_overlay_up(app):
+    """End to end through the real model: zero AOIs used to hang the overlay."""
+    from core.controllers.images.viewer.gallery.GalleryController import GalleryController
+    parent = _mock_parent()
+    parent.images = [{"path": "", "areas_of_interest": []}]
+    with patch("core.controllers.images.viewer.gallery.GalleryController.GalleryUIComponent"):
+        gallery = GalleryController(parent)
+
+    gallery.load_all_aois()
+
+    parent.show_gallery_loading_overlay.assert_called_once()
+    parent.hide_gallery_loading_overlay.assert_called_once()
+    gallery.model.cleanup()

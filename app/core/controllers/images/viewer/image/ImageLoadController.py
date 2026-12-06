@@ -498,6 +498,11 @@ class ImageLoadController(TranslationMixin):
                 image_path,
                 self.parent.temperature_unit
             )
+            # AOIs without a stored temperature (drawn by the operator, or
+            # from older results) get one now that the data is here, so the
+            # temperature filter and sort see the value the list shows.
+            self.parent.aoi_controller.on_thermal_data_loaded(
+                self.parent.current_image, temperature_data, self.parent.temperature_unit)
 
         if hasattr(self.parent, 'thermal_histogram_controller'):
             self.parent.thermal_histogram_controller.on_temperature_data_updated(

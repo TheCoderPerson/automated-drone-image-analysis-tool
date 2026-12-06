@@ -1182,3 +1182,215 @@ def test_deleting_a_primary_releases_its_duplicates(dup_controller):
     assert "duplicate_of" not in released
     assert "duplicate_of" not in released["xml"].attrib
     assert len(parent.images[1]["areas_of_interest"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Selection safety: F must never act on an AOI the operator cannot see
+# ---------------------------------------------------------------------------
+
+def _selectable(controller, images=None):
+    controller.parent.images = images or [{"areas_of_interest": [_aoi(), _aoi()]},
+                                          {"areas_of_interest": [_aoi(), _aoi()]}]
+    controller.parent.current_image = 0
+    controller.parent.interaction_log = None
+    controller.toggle_aoi_flag_by_index = MagicMock()
+    return controller
+
+
+def test_f_flags_a_visible_selection(controller):
+    _selectable(controller)
+    controller.aoi_index_to_visible_index = {0: 0, 1: 1}
+    controller.select_aoi(1, 1)
+
+    controller.toggle_aoi_flag()
+
+    controller.toggle_aoi_flag_by_index.assert_called_once_with(1)
+
+
+def test_f_ignores_a_selection_hidden_by_a_filter(controller):
+    _selectable(controller)
+    controller.aoi_index_to_visible_index = {0: 0, 1: 1}
+    controller.select_aoi(1, 1)
+    controller.aoi_index_to_visible_index = {0: 0}  # a filter now hides AOI 1
+
+    controller.toggle_aoi_flag()
+
+    controller.toggle_aoi_flag_by_index.assert_not_called()
+
+
+def test_f_ignores_a_selection_made_on_another_image(controller):
+    _selectable(controller)
+    controller.aoi_index_to_visible_index = {0: 0, 1: 1}
+    controller.select_aoi(1, 1)
+    controller.parent.current_image = 1  # same index names a different AOI here
+
+    assert not controller.has_actionable_selection()
+    controller.toggle_aoi_flag()
+
+    controller.toggle_aoi_flag_by_index.assert_not_called()
+
+
+def test_loading_another_image_clears_the_selection(controller):
+    _selectable(controller)
+    controller.select_aoi(1, 1)
+    controller.parent.current_image = 1
+
+    controller.load_areas_of_interest(None, [])
+
+    assert controller.selected_aoi_index == -1
+
+
+def test_reloading_the_same_image_keeps_the_selection(controller):
+    _selectable(controller)
+    controller.select_aoi(1, 1)
+
+    controller.load_areas_of_interest(None, [])
+
+    assert controller.selected_aoi_index == 1
+
+
+# ---------------------------------------------------------------------------
+# Filters through the controller (decision shared with the gallery)
+# ---------------------------------------------------------------------------
+
+def test_filter_comment_wildcard_spans_characters(controller):
+    aois = [_aoi(user_comment="red sports car"), _aoi(user_comment="car, red")]
+    controller.filter_comment_pattern = "red*car"
+    result = controller.filter_aois_with_indices(list(enumerate(aois)), img_idx=0)
+    assert [i for i, _ in result] == [0]
+
+
+def test_filter_flagged_only_hides_duplicates_of_unflagged_aois(controller):
+    controller.parent.images = [
+        {"areas_of_interest": [_aoi(number=1), _aoi(number=2)]},
+        {"areas_of_interest": [_aoi(number=3, duplicate_of=1), _aoi(number=4, duplicate_of=2)]},
+    ]
+    controller.flagged_aois = {0: {0}}
+    controller.filter_flagged_only = True
+    aois = controller.parent.images[1]["areas_of_interest"]
+
+    result = controller.filter_aois_with_indices(list(enumerate(aois)), img_idx=1)
+
+    assert [i for i, _ in result] == [0]
+
+
+def test_filter_temperature_bound_matches_the_displayed_value(controller):
+    controller.parent.is_thermal = True
+    controller.parent.temperature_unit = "F"
+    aois = [_aoi(temperature=37.7778)]  # shown as 100.0 °F
+    controller.filter_temperature_max = (100.0 - 32.0) / 1.8
+
+    result = controller.filter_aois_with_indices(list(enumerate(aois)), img_idx=0)
+
+    assert len(result) == 1
+
+
+def test_colour_filter_does_not_apply_to_thermal_imagery(controller):
+    controller.parent.is_thermal = True
+    aois = [_aoi(color_info={"hue_degrees": 200, "rgb": (0, 0, 255), "hex": "#0000ff"})]
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 10
+
+    result = controller.filter_aois_with_indices(list(enumerate(aois)), img_idx=0)
+
+    assert len(result) == 1
+
+
+def test_an_achromatic_aoi_does_not_match_a_red_filter(controller):
+    aois = [_aoi(color_info={"hue_degrees": 0, "rgb": (255, 0, 0), "hex": "#ff0000", "avg_rgb": (230, 230, 228)}),
+            _aoi(color_info={"hue_degrees": 0, "rgb": (255, 0, 0), "hex": "#ff0000", "avg_rgb": (220, 30, 30)})]
+    controller.filter_color_hue = 0
+    controller.filter_color_range = 20
+
+    result = controller.filter_aois_with_indices(list(enumerate(aois)), img_idx=0)
+
+    assert [i for i, _ in result] == [1]
+
+
+# ---------------------------------------------------------------------------
+# Active-filter indicator and problem reporting
+# ---------------------------------------------------------------------------
+
+def test_filter_status_text_is_empty_without_filters(controller):
+    assert controller.filter_status_text() == ""
+
+
+def test_filter_status_text_names_the_active_filters(controller):
+    controller.filter_flagged_only = True
+    controller.filter_area_max = 100
+    text = controller.filter_status_text()
+    assert "flagged only" in text
+    assert "pixel area" in text
+
+
+def test_filter_indicator_marks_the_button(controller):
+    controller.refresh_aoi_display = MagicMock()
+    controller.set_filters({"area_min": 10})
+
+    style = controller.parent.ui_style_controller
+    style.update_toolbutton_style.assert_called_with(controller.parent.filterButton, True, 'filter_active')
+    tooltip = controller.parent.filterButton.setToolTip.call_args[0][0]
+    assert "pixel area" in tooltip
+
+
+def test_filter_indicator_clears_when_filters_are_cleared(controller):
+    controller.refresh_aoi_display = MagicMock()
+    controller.set_filters({"area_min": 10})
+    controller.set_filters({})
+
+    controller.parent.ui_style_controller.update_toolbutton_style.assert_called_with(
+        controller.parent.filterButton, False, 'filter_active')
+
+
+def test_an_unreadable_mask_is_reported_to_the_operator(controller, tmp_path):
+    controller.refresh_aoi_display = MagicMock()
+    controller.set_filters({"mask_filter_path": str(tmp_path / "missing.png")})
+
+    controller.parent.status_controller.show_toast.assert_called_once()
+    assert "mask" in controller.filter_status_text().lower()
+
+
+def test_a_readable_mask_is_not_reported(controller, tmp_path):
+    import cv2
+    path = tmp_path / "mask.png"
+    cv2.imwrite(str(path), np.full((4, 4), 255, dtype=np.uint8))
+    controller.refresh_aoi_display = MagicMock()
+
+    controller.set_filters({"mask_filter_path": str(path)})
+
+    controller.parent.status_controller.show_toast.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Temperatures for AOIs analysis did not measure
+# ---------------------------------------------------------------------------
+
+def test_thermal_load_backfills_missing_temperatures_and_tells_the_gallery(controller):
+    measured = _aoi(center=(5, 5), radius=2, temperature=12.0)
+    drawn = _aoi(center=(5, 5), radius=2)
+    controller.parent.images = [{"path": "a.jpg", "areas_of_interest": [measured, drawn]}]
+    controller.parent.current_image = 0
+
+    controller.on_thermal_data_loaded(0, np.full((10, 10), 30.0), "C")
+
+    assert measured["temperature"] == 12.0
+    assert drawn["temperature"] == pytest.approx(30.0)
+    controller.parent.gallery_controller.notify_aois_changed.assert_called_once_with(0, structural=False)
+
+
+def test_thermal_load_with_nothing_to_fill_does_not_refresh(controller):
+    controller.parent.images = [{"path": "a.jpg", "areas_of_interest": [_aoi(temperature=1.0)]}]
+
+    controller.on_thermal_data_loaded(0, np.full((10, 10), 30.0), "C")
+
+    controller.parent.gallery_controller.notify_aois_changed.assert_not_called()
+
+
+def test_current_temperature_data_comes_from_the_thermal_controller(controller):
+    controller.parent.images = [{"path": "a.jpg"}]
+    controller.parent.current_image = 0
+    data = np.zeros((2, 2))
+    controller.parent.thermal_controller.temperature_data_for.return_value = data
+
+    assert controller.current_temperature_data() is data
+    controller.parent.thermal_controller.temperature_data_for.assert_called_once_with("a.jpg")

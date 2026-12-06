@@ -869,7 +869,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             # Reload gallery if in gallery mode to show cached results
             if self.gallery_mode and hasattr(self, 'gallery_controller'):
                 self.gallery_controller.model.set_dataset_directory(self.xml_path)
-                self.gallery_controller.load_all_aois()
+                self.gallery_controller.load_all_aois(reset_caches=True)
 
             # self.logger.info(f"Cache generation complete: {total_images} images, {total_aois} AOIs")
 

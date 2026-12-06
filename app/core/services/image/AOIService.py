@@ -972,11 +972,16 @@ class AOIService:
         """
         color_info = aoi.get('color_info') if isinstance(aoi, dict) else None
         if color_info and color_info.get('rgb') is not None:
-            return {
+            result = {
                 'rgb': tuple(color_info['rgb']),
                 'hex': color_info.get('hex', ''),
                 'hue_degrees': int(round(float(color_info.get('hue_degrees', 0)))),
             }
+            # The measured average, when the results recorded it, tells a
+            # grey/white AOI (hue meaningless) from a red one.
+            if color_info.get('avg_rgb') is not None:
+                result['avg_rgb'] = tuple(color_info['avg_rgb'])
+            return result
         return self.get_aoi_representative_color(aoi)
 
     @staticmethod

@@ -614,3 +614,54 @@ def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
 
     assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+def test_legacy_colour_info_loads_without_avg_rgb(tmp_path):
+    """Files written before color_avg_rgb existed load exactly as before."""
+    xml_path = tmp_path / "legacy_colour.xml"
+    xml_path.write_text(
+        '<data><settings/><images><image path="a.jpg">'
+        '<areas_of_interest center="(5, 5)" radius="3" area="9" '
+        'color_rgb="(255, 0, 0)" color_hex="#ff0000" color_hue="0.0"/>'
+        '</image></images></data>')
+
+    color_info = XmlService(xml_path).get_images()[0]["areas_of_interest"][0]["color_info"]
+
+    assert color_info == {'rgb': (255, 0, 0), 'hex': '#ff0000', 'hue_degrees': 0.0}
+
+
+def test_avg_rgb_round_trips_through_save_reload(tmp_path):
+    service = XmlService()
+    service.add_image_to_xml({
+        "path": "img.jpg",
+        "aois": [{"center": (10, 10), "radius": 5, "area": 20,
+                  "color_info": {'rgb': (255, 0, 0), 'hex': '#ff0000', 'hue_degrees': 0,
+                                 'avg_rgb': (200, 198, 197)}}],
+    })
+    out_path = tmp_path / "colour.xml"
+    service.save_xml_file(out_path)
+
+    color_info = XmlService(out_path).get_images()[0]["areas_of_interest"][0]["color_info"]
+
+    assert color_info['avg_rgb'] == (200, 198, 197)
+    assert color_info['rgb'] == (255, 0, 0)
+
+
+def test_malformed_avg_rgb_is_ignored():
+    element = ET.Element('areas_of_interest', {
+        'color_rgb': '(1, 2, 3)', 'color_hex': '#010203', 'color_hue': '10', 'color_avg_rgb': 'garbage'})
+
+    color_info = XmlService.read_color_info(element)
+
+    assert 'avg_rgb' not in color_info
+    assert color_info['hue_degrees'] == 10.0
+
+
+def test_write_color_info_omits_avg_rgb_when_unknown():
+    element = ET.Element('areas_of_interest')
+
+    XmlService.write_color_info(element, {'rgb': (1, 2, 3), 'hex': '#010203', 'hue_degrees': 10})
+    XmlService.write_color_info(ET.Element('x'), None)
+
+    assert element.get('color_avg_rgb') is None
+    assert XmlService.read_color_info(element) == {'rgb': (1, 2, 3), 'hex': '#010203', 'hue_degrees': 10.0}

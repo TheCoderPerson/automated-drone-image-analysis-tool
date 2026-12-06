@@ -719,7 +719,7 @@ class Ui_Viewer(object):
         self.nextImageButton.setProperty(u"iconName", QCoreApplication.translate("Viewer", u"next.png", None))
         self.areaCountLabel.setText(QCoreApplication.translate("Viewer", u"TextLabel", None))
 #if QT_CONFIG(tooltip)
-        self.filterButton.setToolTip(QCoreApplication.translate("Viewer", u"Filter AOIs by color and pixel area", None))
+        self.filterButton.setToolTip(QCoreApplication.translate("Viewer", u"Filter AOIs by flag, comment, color, pixel area, temperature, density or mask", None))
 #endif // QT_CONFIG(tooltip)
         self.filterButton.setText("")
         self.aoiSortLabel.setText(QCoreApplication.translate("Viewer", u"Sort By", None))

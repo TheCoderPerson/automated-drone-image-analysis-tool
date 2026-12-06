@@ -22,6 +22,45 @@ class XmlService:
         logger: LoggerService instance for logging.
     """
 
+    @staticmethod
+    def read_color_info(aoi_element):
+        """An AOI element's stored representative colour, or None.
+
+        ``color_avg_rgb`` (the measured average before the hue is boosted for
+        the marker) was added later; files without it load as before, with no
+        ``avg_rgb`` - which colour filtering reads as "chroma unknown".
+        """
+        if not aoi_element.get('color_rgb'):
+            return None
+        color_info = {
+            'rgb': literal_eval(aoi_element.get('color_rgb')),
+            'hex': aoi_element.get('color_hex', ''),
+            'hue_degrees': float(aoi_element.get('color_hue', 0))
+        }
+        avg_rgb = aoi_element.get('color_avg_rgb')
+        if avg_rgb:
+            try:
+                parsed = tuple(int(c) for c in literal_eval(avg_rgb))
+                if len(parsed) == 3:
+                    color_info['avg_rgb'] = parsed
+            except (ValueError, SyntaxError, TypeError):
+                pass
+        return color_info
+
+    @staticmethod
+    def write_color_info(aoi_element, color_info):
+        """Store an AOI's representative colour on its element (no-op when None)."""
+        if not color_info:
+            return
+        if 'rgb' in color_info:
+            aoi_element.set('color_rgb', str(tuple(color_info['rgb'])))
+        if 'hex' in color_info:
+            aoi_element.set('color_hex', str(color_info['hex']))
+        if 'hue_degrees' in color_info:
+            aoi_element.set('color_hue', str(color_info['hue_degrees']))
+        if color_info.get('avg_rgb') is not None:
+            aoi_element.set('color_avg_rgb', str(tuple(int(c) for c in color_info['avg_rgb'])))
+
     def __init__(self, path=None):
         """Initialize the XmlService with an optional XML file path.
 
@@ -255,12 +294,9 @@ class XmlService:
                     if area_of_interest_xml.get('temperature'):
                         area_of_interest['temperature'] = float(area_of_interest_xml.get('temperature'))
                     # Load color cache data if present
-                    if area_of_interest_xml.get('color_rgb'):
-                        area_of_interest['color_info'] = {
-                            'rgb': literal_eval(area_of_interest_xml.get('color_rgb')),
-                            'hex': area_of_interest_xml.get('color_hex', ''),
-                            'hue_degrees': float(area_of_interest_xml.get('color_hue', 0))
-                        }
+                    color_info = self.read_color_info(area_of_interest_xml)
+                    if color_info:
+                        area_of_interest['color_info'] = color_info
                     # Load team assignment if present
                     team_value = area_of_interest_xml.get('team', '')
                     if team_value:
@@ -446,14 +482,7 @@ class XmlService:
                 area_xml.set('temperature', str(area['temperature']))
                 temp_count += 1
             # Save color cache data if present
-            if 'color_info' in area and area['color_info']:
-                color_info = area['color_info']
-                if 'rgb' in color_info:
-                    area_xml.set('color_rgb', str(color_info['rgb']))
-                if 'hex' in color_info:
-                    area_xml.set('color_hex', str(color_info['hex']))
-                if 'hue_degrees' in color_info:
-                    area_xml.set('color_hue', str(color_info['hue_degrees']))
+            self.write_color_info(area_xml, area.get('color_info'))
             # Optionally save contour and detected_pixels if available
             # Note: These can be large, so we might want to make this configurable
             if 'contour' in area and area['contour']:

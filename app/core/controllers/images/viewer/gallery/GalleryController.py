@@ -17,6 +17,8 @@ from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
 from core.services.image.AOIService import AOIService
 from core.services.HeatmapService import HeatmapService
+from core.services.image.AOIFilterService import AOIFilterCriteria, AOIFilterService, color_hue, hue_distance
+from core.services.image.MaskFilterService import MaskFilterService
 from .AOIGalleryModel import AOIGalleryModel
 from .GalleryUIComponent import GalleryUIComponent
 
@@ -72,11 +74,25 @@ class GalleryController:
         self.filter_mask_path = None
         self.filter_mask_mode = 'include'
 
+        # The filter decision, shared with the single-image AOI list: one
+        # rule set, one loaded mask, one density grid. The AOI controller is
+        # built first and owns it; standalone (tests) the gallery has its own.
+        shared = getattr(getattr(parent_viewer, 'aoi_controller', None), 'filter_service', None)
+        if isinstance(shared, AOIFilterService):
+            self.filter_service = shared
+        else:
+            self.filter_service = AOIFilterService(MaskFilterService(self.logger), HeatmapService(), self.logger)
         # Heatmap service for spatial density filtering
-        self.heatmap_service = HeatmapService()
+        self.heatmap_service = self.filter_service.heatmap_service
 
-        # Cache for AOIService instances per image
-        self._aoi_service_cache = {}
+        # True when the tiles may no longer match the AOIs: an edit made in
+        # single-image mode, or a filter/sort change while the gallery was
+        # hidden. Entering gallery mode reloads exactly then - it used to
+        # reload only when one of a few filter fields changed, and showed
+        # stale tiles (F on one flagged whichever AOI now had its index).
+        self._needs_reload = True
+        # Unfiltered AOI count of the last load, for the "N of M" header
+        self.total_aoi_count = None
 
         # Progress dialog for color calculation
         self.color_calc_progress_dialog = None
@@ -105,15 +121,23 @@ class GalleryController:
         self.ui_component.set_model(self.model)
         return widget
 
-    def load_all_aois(self):
+    def load_all_aois(self, reset_caches=False):
         """
         Load and display AOIs from all images in the gallery.
 
         This flattens all AOIs from all loaded images and applies global
         filtering and sorting. Color calculation is done in background thread
         with loading overlay.
+
+        Args:
+            reset_caches: Drop every cached thumbnail and colour first (the
+                on-disk caches were regenerated). Otherwise they are kept:
+                a filter or sort change shows the same AOIs, and throwing the
+                caches away re-decoded images and re-made every thumbnail on
+                each Apply.
         """
         try:
+            self._needs_reload = False
             # self.logger.debug("===== load_all_aois() called =====")
 
             if not self.parent or not hasattr(self.parent, 'images'):
@@ -131,13 +155,17 @@ class GalleryController:
 
             # Collect all AOIs from all images
             all_aois = self._collect_all_aois()
-            # self.logger.debug(f"Collected {len(all_aois)} AOIs")
+            self.total_aoi_count = len(all_aois)
 
-            # Compute heatmap grid for spatial filtering
-            self.heatmap_service.compute_heatmap(self.parent.images)
+            # The density grid follows the AOIs; it is rebuilt when a filter
+            # first needs it rather than on every load.
+            self.filter_service.invalidate_heatmap()
+
+            if reset_caches:
+                self.model.clear_cache()
 
             # Set items without triggering color calculation
-            self.model.set_aoi_items(all_aois, skip_color_calc=True)
+            self.model.set_aoi_items(all_aois, skip_color_calc=True, preserve_color_cache=True)
             # self.logger.debug("Set AOI items in model")
 
             # Start color calculation in background with loading overlay
@@ -275,7 +303,7 @@ class GalleryController:
 
             # Update count label in UI
             if self.ui_component:
-                self.ui_component._update_count_label(len(filtered_aois))
+                self.ui_component._update_count_label(len(filtered_aois), len(all_aois))
 
                 # Ensure thumbnails are loaded for the filtered results
                 # The modelReset signal will trigger _on_model_changed which loads thumbnails
@@ -341,7 +369,7 @@ class GalleryController:
                 if self.sort_color_hue is not None:
                     def color_sort_key(item):
                         img_idx, aoi_idx, aoi = item
-                        hue = self._get_aoi_hue(img_idx, aoi_idx)
+                        hue = self._get_aoi_hue(img_idx, aoi_idx, aoi)
                         if hue is None:
                             return 999999
                         return self._calculate_hue_distance(hue, self.sort_color_hue)
@@ -388,119 +416,45 @@ class GalleryController:
         """
         Filter AOIs globally across all images.
 
+        The decision is AOIFilterService's - the same one the single-image
+        AOI list uses - so the two views agree about every AOI.
+
         Args:
             aoi_items: List of (image_idx, aoi_idx, aoi_data) tuples
 
         Returns:
             Filtered list of tuples
         """
-        filtered = []
-        images = getattr(self.parent, 'images', None) or []
-        uses_duplicates = self.filter_flagged_only or self.filter_hide_duplicates
-        numbers = AOIDuplicateService.index_by_number(images) if uses_duplicates else {}
+        criteria = AOIFilterCriteria.from_controller(self)
+        is_thermal = self._is_thermal()
+        if not criteria.is_active(is_thermal):
+            return list(aoi_items)
+        return self.filter_service.filter_items(
+            aoi_items, getattr(self.parent, 'images', None) or [], criteria,
+            is_flagged=lambda _i, _a, aoi: bool(aoi.get('flagged', False)),
+            color_of=lambda i, a, aoi: self._get_aoi_color_info(i, a, aoi),
+            temperature_of=lambda i, a, _aoi: self._get_aoi_temperature(i, a),
+            is_thermal=is_thermal,
+            temperature_unit=self._temperature_unit())
 
-        for img_idx, aoi_idx, aoi in aoi_items:
-            is_duplicate = uses_duplicates and AOIDuplicateService.is_duplicate(images, aoi, numbers)
+    def _is_thermal(self):
+        return getattr(self.parent, 'is_thermal', False) is True
 
-            # Apply flag filter (a duplicate shows its flag in the duplicate colour)
-            if self.filter_flagged_only and not aoi.get('flagged', False) and not is_duplicate:
-                continue
+    def _temperature_unit(self):
+        unit = getattr(self.parent, 'temperature_unit', 'C')
+        return unit if unit in ('C', 'F') else 'C'
 
-            # Apply duplicate filter: the primary represents the object, so its repeats go
-            if self.filter_hide_duplicates and is_duplicate:
-                continue
+    def _get_aoi_color_info(self, img_idx, aoi_idx, aoi=None):
+        """Colour info for an AOI: the gallery's computed value, else the stored one."""
+        if self._is_thermal():
+            return None
+        cache = getattr(self.model, '_color_info_cache', None)
+        color_info = cache.get((img_idx, aoi_idx)) if isinstance(cache, dict) else None
+        if not isinstance(color_info, dict) and isinstance(aoi, dict):
+            color_info = aoi.get('color_info')
+        return color_info if isinstance(color_info, dict) else None
 
-            # Apply comment filter — case-insensitive substring match. Any
-            # '*' characters are stripped so saved wildcard patterns from
-            # earlier versions (e.g. "*blue*", "crack*") keep working.
-            if self.filter_comment_pattern is not None:
-                comment = aoi.get('user_comment', '').strip()
-                # Skip AOIs with empty comments when filter is active
-                if not comment:
-                    continue
-                needle = self.filter_comment_pattern.replace('*', '').lower()
-                if needle and needle not in comment.lower():
-                    continue
-
-            # Apply color filter
-            if self.filter_color_hue is not None and self.filter_color_range is not None:
-                hue = self._get_aoi_hue(img_idx, aoi_idx)
-                if self.filter_color_mode == 'exclude':
-                    # Exclude mode: remove AOIs that match the color, keep the rest
-                    if hue is not None:
-                        distance = self._calculate_hue_distance(hue, self.filter_color_hue)
-                        if distance <= self.filter_color_range:
-                            continue
-                    # AOIs without hue data are kept in exclude mode
-                else:
-                    # Include mode: keep only AOIs that match the color
-                    if hue is not None:
-                        distance = self._calculate_hue_distance(hue, self.filter_color_hue)
-                        if distance > self.filter_color_range:
-                            continue
-                    else:
-                        continue
-
-            # Apply area filter
-            area = aoi.get('area', 0)
-            if self.filter_area_min is not None and area < self.filter_area_min:
-                continue
-            if self.filter_area_max is not None and area > self.filter_area_max:
-                continue
-
-            # Apply temperature filter
-            if self.filter_temperature_min is not None or self.filter_temperature_max is not None:
-                temp = self._get_aoi_temperature(img_idx, aoi_idx)
-                # Skip AOIs without temperature data when filter is active
-                if temp is None:
-                    continue
-                # Check min/max temperature bounds (in Celsius)
-                if self.filter_temperature_min is not None and temp < self.filter_temperature_min:
-                    continue
-                if self.filter_temperature_max is not None and temp > self.filter_temperature_max:
-                    continue
-
-            # Apply heatmap density filter
-            if self.filter_heatmap_mode != 'off' and self.heatmap_service.is_valid():
-                image = self.parent.images[img_idx] if self.parent and hasattr(self.parent, 'images') else None
-                if image:
-                    imgWidth = image.get('width')
-                    imgHeight = image.get('height')
-                    if imgWidth and imgHeight:
-                        inHotZone = self.heatmap_service.is_in_hot_zone(
-                            aoi.get('center', (0, 0)), imgWidth, imgHeight,
-                            self.filter_heatmap_threshold
-                        )
-                        if self.filter_heatmap_mode == 'filter' and inHotZone:
-                            continue
-                        if self.filter_heatmap_mode == 'display' and not inHotZone:
-                            continue
-
-            # Apply image mask filter
-            if self.filter_mask_path is not None and hasattr(self.parent, 'aoi_controller'):
-                image = self.parent.images[img_idx] if self.parent and hasattr(self.parent, 'images') else None
-                if image:
-                    imgWidth = image.get('width')
-                    imgHeight = image.get('height')
-                    if imgWidth and imgHeight:
-                        # Shares the AOI controller's mask service, so one
-                        # mask is read and scaled once for both filter loops.
-                        # None means unusable - do not filter, rather than
-                        # hide every AOI.
-                        in_mask = self.parent.aoi_controller._mask_service.contains(
-                            aoi.get('center', (0, 0)), imgWidth, imgHeight)
-                        if in_mask is not None:
-                            if self.filter_mask_mode == 'include' and not in_mask:
-                                continue
-                            if self.filter_mask_mode == 'exclude' and in_mask:
-                                continue
-
-            # AOI passed all filters
-            filtered.append((img_idx, aoi_idx, aoi))
-
-        return filtered
-
-    def _get_aoi_hue(self, img_idx, aoi_idx):
+    def _get_aoi_hue(self, img_idx, aoi_idx, aoi=None):
         """
         Get the representative hue for an AOI using cached color information.
 
@@ -512,17 +466,9 @@ class GalleryController:
             Hue value (0-360) or None
         """
         try:
-            # Try to get from model's cached color info (fastest - already in memory)
-            cache_key = (img_idx, aoi_idx)
-            if hasattr(self.model, '_color_info_cache') and cache_key in self.model._color_info_cache:
-                color_info = self.model._color_info_cache[cache_key]
-                if color_info and 'hue_degrees' in color_info:
-                    return color_info['hue_degrees']
-
-            # Not found in cache - this shouldn't happen if pre-calculation worked
-            # but return None rather than trying to calculate on-demand during filtering
-            return None
-
+            # Cached colour only - never calculated on demand during sorting.
+            # None on thermal imagery and for grey/white/black AOIs.
+            return color_hue(self._get_aoi_color_info(img_idx, aoi_idx, aoi))
         except Exception as e:
             self.logger.error(f"Error getting AOI hue: {e}")
             return None
@@ -538,10 +484,7 @@ class GalleryController:
         Returns:
             Distance (0-180)
         """
-        diff = abs(hue1 - hue2)
-        if diff > 180:
-            diff = 360 - diff
-        return diff
+        return hue_distance(hue1, hue2)
 
     def _get_aoi_temperature(self, img_idx, aoi_idx):
         """
@@ -590,7 +533,7 @@ class GalleryController:
         """
         self.sort_method = method
         self.sort_color_hue = color_hue
-        self.load_all_aois()  # Reload with new sort
+        self._reload_or_defer()
 
     def set_filters(self, filters):
         """
@@ -609,22 +552,55 @@ class GalleryController:
                 'temperature_max': float or None
             }
         """
-        self.filter_flagged_only = filters.get('flagged_only', False)
-        self.filter_hide_duplicates = filters.get('hide_duplicates', False)
-        self.filter_comment_pattern = filters.get('comment_filter')
-        self.filter_color_hue = filters.get('color_hue')
-        self.filter_color_range = filters.get('color_range')
-        self.filter_color_mode = filters.get('color_filter_mode', 'include')
-        self.filter_area_min = filters.get('area_min')
-        self.filter_area_max = filters.get('area_max')
-        self.filter_temperature_min = filters.get('temperature_min')
-        self.filter_temperature_max = filters.get('temperature_max')
-        self.filter_heatmap_mode = filters.get('heatmap_mode', 'off')
-        self.filter_heatmap_threshold = filters.get('heatmap_threshold', 75)
-        self.filter_mask_path = filters.get('mask_filter_path')
-        self.filter_mask_mode = filters.get('mask_filter_mode', 'include')
+        AOIFilterCriteria.from_filters(filters).apply_to(self)
+        self._reload_or_defer()
 
-        self.load_all_aois()  # Reload with new filters
+    def _in_gallery_mode(self):
+        return getattr(self.parent, 'gallery_mode', False) is True
+
+    def _reload_or_defer(self):
+        """Reload now if the gallery is showing, else on the next entry.
+
+        A hidden gallery used to rebuild in full (overlay, colour pass) on
+        every filter or sort change made in single-image mode.
+        """
+        if self._in_gallery_mode():
+            self.load_all_aois()
+        else:
+            self._needs_reload = True
+
+    def notify_aois_changed(self, image_index=None, structural=False):
+        """An edit outside the gallery changed AOIs it may be showing.
+
+        Args:
+            image_index: Image whose AOIs changed, or None for any.
+            structural: AOIs were added or removed, so on that image an AOI
+                index now names a different AOI: its cached thumbnails,
+                colours and temperatures are dropped, and the density grid
+                (built from AOI positions) is rebuilt when next needed.
+        """
+        if structural:
+            if image_index is None:
+                self.model.clear_cache()
+            else:
+                self.model.invalidate_image(image_index)
+            self.filter_service.invalidate_heatmap()
+        self._needs_reload = True
+        if self._in_gallery_mode():
+            self._reload_keeping_selection()
+
+    def _reload_keeping_selection(self):
+        """Reload the gallery and reselect the AOI that was selected, if still shown."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        selected = None
+        if view is not None:
+            current_index = view.currentIndex()
+            selected = self.model.get_aoi_info(current_index) if current_index.isValid() else None
+        self.load_all_aois()
+        if selected and view is not None:
+            row = self.model.aoi_to_row.get((selected[0], selected[1]))
+            if row is not None:
+                view.setCurrentIndex(self.model.index(row, 0))
 
     def sync_filters_from_aoi_controller(self):
         """
@@ -637,33 +613,17 @@ class GalleryController:
 
         aoi_ctrl = self.parent.aoi_controller
 
-        # Sync filter settings
-        self.filter_flagged_only = aoi_ctrl.filter_flagged_only
-        self.filter_hide_duplicates = aoi_ctrl.filter_hide_duplicates
-        if hasattr(aoi_ctrl, 'filter_comment_pattern'):
-            self.filter_comment_pattern = aoi_ctrl.filter_comment_pattern
-        self.filter_color_hue = aoi_ctrl.filter_color_hue
-        self.filter_color_range = aoi_ctrl.filter_color_range
-        if hasattr(aoi_ctrl, 'filter_color_mode'):
-            self.filter_color_mode = aoi_ctrl.filter_color_mode
-        self.filter_area_min = aoi_ctrl.filter_area_min
-        self.filter_area_max = aoi_ctrl.filter_area_max
-        if hasattr(aoi_ctrl, 'filter_temperature_min'):
-            self.filter_temperature_min = aoi_ctrl.filter_temperature_min
-        if hasattr(aoi_ctrl, 'filter_temperature_max'):
-            self.filter_temperature_max = aoi_ctrl.filter_temperature_max
-        if hasattr(aoi_ctrl, 'filter_heatmap_mode'):
-            self.filter_heatmap_mode = aoi_ctrl.filter_heatmap_mode
-        if hasattr(aoi_ctrl, 'filter_heatmap_threshold'):
-            self.filter_heatmap_threshold = aoi_ctrl.filter_heatmap_threshold
-        if hasattr(aoi_ctrl, 'filter_mask_path'):
-            self.filter_mask_path = aoi_ctrl.filter_mask_path
-        if hasattr(aoi_ctrl, 'filter_mask_mode'):
-            self.filter_mask_mode = aoi_ctrl.filter_mask_mode
+        before = (AOIFilterCriteria.from_controller(self), self.sort_method, self.sort_color_hue)
+
+        # Sync filter settings (every field, so none can be left behind)
+        AOIFilterCriteria.from_controller(aoi_ctrl).apply_to(self)
 
         # Sync sort settings
         self.sort_method = aoi_ctrl.sort_method
         self.sort_color_hue = aoi_ctrl.sort_color_hue
+
+        if (AOIFilterCriteria.from_controller(self), self.sort_method, self.sort_color_hue) != before:
+            self._needs_reload = True
 
         # self.logger.debug("Synced filters from AOI controller")
 
@@ -820,8 +780,11 @@ class GalleryController:
             self.logger.error(traceback.format_exc())
 
     def refresh_gallery(self):
-        """Refresh the gallery display."""
-        self.load_all_aois()
+        """Refresh the gallery display (deferred to the next entry while hidden)."""
+        if not self._in_gallery_mode():
+            self._needs_reload = True
+            return
+        self._reload_keeping_selection()
         if self.ui_component:
             self.ui_component.refresh_gallery()
 
@@ -839,27 +802,20 @@ class GalleryController:
         view = self.ui_component.gallery_view
 
         if self.filter_flagged_only or self.filter_hide_duplicates:
-            current_index = view.currentIndex()
-            selected = self.model.get_aoi_info(current_index) if current_index.isValid() else None
-            self.load_all_aois()
-            if selected:
-                row = self.model.aoi_to_row.get((selected[0], selected[1]))
-                if row is not None:
-                    view.setCurrentIndex(self.model.index(row, 0))
+            self._reload_keeping_selection()
         else:
             view.viewport().update()
 
     def clear_gallery(self):
         """Clear the gallery display."""
         self.model.set_aoi_items([])
-        self._aoi_service_cache.clear()
+        self._needs_reload = True
         if self.ui_component:
             self.ui_component.clear_gallery()
 
     def clear_cache(self):
         """Clear cached data to free memory."""
         self.model.clear_cache()
-        self._aoi_service_cache.clear()
 
     def on_image_loaded(self, image_idx):
         """
@@ -942,11 +898,26 @@ class GalleryController:
         # self.logger.debug(f"toggle_aoi_flag: aoi_info = {aoi_info}")
 
         if aoi_info:
-            image_idx, aoi_idx, _ = aoi_info
+            image_idx, aoi_idx, aoi_data = aoi_info
+            if not self._tile_is_current(image_idx, aoi_idx, aoi_data):
+                # The tile outlived an edit that moved AOI indices; acting on
+                # its index would flag a different AOI. Rebuild instead.
+                self.logger.warning(
+                    f"Gallery tile for image {image_idx}, AOI {aoi_idx} was stale; reloading instead of flagging")
+                self._reload_keeping_selection()
+                return
             # self.logger.info(f"Toggling flag for gallery item at row {current_index.row()}: image {image_idx}, AOI {aoi_idx}")
             self.toggle_aoi_flag_by_index(image_idx, aoi_idx)
         else:
             self.logger.error(f"Could not get AOI info for index at row {current_index.row()}")
+
+    def _tile_is_current(self, image_idx, aoi_idx, aoi_data):
+        """True when (image_idx, aoi_idx) still names the AOI the tile shows."""
+        images = getattr(self.parent, 'images', None) or []
+        if not (0 <= image_idx < len(images)):
+            return False
+        aois = images[image_idx].get('areas_of_interest', [])
+        return 0 <= aoi_idx < len(aois) and aois[aoi_idx] is aoi_data
 
     def toggle_aoi_flag_by_index(self, image_idx, aoi_idx):
         """
@@ -1450,37 +1421,13 @@ class GalleryController:
                 if self.ui_component and self.ui_component.gallery_view:
                     self.ui_component.gallery_view.setFocus()
 
-                # Only sync if filters have changed
-                if hasattr(self.parent, '_last_filter_sync'):
-                    # Check if filters have changed since last sync
-                    current_filters = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_hide_duplicates,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
-                    if current_filters != self.parent._last_filter_sync:
-                        self.sync_filters_from_aoi_controller()
-                        self.load_all_aois()
-                        self.parent._last_filter_sync = current_filters
-                else:
-                    # First time - do sync
-                    self.sync_filters_from_aoi_controller()
+                # Reload when anything changed while the gallery was hidden:
+                # a filter or sort (any field, not a subset of them) or an
+                # AOI edit made in single-image mode. Otherwise the cached
+                # tiles are still exact and entry stays instant.
+                self.sync_filters_from_aoi_controller()
+                if self._needs_reload:
                     self.load_all_aois()
-                    self.parent._last_filter_sync = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_hide_duplicates,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
 
                 # Ensure thumbnail loading is triggered after everything is set up
                 # The model signals are already connected in set_model, so just trigger if model has data
@@ -1494,7 +1441,7 @@ class GalleryController:
                 if (self.model and self.model.rowCount() > 0 and
                         hasattr(self.parent, 'gallery_mode') and
                         self.parent.gallery_mode):
-                    self.ui_component._update_count_label(self.model.rowCount())
+                    self.ui_component._update_count_label(self.model.rowCount(), self.total_aoi_count)
 
                 # self.logger.info("Switched to gallery view mode")
 
