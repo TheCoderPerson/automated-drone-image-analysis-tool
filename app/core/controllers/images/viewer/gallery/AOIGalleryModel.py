@@ -540,10 +540,12 @@ class AOIGalleryModel(QAbstractListModel):
             image = self.viewer.images[image_idx]
             image_name = image.get('name', f'Image {image_idx}')
 
-            # Get confidence if available
+            # Get confidence if available. Algorithms store it on a 0-100
+            # scale already, so it takes a literal percent sign: the ``%``
+            # format type multiplies by 100 and showed 85.3 as 8530.0%.
             confidence = aoi_data.get('confidence')
             if confidence is not None:
-                return f"{image_name}\n{aoi_label} - {confidence:.1%}"
+                return f"{image_name}\n{aoi_label} - {confidence:.1f}%"
             else:
                 return f"{image_name}\n{aoi_label}"
 
