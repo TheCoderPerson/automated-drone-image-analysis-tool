@@ -41,8 +41,15 @@ def run_in_workers(tasks, num_processes, cancel_conn, target, timeout):
         cancel_conn: Connection that becomes readable when the run is cancelled.
         target: Picklable callable run in the workers as target(*args).
         timeout: Seconds a single task may run before its worker is killed.
+
+    Raises:
+        ValueError: If there are tasks to run but `num_processes` is below 1.
+            With no workers nothing would ever be yielded, and the caller
+            would see an empty - apparently successful - run.
     """
     queue = deque(tasks)
+    if queue and num_processes < 1:
+        raise ValueError(f"Cannot run {len(queue)} task(s) with {num_processes} worker processes")
     busy = {}  # parent end of a worker's pipe -> (process, key, deadline)
 
     def spawn():

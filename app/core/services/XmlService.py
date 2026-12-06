@@ -74,6 +74,23 @@ class XmlService:
             settings['algorithm'] = settings_xml.get('algorithm', "default")
             settings['thermal'] = settings_xml.get('thermal', "False")
 
+            # Attributes newer builds record. Results written before they
+            # existed simply lack them, so each key is added only when the
+            # file carries a usable value and older files keep the exact
+            # dictionary shape they always produced.
+            resolution = self._to_float(settings_xml.get('processing_resolution'))
+            if resolution is not None:
+                settings['processing_resolution'] = resolution
+            max_aois = settings_xml.get('max_aois')
+            if max_aois and max_aois != "None":
+                try:
+                    settings['max_aois'] = int(max_aois)
+                except ValueError:
+                    pass
+            for key in ('batch_input_dir', 'batch_output_dir'):
+                if settings_xml.get(key):
+                    settings[key] = settings_xml.get(key)
+
             settings['options'] = {}
             options_xml = settings_xml.find('options')
             if options_xml is not None:
@@ -85,6 +102,93 @@ class XmlService:
             image_count = len(images_xml)
 
         return settings, image_count
+
+    @staticmethod
+    def _to_float(value):
+        """Convert stored text to a float, or None when it is absent or unusable."""
+        if not value or value == "None":
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def setting_text(value):
+        """Return the text a settings or option value is stored as.
+
+        None is stored as an empty string. Every other value is stored as
+        ``str(value)`` - including 0 and False, which older builds also wrote
+        as an empty string and so could not be told apart from "not set" when
+        the file was read back.
+
+        Args:
+            value: The value to store.
+
+        Returns:
+            str: The text written to the XML attribute.
+        """
+        return "" if value is None else str(value)
+
+    def get_raw_settings(self):
+        """Return the stored settings exactly as written, without defaults.
+
+        get_settings() fills in a default for every attribute it knows, which
+        hides whether the file recorded the value at all. Callers comparing a
+        results file against a requested configuration need the difference.
+
+        Returns:
+            tuple: (attributes, options). ``attributes`` maps each settings
+                attribute to its stored text. ``options`` maps each algorithm
+                option to its stored text, or is None when the file has no
+                options element. Both are empty/None when the file has no
+                settings element.
+        """
+        settings_xml = self.xml.getroot().find("settings")
+        if settings_xml is None:
+            return {}, None
+        options = None
+        options_xml = settings_xml.find('options')
+        if options_xml is not None:
+            options = {option.get('name'): option.get('value', "") for option in options_xml}
+        return dict(settings_xml.attrib), options
+
+    def set_run_status(self, cancelled, images_total, images_failed):
+        """Record how the analysis pass that produced this file ended.
+
+        Args:
+            cancelled (bool): True when the pass was cancelled before every
+                image had been processed, so the results are partial.
+            images_total (int): Number of images the pass set out to analyze.
+            images_failed (int): Number of those that could not be analyzed.
+        """
+        root = self.xml.getroot()
+        status_xml = root.find('run_status')
+        if status_xml is None:
+            status_xml = ET.SubElement(root, 'run_status')
+        status_xml.set('cancelled', str(bool(cancelled)))
+        status_xml.set('images_total', str(int(images_total)))
+        status_xml.set('images_failed', str(int(images_failed)))
+
+    def get_run_status(self):
+        """Return how the analysis pass that produced this file ended.
+
+        Returns:
+            dict or None: ``{'cancelled': bool, 'images_total': int,
+                'images_failed': int}``, or None for results written before
+                the status was recorded (or when it is unreadable).
+        """
+        status_xml = self.xml.getroot().find('run_status')
+        if status_xml is None:
+            return None
+        try:
+            return {
+                'cancelled': status_xml.get('cancelled') == 'True',
+                'images_total': int(status_xml.get('images_total', '0')),
+                'images_failed': int(status_xml.get('images_failed', '0')),
+            }
+        except ValueError:
+            return None
 
     def get_images(self):
         """Parse the XML file to retrieve images with areas of interest.
@@ -346,10 +450,9 @@ class XmlService:
                     for option_key, option_value in value.items():
                         option_xml = ET.SubElement(options_xml, "option")
                         option_xml.set("name", option_key)
-                        option_xml.set("value", str(option_value) if option_value else "")
+                        option_xml.set("value", self.setting_text(option_value))
                 else:
-                    val = str(value) if value else ""
-                    settings_xml.set(key, val)
+                    settings_xml.set(key, self.setting_text(value))
         except Exception as e:
             self.logger.error(e)
 
