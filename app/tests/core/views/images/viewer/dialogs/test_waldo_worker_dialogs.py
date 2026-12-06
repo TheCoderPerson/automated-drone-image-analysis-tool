@@ -129,3 +129,15 @@ def test_escape_without_a_worker_closes_immediately(qtbot):
     dlg.show()
     qtbot.keyClick(dlg, Qt.Key_Escape)
     assert not dlg.isVisible()
+
+
+def test_flight_log_not_now_and_dont_ask_again(qtbot):
+    """#6: "Not Now" is a dismissal; only "Don't Ask Again" is a refusal."""
+    for button, never in (('_decline_button', False), ('_never_button', True)):
+        dlg = WaldoFlightLogDialog(None, _CancellableService(), WaldoFlightLogService(),
+                                   PATHS, ["/x/log.csv"])
+        qtbot.addWidget(dlg)
+        getattr(dlg, button).click()
+        assert dlg.declined is True
+        assert dlg.never_ask is never
+        assert dlg.remember_choice is False

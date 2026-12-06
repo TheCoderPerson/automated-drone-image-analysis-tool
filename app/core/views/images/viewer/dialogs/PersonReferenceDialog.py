@@ -543,22 +543,23 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             return False
 
     def _on_adjust_clock(self):
-        """Open the clock-correction dialog for this image's folder.
+        """Open the clock-correction dialog for this image's camera.
 
-        Prefilled from the currently stamped correction when one exists,
-        else from fresh fault detection. After an apply, the sun position
-        and shadows re-render with the corrected time.
+        Covers every image of the same camera body in the viewer's WALDO
+        set (each body keeps its own clock), the same set and remembered
+        choice the folder-open flow uses. Prefilled from the currently
+        stamped correction when one exists, else from fresh fault
+        detection. After an apply, the sun position and shadows re-render
+        with the corrected time.
         """
-        import glob as _glob
-        import os as _os
         from core.services.waldo import WaldoMetadataService, WaldoClockDecisions
         from core.views.images.viewer.dialogs.WaldoClockCorrectionDialog import (
             WaldoClockCorrectionDialog,
         )
         try:
-            folder = _os.path.dirname(self.image_path)
-            paths = [p for p in sorted(_glob.glob(_os.path.join(folder, '*.jpg')))
-                     if WaldoMetadataService.is_waldo_capture(p) is not None]
+            camera = WaldoMetadataService.is_waldo_image(self.image_path)
+            waldo_set = self._waldo_set_paths()
+            paths = WaldoMetadataService.group_by_camera(waldo_set).get(camera, [])
             if not paths:
                 return
             service = WaldoMetadataService(terrain_service=None)
@@ -567,21 +568,29 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             if proposal is None:
                 self.sun_label.setText(self.tr(
                     "No camera clock fault or applied correction was found "
-                    "for this folder."))
+                    "for this camera."))
                 return
-            dialog = WaldoClockCorrectionDialog(self, service, paths, proposal)
+            dialog = WaldoClockCorrectionDialog(
+                self, service, paths, proposal,
+                camera_label=WaldoMetadataService.camera_label(camera))
             dialog.exec()
+            if dialog.declined and dialog.never_ask:
+                WaldoClockDecisions.store_for(paths, {'decision': 'declined'}, camera)
             if dialog.applied:
                 if dialog.remember_choice:
-                    WaldoClockDecisions.store_decision(
-                        WaldoClockDecisions.folder_key_for(paths[0]),
+                    WaldoClockDecisions.store_for(
+                        paths,
                         {'decision': 'accepted',
                          'face_shift_h': dialog.accepted_face_shift_h,
-                         'tz_text': dialog.accepted_tz_text})
+                         'tz_text': dialog.accepted_tz_text},
+                        camera)
+                else:
+                    WaldoClockDecisions.clear_for(paths, camera)
                 # A changed clock invalidates any applied flight-log stamps
                 # (their signature records the correction the fit used) -
                 # silently re-apply a remembered log against the new clock.
-                self._reapply_flight_log_if_remembered(paths)
+                for folder_paths in WaldoMetadataService.group_by_folder(waldo_set).values():
+                    self._reapply_flight_log_if_remembered(folder_paths)
                 self._invalidate_viewer_caches()
                 self._resolve_sun()
                 self._update_sun_label()
@@ -589,14 +598,41 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         except Exception as e:
             LoggerService().error(f"PersonReferenceDialog: clock adjustment failed - {e}")
 
-    def _waldo_folder_paths(self):
-        """All WALDO image paths in this image's folder (sorted)."""
-        import glob as _glob
+    def _waldo_set_paths(self):
+        """Every WALDO capture of the viewer's image set (both cameras).
+
+        The viewer's full-flight list is the set the folder-open flow ran
+        on, so a choice made here lands under the same keys. Without a
+        viewer, this image's folder is listed (any JPEG extension case -
+        WALDO writes ``.JPG`` as often as ``.jpg``).
+        """
         import os as _os
         from core.services.waldo import WaldoMetadataService
-        folder = _os.path.dirname(self.image_path)
-        return [p for p in sorted(_glob.glob(_os.path.join(folder, '*.jpg')))
-                if WaldoMetadataService.is_waldo_capture(p) is not None]
+        viewer = self.parent()
+        source = getattr(viewer, 'source_images', None) or getattr(viewer, 'images', None)
+        if source:
+            paths = [img.get('path') for img in source
+                     if isinstance(img, dict) and img.get('path')]
+        else:
+            folder = _os.path.dirname(self.image_path)
+            try:
+                names = sorted(_os.listdir(folder))
+            except OSError:
+                names = []
+            paths = [_os.path.join(folder, n) for n in names
+                     if n.lower().endswith(('.jpg', '.jpeg'))]
+        waldo = WaldoMetadataService.waldo_capture_paths(paths)
+        if self.image_path and self.image_path not in waldo \
+                and WaldoMetadataService.is_waldo_capture(self.image_path) is not None:
+            waldo.append(self.image_path)
+        return waldo
+
+    def _waldo_folder_paths(self):
+        """The WALDO set's images in this image's sortie folder."""
+        from core.services.waldo import WaldoMetadataService
+        from core.services.waldo.WaldoDecisionStore import folder_key_for
+        return WaldoMetadataService.group_by_folder(self._waldo_set_paths()).get(
+            folder_key_for(self.image_path), [])
 
     def _invalidate_viewer_caches(self):
         """Drop viewer caches built from the (just restamped) attitude XMP."""
@@ -611,16 +647,13 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
     def _reapply_flight_log_if_remembered(self, paths):
         """Silently re-run the flight-log stage when this folder has one attached."""
         import os as _os
-        from core.services.waldo import (
-            WaldoMetadataService, WaldoClockDecisions, WaldoFlightLogDecisions,
-        )
+        from core.services.waldo import WaldoMetadataService, WaldoFlightLogDecisions
         from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
         from core.views.images.viewer.dialogs.WaldoFlightLogDialog import (
             WaldoFlightLogDialog,
         )
         try:
-            decision = WaldoFlightLogDecisions.get_decision(
-                WaldoClockDecisions.folder_key_for(paths[0]))
+            decision = WaldoFlightLogDecisions.lookup(paths)
             log_path = (decision or {}).get('log_path')
             if (decision or {}).get('decision') != 'accepted' or not log_path:
                 return
@@ -642,7 +675,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         FOV boxes / AOI positions reflect the new attitude immediately.
         """
         from PySide6.QtWidgets import QFileDialog
-        from core.services.waldo import WaldoClockDecisions, WaldoFlightLogDecisions
+        from core.services.waldo import WaldoFlightLogDecisions
         from core.services.waldo import WaldoMetadataService
         from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
         from core.views.images.viewer.dialogs.WaldoFlightLogDialog import (
@@ -653,11 +686,10 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             paths = self._waldo_folder_paths()
             if not paths:
                 return
-            folder_key = WaldoClockDecisions.folder_key_for(paths[0])
             flight_service = WaldoFlightLogService()
 
             candidates = []
-            remembered = WaldoFlightLogDecisions.get_decision(folder_key)
+            remembered = WaldoFlightLogDecisions.lookup(paths)
             remembered_path = (remembered or {}).get('log_path')
             if remembered_path and _os.path.isfile(remembered_path):
                 candidates.append(remembered_path)
@@ -676,12 +708,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             dialog = WaldoFlightLogDialog(
                 self, service, flight_service, paths, candidates, auto_apply=False)
             dialog.exec()
+            if dialog.declined and dialog.never_ask:
+                WaldoFlightLogDecisions.store_for(paths, {'decision': 'declined'})
             if dialog.applied and dialog.fit is not None:
                 if dialog.remember_choice:
-                    WaldoFlightLogDecisions.store_decision(folder_key, {
+                    WaldoFlightLogDecisions.store_for(paths, {
                         'decision': 'accepted',
                         'log_path': dialog.fit.log_path,
                     })
+                else:
+                    WaldoFlightLogDecisions.clear_for(paths)
                 self._invalidate_viewer_caches()
                 self._resolve_sun()
                 self._update_sun_label()

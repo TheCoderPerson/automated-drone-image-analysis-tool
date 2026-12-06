@@ -2,8 +2,9 @@
 
 import importlib
 import json
+import os
 
-from core.services.waldo import ClockCorrectionProposal, WaldoProcessResult
+from core.services.waldo import ClockCorrectionProposal, WaldoMetadataService, WaldoProcessResult
 
 controller_module = importlib.import_module(
     "core.controllers.images.viewer.WaldoPrePassController")
@@ -30,11 +31,15 @@ class _FakeDialog:
     # Class-level script for the next instance:
     script = {}
 
-    def __init__(self, parent, service, image_paths, proposal, auto_apply=False):
+    def __init__(self, parent, service, image_paths, proposal, auto_apply=False,
+                 camera_label=None):
+        self.image_paths = image_paths
         self.proposal = proposal
         self.auto_apply = auto_apply
+        self.camera_label = camera_label
         self.applied = self.script.get('applied', False)
         self.declined = self.script.get('declined', False)
+        self.never_ask = self.script.get('never_ask', False)
         self.remember_choice = self.script.get('remember', False)
         self.accepted_face_shift_h = self.script.get('face_shift', None)
         self.accepted_tz_text = self.script.get('tz_text', None)
@@ -46,7 +51,32 @@ class _FakeDialog:
 
 
 class _StubService:
-    pass
+    """Clock-side service surface the controller uses; no stamps anywhere."""
+
+    def __init__(self, unstamped=None):
+        self.unstamped = unstamped
+
+    def stamped_correction_suspect(self, paths):
+        return None
+
+    def propose_amendment(self, paths):
+        return None
+
+    def paths_without_clock_stamp(self, paths):
+        return list(paths) if self.unstamped is None else list(self.unstamped)
+
+    def proposal_from_values(self, paths, face_shift_h, tz_text):
+        tz_name, fixed = WaldoMetadataService.parse_timezone_text(tz_text)
+        if tz_name is None and fixed is None:
+            return None
+        return ClockCorrectionProposal(
+            face_shift_h=int(face_shift_h), tz_name=tz_name, fixed_offset_h=fixed,
+            evidence=[], sample_name=os.path.basename(paths[0]),
+            sample_face="2026:07:23 18:49:37", sample_corrected_utc="x")
+
+
+def _cam0_key(tmp_path):
+    return os.path.normcase(os.path.abspath(str(tmp_path))) + "|cam0"
 
 
 def _proposal():
@@ -82,14 +112,26 @@ def test_accept_with_remember_persists_decision(monkeypatch, tmp_path):
     assert len(_FakeDialog.instances) == 1
     assert _FakeDialog.instances[0].auto_apply is False
     stored = json.loads(controller.settings_service.values[CLOCK_DECISIONS_SETTING])
-    decision = next(iter(stored.values()))
-    assert decision == {'decision': 'accepted', 'face_shift_h': -12,
-                        'tz_text': 'America/Los_Angeles'}
+    assert stored == {_cam0_key(tmp_path): {'decision': 'accepted', 'face_shift_h': -12,
+                                            'tz_text': 'America/Los_Angeles'}}
+    assert _FakeDialog.instances[0].camera_label == WaldoMetadataService.camera_label(0)
 
 
-def test_declined_with_remember_suppresses_future_offers(monkeypatch, tmp_path):
+def test_not_now_is_never_stored_and_asks_again(monkeypatch, tmp_path):
+    """#6: "Not Now" with the (default-checked) remember box used to store a
+    permanent refusal with no way back."""
     controller = _make_controller(monkeypatch)
     _FakeDialog.script = {'declined': True, 'remember': True}
+    paths = [str(tmp_path / "0_a.jpg")]
+    controller._offer_clock_correction(paths, _proposal(), service=_StubService())
+    controller._offer_clock_correction(paths, _proposal(), service=_StubService())
+    assert len(_FakeDialog.instances) == 2
+    assert CLOCK_DECISIONS_SETTING not in controller.settings_service.values
+
+
+def test_dont_ask_again_suppresses_future_offers(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    _FakeDialog.script = {'declined': True, 'never_ask': True}
     paths = [str(tmp_path / "0_a.jpg")]
     controller._offer_clock_correction(paths, _proposal(), service=_StubService())
     assert len(_FakeDialog.instances) == 1
@@ -114,6 +156,99 @@ def test_stored_acceptance_reapplies_in_auto_mode(monkeypatch, tmp_path):
     assert dlg.auto_apply is True
     assert dlg.proposal.face_shift_h == -12
     assert dlg.proposal.tz_name == 'America/Los_Angeles'
+    # An auto re-apply never rewrites (or clears) the remembered choice.
+    stored = json.loads(controller.settings_service.values[CLOCK_DECISIONS_SETTING])
+    assert stored == {folder_key: {'decision': 'accepted', 'face_shift_h': -12,
+                                   'tz_text': 'America/Los_Angeles'}}
+
+
+def test_remembered_correction_reaches_new_images_without_detection(monkeypatch, tmp_path):
+    """#7: with every sampled image already corrected, detection finds
+    nothing - the remembered correction must still reach images added since,
+    and only those."""
+    controller = _make_controller(monkeypatch)
+    old = [str(tmp_path / f"0_000_00_{i:03d}.jpg") for i in range(4)]
+    new = str(tmp_path / "0_000_09_000.jpg")
+    controller.settings_service.values[CLOCK_DECISIONS_SETTING] = json.dumps({
+        _cam0_key(tmp_path): {'decision': 'accepted', 'face_shift_h': -12, 'tz_text': 'UTC-6'}})
+    _FakeDialog.script = {'applied': True}
+    controller._offer_clock_correction(old + [new], None, service=_StubService(unstamped=[new]),
+                                       camera=0)
+    assert len(_FakeDialog.instances) == 1
+    dlg = _FakeDialog.instances[0]
+    assert dlg.auto_apply is True
+    assert dlg.image_paths == [new]
+    # #8: the remembered "UTC-6" is a fixed offset, not a dropped zone.
+    assert (dlg.proposal.tz_name, dlg.proposal.fixed_offset_h) == (None, -6.0)
+
+
+def test_remembered_correction_quiet_when_every_image_is_corrected(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    controller.settings_service.values[CLOCK_DECISIONS_SETTING] = json.dumps({
+        _cam0_key(tmp_path): {'decision': 'accepted', 'face_shift_h': -12, 'tz_text': 'UTC-6'}})
+    controller._offer_clock_correction([str(tmp_path / "0_a.jpg")], None,
+                                       service=_StubService(unstamped=[]), camera=0)
+    assert _FakeDialog.instances == []
+
+
+def test_remembered_utc_offset_text_with_real_service(monkeypatch, tmp_path):
+    """#8 end to end: the controller's auto path parses the stored text with
+    the same parser the dialog used to accept it."""
+    from tests.core.services.waldo.waldo_fixtures import make_jpeg
+    controller = _make_controller(monkeypatch)
+    path = make_jpeg(tmp_path / "0_000_00_001.jpg", 39.0, -105.0, 2000.0,
+                     when="2026:07:23 18:49:37")
+    controller.settings_service.values[CLOCK_DECISIONS_SETTING] = json.dumps({
+        _cam0_key(tmp_path): {'decision': 'accepted', 'face_shift_h': -12, 'tz_text': 'UTC-6'}})
+    _FakeDialog.script = {'applied': True}
+    controller._offer_clock_correction([path], None, service=WaldoMetadataService(terrain_service=None),
+                                       camera=0)
+    assert len(_FakeDialog.instances) == 1
+    dlg = _FakeDialog.instances[0]
+    assert dlg.auto_apply is True
+    assert dlg.proposal.fixed_offset_h == -6.0
+    assert dlg.proposal.sample_corrected_utc == "2026-07-23 12:49:37 UTC"
+
+
+def test_apply_without_remember_forgets_an_older_choice(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    controller.settings_service.values[CLOCK_DECISIONS_SETTING] = json.dumps({
+        _cam0_key(tmp_path): {'decision': 'declined'}})
+    service = _StubService()
+    service.stamped_correction_suspect = lambda paths: "sun below horizon"
+    service.propose_amendment = lambda paths: _proposal()
+    _FakeDialog.script = {'applied': True, 'remember': False, 'face_shift': 0, 'tz_text': 'UTC'}
+    controller._offer_clock_correction([str(tmp_path / "0_a.jpg")], None, service=service, camera=0)
+    assert json.loads(controller.settings_service.values[CLOCK_DECISIONS_SETTING]) == {}
+
+
+def test_each_camera_gets_its_own_offer(monkeypatch, tmp_path):
+    """#14: camera 0's fault must not be "corrected" on camera 1's healthy
+    clock - detection, the offer and the memory are per camera."""
+    controller = _make_controller(monkeypatch)
+    cam0 = [str(tmp_path / "0_000_00_001.jpg"), str(tmp_path / "0_000_00_002.jpg")]
+    cam1 = [str(tmp_path / "1_000_00_001.jpg")]
+
+    class _Detect(_StubService):
+        def __init__(self):
+            super().__init__()
+            self.seen = []
+
+        def propose_clock_correction(self, paths):
+            self.seen.append(list(paths))
+            return _proposal() if paths[0].startswith(str(tmp_path / "0_")) else None
+
+    detect = _Detect()
+    proposals = controller._detect_clock_faults(detect, cam1 + cam0)
+    assert detect.seen == [cam0, cam1]
+    assert proposals[0] is not None and proposals[1] is None
+
+    _FakeDialog.script = {'applied': True, 'remember': True, 'face_shift': -12, 'tz_text': '-6'}
+    controller._offer_clock_corrections(cam1 + cam0, proposals, service=detect)
+    assert len(_FakeDialog.instances) == 1
+    assert _FakeDialog.instances[0].image_paths == cam0
+    stored = json.loads(controller.settings_service.values[CLOCK_DECISIONS_SETTING])
+    assert list(stored) == [_cam0_key(tmp_path)]
 
 
 def test_decline_without_remember_is_not_persisted(monkeypatch, tmp_path):
@@ -159,9 +294,14 @@ def test_suspect_stamp_triggers_amendment_despite_stored_acceptance(monkeypatch,
     assert dlg.auto_apply is False  # never silently re-apply suspect values
     assert "sun below horizon" in dlg.proposal.evidence[0]
     # The new choice replaces the stored decision.
+    # Camera 0's new choice replaces its answer; the legacy folder-level
+    # entry keeps answering for camera 1, whose clock was not re-checked.
     stored = json.loads(controller.settings_service.values[CLOCK_DECISIONS_SETTING])
-    assert stored[folder_key] == {'decision': 'accepted', 'face_shift_h': 0,
-                                  'tz_text': 'UTC'}
+    assert stored == {
+        folder_key + "|cam0": {'decision': 'accepted', 'face_shift_h': 0, 'tz_text': 'UTC'},
+        folder_key + "|cam1": {'decision': 'accepted', 'face_shift_h': -12,
+                               'tz_text': 'America/Los_Angeles'},
+    }
 
 
 def test_no_proposal_and_healthy_stamp_stays_quiet(monkeypatch, tmp_path):
@@ -195,6 +335,7 @@ class _FakeFlightDialog:
         self.auto_apply = auto_apply
         self.applied = self.script.get('applied', False)
         self.declined = self.script.get('declined', False)
+        self.never_ask = self.script.get('never_ask', False)
         self.remember_choice = self.script.get('remember', False)
         self.fit = self.script.get('fit', None)
         self.result_data = WaldoProcessResult()
@@ -240,10 +381,29 @@ def test_flight_log_accept_with_remember_persists_log_path(monkeypatch, tmp_path
     assert decision == {'decision': 'accepted', 'log_path': str(log)}
 
 
-def test_flight_log_declined_with_remember_suppresses_future_offers(monkeypatch, tmp_path):
+def test_flight_log_not_now_is_not_stored(monkeypatch, tmp_path):
     log = tmp_path / "tracklog.csv"
     controller = _make_flight_controller(monkeypatch, candidates=[str(log)])
     _FakeFlightDialog.script = {'declined': True, 'remember': True}
+    paths = [str(tmp_path / "0_a.jpg")]
+    controller._offer_flight_log(paths, service=_StubService())
+    controller._offer_flight_log(paths, service=_StubService())
+    assert len(_FakeFlightDialog.instances) == 2
+    assert FLIGHTLOG_DECISIONS_SETTING not in controller.settings_service.values
+
+
+def test_flight_log_offered_per_sortie_folder(monkeypatch, tmp_path):
+    controller = _make_flight_controller(monkeypatch, candidates=[str(tmp_path / "t.csv")])
+    s1 = [str(tmp_path / "s1" / "0_a.jpg"), str(tmp_path / "s1" / "1_a.jpg")]
+    s2 = [str(tmp_path / "s2" / "0_a.jpg")]
+    controller._offer_flight_logs(s2 + s1, service=_StubService())
+    assert [d.image_paths for d in _FakeFlightDialog.instances] == [s1, s2]
+
+
+def test_flight_log_dont_ask_again_suppresses_future_offers(monkeypatch, tmp_path):
+    log = tmp_path / "tracklog.csv"
+    controller = _make_flight_controller(monkeypatch, candidates=[str(log)])
+    _FakeFlightDialog.script = {'declined': True, 'never_ask': True}
     paths = [str(tmp_path / "0_a.jpg")]
     controller._offer_flight_log(paths, service=_StubService())
     assert len(_FakeFlightDialog.instances) == 1

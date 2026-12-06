@@ -668,6 +668,73 @@ This will require re-downloading tiles when terrain elevation is used.</string>
       </widget>
      </item>
      <item>
+      <widget class="QWidget" name="waldoDecisionsWidget" native="true">
+       <layout class="QHBoxLayout" name="horizontalLayout_waldo_decisions">
+        <item>
+         <widget class="QLabel" name="waldoDecisionsLabel">
+          <property name="font">
+           <font>
+            <pointsize>10</pointsize>
+           </font>
+          </property>
+          <property name="toolTip">
+           <string>Choices remembered for WALDO imagery: camera clock corrections
+and flight logs applied automatically, and offers you asked not to see again.</string>
+          </property>
+          <property name="text">
+           <string>WALDO Choices:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="waldoDecisionsCountLabel">
+          <property name="font">
+           <font>
+            <pointsize>10</pointsize>
+           </font>
+          </property>
+          <property name="text">
+           <string>None remembered</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="waldoDecisionsSpacer">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="forgetWaldoDecisionsButton">
+          <property name="font">
+           <font>
+            <pointsize>10</pointsize>
+           </font>
+          </property>
+          <property name="toolTip">
+           <string>Forget every remembered WALDO choice.
+Clock corrections and flight logs already stamped on images stay; the next
+time a WALDO folder is opened, its offers are shown again.</string>
+          </property>
+          <property name="text">
+           <string>Forget WALDO Choices</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
        <layout class="QHBoxLayout" name="droneSensorLabelsWidget">
         <property name="leftMargin">
          <number>9</number>

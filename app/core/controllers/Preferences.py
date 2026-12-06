@@ -63,6 +63,7 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self._load_settings()
         self._connect_signals()
         self._update_terrain_cache_display()
+        self._update_waldo_decisions_display()
 
     def _add_language_selection(self):
         """Adds a language selection combo box to the UI dynamically."""
@@ -356,6 +357,7 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             self.terrainElevationCheckBox.toggled.connect(self._update_terrain_elevation)
         if hasattr(self, 'clearTerrainCacheButton'):
             self.clearTerrainCacheButton.clicked.connect(self._clear_terrain_cache)
+        self.forgetWaldoDecisionsButton.clicked.connect(self._forget_waldo_decisions)
         self.terrainProviderComboBox.currentIndexChanged.connect(self._update_terrain_provider)
         self.terrain3DEPManifestEdit.editingFinished.connect(self._update_terrain_3dep_manifest)
         self.terrain3DEPTilesEdit.editingFinished.connect(self._update_terrain_3dep_tiles)
@@ -686,6 +688,48 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
                     self.tr("Error"),
                     self.tr("Failed to clear cache: {error}").format(error=e)
                 )
+
+    def _waldo_decision_count(self) -> int:
+        from core.services.waldo import WaldoClockDecisions, WaldoFlightLogDecisions
+        return (len(WaldoClockDecisions.get_decisions(self.parent.settings_service))
+                + len(WaldoFlightLogDecisions.get_decisions(self.parent.settings_service)))
+
+    def _update_waldo_decisions_display(self):
+        """Show how many WALDO choices are remembered."""
+        try:
+            count = self._waldo_decision_count()
+        except Exception as e:
+            LoggerService().error(f"Preferences: WALDO choice count failed: {e}")
+            count = 0
+        if count:
+            self.waldoDecisionsCountLabel.setText(self.tr("{count} remembered").format(count=count))
+        else:
+            self.waldoDecisionsCountLabel.setText(self.tr("None remembered"))
+        self.forgetWaldoDecisionsButton.setEnabled(count > 0)
+
+    def _forget_waldo_decisions(self):
+        """Forget remembered WALDO clock / flight-log choices, after asking.
+
+        The dialogs' "Don't Ask Again" and "apply automatically" choices
+        had no way back; this is it. Stamps already on the images stay.
+        """
+        reply = QMessageBox.question(
+            self,
+            self.tr("Forget WALDO Choices"),
+            self.tr(
+                "Forget every remembered WALDO clock correction and flight-log "
+                "choice?\n\nCorrections already stamped on images are kept. The next "
+                "time a WALDO folder is opened, its offers are shown again."
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+        from core.services.waldo import WaldoClockDecisions, WaldoFlightLogDecisions
+        WaldoClockDecisions.clear_all(self.parent.settings_service)
+        WaldoFlightLogDecisions.clear_all(self.parent.settings_service)
+        self._update_waldo_decisions_display()
 
     def _droneSensorButton_clicked(self):
         """Lets the user pick a replacement drones.csv and copies it into AppData."""

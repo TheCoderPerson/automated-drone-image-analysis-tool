@@ -27,6 +27,7 @@ from .WaldoFlightLog import (
     FlightLogFit,
     FlightLogTrack,
 )
+from . import WaldoClockDecisions
 from . import WaldoFlightLogDecisions
 
 __all__ = [
@@ -44,5 +45,6 @@ __all__ = [
     'WaldoFlightLogService',
     'FlightLogFit',
     'FlightLogTrack',
+    'WaldoClockDecisions',
     'WaldoFlightLogDecisions',
 ]

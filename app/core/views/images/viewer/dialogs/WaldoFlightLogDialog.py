@@ -12,6 +12,10 @@ Two-phase modal mirroring WaldoClockCorrectionDialog:
    operator to sanity-check, then stamps per-image camera attitude and the
    refined capture time. In auto mode (remembered acceptance) the
    confirmation page is skipped and a silent re-apply runs with progress.
+
+"Not Now" only dismisses the offer for this session; it is never stored.
+Only "Don't Ask Again" records a standing refusal, and Preferences can
+forget either kind of remembered choice.
 """
 
 from typing import List, Optional, Tuple
@@ -139,8 +143,9 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
 
         # Outcome flags the caller reads after exec():
         self.applied = False
-        self.declined = False
-        self.remember_choice = False
+        self.declined = False         # Not Now or Don't Ask Again
+        self.never_ask = False        # Don't Ask Again: store a standing refusal
+        self.remember_choice = False  # Apply: re-apply on later opens
         self.fit: Optional[FlightLogFit] = None
 
         layout = QVBoxLayout(self)
@@ -158,7 +163,11 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._stats_label.setVisible(False)
         layout.addWidget(self._stats_label)
 
-        self._remember_check = QCheckBox(self.tr("Remember my choice for this folder"))
+        self._remember_check = QCheckBox(self.tr(
+            "Re-apply this track log automatically when these images are opened"))
+        self._remember_check.setToolTip(self.tr(
+            "Images added to the folder later receive the same attitude. "
+            "Preferences > Forget WALDO Choices clears it."))
         self._remember_check.setChecked(True)
         self._remember_check.setVisible(False)
         layout.addWidget(self._remember_check)
@@ -183,9 +192,17 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._apply_button.setVisible(False)
         button_row.addWidget(self._apply_button)
         self._decline_button = QPushButton(self.tr("Not Now"))
+        self._decline_button.setToolTip(self.tr("Ask again the next time these images are opened."))
         self._decline_button.clicked.connect(self._on_decline)
         self._decline_button.setVisible(False)
         button_row.addWidget(self._decline_button)
+        self._never_button = QPushButton(self.tr("Don't Ask Again"))
+        self._never_button.setToolTip(self.tr(
+            "Never offer a track log for these images again. "
+            "Preferences > Forget WALDO Choices undoes this."))
+        self._never_button.clicked.connect(self._on_never_ask)
+        self._never_button.setVisible(False)
+        button_row.addWidget(self._never_button)
         self._cancel_button = QPushButton(self.tr("Cancel"))
         self._cancel_button.clicked.connect(self._on_cancel)
         button_row.addWidget(self._cancel_button)
@@ -278,6 +295,7 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._apply_button.setVisible(True)
         self._apply_button.setDefault(True)
         self._decline_button.setVisible(True)
+        self._never_button.setVisible(True)
         self._cancel_button.setVisible(False)
 
     # ------------------------------------------------------------------
@@ -290,7 +308,7 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
 
     def _start_apply(self):
         for w in (self._intro_label, self._stats_label, self._remember_check,
-                  self._apply_button, self._decline_button):
+                  self._apply_button, self._decline_button, self._never_button):
             w.setVisible(False)
         self._progress.setRange(0, max(1, len(self._records)))
         self._progress.setValue(0)
@@ -306,8 +324,13 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._launch_worker(worker)
 
     def _on_decline(self):
+        """Not Now: dismiss for this session only (never stored)."""
         self.declined = True
-        self.remember_choice = self._remember_check.isChecked()
+        self.reject()
+
+    def _on_never_ask(self):
+        self.declined = True
+        self.never_ask = True
         self.reject()
 
     def _on_cancel(self):

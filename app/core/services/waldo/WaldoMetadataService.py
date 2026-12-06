@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import cv2
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from helpers.MetaDataHelper import MetaDataHelper, XMP_ALTITUDE_TYPE_TERRAIN
 from helpers.LocationInfo import LocationInfo
@@ -329,6 +330,44 @@ class WaldoMetadataService:
     def waldo_capture_paths(cls, image_paths: List[str]) -> List[str]:
         """The subset of ``image_paths`` that are WALDO captures, order kept."""
         return [p for p in image_paths if p and cls.is_waldo_capture(p) is not None]
+
+    @classmethod
+    def group_by_camera(cls, waldo_paths: List[str]) -> Dict[int, List[str]]:
+        """Split already-validated WALDO paths by camera body, order kept.
+
+        Each body keeps its own clock, so clock detection, correction and
+        the remembered choice are per camera, never per folder.
+        """
+        groups: Dict[int, List[str]] = {}
+        for path in waldo_paths:
+            cam = cls.is_waldo_image(path)
+            if cam is not None:
+                groups.setdefault(cam, []).append(path)
+        return dict(sorted(groups.items()))
+
+    @staticmethod
+    def group_by_folder(paths: List[str]) -> Dict[str, List[str]]:
+        """Split paths by containing folder (sorted by folder), order kept.
+
+        A ForeFlight track log covers one sortie, and WALDO writes one
+        sortie per folder, so the flight-log stage is offered per folder.
+        """
+        groups: Dict[str, List[str]] = {}
+        for path in paths:
+            groups.setdefault(os.path.normcase(os.path.abspath(os.path.dirname(path))), []).append(path)
+        return dict(sorted(groups.items()))
+
+    @staticmethod
+    def camera_label(cam_idx: Optional[int]) -> str:
+        """Operator-facing name of a WALDO camera (pod side from the
+        mounting model, see MODEL_IMAGE_UP_OFFSET_DEG)."""
+        if cam_idx == 0:
+            return QCoreApplication.translate(
+                "WaldoMetadataService", "camera 0 (right pod, files 0_*)")
+        if cam_idx == 1:
+            return QCoreApplication.translate(
+                "WaldoMetadataService", "camera 1 (left pod, files 1_*)")
+        return QCoreApplication.translate("WaldoMetadataService", "the WALDO cameras")
 
     @staticmethod
     def _xmp_get(xmp: dict, tag: str, ns_prefix: str) -> Optional[str]:
@@ -1160,6 +1199,54 @@ class WaldoMetadataService:
         return dt
 
     @staticmethod
+    def parse_timezone_text(text) -> Tuple[Optional[str], Optional[float]]:
+        """(tz_name, fixed_offset_h) from operator / stored time-zone text.
+
+        The ONE parser for every place a zone is typed, stored or stamped:
+        the dialog accepted ``UTC-6`` and the controller's auto re-apply
+        parsed the same remembered text with ``float()`` alone, dropped it,
+        and the remembered correction silently stopped applying. Accepts an
+        IANA name (``America/Denver``) or a fixed offset in hours, with an
+        optional ``UTC``/``GMT`` prefix and ``H``, ``H.H`` or ``HH:MM``
+        form (``-6``, ``UTC-6.0``, ``UTC+05:30``). Returns (None, None) for
+        anything else, including offsets beyond +/-14 h.
+        """
+        if text is None:
+            return None, None
+        raw = str(text).strip()
+        if not raw:
+            return None, None
+        if '/' in raw or raw.isalpha():
+            try:
+                ZoneInfo(raw)
+                return raw, None
+            except Exception:
+                if raw.upper() not in ('UTC', 'GMT', 'Z'):
+                    return None, None
+        upper = raw.upper().replace(' ', '')
+        for prefix in ('UTC', 'GMT'):
+            if upper.startswith(prefix):
+                upper = upper[len(prefix):]
+                break
+        if upper in ('', 'Z'):
+            return None, 0.0
+        m = re.match(r'^([+-]?)(\d{1,2})(?::(\d{2})|(\.\d+))?$', upper)
+        if not m:
+            return None, None
+        hours = int(m.group(2))
+        if m.group(3) is not None:
+            minutes = int(m.group(3))
+            if minutes >= 60:
+                return None, None
+            hours = hours + minutes / 60.0
+        elif m.group(4) is not None:
+            hours = hours + float(m.group(4))
+        offset = -hours if m.group(1) == '-' else float(hours)
+        if not -14.0 <= offset <= 14.0:
+            return None, None
+        return None, offset
+
+    @staticmethod
     def compute_corrected_utc(face_dt: datetime, face_shift_h: float,
                               tz_name: Optional[str],
                               fixed_offset_h: Optional[float]) -> datetime:
@@ -1197,15 +1284,23 @@ class WaldoMetadataService:
         the pre-pass itself) resets mtime and destroys the ahead-proof, so
         detection must run on a folder BEFORE it is first stamped.
 
-        Images already carrying a corrected stamp never fire. Returns None
+        Images already carrying a corrected stamp never fire and do not use
+        up the sample: the first AUDIT_SAMPLE_FILES UNSTAMPED images are
+        examined, so images added to a corrected folder are still checked
+        (sampling the first three files, all stamped, found nothing). Pass
+        one camera's images - each body has its own clock. Returns None
         when no provable symptom is present (correcting an unknown fault
         would be guessing).
         """
-        for path in paths[:self.AUDIT_SAMPLE_FILES]:
+        sampled = 0
+        for path in paths:
+            if sampled >= self.AUDIT_SAMPLE_FILES:
+                break
             name = os.path.basename(path)
             try:
                 if self.get_corrected_utc_stamp(path):
                     continue
+                sampled += 1
                 exif = MetaDataHelper.get_exif_data_piexif(path)
                 face_dt = self._parse_exif_face_time(exif)
                 gps = LocationInfo.get_gps(exif_data=exif)
@@ -1301,16 +1396,9 @@ class WaldoMetadataService:
                 face_dt = self._parse_exif_face_time(exif)
                 if face_dt is None:
                     continue
-                tz_name: Optional[str] = None
-                fixed_offset_h: Optional[float] = None
-                try:
-                    ZoneInfo(tz_text)
-                    tz_name = tz_text
-                except Exception:
-                    try:
-                        fixed_offset_h = float(tz_text.replace('UTC', '').strip())
-                    except ValueError:
-                        continue
+                tz_name, fixed_offset_h = self.parse_timezone_text(tz_text)
+                if tz_name is None and fixed_offset_h is None:
+                    continue
                 corrected = self.compute_corrected_utc(
                     face_dt, shift_h, tz_name, fixed_offset_h)
                 return ClockCorrectionProposal(
@@ -1328,6 +1416,41 @@ class WaldoMetadataService:
                 )
             except Exception as e:
                 self.logger.warning(f"Clock amendment proposal failed for {name}: {e}")
+        return None
+
+    def paths_without_clock_stamp(self, paths: List[str]) -> List[str]:
+        """The images that carry no corrected capture time yet, order kept."""
+        return [p for p in paths if not self.get_corrected_utc_stamp(p)]
+
+    def proposal_from_values(self, paths: List[str], face_shift_h: float,
+                             tz_text: str) -> Optional[ClockCorrectionProposal]:
+        """A proposal carrying REMEMBERED values, for re-applying them.
+
+        Used when a camera's correction was accepted and remembered: images
+        added since get exactly those values, whatever detection would say
+        about them. Returns None when the stored zone text is unusable or no
+        image has a capture time to preview.
+        """
+        tz_name, fixed_offset_h = self.parse_timezone_text(tz_text)
+        if tz_name is None and fixed_offset_h is None:
+            return None
+        for path in paths:
+            try:
+                face_dt = self._parse_exif_face_time(MetaDataHelper.get_exif_data_piexif(path))
+            except Exception:
+                face_dt = None
+            if face_dt is None:
+                continue
+            corrected = self.compute_corrected_utc(face_dt, face_shift_h, tz_name, fixed_offset_h)
+            return ClockCorrectionProposal(
+                face_shift_h=int(face_shift_h),
+                tz_name=tz_name,
+                fixed_offset_h=fixed_offset_h,
+                evidence=[],
+                sample_name=os.path.basename(path),
+                sample_face=face_dt.strftime("%Y:%m:%d %H:%M:%S"),
+                sample_corrected_utc=corrected.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            )
         return None
 
     def stamped_correction_suspect(self, paths: List[str]) -> Optional[str]:

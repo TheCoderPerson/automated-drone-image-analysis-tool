@@ -1,6 +1,7 @@
 """Tests for WaldoClockCorrectionDialog (confirm/edit/apply flow)."""
 
 import pytest
+from PySide6.QtCore import Qt
 
 from core.services.waldo import ClockCorrectionProposal, WaldoProcessResult
 from core.views.images.viewer.dialogs.WaldoClockCorrectionDialog import (
@@ -111,3 +112,43 @@ def test_dialog_fixed_offset_input_reaches_service(qtbot):
     qtbot.waitUntil(lambda: dlg.applied, timeout=5000)
     assert service.calls[0]['tz_name'] is None
     assert service.calls[0]['fixed_offset_h'] == pytest.approx(-7.0)
+
+
+def test_not_now_never_records_a_standing_refusal(qtbot):
+    """#6: the remember box is checked by default; "Not Now" used to read
+    it and store a permanent decline."""
+    dlg = WaldoClockCorrectionDialog(None, _StubService(), ["0_a.jpg"], _proposal())
+    qtbot.addWidget(dlg)
+    assert dlg._remember_check.isChecked()
+    qtbot.mouseClick(dlg._decline_button, Qt.LeftButton)
+    assert dlg.declined is True
+    assert dlg.never_ask is False
+    assert dlg.remember_choice is False
+
+
+def test_dont_ask_again_is_explicit(qtbot):
+    dlg = WaldoClockCorrectionDialog(None, _StubService(), ["0_a.jpg"], _proposal())
+    qtbot.addWidget(dlg)
+    qtbot.mouseClick(dlg._never_button, Qt.LeftButton)
+    assert dlg.declined is True and dlg.never_ask is True
+    assert dlg.applied is False
+
+
+def test_utc_prefixed_offset_is_accepted_and_reaches_the_service(qtbot):
+    service = _StubService()
+    dlg = WaldoClockCorrectionDialog(None, service, ["0_a.jpg"], _proposal())
+    qtbot.addWidget(dlg)
+    dlg._tz_edit.setText("UTC-6")
+    assert dlg._apply_button.isEnabled()
+    dlg._on_apply()
+    qtbot.waitUntil(lambda: dlg.applied, timeout=5000)
+    assert (service.calls[0]['tz_name'], service.calls[0]['fixed_offset_h']) == (None, -6.0)
+    assert dlg.accepted_tz_text == "UTC-6"
+
+
+def test_camera_label_names_the_camera(qtbot):
+    dlg = WaldoClockCorrectionDialog(None, _StubService(), ["0_a.jpg"], _proposal(),
+                                     camera_label="camera 0 (right pod, files 0_*)")
+    qtbot.addWidget(dlg)
+    assert "camera 0" in dlg._intro_label.text()
+    assert "camera 0" in dlg.windowTitle()

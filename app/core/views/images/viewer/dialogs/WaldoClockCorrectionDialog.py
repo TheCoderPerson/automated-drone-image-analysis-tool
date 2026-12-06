@@ -10,11 +10,14 @@ fields are never modified). Sun/shadow features prefer the corrected time.
 
 Can also run in auto mode (no confirmation page) to re-apply a previously
 accepted correction to images that were added since.
+
+"Not Now" only dismisses the offer for this session; it is never stored.
+Only "Don't Ask Again" records a standing refusal, and Preferences can
+forget either kind of remembered choice.
 """
 
 from datetime import datetime
 from typing import List, Optional
-from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
@@ -70,7 +73,7 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
 
     def __init__(self, parent, service: WaldoMetadataService,
                  image_paths: List[str], proposal: ClockCorrectionProposal,
-                 auto_apply: bool = False):
+                 auto_apply: bool = False, camera_label: Optional[str] = None):
         if parent is not None and not isinstance(parent, QWidget):
             parent = None
         super().__init__(parent)
@@ -87,15 +90,22 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
 
         # Outcome flags the controller reads after exec():
         self.applied = False          # worker ran to completion (not cancelled)
-        self.declined = False         # user chose Not Now
-        self.remember_choice = False  # persist the decision for this folder
+        self.declined = False         # Not Now or Don't Ask Again
+        self.never_ask = False        # Don't Ask Again: store a standing refusal
+        self.remember_choice = False  # Apply: re-apply to images added later
         self.accepted_face_shift_h: Optional[int] = None
         self.accepted_tz_text: Optional[str] = None
 
         layout = QVBoxLayout(self)
 
-        self._intro_label = QLabel(self.tr(
-            "The camera clock on these images appears to be misconfigured:"))
+        if camera_label:
+            intro = self.tr("The clock of {camera} appears to be misconfigured:").format(
+                camera=camera_label)
+            self.setWindowTitle(self.tr("WALDO Camera Clock Correction - {camera}").format(
+                camera=camera_label))
+        else:
+            intro = self.tr("The camera clock on these images appears to be misconfigured:")
+        self._intro_label = QLabel(intro)
         self._intro_label.setWordWrap(True)
         layout.addWidget(self._intro_label)
 
@@ -135,7 +145,12 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
         self._preview_label.setWordWrap(True)
         layout.addWidget(self._preview_label)
 
-        self._remember_check = QCheckBox(self.tr("Remember my choice for this folder"))
+        self._remember_check = QCheckBox(self.tr(
+            "Also correct images from this camera added later"))
+        self._remember_check.setToolTip(self.tr(
+            "Remembers the applied values and stamps them on new images when "
+            "the folder is opened again. Preferences > Forget WALDO Choices "
+            "clears it."))
         self._remember_check.setChecked(True)
         layout.addWidget(self._remember_check)
 
@@ -160,8 +175,15 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
         self._apply_button.setDefault(True)
         button_row.addWidget(self._apply_button)
         self._decline_button = QPushButton(self.tr("Not Now"))
+        self._decline_button.setToolTip(self.tr("Ask again the next time these images are opened."))
         self._decline_button.clicked.connect(self._on_decline)
         button_row.addWidget(self._decline_button)
+        self._never_button = QPushButton(self.tr("Don't Ask Again"))
+        self._never_button.setToolTip(self.tr(
+            "Never offer a correction for this camera's images again. "
+            "Preferences > Forget WALDO Choices undoes this."))
+        self._never_button.clicked.connect(self._on_never_ask)
+        button_row.addWidget(self._never_button)
         self._cancel_button = QPushButton(self.tr("Cancel"))
         self._cancel_button.clicked.connect(self._on_cancel)
         self._cancel_button.setVisible(False)
@@ -201,21 +223,7 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
         Accepts an IANA zone name or a numeric UTC offset in hours.
         Returns (None, None) when the input is unusable.
         """
-        text = self._tz_edit.text().strip()
-        if not text:
-            return None, None
-        try:
-            ZoneInfo(text)
-            return text, None
-        except Exception:
-            pass
-        try:
-            offset = float(text.replace("UTC", "").strip())
-            if -14.0 <= offset <= 14.0:
-                return None, offset
-        except ValueError:
-            pass
-        return None, None
+        return WaldoMetadataService.parse_timezone_text(self._tz_edit.text())
 
     def _update_preview(self):
         tz_name, fixed_offset = self._parse_tz_input()
@@ -257,7 +265,7 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
             return
         for w in (self._intro_label, self._evidence, self._explain_label,
                   self._form_widget, self._preview_label, self._remember_check,
-                  self._apply_button, self._decline_button):
+                  self._apply_button, self._decline_button, self._never_button):
             w.setVisible(False)
         self._progress.setRange(0, max(1, len(self._image_paths)))
         self._progress.setValue(0)
@@ -274,8 +282,13 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
         self._launch_worker(worker)
 
     def _on_decline(self):
+        """Not Now: dismiss for this session only (never stored)."""
         self.declined = True
-        self.remember_choice = self._remember_check.isChecked()
+        self.reject()
+
+    def _on_never_ask(self):
+        self.declined = True
+        self.never_ask = True
         self.reject()
 
     def _on_cancel(self):
