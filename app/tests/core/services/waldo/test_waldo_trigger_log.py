@@ -93,6 +93,25 @@ def test_parse_skips_linestring_placemarks(tmp_path):
     assert WaldoTriggerLogService.parse_triggers_kml(str(path)) == []
 
 
+def test_parse_point_less_placemark_does_not_swallow_next_trigger(tmp_path):
+    # A LineString/label placemark BEFORE the triggers used to borrow the
+    # next placemark's Point under its own name, losing that trigger.
+    text = (KML_HEADER
+            + '<Placemark><name>Flight path</name><LineString><coordinates>'
+              '-122.0,41.0,3000 -122.0,41.1,3000</coordinates></LineString></Placemark>\n'
+            + '<Placemark><name>Label only</name></Placemark>\n'
+            + _placemark("000_12_000", 41.000, -122.0)
+            + '<Folder><name>Lane 2</name>\n'
+            + _placemark("000_12_001", 41.002, -122.0)
+            + '</Folder></Document></kml>\n')
+    path = tmp_path / "x_Triggers.kml"
+    path.write_text(text, encoding="utf-8")
+    points = WaldoTriggerLogService.parse_triggers_kml(str(path))
+    assert [p.name for p in points] == ["000_12_000", "000_12_001"]
+    assert points[0].lat == pytest.approx(41.000)
+    assert points[1].lat == pytest.approx(41.002)
+
+
 def test_parse_skips_malformed_coordinates(tmp_path):
     marks = [
         _placemark("000_12_000", 41.0, -122.0),

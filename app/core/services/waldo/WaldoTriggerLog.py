@@ -101,13 +101,25 @@ class WaldoTriggerLogService:
             return []
 
         points: List[TriggerPoint] = []
-        pattern = re.compile(
-            r'<Placemark>\s*<name>([^<]+)</name>.*?'
-            r'<Point>.*?<coordinates>([^<]*)',
-            re.S)
-        for m in pattern.finditer(text):
-            name = m.group(1).strip()
-            coords = m.group(2).strip().split(',')
+        # Split into one block per <Placemark> FIRST and only then look for
+        # its name and Point inside that block. A single regex spanning
+        # name..Point let a placemark without a Point (a flight-path
+        # LineString, a folder label) borrow the NEXT placemark's
+        # coordinates under its own name - and that next trigger vanished.
+        # The last block runs to EOF, so a truncated file still yields its
+        # final trigger.
+        starts = [m.start() for m in re.finditer(r'<Placemark\b', text)]
+        name_re = re.compile(r'<name>([^<]+)</name>', re.S)
+        coords_re = re.compile(r'<Point\b.*?<coordinates>([^<]*)', re.S)
+        for i, start in enumerate(starts):
+            end = starts[i + 1] if i + 1 < len(starts) else len(text)
+            block = text[start:end]
+            name_m = name_re.search(block)
+            coords_m = coords_re.search(block)
+            if name_m is None or coords_m is None:
+                continue
+            name = name_m.group(1).strip()
+            coords = coords_m.group(1).strip().split(',')
             try:
                 lon = float(coords[0])
                 lat = float(coords[1])
