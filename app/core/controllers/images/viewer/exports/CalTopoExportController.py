@@ -18,7 +18,7 @@ from core.services.export.CalTopoAPIService import CalTopoAPIService
 from core.services.export.CalTopoCredentialHelper import CalTopoCredentialHelper
 from core.services.export.CalTopoPublishers import CalTopoApiPublisher, CalTopoBrowserPublisher
 from core.services.export.AOIThumbnailService import AOIThumbnailService
-from core.services.export.ExportProvenanceService import ExportProvenance, altitude_override_ft, app_version
+from core.services.export.ExportProvenanceService import ExportProvenance, altitude_override_ft, app_version, run_status_of
 from core.views.images.viewer.dialogs.CalTopoAuthDialog import CalTopoAuthDialog
 from core.views.images.viewer.dialogs.CalTopoCredentialDialog import CalTopoCredentialDialog
 from core.views.images.viewer.dialogs.CalTopoAPIMapDialog import CalTopoAPIMapDialog
@@ -417,11 +417,12 @@ class CalTopoExportController(TranslationMixin):
         self._coverage_empty = False
 
     def _build_provenance(self):
-        """Version, altitude override and terrain use for this export."""
+        """Version, run status, altitude override and terrain use for this export."""
         return ExportProvenance(
             version=app_version(self.parent),
             altitude_override=altitude_override_ft(self.parent),
             use_terrain=self._use_terrain() is not False,
+            run_status=run_status_of(self.parent),
         )
 
     def _altitude_override(self):

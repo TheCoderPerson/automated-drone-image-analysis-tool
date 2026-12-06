@@ -794,6 +794,37 @@ def test_bundle_records_the_adiat_version_and_altitude_override(tmp_path):
         assert "Terrain elevation data: used" in info
 
 
+def test_bundle_states_a_cancelled_run_up_front(tmp_path):
+    """A bundle of partial results must not pass for a complete search: the
+    info file says so beside the version, ahead of the settings block."""
+    import zipfile
+
+    parent, images = _native_dataset(tmp_path)
+    parent.xml_service.set_run_status(cancelled=True, images_total=3, images_failed=0)
+
+    outcome, _ = _run_bundle(parent, images, "native", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    with zipfile.ZipFile(tmp_path / "bundle.zip") as archive:
+        info = archive.read("ADIAT_Export_Info.txt").decode("utf-8")
+    status = "Analysis run: CANCELLED - PARTIAL RESULTS. Not all 3 images were analyzed"
+    assert status in info
+    assert info.index(status) < info.index("Settings in effect")
+
+
+def test_bundle_of_older_results_says_the_status_was_not_recorded(tmp_path):
+    import zipfile
+
+    parent, images = _native_dataset(tmp_path)  # written without a run status
+
+    outcome, _ = _run_bundle(parent, images, "results_only", tmp_path / "bundle.zip")
+
+    assert outcome == ["success"]
+    with zipfile.ZipFile(tmp_path / "bundle.zip") as archive:
+        info = archive.read("ADIAT_Export_Info.txt").decode("utf-8")
+    assert "Analysis run status: not recorded" in info
+
+
 def test_bundle_states_when_no_altitude_override_was_set(tmp_path):
     import zipfile
 

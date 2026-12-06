@@ -31,7 +31,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, PageBreak, Paragraph, Spacer, Table, TableStyle
 
 from core.services import AOIDuplicateService
-from core.services.export.ExportProvenanceService import ExportProvenance, app_version
+from core.services.export.ExportProvenanceService import ExportProvenance, app_version, describe_run_status, run_status_of
 from core.services.export.PdfGeneratorService import (
     PdfGeneratorService, PDFDocTemplate, REPORT_WITHOUT_AOIS, markup)
 from core.services.export.ReviewMergeService import ReviewMergeService
@@ -431,6 +431,10 @@ class CombinedPdfReportService(PdfGeneratorService):
                     self.story.append(Paragraph(
                         f"{ctx.unavailable_count} image(s) were not available on this "
                         f"computer and were skipped.", self.styles['Normal']))
+                # Each run ended its own way; the cover states none for all.
+                run_line = describe_run_status(run_status_of(ctx.xml_service))
+                if run_line:
+                    self.story.append(Paragraph(markup(run_line), self.styles['Normal']))
                 self.story.append(Spacer(1, 8))
 
                 self._add_run_settings(ctx)

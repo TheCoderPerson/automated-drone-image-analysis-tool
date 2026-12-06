@@ -911,6 +911,13 @@ class ZipExportController(TranslationMixin):
             f"Exported: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"Export type: {self._MODE_DESCRIPTIONS.get(export_mode, export_mode)}",
             f"Images in this export: {image_count}",
+        ]
+        # Stored in the results XML too, but a recipient reads this first: a
+        # partial run must not pass for a complete search.
+        run_line = provenance.run_status_line()
+        if run_line:
+            lines.append(run_line)
+        lines += [
             "",
             "Settings in effect when this export was made. AOI positions shown",
             "in ADIAT depend on them; they are not stored in the results XML.",
