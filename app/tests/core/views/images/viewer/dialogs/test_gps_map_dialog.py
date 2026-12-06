@@ -365,3 +365,123 @@ def test_unknown_saved_names_are_ignored(app, monkeypatch):
     assert dlg.base_actions['map'].isChecked()
     assert dlg.map_view.active_overlays == ['trails']
     dlg.close()
+
+
+# ---------------------------------------------------------------------------
+# Opening, re-showing, keyboard
+# ---------------------------------------------------------------------------
+
+def _flight(n=30, span_m=600.0):
+    import math
+    lat0, lon0 = 39.5, -120.2
+    rows, per = 5, n // 5
+    dlat = span_m / 111320.0
+    dlon = span_m / (111320.0 * math.cos(math.radians(lat0)))
+    data = []
+    for i in range(n):
+        r, c = divmod(i, per)
+        data.append({
+            'index': i, 'name': f'IMG_{i:04d}.JPG',
+            'latitude': lat0 + dlat * r / (rows - 1),
+            'longitude': lon0 + dlon * c / (per - 1),
+            'timestamp': None, 'aoi_count': 1, 'has_flagged': False,
+            'hidden': False, 'is_source_only': False, 'bearing': 0.0, 'image_path': None,
+        })
+    return data
+
+
+@pytest.fixture
+def shown_dialog(app, qtbot, tmp_path):
+    dlg = GPSMapDialog(None, _flight(), 0, offline_only=True)
+    dlg.map_view.tile_loader.cache_dir = tmp_path
+    qtbot.addWidget(dlg)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    return dlg
+
+
+def _visible_width(view):
+    rect = view.mapToScene(view.viewport().rect()).boundingRect()
+    return rect.width() / (256 * 2 ** view.current_zoom)      # as a fraction of the world
+
+
+def test_map_opens_on_tiles_near_their_native_size(shown_dialog):
+    """It used to open on tiles 3-5x upscaled, several levels too coarse."""
+    assert 0.67 <= shown_dialog.map_view.zoom_scale <= 1.5
+
+
+def test_map_has_the_keyboard_when_it_opens(shown_dialog, qtbot):
+    qtbot.waitUntil(lambda: shown_dialog.focusWidget() is shown_dialog.map_view, timeout=2000)
+
+
+def test_arrow_keys_reach_a_focused_slider_instead_of_panning(shown_dialog, qtbot):
+    """Dialog-wide arrow shortcuts took the keys from whichever control had focus."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    shown_dialog.set_overlay_availability(True, True)
+    shown_dialog.pod_toggle_btn.setChecked(True)
+    slider = shown_dialog.pod_opacity_slider
+    slider.setFocus()
+    value = slider.value()
+    scroll = shown_dialog.map_view.horizontalScrollBar().value()
+
+    QTest.keyClick(slider, Qt.Key.Key_Right)
+
+    assert slider.value() > value
+    assert shown_dialog.map_view.horizontalScrollBar().value() == scroll
+
+
+def test_update_gps_data_keeps_the_users_zoom(shown_dialog):
+    """What a flag toggle sends: the map used to snap back out to the whole flight."""
+    view = shown_dialog.map_view
+    for _ in range(8):
+        view.zoom_in()
+    width = _visible_width(view)
+
+    refreshed = [dict(entry) for entry in shown_dialog.gps_data]
+    refreshed[3]['has_flagged'] = True
+    shown_dialog.update_gps_data(refreshed, 0)
+
+    assert _visible_width(view) == pytest.approx(width, rel=1e-6)
+    assert shown_dialog.info_label.text() == "Showing 30 GPS locations"
+
+
+def test_reshow_by_the_window_system_keeps_the_users_zoom(shown_dialog):
+    """Restoring the minimized viewer re-shows the map; that is not a fresh open."""
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QShowEvent
+    view = shown_dialog.map_view
+    for _ in range(8):
+        view.zoom_in()
+    width = _visible_width(view)
+
+    class _SpontaneousShow(QShowEvent):
+        def spontaneous(self):
+            return True
+
+    shown_dialog.showEvent(_SpontaneousShow())
+    assert _visible_width(view) == pytest.approx(width, rel=1e-6)
+
+    shown_dialog.hide()
+    shown_dialog.show()                         # reopened by the app: framed afresh
+    assert _visible_width(view) > width * 2
+
+
+def test_left_arrow_on_the_map_moves_the_view_west(shown_dialog, qtbot):
+    """As a dialog shortcut, Left moved the view east (and Right west)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    view = shown_dialog.map_view
+    for _ in range(6):
+        view.zoom_in()
+
+    def center_lon():
+        center = view.mapToScene(view.viewport().rect().center())
+        return view.scene_to_lat_lon(center.x(), center.y())[1]
+
+    before = center_lon()
+    QTest.keyClick(view, Qt.Key.Key_Left)
+    west = center_lon()
+    assert west < before
+    QTest.keyClick(view, Qt.Key.Key_Right)
+    assert center_lon() == pytest.approx(before, abs=1e-9)

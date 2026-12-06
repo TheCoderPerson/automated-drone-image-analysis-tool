@@ -84,12 +84,16 @@ class GPSMapDialog(TranslationMixin, QDialog):
         # Initialize map view with data
         self.map_view.set_gps_data(gps_data, current_image_index, self.aoi_color)
 
+    def _info_text(self, count):
+        """The line above the map saying how many positions it shows."""
+        return self.tr("Showing {count} GPS locations").format(count=count)
+
     def setup_ui(self):
         """Set up the dialog UI."""
         layout = QVBoxLayout()
 
         # Add info label at top
-        self.info_label = QLabel(f"Showing {len(self.gps_data)} GPS locations")
+        self.info_label = QLabel(self._info_text(len(self.gps_data)))
         self.info_label.setStyleSheet("padding: 5px; font-size: 11px;")
         layout.addWidget(self.info_label)
 
@@ -342,11 +346,10 @@ class GPSMapDialog(TranslationMixin, QDialog):
         # level so the shortcut fires regardless of which child widget has focus.
         QShortcut(QKeySequence(Qt.Key.Key_R), self, self.map_view.toggle_rotation)
 
-        # Arrow keys for panning
-        QShortcut(QKeySequence(Qt.Key.Key_Left), self, lambda: self.map_view.pan(-50, 0))
-        QShortcut(QKeySequence(Qt.Key.Key_Right), self, lambda: self.map_view.pan(50, 0))
-        QShortcut(QKeySequence(Qt.Key.Key_Up), self, lambda: self.map_view.pan(0, -50))
-        QShortcut(QKeySequence(Qt.Key.Key_Down), self, lambda: self.map_view.pan(0, 50))
+        # Arrow keys pan the map, but only while the map has focus: the map
+        # view handles them itself (GPSMapView.keyPressEvent). As dialog-wide
+        # shortcuts they were taken from whichever control had focus, so the
+        # opacity slider and the mode list could not be driven by keyboard.
 
     def get_aoi_color(self):
         """
@@ -456,7 +459,7 @@ class GPSMapDialog(TranslationMixin, QDialog):
         """
         self.gps_data = gps_data
         self.current_image_index = current_image_index
-        self.info_label.setText(f"Showing {len(gps_data)} GPS locations")
+        self.info_label.setText(self._info_text(len(gps_data)))
         self.map_view.set_gps_data(gps_data, current_image_index, self.aoi_color)
 
     def set_current_image(self, gps_list_index):
@@ -504,8 +507,14 @@ class GPSMapDialog(TranslationMixin, QDialog):
     def showEvent(self, event):
         """Handle dialog show event."""
         super().showEvent(event)
-        # Fit all points when shown (viewport is now valid)
+        if event.spontaneous():
+            # Shown again by the window system (the viewer was restored from
+            # minimized): the map is as the user left it, so leave it there.
+            return
+        # Fit all points when opened (viewport is now valid)
         self.map_view.fit_all_points()
+        # The map takes the keyboard on open, so the arrow keys pan at once
+        self.map_view.setFocus()
         # Compass will be created automatically in map view's resize/paint events
 
     def update_aoi_marker(self, aoi_gps_data, identifier_color):

@@ -416,6 +416,11 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
     def _update_offline_only(self, checked: bool):
         """Update whether the app should run without online map/CalTopo access."""
         self.parent.settings_service.set_setting('OfflineOnly', bool(checked))
+        # Live apply: a GPS map open right now stops (or resumes) downloading
+        # tiles immediately instead of at its next open.
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_offline_only'):
+            viewer.apply_offline_only()
 
     def _refresh_terrain_provider_visibility(self):
         """Show/hide the 3DEP path fields based on the active provider, and

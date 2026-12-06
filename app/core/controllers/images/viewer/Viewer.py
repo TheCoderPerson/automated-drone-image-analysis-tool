@@ -1484,6 +1484,17 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.main_image.set_control_scheme(
                 self.settings_service.get_setting('ViewerControlScheme', 'classic'))
 
+    def apply_offline_only(self):
+        """Re-read the OfflineOnly setting and apply it to an open GPS map.
+
+        Pushed by the Preferences dialog when the user toggles Offline Only
+        while this viewer is open, so the map stops (or resumes) downloading
+        tiles immediately rather than the next time it is opened.
+        """
+        controller = getattr(self, 'gps_map_controller', None)
+        if controller is not None:
+            controller.apply_offline_mode()
+
     def apply_aoi_circle_thickness(self):
         """Redraw the current image with the AOICircleThickness setting.
 

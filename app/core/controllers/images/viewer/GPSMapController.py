@@ -5,11 +5,12 @@ This controller handles the GPS map window lifecycle, data extraction,
 and coordination between the map and main viewer.
 """
 
-from PySide6.QtCore import QObject, QThread, Signal, QTimer, QPointF
-from PySide6.QtWidgets import QMenu, QMessageBox
+from PySide6.QtCore import QObject, QThread, Signal, QTimer, QPointF, Qt
+from PySide6.QtWidgets import QCheckBox, QMenu, QMessageBox
 from PySide6.QtGui import QCursor, QImage, QPixmap
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
+from helpers.ThreadHelper import retire_running_thread
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
@@ -37,9 +38,22 @@ class _CanopyOverlayWorker(QThread):
         self._spec = spec
         self._logger = logger
 
+    @property
+    def canopy_service(self):
+        """The service this worker reads; it must stay open until run() returns."""
+        return self._canopy
+
     def run(self):
         rgba = GPSMapController._build_canopy_rgba(self._canopy, self._spec, self._logger)
         self.result_ready.emit(rgba, self._spec)
+
+
+def _close_quietly(service):
+    """Close a canopy service's datasets; a failure to close is not actionable."""
+    try:
+        service.close()
+    except Exception:
+        pass
 
 
 class GPSMapController(QObject):
@@ -53,6 +67,10 @@ class GPSMapController(QObject):
     # Signal emitted when an image is selected from the map
     image_selected = Signal(int)
 
+    # Boolean setting: the operator ticked "Don't ask again" on the
+    # "Download Canopy Data?" prompt.
+    CANOPY_PROMPT_DISABLED_SETTING = 'CanopyDownloadPromptDisabled'
+
     def __init__(self, parent_viewer):
         """
         Initialize the GPS map controller.
@@ -65,6 +83,9 @@ class GPSMapController(QObject):
         self.logger = LoggerService()  # Create our own logger
         self.map_dialog = None
         self.gps_data = []
+        # GPS position and capture time read from each source image's EXIF,
+        # by path: {path: ((mtime_ns, size) or None, record or None)}.
+        self._gps_exif_cache = {}
         self._pod_overlay_enabled = False
         self._pod_overlay_mode = 'pod'
         self._limit_labels = None
@@ -374,25 +395,80 @@ class GPSMapController(QObject):
 
     def _maybe_prompt_canopy_download(self):
         """Once per session, if no canopy source is configured (and not offline),
-        offer to download elevation/canopy tiles for this mission."""
+        offer to download elevation/canopy tiles for this mission.
+
+        The offer can be turned off for good with its "Don't ask again" box;
+        the Download Canopy Tiles button on the map stays available.
+        """
         if self._canopy_prompt_shown or self.map_dialog is None:
             return
         if self._is_offline_only() or self._canopy_service() is not None:
             return
+        if self._canopy_prompt_disabled():
+            return
         self._canopy_prompt_shown = True
-        resp = QMessageBox.question(
-            self.map_dialog,
-            self.tr("Download Canopy Data?"),
-            self.tr("No canopy-height data is configured for this mission.\n\n"
-                    "Download elevation and canopy tiles for this area now so the "
-                    "canopy overlay and terrain-aware detection coverage can use them?\n\n"
-                    "This downloads Meta/WRI canopy height (1 m) and sets it as the canopy "
-                    "source, replacing any LANDFIRE selection (LANDFIRE tiles must be added "
-                    "manually)."),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No)
-        if resp == QMessageBox.StandardButton.Yes:
+        accepted, dont_ask_again = self._ask_canopy_download()
+        if dont_ask_again:
+            self._disable_canopy_prompt()
+        if accepted:
             self.on_canopy_download_requested()
+
+    def _ask_canopy_download(self):
+        """Show the "Download Canopy Data?" question.
+
+        Returns:
+            tuple: (accepted, dont_ask_again).
+        """
+        box = QMessageBox(self.map_dialog)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(self.tr("Download Canopy Data?"))
+        box.setText(self.tr(
+            "No canopy-height data is configured for this mission.\n\n"
+            "Download elevation and canopy tiles for this area now so the "
+            "canopy overlay and terrain-aware detection coverage can use them?\n\n"
+            "This downloads Meta/WRI canopy height (1 m) and sets it as the canopy "
+            "source, replacing any LANDFIRE selection (LANDFIRE tiles must be added "
+            "manually)."))
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        dont_ask = QCheckBox(self.tr("Don't ask again"))
+        box.setCheckBox(dont_ask)
+        accepted = box.exec() == QMessageBox.StandardButton.Yes
+        return accepted, dont_ask.isChecked()
+
+    def _settings_service(self):
+        """The viewer's settings service, or the shared one when it has none."""
+        settings = getattr(self.parent, 'settings_service', None)
+        if settings is not None:
+            return settings
+        from core.services.SettingsService import SettingsService
+        return SettingsService()
+
+    def _canopy_prompt_disabled(self) -> bool:
+        """Whether the operator turned the canopy download offer off."""
+        try:
+            return self._settings_service().get_bool_setting(
+                self.CANOPY_PROMPT_DISABLED_SETTING, False) is True
+        except Exception:
+            return False
+
+    def _disable_canopy_prompt(self):
+        """Remember that the canopy download offer is not wanted."""
+        try:
+            self._settings_service().set_setting(self.CANOPY_PROMPT_DISABLED_SETTING, True)
+        except Exception as e:
+            self.logger.warning(f"Could not save the canopy prompt preference: {e}")
+
+    def apply_offline_mode(self):
+        """Push the Offline Only preference to an open map.
+
+        Called when the preference changes: the map used to read it only when
+        it was (re)opened, so an open map kept downloading after Offline Only
+        was switched on, and stayed offline after it was switched off.
+        """
+        if self.map_dialog is not None:
+            self.map_dialog.set_offline_mode(self._is_offline_only())
 
     def _is_offline_only(self) -> bool:
         """Return whether OfflineOnly preference is enabled."""
@@ -426,17 +502,23 @@ class GPSMapController(QObject):
             for img in self.parent.images if img.get('path')
         ]
 
+        # While the map is open the files are taken as unchanged since they
+        # were read for it: this runs on every flag toggle, and re-reading the
+        # EXIF of every source image each time stalled the viewer on large
+        # missions and network shares. Opening the map checks each file's
+        # size and modification time instead.
+        trust_cache = self.map_dialog is not None and self.map_dialog.isVisible()
+
         for src_entry in source_iterable:
             path = src_entry.get('path')
             if not path:
                 continue
             try:
-                exif_data = MetaDataHelper.get_exif_data_piexif(path)
-                gps_coords = LocationInfo.get_gps(exif_data=exif_data)
-                if not gps_coords:
+                record = self._image_gps_record(path, trust_cache)
+                if record is None:
                     continue
+                gps_coords, timestamp = record
 
-                timestamp = self.get_image_timestamp_from_exif(exif_data)
                 aoi_match = aoi_by_path.get(path)
 
                 if aoi_match is not None:
@@ -490,6 +572,47 @@ class GPSMapController(QObject):
 
         # Sort by timestamp so the path line traces the actual flight order.
         self.gps_data.sort(key=lambda x: x['timestamp'] if x['timestamp'] else datetime.min)
+
+    def _image_gps_record(self, path, trust_cache=False):
+        """GPS position and capture time of one image, read from its EXIF once.
+
+        Args:
+            path: Image file path.
+            trust_cache: Use a cached record without checking the file.
+
+        Returns:
+            tuple: (gps_coords, timestamp), or None when the image has no GPS.
+        """
+        cached = self._gps_exif_cache.get(path)
+        if cached is not None and trust_cache:
+            return cached[1]
+        try:
+            stat = os.stat(path)
+            signature = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            signature = None
+        if cached is not None and signature is not None and cached[0] == signature:
+            return cached[1]
+
+        exif_data = MetaDataHelper.get_exif_data_piexif(path)
+        gps_coords = LocationInfo.get_gps(exif_data=exif_data)
+        record = None
+        if gps_coords:
+            record = (gps_coords, self.get_image_timestamp_from_exif(exif_data))
+        self._gps_exif_cache[path] = (signature, record)
+        return record
+
+    def invalidate_image_metadata(self):
+        """Forget everything read from the image files.
+
+        For callers that have rewritten the files' metadata mid-session (a
+        WALDO restamp): the cached positions, and the bearings and FOV
+        geometry the open map holds, no longer describe them.
+        """
+        self._gps_exif_cache.clear()
+        view = getattr(self.map_dialog, 'map_view', None)
+        if view is not None and hasattr(view, 'invalidate_image_metadata'):
+            view.invalidate_image_metadata()
 
     def get_image_timestamp_from_exif(self, exif_data):
         """
@@ -680,11 +803,36 @@ class GPSMapController(QObject):
         """
         svc = self._canopy_svc
         self._canopy_svc = None
-        if svc is not None:
-            try:
-                svc.close()
-            except Exception:
-                pass
+        # A build still running on the worker thread is reading from its
+        # service; that one is closed when the worker finishes, not here.
+        in_use = self._retire_canopy_worker()
+        if svc is not None and svc is not in_use:
+            _close_quietly(svc)
+
+    def _retire_canopy_worker(self):
+        """Let go of an in-flight canopy build without waiting for it.
+
+        The build can take many seconds. Waiting for it froze the GUI; giving
+        up after a fixed wait dropped the last reference to a thread that was
+        still running, and Qt aborts the process for that ("QThread:
+        Destroyed while thread is still running"). The worker is parked until
+        it finishes on its own, its result is ignored, and the service it is
+        reading is closed only once it has stopped.
+
+        Returns:
+            The canopy service the parked worker is still reading, or None
+            when there is no build in flight.
+        """
+        worker = self._canopy_worker
+        self._canopy_worker = None
+        if worker is None or not worker.isRunning():
+            return None
+        service = worker.canopy_service
+        if service is not None:
+            worker.finished.connect(
+                lambda svc=service: _close_quietly(svc), Qt.QueuedConnection)
+        retire_running_thread(worker, service)
+        return service
 
     def _canopy_extent_spec(self):
         """EPSG:3857 GridSpec for the canopy overlay: the cached POD grid when
@@ -773,25 +921,35 @@ class GPSMapController(QObject):
                               self._canopy_overlay_cache[2], 'canopy', opacity)
             return
 
+        # Hand the requested opacity to the view now. The slider keeps
+        # writing to the view while the build runs, so the overlay appears
+        # at whatever it reads then, not at the value captured here.
+        self._canopy_pending_opacity = opacity
+        self._apply_overlay_opacity(opacity)
+
         if self._canopy_worker is not None and self._canopy_worker.isRunning():
-            # A build is already running; the newest request wins on delivery.
-            self._canopy_pending_opacity = opacity
+            # A build is already running; it delivers to the same view.
             return
 
         if hasattr(self.parent, 'status_controller'):
             self.parent.status_controller.show_toast(
                 self.tr("Building canopy overlay..."), 2000)
-        self._canopy_pending_opacity = opacity
         self._canopy_worker = _CanopyOverlayWorker(canopy, spec, self.logger)
         self._canopy_worker.result_ready.connect(self._on_canopy_overlay_built)
         self._canopy_worker.start()
 
     def _on_canopy_overlay_built(self, rgba, spec):
         """GUI-thread delivery of a worker-built canopy RGBA array."""
+        sender = self.sender()
+        if isinstance(sender, _CanopyOverlayWorker) and sender is not self._canopy_worker:
+            return  # a build that was let go of (map closed, source changed)
         worker = self._canopy_worker
         self._canopy_worker = None
-        if worker is not None:
-            worker.wait(100)
+        if worker is not None and worker.isRunning():
+            # The result is emitted from inside run(), so the thread may not
+            # have wound down yet. Park it until it has, rather than hope a
+            # fixed wait is long enough before dropping it.
+            retire_running_thread(worker)
         # The overlay may have been toggled off / switched while building.
         if not self._pod_overlay_enabled or self._pod_overlay_mode != 'canopy':
             return
@@ -800,7 +958,8 @@ class GPSMapController(QObject):
             return
         pixmap, transform6 = self._rgba_to_pixmap(rgba, spec.transform)
         self._canopy_overlay_cache = (self._canopy_cache_key(spec), pixmap, transform6)
-        self._set_overlay(pixmap, transform6, 'canopy', self._canopy_pending_opacity)
+        # Opacity stays as the view has it (see _start_canopy_overlay_build).
+        self._set_overlay(pixmap, transform6, 'canopy', None)
 
     def _canopy_overlay_failed(self):
         self._clear_pod_overlay()
@@ -815,7 +974,13 @@ class GPSMapController(QObject):
             return
         view = self.map_dialog.map_view
         view.set_pod_overlay(pixmap, transform6)
-        view.set_pod_overlay_opacity(opacity / 100.0)
+        if opacity is not None:
+            view.set_pod_overlay_opacity(opacity / 100.0)
+
+    def _apply_overlay_opacity(self, opacity):
+        """Set the overlay opacity (0-100) on the map view, if there is one."""
+        if self.map_dialog is not None and hasattr(self.map_dialog, 'map_view'):
+            self.map_dialog.map_view.set_pod_overlay_opacity(opacity / 100.0)
 
     def enable_pod_overlay(self, mode='pod'):
         """Turn the overlay on from the cached result (called after an export run).
@@ -939,11 +1104,13 @@ class GPSMapController(QObject):
             image_index: Index of the new current image in the viewer's image list
         """
         if self.map_dialog and self.map_dialog.isVisible():
-            # Find the gps_data list index for this image
-            for i, data in enumerate(self.gps_data):
-                if data['index'] == image_index:
-                    self.map_dialog.set_current_image(i)
-                    break
+            # Find the gps_data list index for this image. None when the
+            # image has no GPS position: the map then shows no current image
+            # instead of going on highlighting, and drawing the FOV of, the
+            # image before it.
+            gps_index = next((i for i, data in enumerate(self.gps_data)
+                              if data['index'] == image_index), None)
+            self.map_dialog.set_current_image(gps_index)
 
             # Clear AOI marker when switching images (will be re-added if AOI is selected)
             self.map_dialog.update_aoi_marker(None, None)
@@ -984,9 +1151,11 @@ class GPSMapController(QObject):
 
         When the POD overlay is active and the click lands on a covered cell,
         show a cell-inspect menu (POD, look count, limiting factor, contributing
-        frames). Otherwise fall back to the reverse image lookup.
+        frames). Otherwise fall back to the reverse image lookup. The canopy
+        height layer shares the overlay controls but is not POD data, so
+        while it is the layer on screen a click is a reverse lookup.
         """
-        if self._pod_overlay_enabled:
+        if self._pod_overlay_enabled and self._pod_overlay_mode != 'canopy':
             cache = self._pod_cache()
             result = cache.get_result() if (cache and cache.has_result()) else None
             sample = result.sample(lat, lon) if result is not None else None
@@ -1117,14 +1286,9 @@ class GPSMapController(QObject):
         # the dialog is gone.
         self._fov_throttle.stop()
         self._has_pending_fov = False
-        # Let an in-flight canopy build finish, then release the (potentially
-        # very large) open canopy datasets deterministically.
-        if self._canopy_worker is not None:
-            try:
-                self._canopy_worker.wait(2000)
-            except Exception:
-                pass
-            self._canopy_worker = None
+        # Release the (potentially very large) open canopy datasets. A build
+        # still in flight is let go of without waiting; its datasets close
+        # when it finishes (see _retire_canopy_worker).
         self._close_canopy_service()
         self._canopy_svc_loaded = False
         if hasattr(self.parent, 'gps_map_open'):
