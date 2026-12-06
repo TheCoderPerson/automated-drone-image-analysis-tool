@@ -147,7 +147,7 @@ def test_rotating_the_map_loads_tiles(app, qtbot, tmp_path):
     assert coverage(view) > 0.98
 
 
-@pytest.mark.parametrize("size", [(800, 600), (1280, 800), (1920, 1080), (2560, 1400)])
+@pytest.mark.parametrize("size", [(800, 600), (1280, 800), (1920, 1080), (2560, 1400), (3840, 2100)])
 @pytest.mark.parametrize("scale", [0.7, 1.0, 1.4])
 def test_window_is_tiled_edge_to_edge(app, qtbot, tmp_path, size, scale):
     """A fixed 7x7 tile grid left 44-74% of a large window blank."""

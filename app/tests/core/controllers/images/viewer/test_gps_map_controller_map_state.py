@@ -282,8 +282,12 @@ def test_closing_the_map_during_a_canopy_build_neither_waits_nor_crashes(app, qt
     assert not canopy.closed_while_sampling
     # ...and the parked thread is released once it has stopped
     qtbot.waitUntil(lambda: not shiboken6.isValid(worker), timeout=10000)
-    # The abandoned build's result never reaches the map
+    # The abandoned build's result never reaches the map: no overlay, and no
+    # "No canopy data covers this area" for a map that is already closed
     ctrl.map_dialog.map_view.set_pod_overlay.assert_not_called()
+    ctrl.map_dialog.map_view.clear_pod_overlay.assert_not_called()
+    toasts = [call.args[0] for call in ctrl.parent.status_controller.show_toast.call_args_list]
+    assert toasts == ["Building canopy overlay..."]
 
 
 def test_changing_the_canopy_source_during_a_build_parks_the_old_reader(app, qtbot):

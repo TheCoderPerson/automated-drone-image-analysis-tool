@@ -37,9 +37,10 @@ TILE_SCALE_STEP_DOWN = 0.67
 # disk cache still has them.
 MAX_MEMORY_TILES = 600
 # Most tiles one sweep may request. A sweep normally needs far fewer (the tile
-# level follows the view scale); this only bounds the burst while the view is
+# level follows the view scale; a maximized 4K window at the bottom of the
+# scale band needs about 390); this only bounds the burst while the view is
 # far out of step with its tiles, e.g. mid-way through a fast wheel zoom.
-MAX_SWEEP_TILES = 256
+MAX_SWEEP_TILES = 400
 from core.views.images.viewer.widgets.MapTileLoader import MapTileLoader
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
