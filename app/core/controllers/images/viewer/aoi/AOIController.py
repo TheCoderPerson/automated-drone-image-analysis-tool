@@ -2032,6 +2032,9 @@ class AOIController(TranslationMixin):
                 self.parent.save_results(
                     f"adding AOI {new_aoi['number']} to {image.get('path', '')}")
 
+            # The gallery has no tile for the new AOI until it is rebuilt.
+            self._notify_gallery_aoi_list_changed()
+
             # Show success message with hue information
             hue_degrees = int(h * 360)
             if hasattr(self.parent, 'status_controller'):
@@ -2047,6 +2050,16 @@ class AOIController(TranslationMixin):
         except Exception as e:
             self.logger.error(f"Error creating AOI from circle: {e}")
             self.logger.error(traceback.format_exc())
+
+    def _notify_gallery_aoi_list_changed(self):
+        """Tell the gallery that an AOI was added to or removed from an image."""
+        gallery_controller = getattr(self.parent, 'gallery_controller', None)
+        if gallery_controller is None:
+            return
+        try:
+            gallery_controller.on_aoi_list_changed()
+        except Exception as e:
+            self.logger.error(f"Error rebuilding the gallery after an AOI list change: {e}")
 
     def enter_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
@@ -2173,6 +2186,10 @@ class AOIController(TranslationMixin):
 
             self.parent.save_results(
                 f"deleting AOI {aoi.get('number', aoi_index)} from {image.get('path', '')}")
+
+            # Every later AOI on this image just moved up one index; the
+            # gallery addresses its tiles by that index.
+            self._notify_gallery_aoi_list_changed()
 
             # Show success message
             if hasattr(self.parent, 'status_controller'):

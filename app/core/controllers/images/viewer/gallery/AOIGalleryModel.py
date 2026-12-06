@@ -191,7 +191,9 @@ class AOIGalleryModel(QAbstractListModel):
         # so we should preserve thumbnails that are already loaded
         if not preserve_color_cache:
             self.thumbnail_cache.clear()
-            self.thumbnail_loader.clear_queue()
+            # Not just the queue: thumbnails still being generated are keyed
+            # by the old (image index, AOI index) pairs too.
+            self.thumbnail_loader.invalidate()
         else:
             # When filtering/sorting, only clear thumbnails for items that are no longer in the list
             # Keep thumbnails for items that are still present

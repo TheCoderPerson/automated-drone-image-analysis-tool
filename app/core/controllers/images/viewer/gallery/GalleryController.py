@@ -825,6 +825,18 @@ class GalleryController:
         if self.ui_component:
             self.ui_component.refresh_gallery()
 
+    def on_aoi_list_changed(self):
+        """Rebuild the gallery after an AOI was added to or removed from an image.
+
+        Every tile is addressed by (image index, AOI index). Deleting an AOI
+        shifts the AOI index of each later AOI on that image, so the tiles
+        kept acting on their neighbours (F on the tile for AOI #2 flagged
+        AOI #3) and the deleted AOI kept its tile; a newly drawn AOI had none.
+        Nothing else rebuilt the model: entering the gallery only reloads it
+        when the sort or filters changed.
+        """
+        self.refresh_gallery()
+
     def refresh_review_state(self):
         """Show changed flag/duplicate state without losing the reviewer's place.
 
