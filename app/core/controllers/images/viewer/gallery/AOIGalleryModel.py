@@ -5,6 +5,7 @@ This model provides a flattened view of all AOIs from all images, supporting
 lazy loading and efficient rendering of large datasets.
 """
 
+from collections import OrderedDict
 from PySide6.QtCore import QAbstractListModel, Qt, QModelIndex, QSize, QThread, Signal, Slot, QTimer
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QPixmap, QIcon, QImage, QColor
@@ -32,6 +33,11 @@ class AOIGalleryModel(QAbstractListModel):
     color_calc_message = Signal(str)  # status message
     color_calc_complete = Signal()  # calculation complete
 
+    # Upper bound on thumbnails held in memory. A 180x180 pixmap is about
+    # 130 KB, so this caps the cache near 250 MB however many AOIs a run has.
+    # Evicted thumbnails are reloaded from the dataset's disk cache on demand.
+    MAX_MEMORY_THUMBNAILS = 2000
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.logger = LoggerService()
@@ -42,8 +48,9 @@ class AOIGalleryModel(QAbstractListModel):
         # Reference to parent viewer for accessing images
         self.viewer = None
 
-        # Fast in-memory cache: {(image_idx, aoi_idx): QIcon}
-        self.thumbnail_cache: Dict[Tuple[int, int], QIcon] = {}
+        # Fast in-memory cache: {(image_idx, aoi_idx): QIcon}, least recently
+        # used first, bounded by MAX_MEMORY_THUMBNAILS.
+        self.thumbnail_cache: "OrderedDict[Tuple[int, int], QIcon]" = OrderedDict()
 
         # Thumbnail size
         self.thumbnail_size = QSize(180, 180)
@@ -60,11 +67,14 @@ class AOIGalleryModel(QAbstractListModel):
         self.row_to_aoi: Dict[int, Tuple[int, int]] = {}  # row -> (image_idx, aoi_idx)
         self.aoi_to_row: Dict[Tuple[int, int], int] = {}  # (image_idx, aoi_idx) -> row
 
-        # Cache for AOIService instances per image
-        self._aoi_service_cache: Dict[int, AOIService] = {}
-
         # Pre-computed color info cache: {(image_idx, aoi_idx): color_info_dict}
         self._color_info_cache: Dict[Tuple[int, int], Optional[dict]] = {}
+
+        # Colours calculated here for AOIs whose result file carries none
+        # (legacy files, user-drawn AOIs): {id(aoi): (aoi, color_info)}.
+        # Keyed by the AOI itself, not its position, so the work survives
+        # AOIs being added or removed. Holding the AOI keeps its id unique.
+        self._calculated_colors: Dict[int, Tuple[dict, Optional[dict]]] = {}
 
         # Color cache service for per-dataset cached colors
         self.color_cache_service: Optional[ColorCacheService] = None
@@ -129,9 +139,13 @@ class AOIGalleryModel(QAbstractListModel):
     @Slot(int, int, QIcon)
     def _on_thumbnail_ready(self, image_idx: int, aoi_idx: int, icon: QIcon):
         """Handle thumbnail ready signal from background loader."""
-        # Add to cache
+        # Add to cache, dropping the least recently used thumbnails beyond
+        # the memory bound.
         cache_key = (image_idx, aoi_idx)
         self.thumbnail_cache[cache_key] = icon
+        self.thumbnail_cache.move_to_end(cache_key)
+        while len(self.thumbnail_cache) > self.MAX_MEMORY_THUMBNAILS:
+            self.thumbnail_cache.popitem(last=False)
 
         # Find row and emit dataChanged
         if cache_key in self.aoi_to_row:
@@ -151,35 +165,26 @@ class AOIGalleryModel(QAbstractListModel):
         Args:
             items: List of (image_index, aoi_index, aoi_data) tuples
             skip_color_calc: If True, skip automatic color calculation (for manual threading)
-            preserve_color_cache: If True, keep existing color cache (for filtering/sorting same dataset)
+            preserve_color_cache: If True, every (image_index, aoi_index) still
+                names the same AOI as before (the same data re-sorted or
+                re-filtered), so the position-keyed caches stay valid. If
+                False, AOIs may have moved and those caches are discarded.
         """
         self.beginResetModel()
 
         # Clear old data
         self.aoi_items = items
 
-        # Only clear thumbnail cache if this is a new dataset (not just filtering/sorting)
-        # When preserve_color_cache is True, we're filtering/sorting the same dataset,
-        # so we should preserve thumbnails that are already loaded
         if not preserve_color_cache:
+            # Positions may now name different AOIs: drop everything keyed by
+            # position, and abandon loads already running for the old layout.
             self.thumbnail_cache.clear()
             self.thumbnail_loader.clear_queue()
-        else:
-            # When filtering/sorting, only clear thumbnails for items that are no longer in the list
-            # Keep thumbnails for items that are still present
-            items_set = {(img_idx, aoi_idx) for img_idx, aoi_idx, _ in items}
-            keys_to_remove = [key for key in self.thumbnail_cache.keys() if key not in items_set]
-            for key in keys_to_remove:
-                del self.thumbnail_cache[key]
-            # Clear loading_set for items that are no longer in the filtered list
-            # This allows them to be re-queued if needed
-            # The thumbnail loader's loading_set needs to be updated
-            # We'll let queue_thumbnail handle the loading_set check naturally
-
-        # Only clear color cache if not preserving it (i.e., loading a completely new dataset)
-        if not preserve_color_cache:
             self._color_info_cache.clear()
             self._temperature_info_cache.clear()
+        # Otherwise thumbnails are kept, including those of AOIs a filter
+        # currently hides, so clearing the filter does not load them again.
+        # Memory stays bounded by MAX_MEMORY_THUMBNAILS.
 
         # Rebuild index mappings for O(1) lookups
         self.row_to_aoi.clear()
@@ -266,6 +271,7 @@ class AOIGalleryModel(QAbstractListModel):
 
         # Check in-memory cache first (fastest)
         if cache_key in self.thumbnail_cache:
+            self.thumbnail_cache.move_to_end(cache_key)
             return self.thumbnail_cache[cache_key]
 
         # Queue for background loading if needed
@@ -414,92 +420,6 @@ class AOIGalleryModel(QAbstractListModel):
                         high_priority=high_priority
                     )
 
-    def _generate_thumbnail_fast(self, image_idx, aoi_idx, aoi_data, image_array):
-        """
-        Generate thumbnail quickly from an already-loaded image array.
-
-        Args:
-            image_idx: Index of the parent image
-            aoi_idx: Index of the AOI within the image
-            aoi_data: AOI dictionary
-            image_array: Pre-loaded numpy array
-
-        Returns:
-            QIcon or None
-        """
-        cache_key = (image_idx, aoi_idx)
-
-        try:
-            # Crop AOI region
-            thumbnail_array = self._crop_aoi_region(image_array, aoi_data)
-            if thumbnail_array is None:
-                return None
-
-            # Convert to QPixmap
-            qimage = qimage2ndarray.array2qimage(thumbnail_array, normalize=False)
-            pixmap = QPixmap.fromImage(qimage)
-
-            # Scale to thumbnail size (fast)
-            if pixmap.width() > self.thumbnail_size.width() or pixmap.height() > self.thumbnail_size.height():
-                pixmap = pixmap.scaled(
-                    self.thumbnail_size,
-                    Qt.KeepAspectRatio,
-                    Qt.FastTransformation  # Use fast scaling
-                )
-
-            icon = QIcon(pixmap)
-
-            # Cache the icon (with size limit)
-            if len(self.thumbnail_cache) >= self.max_cache_size:
-                # Remove oldest entries (simple FIFO)
-                keys_to_remove = list(self.thumbnail_cache.keys())[:200]
-                for key in keys_to_remove:
-                    del self.thumbnail_cache[key]
-
-            self.thumbnail_cache[cache_key] = icon
-            return icon
-
-        except Exception as e:
-            self.logger.error(f"Error generating thumbnail for image {image_idx}, AOI {aoi_idx}: {e}")
-            return None
-
-    def _crop_aoi_region(self, image_array, aoi_data):
-        """
-        Crop the AOI region from the image array.
-
-        Args:
-            image_array: Full image array (H, W, C)
-            aoi_data: AOI dictionary with 'center' and 'radius'
-
-        Returns:
-            Cropped array or None
-        """
-        try:
-            center = aoi_data.get('center')
-            radius = aoi_data.get('radius', 50)
-
-            if not center:
-                return None
-
-            cx, cy = center
-            crop_radius = radius + 10  # Add padding
-
-            # Calculate crop bounds
-            h, w = image_array.shape[:2]
-            sx = max(0, int(cx - crop_radius))
-            sy = max(0, int(cy - crop_radius))
-            ex = min(w, int(cx + crop_radius))
-            ey = min(h, int(cy + crop_radius))
-
-            # Crop the region
-            cropped = image_array[sy:ey, sx:ex]
-
-            return cropped
-
-        except Exception as e:
-            self.logger.error(f"Error cropping AOI region: {e}")
-            return None
-
     def _get_display_text(self, image_idx, aoi_idx, aoi_data):
         """Get display text for an AOI item."""
         try:
@@ -512,10 +432,11 @@ class AOIGalleryModel(QAbstractListModel):
             image = self.viewer.images[image_idx]
             image_name = image.get('name', f'Image {image_idx}')
 
-            # Get confidence if available
+            # Get confidence if available. Confidence is stored as a
+            # percentage (0-100), the same scale the tooltip prints.
             confidence = aoi_data.get('confidence')
             if confidence is not None:
-                return f"{image_name}\n{aoi_label} - {confidence:.1%}"
+                return f"{image_name}\n{aoi_label} - {confidence:.1f}%"
             else:
                 return f"{image_name}\n{aoi_label}"
 
@@ -533,17 +454,20 @@ class AOIGalleryModel(QAbstractListModel):
             image_name = image.get('name', f'Image {image_idx}')
 
             number = aoi_data.get('number')
-            aoi_line = f"AOI #{number}" if number is not None else f"AOI Index: {aoi_idx}"
-            lines = [f"Image: {image_name}", aoi_line]
+            if number is not None:
+                aoi_line = self.tr("AOI #{number}").format(number=number)
+            else:
+                aoi_line = self.tr("AOI Index: {index}").format(index=aoi_idx)
+            lines = [self.tr("Image: {name}").format(name=image_name), aoi_line]
 
             # Add AOI details
             center = aoi_data.get('center')
             if center:
-                lines.append(f"Center: ({center[0]:.0f}, {center[1]:.0f})")
+                lines.append(self.tr("Center: ({x}, {y})").format(x=f"{center[0]:.0f}", y=f"{center[1]:.0f}"))
 
             area = aoi_data.get('area')
             if area:
-                lines.append(f"Area: {area:.0f} px²")
+                lines.append(self.tr("Area: {area} px²").format(area=f"{area:.0f}"))
 
             # Add color information (hue degrees and hex color)
             color_info = self._get_color_info(image_idx, aoi_idx)
@@ -551,7 +475,10 @@ class AOIGalleryModel(QAbstractListModel):
                 hue_degrees = color_info.get('hue_degrees')
                 hex_color = color_info.get('hex')
                 if hue_degrees is not None and hex_color:
-                    lines.append(f"Hue: {hue_degrees}° ({hex_color})")
+                    # Whole degrees, as the single-image AOI list shows it
+                    # (the value reloads from XML as a float).
+                    lines.append(self.tr("Hue: {hue}° ({hex})").format(
+                        hue=int(round(float(hue_degrees))), hex=hex_color))
 
             # Add temperature information (for thermal datasets)
             temp_info = self._get_temperature_info(image_idx, aoi_idx)
@@ -564,21 +491,21 @@ class AOIGalleryModel(QAbstractListModel):
                 # Convert temperature if needed
                 if temp_unit == 'F':
                     temp_display = (temp_info * 1.8) + 32.0
-                    lines.append(f"Temperature: {temp_display:.1f}°F")
+                    lines.append(self.tr("Temperature: {value}°F").format(value=f"{temp_display:.1f}"))
                 else:
-                    lines.append(f"Temperature: {temp_info:.1f}°C")
+                    lines.append(self.tr("Temperature: {value}°C").format(value=f"{temp_info:.1f}"))
 
             confidence = aoi_data.get('confidence')
             if confidence is not None:
-                lines.append(f"Confidence: {confidence:.1f}%")
+                lines.append(self.tr("Confidence: {value}%").format(value=f"{confidence:.1f}"))
 
             flagged = aoi_data.get('flagged', False)
             if flagged:
-                lines.append("🚩 Flagged")
+                lines.append(self.tr("🚩 Flagged"))
 
             comment = aoi_data.get('user_comment', '').strip()
             if comment:
-                lines.append(f"Comment: {comment}")
+                lines.append(self.tr("Comment: {comment}").format(comment=comment))
 
             return '\n'.join(lines)
 
@@ -589,8 +516,8 @@ class AOIGalleryModel(QAbstractListModel):
         """Clear the thumbnail cache to free memory."""
         self.thumbnail_cache.clear()
         self.thumbnail_loader.clear_queue()
-        self._aoi_service_cache.clear()
         self._color_info_cache.clear()
+        self._calculated_colors.clear()
 
     def cleanup(self):
         """Cleanup resources when model is destroyed."""
@@ -649,15 +576,28 @@ class AOIGalleryModel(QAbstractListModel):
         """
         Pre-calculate color information for all AOIs to avoid expensive calculations during scrolling.
 
-        Checks per-dataset cache first, only calculates if not cached.
-        Emits progress signals for UI updates.
+        Uses the colour stored with each AOI when there is one and calculates
+        the rest. Emits progress signals for UI updates, and always emits
+        ``color_calc_complete`` unless the calculation was cancelled, because
+        the gallery's loading overlay is taken down by that signal.
         """
         if not self.viewer or not self.aoi_items:
+            # Nothing to calculate is still a completed calculation.
+            self.color_calc_complete.emit()
             return
 
         total_aois = len(self.aoi_items)
         # self.logger.info(f"Loading color info for {total_aois} AOIs...")
-        self.color_calc_message.emit(f"Loading color information for {total_aois} AOIs...")
+        self.color_calc_message.emit(
+            self.tr("Loading color information for {count} AOIs...").format(count=total_aois)
+        )
+
+        # One decoded image at a time. AOIService decodes the full image, so
+        # keeping a service per image held every image of a legacy result set
+        # in memory for the life of the viewer. Items arrive grouped by image,
+        # so holding only the current image's service costs no extra decodes.
+        service_image_idx = None
+        aoi_service = None
 
         try:
             cached_count = 0
@@ -668,7 +608,7 @@ class AOIGalleryModel(QAbstractListModel):
                 # Check for cancellation
                 if self._cancel_color_calc:
                     # self.logger.info("Color calculation cancelled")
-                    self.color_calc_message.emit("Calculation cancelled")
+                    self.color_calc_message.emit(self.tr("Calculation cancelled"))
                     return
 
                 cache_key = (img_idx, aoi_idx)
@@ -677,8 +617,12 @@ class AOIGalleryModel(QAbstractListModel):
                 # Emit progress every 10 items or on last item
                 if current_progress % 10 == 0 or current_progress == total_aois:
                     self.color_calc_progress.emit(current_progress, total_aois)
-                    status = f"Processing AOI {current_progress}/{total_aois} (Cached: {cached_count}, Calculated: {calculated_count})"
-                    self.color_calc_message.emit(status)
+                    self.color_calc_message.emit(
+                        self.tr("Processing AOI {current}/{total} (Cached: {cached}, Calculated: {calculated})").format(
+                            current=current_progress, total=total_aois,
+                            cached=cached_count, calculated=calculated_count
+                        )
+                    )
                     # Process events to keep UI responsive
                     QApplication.processEvents()
 
@@ -688,15 +632,20 @@ class AOIGalleryModel(QAbstractListModel):
                     cached_count += 1
                     continue
 
-                # Not in cache, calculate it
-                if img_idx not in self._aoi_service_cache:
-                    if img_idx < len(self.viewer.images):
-                        image = self.viewer.images[img_idx]
-                        self._aoi_service_cache[img_idx] = AOIService(image)
+                # Calculated on an earlier pass for this same AOI
+                remembered = self._calculated_colors.get(id(aoi_data))
+                if remembered is not None and remembered[0] is aoi_data:
+                    self._color_info_cache[cache_key] = remembered[1]
+                    cached_count += 1
+                    continue
 
-                aoi_service = self._aoi_service_cache.get(img_idx)
-                if aoi_service and img_idx < len(self.viewer.images):
-                    # Calculate color info
+                # Not known yet, calculate it
+                color_info = None
+                if img_idx < len(self.viewer.images):
+                    if service_image_idx != img_idx:
+                        aoi_service = None  # release the previous image first
+                        aoi_service = AOIService(self.viewer.images[img_idx])
+                        service_image_idx = img_idx
                     color_result = aoi_service.get_aoi_representative_color(aoi_data)
                     if color_result:
                         color_info = {
@@ -704,29 +653,23 @@ class AOIGalleryModel(QAbstractListModel):
                             'hex': color_result['hex'],
                             'hue_degrees': color_result['hue_degrees']
                         }
-                        # Store in memory cache
-                        self._color_info_cache[cache_key] = color_info
                         calculated_count += 1
 
-                        # Note: Colors are stored in memory cache only
-                        # For persistence, use backfill cache service to save to XML
-                    else:
-                        self._color_info_cache[cache_key] = None
-                else:
-                    self._color_info_cache[cache_key] = None
-
-            # Note: Newly calculated colors are not saved to JSON files
-            # They are stored in memory cache only. For persistence, they should be saved to XML.
-            # This is handled by the backfill cache service if the user regenerates caches.
+                # Note: calculated colors live in memory only. For persistence,
+                # use the backfill cache service to save them to XML.
+                self._color_info_cache[cache_key] = color_info
+                self._calculated_colors[id(aoi_data)] = (aoi_data, color_info)
 
             if cached_count > 0:
-                completion_msg = f"Loaded {cached_count} colors from cache, calculated {calculated_count}"
-                # self.logger.info(completion_msg)
-                self.color_calc_message.emit(completion_msg)
+                completion_msg = self.tr("Loaded {cached} colors from cache, calculated {calculated}").format(
+                    cached=cached_count, calculated=calculated_count
+                )
             else:
-                completion_msg = f"Calculated {calculated_count} colors (no cache available)"
-                # self.logger.info(completion_msg)
-                self.color_calc_message.emit(completion_msg)
+                completion_msg = self.tr("Calculated {calculated} colors (no cache available)").format(
+                    calculated=calculated_count
+                )
+            # self.logger.info(completion_msg)
+            self.color_calc_message.emit(completion_msg)
 
             # Force a refresh of all items to show the color swatches
             if self.aoi_items:
@@ -739,9 +682,10 @@ class AOIGalleryModel(QAbstractListModel):
             self.color_calc_complete.emit()
 
         except Exception as e:
-            error_msg = f"Error loading color info: {e}"
-            self.logger.error(error_msg)
-            self.color_calc_message.emit(error_msg)
+            self.logger.error(f"Error loading color info for the gallery: {e}")
+            self.color_calc_message.emit(
+                self.tr("Error loading color info: {error}").format(error=e)
+            )
             self.color_calc_complete.emit()
 
     def cancel_color_calculation(self):

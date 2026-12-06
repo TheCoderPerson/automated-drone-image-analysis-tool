@@ -151,13 +151,29 @@ def test_sort_by_confidence_asc(controller):
     assert [a["confidence"] for _, a in result] == [0.1, 0.5, 0.9]
 
 
-def test_sort_by_confidence_puts_missing_first_asc(controller):
-    # No confidence -> -1 -> goes first in asc order
-    aois = [_aoi(confidence=0.5), _aoi()]
+def test_sort_by_confidence_puts_missing_last_asc(controller):
+    # An AOI with no confidence is not "the least confident": it goes after
+    # every scored AOI, the same way missing temperatures do.
+    aois = [_aoi(), _aoi(confidence=0.5), _aoi(confidence=0.1)]
     controller.sort_method = "confidence_asc"
     result = controller.sort_aois_with_indices(aois)
-    # Missing confidence AOI (treated as -1) goes first
-    assert result[0][1].get("confidence") is None
+    assert [a.get("confidence") for _, a in result] == [0.1, 0.5, None]
+
+
+def test_sort_by_confidence_puts_missing_last_desc(controller):
+    aois = [_aoi(), _aoi(confidence=0.5), _aoi(confidence=0.9)]
+    controller.sort_method = "confidence_desc"
+    result = controller.sort_aois_with_indices(aois)
+    assert [a.get("confidence") for _, a in result] == [0.9, 0.5, None]
+
+
+def test_sort_by_confidence_tolerates_explicit_none(controller):
+    # A stored None used to raise inside sort() and leave the list unsorted.
+    aois = [_aoi(confidence=0.5), {"center": (1, 1), "radius": 5, "area": 10, "confidence": None},
+            _aoi(confidence=0.1)]
+    controller.sort_method = "confidence_asc"
+    result = controller.sort_aois_with_indices(aois)
+    assert [a.get("confidence") for _, a in result] == [0.1, 0.5, None]
 
 
 def test_sort_by_x(controller):
@@ -700,3 +716,302 @@ def test_thumbnail_click_with_odd_name_only_zooms(controller):
 
     controller.select_aoi.assert_not_called()
     controller.parent.main_image.zoomToArea.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# User-created detection (what the delete action is allowed to remove)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("aoi, expected", [
+    # Current files mark drawn AOIs explicitly.
+    ({"center": (1, 1), "user_created": True}, True),
+    ({"center": (1, 1), "user_created": True, "contour": [[0, 0]]}, True),
+    # A detection whose >100 pixel list was not persisted still has its contour.
+    ({"center": (1, 1), "area": 900.0, "contour": [[0, 0], [5, 0], [5, 5]]}, False),
+    ({"center": (1, 1), "detected_pixels": [(1, 1)]}, False),
+    ({"center": (1, 1), "confidence": 0.7}, False),
+    ({"center": (1, 1), "raw_score": 3.2, "score_type": "anomaly"}, False),
+    # Drawn before the user_created attribute existed: no algorithm field at all.
+    ({"center": (1, 1), "radius": 20, "area": 1256.0}, True),
+    # Cache backfill can add colour/temperature to any AOI, drawn ones included.
+    ({"center": (1, 1), "color_info": {"hue_degrees": 10}, "temperature": 21.5}, True),
+    ({}, False),
+    (None, False),
+])
+def test_is_user_created(controller, aoi, expected):
+    assert controller.is_user_created(aoi) is expected
+
+
+# ---------------------------------------------------------------------------
+# flagged_aois is a position index: it must follow the AOIs when they move
+# ---------------------------------------------------------------------------
+
+def test_rebuild_flag_index_reads_the_aoi_dicts(controller):
+    controller.parent.images = [
+        {"areas_of_interest": [_aoi(), _aoi(flagged=True)]},
+        {"areas_of_interest": [_aoi(flagged=True)]},
+    ]
+    controller.flagged_aois = {0: {0}, 5: {9}}  # stale
+
+    controller.rebuild_flag_index()
+
+    assert controller.flagged_aois == {0: {1}, 1: {0}}
+
+
+def _deletable_controller(controller, aois):
+    controller.parent.images = [{"areas_of_interest": aois}]
+    controller.parent.current_image = 0
+    controller.rebuild_flag_index()
+    return controller
+
+
+def test_delete_unflagged_aoi_moves_flags_of_later_aois(controller):
+    drawn = _aoi(user_created=True)
+    kept = _aoi(contour=[[0, 0]])
+    flagged = _aoi(contour=[[0, 0]], flagged=True)
+    _deletable_controller(controller, [drawn, kept, flagged])
+    assert controller.flagged_aois == {0: {2}}
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.QMessageBox") as box:
+        box.Yes, box.No = 1, 2
+        box.question.return_value = box.Yes
+        controller.delete_aoi(0)
+
+    # The flagged AOI is now at position 1; the flag went with it.
+    assert controller.parent.images[0]["areas_of_interest"] == [kept, flagged]
+    assert controller.flagged_aois == {0: {1}}
+
+
+def test_delete_refuses_detection_whose_pixel_list_was_not_persisted(controller):
+    # Reloaded detections over 100 px have no detected_pixels; they still
+    # must not be treated as user-drawn.
+    detection = {"center": (10, 10), "radius": 30, "area": 900.0, "contour": [[0, 0], [9, 9]]}
+    _deletable_controller(controller, [detection])
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.QMessageBox") as box:
+        controller.delete_aoi(0)
+
+    box.warning.assert_called_once()
+    box.question.assert_not_called()
+    assert controller.parent.images[0]["areas_of_interest"] == [detection]
+
+
+def test_delete_adjusts_selection_and_tells_gallery(controller):
+    _deletable_controller(controller, [_aoi(user_created=True), _aoi(contour=[[0, 0]])])
+    controller.selected_aoi_index = 1
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.QMessageBox") as box:
+        box.Yes, box.No = 1, 2
+        box.question.return_value = box.Yes
+        controller.delete_aoi(0)
+
+    assert controller.selected_aoi_index == 0
+    controller.parent.gallery_controller.notify_aois_structure_changed.assert_called_once()
+
+
+def test_flag_toggle_tells_gallery_flags_changed(controller):
+    aoi = _aoi()
+    controller.parent.images = [{"areas_of_interest": [aoi]}]
+    controller.parent.current_image = 0
+
+    controller.toggle_aoi_flag_by_index(0)
+
+    assert aoi["flagged"] is True
+    assert controller.flagged_aois == {0: {0}}
+    controller.parent.gallery_controller.notify_aoi_flags_changed.assert_called_once()
+    controller.parent.gallery_controller.notify_aois_structure_changed.assert_not_called()
+
+
+def test_gallery_notification_failure_does_not_break_the_flag_toggle(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+    controller.parent.gallery_controller.notify_aoi_flags_changed.side_effect = RuntimeError("boom")
+
+    controller.toggle_aoi_flag_by_index(0)
+
+    assert controller.flagged_aois == {0: {0}}
+
+
+# ---------------------------------------------------------------------------
+# The selection is an index into ONE image's AOIs
+# ---------------------------------------------------------------------------
+
+def _two_image_parent(controller):
+    controller.parent.images = [
+        {"areas_of_interest": [_aoi(), _aoi(), _aoi()]},
+        {"areas_of_interest": [_aoi(), _aoi(), _aoi()]},
+    ]
+    controller.parent.current_image = 0
+    return controller
+
+
+def test_selection_made_on_another_image_is_dropped(controller):
+    _two_image_parent(controller)
+    controller.select_aoi(2, 2)
+    assert controller.selected_aoi_index == 2
+
+    # Next image: position 2 there is a different AOI.
+    controller.parent.current_image = 1
+    controller.parent.gps_map_controller.update_aoi_on_map.reset_mock()
+    controller.load_areas_of_interest(None, controller.parent.images[1]["areas_of_interest"])
+
+    assert controller.selected_aoi_index == -1
+    assert controller.get_selected_aoi() is None
+    controller.parent.gps_map_controller.update_aoi_on_map.assert_called_once()
+
+
+def test_selection_survives_a_reload_of_the_same_image(controller):
+    _two_image_parent(controller)
+    controller.select_aoi(1, 1)
+
+    controller.load_areas_of_interest(None, controller.parent.images[0]["areas_of_interest"])
+
+    assert controller.selected_aoi_index == 1
+
+
+def test_selecting_on_the_new_image_is_kept(controller):
+    # Gallery click / "go to AOI": the image changes and the AOI is selected
+    # as part of the same action.
+    _two_image_parent(controller)
+    controller.select_aoi(0, 0)
+    controller.parent.current_image = 1
+    controller.select_aoi(2, 2)
+
+    controller.load_areas_of_interest(None, controller.parent.images[1]["areas_of_interest"])
+
+    assert controller.selected_aoi_index == 2
+
+
+def test_select_defers_scroll_while_the_list_is_still_building(controller):
+    _two_image_parent(controller)
+    rows = [MagicMock(), MagicMock(), MagicMock()]
+    controller.ui_component.get_aoi_containers.return_value = rows
+    controller.ui_component.is_building.return_value = True
+
+    controller.select_aoi(1, 1)
+
+    controller.ui_component.request_reveal_selection.assert_called_once()
+    controller.ui_component.scroll_to_aoi.assert_not_called()
+
+
+def test_select_asks_for_reveal_when_the_row_is_not_built_yet(controller):
+    _two_image_parent(controller)
+    controller.ui_component.get_aoi_containers.return_value = []  # batch not there yet
+
+    controller.select_aoi(2, 2)
+
+    controller.ui_component.request_reveal_selection.assert_called_once()
+
+
+def test_select_scrolls_immediately_when_the_list_is_complete(controller):
+    _two_image_parent(controller)
+    rows = [MagicMock(), MagicMock(), MagicMock()]
+    controller.ui_component.get_aoi_containers.return_value = rows
+    controller.ui_component.is_building.return_value = False
+
+    controller.select_aoi(1, 1)
+
+    controller.ui_component.scroll_to_aoi.assert_called_once_with(1)
+    controller.ui_component.request_reveal_selection.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Sort combo (wired to QComboBox.activated in Viewer._setupViewer)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def sort_combo(qtbot):
+    """A controller driving a real QComboBox, wired the way the viewer wires it."""
+    from PySide6.QtWidgets import QComboBox
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        parent = _mock_parent()
+        combo = QComboBox()
+        qtbot.addWidget(combo)
+        parent.aoiSortComboBox = combo
+        controller = AOIController(parent)
+    combo.activated.connect(controller.on_sort_combo_changed)
+    return controller, combo
+
+
+def _choose(combo, key):
+    """Pick the entry with the given stable key, as a user would."""
+    index = combo.findData(key)
+    assert index >= 0, key
+    combo.setCurrentIndex(index)
+    combo.activated.emit(index)
+
+
+def test_sort_combo_entries_carry_stable_keys(sort_combo):
+    _, combo = sort_combo
+    keys = [combo.itemData(i) for i in range(combo.count())]
+    assert keys == [None, 'area_asc', 'area_desc', 'confidence_desc', 'confidence_asc',
+                    'temperature_asc', 'temperature_desc', 'color', 'x', 'y']
+
+
+def test_sort_combo_keyboard_choice_applies_the_sort(sort_combo, qtbot):
+    from PySide6.QtCore import Qt
+    controller, combo = sort_combo
+
+    qtbot.keyClick(combo, Qt.Key_Down)  # Default -> Pixel Area (Smallest First)
+
+    assert combo.currentData() == 'area_asc'
+    assert controller.sort_method == 'area_asc'
+    controller.parent.gallery_controller.set_sort_method.assert_called_once_with('area_asc', None)
+
+
+def test_sort_combo_color_target_can_be_picked_again(sort_combo):
+    controller, combo = sort_combo
+    controller._show_color_picker_for_sort = MagicMock(side_effect=[30, 200])
+
+    _choose(combo, 'color')
+    assert controller.sort_color_hue == 30
+
+    # "Color" is already the current entry; choosing it again must reopen
+    # the picker so a different target colour can be set.
+    _choose(combo, 'color')
+
+    assert controller._show_color_picker_for_sort.call_count == 2
+    assert controller.sort_method == 'color'
+    assert controller.sort_color_hue == 200
+
+
+def test_sort_combo_cancelled_color_pick_does_not_resort(sort_combo):
+    controller, combo = sort_combo
+    _choose(combo, 'area_desc')
+    controller.ui_component.refresh_aoi_display.reset_mock()
+    controller.parent.gallery_controller.set_sort_method.reset_mock()
+    controller._show_color_picker_for_sort = MagicMock(return_value=None)
+
+    _choose(combo, 'color')
+
+    # The combo goes back to the sort still in effect, and nothing is redone.
+    assert combo.currentData() == 'area_desc'
+    assert controller.sort_method == 'area_desc'
+    controller.ui_component.refresh_aoi_display.assert_not_called()
+    controller.parent.gallery_controller.set_sort_method.assert_not_called()
+
+
+def test_sort_combo_change_made_by_code_is_not_a_user_choice(sort_combo):
+    controller, combo = sort_combo
+
+    combo.setCurrentIndex(combo.findData('x'))
+
+    assert controller.sort_method is None
+    controller.parent.gallery_controller.set_sort_method.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Filter dialog: the heatmap keeps the grid resolution the user chose
+# ---------------------------------------------------------------------------
+
+def test_open_filter_dialog_computes_heatmap_at_current_grid_size(controller):
+    heatmap = controller.parent.gallery_controller.heatmap_service
+    heatmap.is_valid.return_value = False
+    heatmap.grid_size = 400
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIFilterDialog") as dialog_cls:
+        dialog_cls.return_value.exec.return_value = False
+        controller.open_filter_dialog()
+
+    heatmap.compute_heatmap.assert_called_once_with(controller.parent.images, gridSize=400)

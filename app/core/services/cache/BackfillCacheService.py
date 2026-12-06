@@ -203,10 +203,12 @@ class BackfillCacheService(QObject):
 
                 # Calculate crop bounds with padding
                 crop_radius = radius + 10
-                x1 = int(max(0, cx - crop_radius))
-                y1 = int(max(0, cy - crop_radius))
-                x2 = int(min(img.shape[1], cx + crop_radius))
-                y2 = int(min(img.shape[0], cy + crop_radius))
+                left, top = int(cx - crop_radius), int(cy - crop_radius)
+                right, bottom = int(cx + crop_radius), int(cy + crop_radius)
+                x1 = max(0, left)
+                y1 = max(0, top)
+                x2 = min(img.shape[1], right)
+                y2 = min(img.shape[0], bottom)
 
                 # Extract thumbnail region
                 try:
@@ -214,6 +216,11 @@ class BackfillCacheService(QObject):
 
                     if thumbnail_region.size == 0:
                         continue
+
+                    # Keep AOIs at the image edge square (see pad_crop_to_square)
+                    thumbnail_region = thumbnail_service.pad_crop_to_square(
+                        thumbnail_region, x1 - left, y1 - top, max(right - left, bottom - top)
+                    )
 
                     # Resize to 180x180
                     thumbnail_resized = cv2.resize(

@@ -531,3 +531,348 @@ def test_overlay_handler_untouched_when_toggle_already_on(controller):
     parent.main_image.zoomToArea.assert_called_once_with((7, 8), 6)
     parent._show_overlay_change.assert_not_called()
     parent.showOverlayToggle.setChecked.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Confidence sort: AOIs without a confidence value go last in both directions
+# ---------------------------------------------------------------------------
+
+def test_sort_global_confidence_asc_puts_missing_last(controller):
+    items = [(0, 0, _aoi()), (0, 1, _aoi(confidence=0.5)), (0, 2, _aoi(confidence=0.1))]
+    controller.sort_method = "confidence_asc"
+    result = controller._sort_aois_global(items)
+    assert [item[2].get("confidence") for item in result] == [0.1, 0.5, None]
+
+
+def test_sort_global_confidence_desc_puts_missing_last(controller):
+    items = [(0, 0, _aoi()), (0, 1, _aoi(confidence=0.5)), (0, 2, _aoi(confidence=0.9))]
+    controller.sort_method = "confidence_desc"
+    result = controller._sort_aois_global(items)
+    assert [item[2].get("confidence") for item in result] == [0.9, 0.5, None]
+
+
+# ---------------------------------------------------------------------------
+# Keeping the gallery in step with AOI changes made outside it
+# ---------------------------------------------------------------------------
+
+def _loadable(controller, images):
+    """Make load_all_aois runnable against the mocked model."""
+    controller.parent.images = images
+    controller._start_color_calculation_with_progress = MagicMock()
+    controller.heatmap_service = MagicMock()
+    controller.heatmap_service.grid_size = 200
+    return controller
+
+
+def _show_gallery(controller, showing=True):
+    controller.parent.gallery_mode = showing
+    controller.parent.gallery_widget = MagicMock() if showing else None
+
+
+def test_first_load_discards_position_keyed_caches(controller):
+    _loadable(controller, [{"areas_of_interest": [_aoi()]}])
+
+    controller.load_all_aois()
+
+    assert controller.model.set_aoi_items.call_args.kwargs["preserve_color_cache"] is False
+
+
+def test_sort_or_filter_reload_keeps_thumbnails(controller):
+    _loadable(controller, [{"areas_of_interest": [_aoi()]}])
+    controller.load_all_aois()
+
+    controller.set_sort_method("area_asc")  # reloads; no AOI moved position
+
+    assert controller.model.set_aoi_items.call_args.kwargs["preserve_color_cache"] is True
+
+
+def test_reload_after_structure_change_discards_caches(controller):
+    _loadable(controller, [{"areas_of_interest": [_aoi()]}])
+    controller.load_all_aois()
+
+    controller.notify_aois_structure_changed()
+    controller.load_all_aois()
+
+    assert controller.model.set_aoi_items.call_args.kwargs["preserve_color_cache"] is False
+
+
+def test_load_computes_heatmap_at_the_resolution_already_chosen(controller):
+    images = [{"areas_of_interest": [_aoi()]}]
+    _loadable(controller, images)
+    controller.heatmap_service.grid_size = 400
+
+    controller.load_all_aois()
+
+    controller.heatmap_service.compute_heatmap.assert_called_once_with(images, gridSize=400)
+
+
+def test_structure_change_while_gallery_hidden_is_applied_on_next_entry(controller):
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    _show_gallery(controller, showing=False)
+
+    controller.notify_aois_structure_changed()
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+    assert controller._structure_changed is True
+
+
+def test_structure_change_while_gallery_showing_reloads_now(controller):
+    controller.load_all_aois = MagicMock()
+    _show_gallery(controller)
+    controller.model.get_aoi_info.return_value = None
+
+    controller.notify_aois_structure_changed()
+
+    controller.load_all_aois.assert_called_once()
+
+
+def test_flag_change_only_matters_to_a_flagged_only_gallery(controller):
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    _show_gallery(controller)
+    controller.model.get_aoi_info.return_value = None
+
+    controller.filter_flagged_only = False
+    controller.notify_aoi_flags_changed()
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is False
+
+    controller.filter_flagged_only = True
+    controller.notify_aoi_flags_changed()
+    controller.load_all_aois.assert_called_once()
+
+
+def test_flag_change_with_flagged_only_gallery_hidden_reloads_on_next_entry(controller):
+    controller.load_all_aois = MagicMock()
+    controller._reload_pending = False
+    controller.filter_flagged_only = True
+    _show_gallery(controller, showing=False)
+
+    controller.notify_aoi_flags_changed()
+
+    controller.load_all_aois.assert_not_called()
+    assert controller._reload_pending is True
+
+
+def test_reload_reselects_the_same_aoi_at_its_new_row(controller):
+    second = _aoi()
+    controller.model.get_aoi_info.return_value = (0, 1, second)
+
+    def reload():
+        # The AOI before it was deleted: "second" is now the only row.
+        controller.model.aoi_items = [(0, 0, second)]
+    controller.load_all_aois = MagicMock(side_effect=reload)
+
+    controller._reload_keeping_selection()
+
+    controller.model.index.assert_called_once_with(0, 0)
+    controller.ui_component.gallery_view.setCurrentIndex.assert_called_once_with(
+        controller.model.index.return_value)
+
+
+# ---------------------------------------------------------------------------
+# A gallery row acts on the AOI it shows, even if the model is out of date
+# ---------------------------------------------------------------------------
+
+def _stale_model(controller):
+    """Model built over [a, b, c]; AOI a has since been deleted."""
+    a, b, c = _aoi(), _aoi(), _aoi()
+    controller.model.aoi_items = [(0, 0, a), (0, 1, b), (0, 2, c)]
+    controller.model.aoi_to_row = {(0, 0): 0, (0, 1): 1, (0, 2): 2}
+    controller.parent.images = [{"areas_of_interest": [b, c]}]
+    return a, b, c
+
+
+def test_resolve_live_aoi_current_model(controller):
+    a, b = _aoi(), _aoi()
+    controller.model.aoi_items = [(0, 0, a), (0, 1, b)]
+    controller.model.aoi_to_row = {(0, 0): 0, (0, 1): 1}
+    controller.parent.images = [{"areas_of_interest": [a, b]}]
+
+    assert controller._resolve_live_aoi(0, 1) == (1, False)
+
+
+def test_resolve_live_aoi_finds_moved_aoi(controller):
+    _stale_model(controller)
+
+    # The tile built as (0, 2) shows c, which now lives at index 1.
+    assert controller._resolve_live_aoi(0, 2) == (1, True)
+
+
+def test_resolve_live_aoi_reports_deleted_aoi(controller):
+    _stale_model(controller)
+
+    assert controller._resolve_live_aoi(0, 0) == (None, True)
+
+
+def test_resolve_live_aoi_unknown_image(controller):
+    controller.parent.images = []
+
+    assert controller._resolve_live_aoi(3, 0) == (None, True)
+
+
+def test_stale_gallery_flag_click_flags_the_aoi_on_the_tile(controller):
+    _, b, c = _stale_model(controller)
+    aoi_ctrl = controller.parent.aoi_controller
+    aoi_ctrl.flagged_aois = {}
+    controller.load_all_aois = MagicMock()
+    controller.parent.current_image = 5  # some other image is on screen
+
+    controller.toggle_aoi_flag_by_index(0, 2)  # the tile showing c
+
+    assert c.get("flagged") is True
+    assert "flagged" not in b
+    assert aoi_ctrl.flagged_aois == {0: {1}}
+    aoi_ctrl.save_flagged_aoi_to_xml.assert_called_once_with(0, 1, True)
+    controller.load_all_aois.assert_called_once()  # model brought back in line
+
+
+def test_stale_gallery_flag_click_on_deleted_aoi_flags_nothing(controller):
+    _, b, c = _stale_model(controller)
+    aoi_ctrl = controller.parent.aoi_controller
+    aoi_ctrl.flagged_aois = {}
+    controller.load_all_aois = MagicMock()
+    controller.model.get_aoi_info.return_value = None
+
+    controller.toggle_aoi_flag_by_index(0, 0)  # the tile showing the deleted AOI
+
+    assert aoi_ctrl.flagged_aois == {}
+    assert "flagged" not in b and "flagged" not in c
+    aoi_ctrl.save_flagged_aoi_to_xml.assert_not_called()
+    controller.load_all_aois.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Keyboard movement by line / to the ends
+# ---------------------------------------------------------------------------
+
+def _grid(controller, rows, columns, current_row):
+    controller.model.rowCount.return_value = rows
+    controller.ui_component.columns_per_line.return_value = columns
+    index = controller.ui_component.gallery_view.currentIndex.return_value
+    index.isValid.return_value = current_row is not None
+    index.row.return_value = current_row
+    controller._select_and_activate_aoi = MagicMock()
+    return controller._select_and_activate_aoi
+
+
+@pytest.mark.parametrize("rows, columns, current, lines, expected", [
+    (10, 4, 5, 1, 9),      # one line down
+    (10, 4, 5, -1, 1),     # one line up
+    (10, 4, 7, 1, 9),      # short last line: land on its last tile
+    (10, 4, 4, 1, 8),      # short last line, column exists
+    (10, 4, 9, -5, 1),     # page up past the top: top line, same column
+    (10, 4, 0, 5, 8),      # page down past the end: last line, same column
+    (10, 1, 3, 1, 4),      # single column
+])
+def test_navigate_gallery_lines(controller, rows, columns, current, lines, expected):
+    select = _grid(controller, rows, columns, current)
+
+    controller.navigate_gallery_lines(lines)
+
+    select.assert_called_once_with(expected)
+
+
+@pytest.mark.parametrize("rows, columns, current, lines", [
+    (10, 4, 2, -1),   # already in the top line
+    (10, 4, 9, 1),    # already in the last line
+    (10, 4, 5, 0),    # no movement asked for
+    (0, 4, None, 1),  # empty gallery
+])
+def test_navigate_gallery_lines_stays_put(controller, rows, columns, current, lines):
+    select = _grid(controller, rows, columns, current)
+
+    controller.navigate_gallery_lines(lines)
+
+    select.assert_not_called()
+
+
+def test_navigate_gallery_lines_without_selection_starts_at_an_end(controller):
+    select = _grid(controller, 10, 4, None)
+    controller.navigate_gallery_lines(1)
+    select.assert_called_once_with(0)
+
+    select = _grid(controller, 10, 4, None)
+    controller.navigate_gallery_lines(-1)
+    select.assert_called_once_with(9)
+
+
+def test_navigate_gallery_to_end(controller):
+    select = _grid(controller, 10, 4, 5)
+    controller.navigate_gallery_to_end(first=True)
+    controller.navigate_gallery_to_end(first=False)
+    assert [call.args[0] for call in select.call_args_list] == [0, 9]
+
+
+def test_navigate_gallery_to_end_empty(controller):
+    select = _grid(controller, 0, 4, None)
+    controller.navigate_gallery_to_end(first=True)
+    select.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Splitter position: saved for gallery mode only, restored as whole columns
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("total, asked, expected", [
+    (1835, 835, [1000, 835]),   # 4 columns, fits as saved
+    (1835, 700, [1200, 635]),   # part-column width snaps down to 3 columns
+    (1200, 1635, [565, 635]),   # saved on a wider window: as many columns as fit
+    (500, 835, [265, 235]),     # very narrow window: still one column
+    (1835, 10, [1600, 235]),    # nonsense width: one column
+])
+def test_gallery_splitter_sizes(controller, total, asked, expected):
+    assert controller.gallery_splitter_sizes(total, asked) == expected
+
+
+@pytest.mark.parametrize("stored, expected", [
+    ("1000,835", 835),
+    (None, None),
+    ("", None),
+    ("1000", None),
+    ("a,b", None),
+    ("1000,835,3", None),
+    ("0,0", None),
+    ("1200,-5", None),
+])
+def test_saved_gallery_width(controller, stored, expected):
+    controller.parent.settings_service.get_setting.return_value = stored
+    assert controller._saved_gallery_width() == expected
+
+
+def test_splitter_position_saved_in_gallery_mode(controller):
+    controller.parent.gallery_mode = True
+
+    controller.save_splitter_position(_splitter([1000, 835]))
+
+    controller.parent.settings_service.set_setting.assert_called_once_with(
+        'viewer/splitter_position_gallery', '1000,835')
+
+
+def test_splitter_position_not_saved_in_single_image_mode(controller):
+    controller.parent.gallery_mode = False
+
+    controller.save_splitter_position(_splitter([1600, 235]))
+
+    controller.parent.settings_service.set_setting.assert_not_called()
+
+
+def test_dragging_the_splitter_does_not_write_settings(controller):
+    controller.parent.gallery_mode = True
+
+    controller.on_splitter_moved(0, 1, _splitter([1400, 435]), MagicMock())
+
+    controller.parent.settings_service.set_setting.assert_not_called()
+
+
+def test_setup_ignores_stored_single_image_position(controller):
+    controller.parent.settings_service.get_setting.return_value = "900,900"
+    splitter = _splitter([1600, 235])
+
+    controller.setup_splitter_layout(splitter)
+
+    # Single-image mode is always one column wide.
+    splitter.setSizes.assert_called_once_with([1600, 235])
+    controller.parent.settings_service.get_setting.assert_not_called()

@@ -23,7 +23,7 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         Args:
                 parent: Parent widget.
                 heatmapService: HeatmapService instance with computed heatmap data.
-                currentThreshold: Current percentile threshold (0-100).
+                currentThreshold: Current threshold, percent of peak density (0-100).
                 currentGridSize: Current grid resolution.
         """
         super().__init__(parent)
@@ -59,7 +59,7 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         thresholdGroup = QGroupBox(self.tr("Threshold"))
         thresholdLayout = QHBoxLayout()
 
-        thresholdLayout.addWidget(QLabel(self.tr("Percentile:")))
+        thresholdLayout.addWidget(QLabel(self.tr("Percent of peak density:")))
 
         self.thresholdSlider = QSlider(Qt.Horizontal)
         self.thresholdSlider.setMinimum(0)
@@ -179,9 +179,12 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         gradient = np.tile(gradient.reshape(-1, 1), (1, barWidth))
         colorBar = cv2.applyColorMap(gradient, cv2.COLORMAP_JET)
 
-        # Apply threshold mask to color bar too
-        if self.threshold > 0:
-            thresholdRow = int(barHeight * (1.0 - self.threshold / 100.0))
+        # Apply threshold mask to color bar too. The service reports where the
+        # threshold really sits on the scale: it is held at the density of a
+        # single detection when the slider asks for less than that.
+        thresholdFraction = self.heatmapService.get_threshold_fraction(self.threshold)
+        if thresholdFraction > 0:
+            thresholdRow = int(barHeight * (1.0 - thresholdFraction))
             dimColor = np.array([40, 40, 40], dtype=np.uint8)
             colorBar[thresholdRow:] = dimColor
             # Draw threshold line

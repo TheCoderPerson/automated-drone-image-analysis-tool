@@ -82,10 +82,20 @@ class GalleryController:
         # (Qt warns when disconnecting a slot that was never connected).
         self._color_calc_complete_connected = False
 
+        # The model addresses AOIs by (image index, AOI index). These record
+        # what has happened to that addressing since the model was last filled:
+        #   _structure_changed - AOIs were added or removed, so positions moved
+        #       and every position-keyed cache (thumbnails, colours) is invalid.
+        #   _reload_pending - the model no longer matches the AOI data and must
+        #       be refilled before the gallery is shown again.
+        self._structure_changed = True
+        self._reload_pending = True
+
         # Gallery column width constants (thumbnail + spacing)
         self.GALLERY_COLUMN_WIDTH = 200  # 190px thumbnail + 10px spacing
         # Gallery overhead (margins + scrollbar + padding)
         self.GALLERY_OVERHEAD = 35  # Approx. 20px scrollbar + 15px margins/padding
+        self.MIN_IMAGE_WIDTH = 400  # The image pane is never squeezed below this
 
     def create_gallery_widget(self, parent=None):
         """
@@ -121,6 +131,13 @@ class GalleryController:
                 # self.logger.debug("Images list is empty, skipping gallery load")
                 return
 
+            # Position-keyed caches survive a reload only when no AOI moved.
+            # Sorting and filtering leave positions alone, so the thumbnails
+            # already in memory stay valid and need not be loaded again.
+            keep_caches = not self._structure_changed
+            self._structure_changed = False
+            self._reload_pending = False
+
             # Show loading overlay immediately
             if hasattr(self.parent, 'show_gallery_loading_overlay'):
                 self.parent.show_gallery_loading_overlay()
@@ -129,11 +146,15 @@ class GalleryController:
             all_aois = self._collect_all_aois()
             # self.logger.debug(f"Collected {len(all_aois)} AOIs")
 
-            # Compute heatmap grid for spatial filtering
-            self.heatmap_service.compute_heatmap(self.parent.images)
+            # Compute heatmap grid for spatial filtering, at the resolution
+            # the user last chose in the heatmap viewer (the threshold they
+            # previewed there is only meaningful at that resolution).
+            self.heatmap_service.compute_heatmap(
+                self.parent.images, gridSize=self.heatmap_service.grid_size
+            )
 
             # Set items without triggering color calculation
-            self.model.set_aoi_items(all_aois, skip_color_calc=True)
+            self.model.set_aoi_items(all_aois, skip_color_calc=True, preserve_color_cache=keep_caches)
             # self.logger.debug("Set AOI items in model")
 
             # Start color calculation in background with loading overlay
@@ -327,10 +348,22 @@ class GalleryController:
                 aoi_items.sort(key=lambda x: x[2].get('area', 0), reverse=True)
 
             elif self.sort_method == 'confidence_asc':
-                aoi_items.sort(key=lambda x: x[2].get('confidence', -1))
+                def confidence_sort_key_asc(item):
+                    confidence = item[2].get('confidence')
+                    # Sort AOIs without a confidence value to the end
+                    if confidence is None:
+                        return float('inf')
+                    return confidence
+                aoi_items.sort(key=confidence_sort_key_asc)
 
             elif self.sort_method == 'confidence_desc':
-                aoi_items.sort(key=lambda x: x[2].get('confidence', -1), reverse=True)
+                def confidence_sort_key_desc(item):
+                    confidence = item[2].get('confidence')
+                    # Sort AOIs without a confidence value to the end
+                    if confidence is None:
+                        return float('-inf')
+                    return confidence
+                aoi_items.sort(key=confidence_sort_key_desc, reverse=True)
 
             elif self.sort_method == 'color':
                 if self.sort_color_hue is not None:
@@ -728,6 +761,48 @@ class GalleryController:
 
         self._select_and_activate_aoi(target_row)
 
+    def navigate_gallery_lines(self, lines):
+        """Move the selection up or down by whole lines of tiles and show that AOI.
+
+        Args:
+            lines (int): Lines to move; positive is down, negative is up.
+        """
+        row_count = self.model.rowCount()
+        if row_count == 0 or lines == 0:
+            return
+
+        current_index = self.ui_component.gallery_view.currentIndex()
+        if not current_index.isValid():
+            self._select_and_activate_aoi(0 if lines > 0 else row_count - 1)
+            return
+
+        columns = max(1, self.ui_component.columns_per_line())
+        current_row = current_index.row()
+        target_row = current_row + lines * columns
+
+        if target_row < 0:
+            # Fewer lines above than asked for: stop in the top line, same column.
+            target_row = current_row % columns
+        elif target_row >= row_count:
+            # The last line may be short. Land in it, in the same column when
+            # that column exists, otherwise on its last tile.
+            last_line_start = ((row_count - 1) // columns) * columns
+            target_row = min(last_line_start + current_row % columns, row_count - 1)
+
+        if target_row != current_row:
+            self._select_and_activate_aoi(target_row)
+
+    def navigate_gallery_to_end(self, first):
+        """Select and show the first or last AOI in the gallery.
+
+        Args:
+            first (bool): True for the first AOI, False for the last.
+        """
+        row_count = self.model.rowCount()
+        if row_count == 0:
+            return
+        self._select_and_activate_aoi(0 if first else row_count - 1)
+
     def _select_and_activate_aoi(self, row):
         """Select an AOI by row index and trigger click behavior."""
         index = self.model.index(row, 0)
@@ -801,6 +876,93 @@ class GalleryController:
         self.load_all_aois()
         if self.ui_component:
             self.ui_component.refresh_gallery()
+
+    def _gallery_is_showing(self):
+        """Return True when the viewer is in gallery mode with a gallery built."""
+        return (bool(getattr(self.parent, 'gallery_mode', False)) and
+                bool(getattr(self.parent, 'gallery_widget', None)))
+
+    def notify_aois_structure_changed(self):
+        """AOIs were created or deleted outside the gallery.
+
+        The model addresses AOIs by position, so after a create or delete its
+        rows point at the wrong AOIs (or at none). The gallery is refilled
+        now when it is on screen, otherwise the next time it is shown.
+        """
+        self._structure_changed = True
+        self._reload_pending = True
+        if self._gallery_is_showing():
+            self._reload_keeping_selection()
+
+    def notify_aoi_flags_changed(self):
+        """An AOI's flag was changed outside the gallery.
+
+        Flag icons are painted from the shared AOI dicts, so they are already
+        current. Only the set of rows can be out of date, and only while the
+        gallery is filtered to flagged AOIs.
+        """
+        if not self.filter_flagged_only:
+            return
+        self._reload_pending = True
+        if self._gallery_is_showing():
+            self._reload_keeping_selection()
+
+    def _reload_keeping_selection(self):
+        """Refill the gallery and reselect the previously selected AOI.
+
+        The AOI is found again by identity, not by its old position, because
+        positions are exactly what a create or delete changes.
+        """
+        selected_aoi = None
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is not None:
+            info = self.model.get_aoi_info(view.currentIndex())
+            if info:
+                selected_aoi = info[2]
+
+        self.load_all_aois()
+
+        if selected_aoi is None or view is None:
+            return
+        for row, item in enumerate(self.model.aoi_items):
+            if item[2] is selected_aoi:
+                view.setCurrentIndex(self.model.index(row, 0))
+                break
+
+    def _resolve_live_aoi(self, image_idx, aoi_idx):
+        """Resolve a gallery row's address to the AOI it actually shows.
+
+        A row carries the AOI dict it was built from as well as that AOI's
+        position. If the two disagree with the live data the model is stale,
+        and acting on the position would hit a different AOI than the one on
+        the tile. The dict the user is looking at wins.
+
+        Args:
+            image_idx: Image index the row was built with.
+            aoi_idx: AOI index the row was built with.
+
+        Returns:
+            tuple: (aoi_idx, stale) where aoi_idx is the AOI's current index
+                within the image (None if it no longer exists) and stale says
+                whether the model needs refilling.
+        """
+        images = getattr(self.parent, 'images', None) or []
+        if not (0 <= image_idx < len(images)):
+            return None, True
+        live_aois = images[image_idx].get('areas_of_interest', [])
+
+        row = self.model.aoi_to_row.get((image_idx, aoi_idx))
+        if not isinstance(row, int) or not (0 <= row < len(self.model.aoi_items)):
+            # Not a row of this model (or no model data): trust the address.
+            return (aoi_idx if 0 <= aoi_idx < len(live_aois) else None), False
+
+        shown_aoi = self.model.aoi_items[row][2]
+        if 0 <= aoi_idx < len(live_aois) and live_aois[aoi_idx] is shown_aoi:
+            return aoi_idx, False
+        for live_idx, live_aoi in enumerate(live_aois):
+            if live_aoi is shown_aoi:
+                return live_idx, True
+        return None, True
 
     def clear_gallery(self):
         """Clear the gallery display."""
@@ -918,6 +1080,17 @@ class GalleryController:
 
         aoi_ctrl = self.parent.aoi_controller
 
+        # Flag the AOI shown on the tile, even if the model is out of date.
+        aoi_idx, stale = self._resolve_live_aoi(image_idx, aoi_idx)
+        if stale:
+            self._structure_changed = True
+            self._reload_pending = True
+        if aoi_idx is None:
+            # The AOI on the tile no longer exists; just bring the gallery
+            # back in line with the data.
+            self._reload_keeping_selection()
+            return
+
         # Get or create flagged set for the image
         if image_idx not in aoi_ctrl.flagged_aois:
             aoi_ctrl.flagged_aois[image_idx] = set()
@@ -942,8 +1115,9 @@ class GalleryController:
                 aoi = image['areas_of_interest'][aoi_idx]
                 aoi['flagged'] = is_now_flagged
 
-        # Check if we need to reload gallery due to filtering
-        needs_reload = self.filter_flagged_only  # If filtering by flagged status, need to reload
+        # Check if we need to reload gallery due to filtering (or because the
+        # model was found to be out of date above)
+        needs_reload = self.filter_flagged_only or stale
 
         if needs_reload:
             # Save which AOI we just toggled so we can reselect it
@@ -1131,25 +1305,70 @@ class GalleryController:
             pass
 
     def save_splitter_position(self, splitter):
-        """Save current splitter position to settings based on current view mode."""
+        """Remember the gallery-mode splitter position.
+
+        Only gallery mode has a position to remember: in single-image mode the
+        splitter is locked to one column. Called when leaving gallery mode and
+        when the viewer closes, not while the handle is being dragged, because
+        every save is flushed to disk.
+        """
         try:
             if not hasattr(self.parent, 'settings_service'):
                 return
+            if not getattr(self.parent, 'gallery_mode', False):
+                return
 
             sizes = splitter.sizes()
+            if len(sizes) != 2:
+                return
             # Save as comma-separated string
             position_str = f"{sizes[0]},{sizes[1]}"
+            self.parent.settings_service.set_setting('viewer/splitter_position_gallery', position_str)
+        except Exception as e:
+            self.logger.error(f"Could not save gallery splitter position: {e}")
 
-            # Save to different settings key based on mode
-            if hasattr(self.parent, 'gallery_mode') and self.parent.gallery_mode:
-                # Save gallery mode position
-                self.parent.settings_service.set_setting('viewer/splitter_position_gallery', position_str)
-            else:
-                # Save single-image mode position
-                self.parent.settings_service.set_setting('viewer/splitter_position_single', position_str)
-        except Exception:
-            # self.logger.debug(f"Could not save splitter position: {e}")
-            pass
+    def _saved_gallery_width(self):
+        """Gallery pane width from the saved splitter position.
+
+        Returns:
+            int or None: The saved width in pixels, or None when nothing usable
+            is stored (never saved, or not two positive integers).
+        """
+        if not hasattr(self.parent, 'settings_service'):
+            return None
+        saved_position = self.parent.settings_service.get_setting('viewer/splitter_position_gallery', None)
+        if not saved_position:
+            return None
+        try:
+            positions = [int(p) for p in str(saved_position).split(',')]
+        except (TypeError, ValueError):
+            return None
+        if len(positions) != 2 or positions[0] <= 0 or positions[1] <= 0:
+            return None
+        return positions[1]
+
+    def gallery_splitter_sizes(self, total_width, gallery_width):
+        """Splitter sizes that give the gallery whole columns within this window.
+
+        The saved position is in pixels from whatever window size it was saved
+        at. Applied as-is to a window of another width, QSplitter rescales both
+        numbers, which leaves a part-column of dead space or squeezes the image
+        pane. So only the column count is taken from ``gallery_width``; it is
+        then limited to what fits beside a ``MIN_IMAGE_WIDTH`` image pane.
+
+        Args:
+            total_width: Current width shared by the image and gallery panes.
+            gallery_width: Gallery pane width being asked for.
+
+        Returns:
+            list: ``[image_width, gallery_width]``.
+        """
+        column = self.GALLERY_COLUMN_WIDTH
+        overhead = self.GALLERY_OVERHEAD
+        columns = max(1, math.floor((gallery_width - overhead) / column))
+        columns_that_fit = max(1, math.floor((total_width - self.MIN_IMAGE_WIDTH - overhead) / column))
+        snapped_gallery_width = min(columns, columns_that_fit) * column + overhead
+        return [total_width - snapped_gallery_width, snapped_gallery_width]
 
     def on_splitter_moved(self, pos, index, splitter, gallery_widget):
         """Handle splitter movement with snapping to column widths."""
@@ -1190,7 +1409,7 @@ class GalleryController:
 
             # Apply minimum and maximum constraints
             min_gallery_width = self.GALLERY_COLUMN_WIDTH + self.GALLERY_OVERHEAD  # 1 column + overhead
-            max_gallery_width = total_width - 400  # Minimum 400px for image
+            max_gallery_width = total_width - self.MIN_IMAGE_WIDTH
 
             snapped_gallery_width = max(min_gallery_width, min(snapped_gallery_width, max_gallery_width))
             snapped_image_width = total_width - snapped_gallery_width
@@ -1203,8 +1422,8 @@ class GalleryController:
             if gallery_widget:
                 self.update_gallery_geometry(gallery_widget)
 
-            # Save the position
-            self.save_splitter_position(splitter)
+            # The position is saved when gallery mode is left or the viewer
+            # closes (save_splitter_position), not on every drag event.
 
             # Resize main image and reposition overlay when splitter moves
             if hasattr(self.parent, '_resize_main_image_and_reposition_overlay'):
@@ -1239,21 +1458,11 @@ class GalleryController:
 
             splitter.splitterMoved.connect(on_splitter_moved_handler)
 
-            # Load saved splitter position for single-image mode (default starting mode)
-            if hasattr(self.parent, 'settings_service'):
-                saved_position = self.parent.settings_service.get_setting('viewer/splitter_position_single', None)
-                if saved_position:
-                    try:
-                        positions = [int(p) for p in str(saved_position).split(',')]
-                        if len(positions) == 2:
-                            splitter.setSizes(positions)
-                            # self.logger.debug(f"Restored single-image splitter position: {positions}")
-                    except Exception:
-                        # self.logger.debug(f"Could not restore splitter position: {e}")
-                        pass
-                else:
-                    # Default to 1-column width for single-image mode
-                    self.set_splitter_to_single_column(splitter)
+            # The viewer starts in single-image mode, which is locked to one
+            # column. (A 'viewer/splitter_position_single' value left behind by
+            # an older version is ignored: nothing can change that width, so a
+            # stored one could only be wrong.)
+            self.set_splitter_to_single_column(splitter)
 
         except Exception as e:
             self.logger.error(f"Error setting up splitter layout: {e}")
@@ -1336,48 +1545,27 @@ class GalleryController:
                 self.parent.aoiFrame.setMinimumWidth(250)  # Just ensure minimum
                 self.parent.aoiFrame.setMaximumWidth(16777215)  # Remove max constraint
 
-                # Restore saved gallery splitter position or set default to 4 columns
-                if hasattr(self.parent, 'settings_service'):
-                    saved_gallery_position = self.parent.settings_service.get_setting('viewer/splitter_position_gallery', None)
-                    if saved_gallery_position:
-                        try:
-                            positions = [int(p) for p in str(saved_gallery_position).split(',')]
-                            if len(positions) == 2:
-                                # Temporarily disconnect splitter signal to avoid saving during restore
-                                splitter = self.parent.image_gallery_splitter
-                                splitter.blockSignals(True)
-                                splitter.setSizes(positions)
-                                splitter.blockSignals(False)
-                                # self.logger.debug(f"Restored gallery splitter position: {positions}")
-                                # Force update of gallery geometry after restoring position
-                                QApplication.processEvents()  # Ensure sizes are applied
-                                self.update_gallery_geometry(self.parent.gallery_widget)
-                                # Resize main image and reposition overlay
-                                if hasattr(self.parent, '_resize_main_image_and_reposition_overlay'):
-                                    self.parent._resize_main_image_and_reposition_overlay()
-                                if hasattr(self.parent, '_sync_aoi_header_width'):
-                                    self.parent._sync_aoi_header_width()
-                        except Exception:
-                            # self.logger.debug(f"Could not restore gallery splitter position: {e}")
-                            pass
-                    else:
-                        # Default to 4 columns
-                        total_width = sum(self.parent.image_gallery_splitter.sizes())
-                        four_column_width = (4 * self.GALLERY_COLUMN_WIDTH) + self.GALLERY_OVERHEAD
-                        image_width = total_width - four_column_width
-                        splitter = self.parent.image_gallery_splitter
-                        splitter.blockSignals(True)
-                        splitter.setSizes([image_width, four_column_width])
-                        splitter.blockSignals(False)
-                        # self.logger.debug(f"Set gallery to default 4 columns: [{image_width}, {four_column_width}]")
-                        # Force update of gallery geometry
-                        QApplication.processEvents()  # Ensure sizes are applied
-                        self.update_gallery_geometry(self.parent.gallery_widget)
-                        # Resize main image and reposition overlay
-                        if hasattr(self.parent, '_resize_main_image_and_reposition_overlay'):
-                            self.parent._resize_main_image_and_reposition_overlay()
-                        if hasattr(self.parent, '_sync_aoi_header_width'):
-                            self.parent._sync_aoi_header_width()
+                # Restore the saved gallery width, or default to 4 columns,
+                # as whole columns that fit this window.
+                if hasattr(self.parent, 'settings_service') and hasattr(self.parent, 'image_gallery_splitter'):
+                    splitter = self.parent.image_gallery_splitter
+                    gallery_width = self._saved_gallery_width()
+                    if gallery_width is None:
+                        gallery_width = (4 * self.GALLERY_COLUMN_WIDTH) + self.GALLERY_OVERHEAD
+                    sizes = self.gallery_splitter_sizes(sum(splitter.sizes()), gallery_width)
+                    # Setting sizes from code does not emit splitterMoved, but
+                    # block signals anyway so the drag handler cannot react.
+                    splitter.blockSignals(True)
+                    splitter.setSizes(sizes)
+                    splitter.blockSignals(False)
+                    # Force update of gallery geometry after restoring position
+                    QApplication.processEvents()  # Ensure sizes are applied
+                    self.update_gallery_geometry(self.parent.gallery_widget)
+                    # Resize main image and reposition overlay
+                    if hasattr(self.parent, '_resize_main_image_and_reposition_overlay'):
+                        self.parent._resize_main_image_and_reposition_overlay()
+                    if hasattr(self.parent, '_sync_aoi_header_width'):
+                        self.parent._sync_aoi_header_width()
 
                 # Gallery widget fills the frame width
                 frame_rect = self.parent.aoiFrame.rect()
@@ -1399,35 +1587,15 @@ class GalleryController:
                 if self.ui_component and self.ui_component.gallery_view:
                     self.ui_component.gallery_view.setFocus()
 
-                # Only sync if filters have changed
-                if hasattr(self.parent, '_last_filter_sync'):
-                    # Check if filters have changed since last sync
-                    current_filters = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
-                    if current_filters != self.parent._last_filter_sync:
-                        self.sync_filters_from_aoi_controller()
-                        self.load_all_aois()
-                        self.parent._last_filter_sync = current_filters
-                else:
-                    # First time - do sync
+                # Refill the model only when it no longer matches the AOI data.
+                # Filter and sort changes refill it as they are applied
+                # (set_filters / set_sort_method), so what is left is the
+                # first entry and changes made while the gallery was hidden:
+                # AOIs created or deleted, or flags changed under a
+                # flagged-only filter.
+                if self._reload_pending:
                     self.sync_filters_from_aoi_controller()
                     self.load_all_aois()
-                    self.parent._last_filter_sync = (
-                        self.parent.aoi_controller.filter_flagged_only,
-                        self.parent.aoi_controller.filter_color_hue,
-                        self.parent.aoi_controller.filter_color_range,
-                        self.parent.aoi_controller.filter_area_min,
-                        self.parent.aoi_controller.filter_area_max,
-                        self.parent.aoi_controller.sort_method,
-                        self.parent.aoi_controller.sort_color_hue
-                    )
 
                 # Ensure thumbnail loading is triggered after everything is set up
                 # The model signals are already connected in set_model, so just trigger if model has data

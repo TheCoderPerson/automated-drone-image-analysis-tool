@@ -173,6 +173,41 @@ class ThumbnailCacheService:
         base_dir.mkdir(exist_ok=True, parents=True)
         return base_dir / f"{cache_key}.jpg"
 
+    # Fill for the part of an AOI's square that lies outside the image.
+    # Matches the gallery's thumbnail background.
+    EDGE_PAD_VALUE = 40
+
+    @classmethod
+    def pad_crop_to_square(cls, crop: np.ndarray, offset_x: int, offset_y: int, side: int) -> np.ndarray:
+        """Place a clamped AOI crop back into the square it was cut from.
+
+        A thumbnail shows the square of side ``side`` centred on the AOI. When
+        the AOI sits near the image edge, the part of that square outside the
+        image cannot be cropped, leaving a rectangle. Resizing that rectangle
+        to a square thumbnail distorts the target, so the missing part is
+        filled instead and the AOI keeps its shape and stays centred.
+
+        Args:
+            crop: The clamped crop, shape (h, w) or (h, w, channels).
+            offset_x: Columns of the square lost off the left edge of the image.
+            offset_y: Rows of the square lost off the top edge of the image.
+            side: Side length of the unclamped square, in pixels.
+
+        Returns:
+            The crop itself when already ``side`` x ``side``, otherwise a new
+            ``side`` x ``side`` array with the crop in place.
+        """
+        crop_h, crop_w = crop.shape[:2]
+        if side <= 0 or (crop_h == side and crop_w == side):
+            return crop
+        offset_x = max(0, min(int(offset_x), side - 1))
+        offset_y = max(0, min(int(offset_y), side - 1))
+        square = np.full((side, side) + crop.shape[2:], cls.EDGE_PAD_VALUE, dtype=crop.dtype)
+        paste_h = min(crop_h, side - offset_y)
+        paste_w = min(crop_w, side - offset_x)
+        square[offset_y:offset_y + paste_h, offset_x:offset_x + paste_w] = crop[:paste_h, :paste_w]
+        return square
+
     def extract_aoi_region_fast(self, image_path: str, aoi_data: Dict[str, Any],
                                 target_size: Tuple[int, int] = (180, 180)) -> Optional[np.ndarray]:
         """
@@ -210,23 +245,30 @@ class ThumbnailCacheService:
                 width, height = img.size
 
                 # Clamp to image bounds
-                x1 = max(0, x1)
-                y1 = max(0, y1)
-                x2 = min(width, x2)
-                y2 = min(height, y2)
+                left = max(0, x1)
+                top = max(0, y1)
+                right = min(width, x2)
+                bottom = min(height, y2)
+                if right <= left or bottom <= top:
+                    return None
 
                 # Crop the region (PIL only loads this portion)
-                cropped = img.crop((x1, y1, x2, y2))
+                cropped = img.crop((left, top, right, bottom))
 
                 # Convert to RGB if needed
                 if cropped.mode != 'RGB':
                     cropped = cropped.convert('RGB')
 
-                # Resize to target size
-                cropped = cropped.resize(target_size, Image.Resampling.LANCZOS)
+                # An AOI near the image edge yields a crop that is not
+                # square; pad it back to the square it was cut from so the
+                # resize below cannot stretch it.
+                square = self.pad_crop_to_square(
+                    np.array(cropped), left - x1, top - y1, x2 - x1
+                )
+                resized = Image.fromarray(square).resize(target_size, Image.Resampling.LANCZOS)
 
                 # Convert to numpy array
-                return np.array(cropped)
+                return np.array(resized)
 
         except Exception as e:
             self.logger.error(f"Error extracting AOI region: {e}")
@@ -564,18 +606,31 @@ class ThumbnailWorker(QRunnable):
         self.callback = callback
 
     def run(self):
-        """Generate thumbnail in background."""
+        """Generate thumbnail in background.
+
+        The callback is always invoked, with ``icon`` None when generation
+        failed, so the caller can release whatever it tracks for this
+        thumbnail instead of treating it as loading forever.
+        """
+        icon = None
+        cache_key = None
         try:
+            cache_key = self.cache_service.get_cache_key(self.image_path, self.aoi_data)
             icon = self.cache_service.get_thumbnail(
                 self.image_path,
                 self.aoi_data,
                 target_size=(180, 180)
             )
-
-            if self.callback:
-                cache_key = self.cache_service.get_cache_key(self.image_path, self.aoi_data)
-                self.callback(cache_key, icon)
-
-        except Exception:
+        except Exception as e:
             # Don't crash the thread pool
-            pass
+            self.cache_service.logger.error(
+                f"Error generating thumbnail for {self.image_path}: {e}"
+            )
+
+        if self.callback:
+            try:
+                self.callback(cache_key, icon)
+            except Exception as e:
+                self.cache_service.logger.error(
+                    f"Error delivering thumbnail for {self.image_path}: {e}"
+                )

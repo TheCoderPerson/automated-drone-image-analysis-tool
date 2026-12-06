@@ -51,12 +51,22 @@ class AOIUIComponent(TranslationMixin):
         self.batch_loading_state = None  # Stores state during batch loading
         self.batch_progress_widget = None  # Progress indicator widget
 
-    def load_areas_of_interest(self, augmented_image, areas_of_interest):
+        # View state to apply once the list has finished building. Large lists
+        # are built in batches, so "restore the scroll position" and "reveal
+        # the selected AOI" cannot be applied by the caller right after
+        # starting a load - the rows do not exist yet. The caller states the
+        # intent here and _on_list_built consumes it when the build completes.
+        self._pending_scroll_position = None
+        self._pending_reveal_selection = False
+
+    def load_areas_of_interest(self, augmented_image, areas_of_interest, restore_scroll_position=None):
         """Load areas of interest thumbnails for a given image.
 
         Args:
             augmented_image: The image array to create thumbnails from
             areas_of_interest: List of AOI dictionaries
+            restore_scroll_position: Scroll position to return to once the
+                list is built (None leaves the list at the top).
         """
         aoi_list_widget = self.aoi_controller.parent.aoiListWidget
         if not aoi_list_widget:
@@ -66,6 +76,11 @@ class AOIUIComponent(TranslationMixin):
         if self.batch_timer.isActive():
             self.batch_timer.stop()
             self._remove_progress_widget()
+        self.batch_loading_state = None
+
+        # A new build supersedes whatever the previous one was asked to do.
+        self._pending_scroll_position = restore_scroll_position
+        self._pending_reveal_selection = False
 
         # Ensure the list widget itself does not manage selection/focus styles
         # We control AOI selection visuals manually
@@ -120,6 +135,44 @@ class AOIUIComponent(TranslationMixin):
                 if container:
                     self.aoi_containers.append(container)
                     visible_container_index += 1
+            self._on_list_built()
+
+    def is_building(self):
+        """Return True while a batched list build is still in progress."""
+        return self.batch_loading_state is not None
+
+    def request_reveal_selection(self):
+        """Ask for the selected AOI to be highlighted and scrolled into view.
+
+        Applied immediately when the list is complete, otherwise when the
+        batched build finishes.
+        """
+        self._pending_reveal_selection = True
+        if not self.is_building():
+            self._on_list_built()
+
+    def _on_list_built(self):
+        """Apply selection and scroll state once every AOI row exists."""
+        controller = self.aoi_controller
+        selected_index = controller.selected_aoi_index
+        visible_index = -1
+        if isinstance(selected_index, int) and selected_index >= 0:
+            visible_index = controller.aoi_index_to_visible_index.get(selected_index, -1)
+
+        # Rebuilding the list creates fresh, unstyled rows, so the selection
+        # highlight has to be re-applied to the row that now holds the AOI.
+        if 0 <= visible_index < len(self.aoi_containers):
+            self.update_aoi_selection_style(self.aoi_containers[visible_index], True)
+
+        scroll_position = self._pending_scroll_position
+        reveal = self._pending_reveal_selection
+        self._pending_scroll_position = None
+        self._pending_reveal_selection = False
+
+        if reveal and visible_index >= 0:
+            self.scroll_to_aoi(visible_index)
+        elif scroll_position is not None:
+            self.set_scroll_position(scroll_position)
 
     def _create_aoi_container(self, original_index, visible_container_index, area_of_interest, augmented_image, flagged_set):
         """Create a single AOI container widget.
@@ -436,10 +489,7 @@ class AOIUIComponent(TranslationMixin):
         info_layout.addWidget(location_label)
 
         # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
-
-        if is_user_created:
+        if self.aoi_controller.is_user_created(area_of_interest):
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')
             delete_label = QLabel()
             delete_label.setCursor(Qt.PointingHandCursor)
@@ -628,6 +678,7 @@ class AOIUIComponent(TranslationMixin):
         self._remove_progress_widget()
         self.batch_loading_state = None
         # self.logger.info("Batch loading complete")
+        self._on_list_built()
 
     def _show_progress_widget(self):
         """Show a progress indicator at the top of the AOI list."""
@@ -708,19 +759,14 @@ class AOIUIComponent(TranslationMixin):
 
         image = self.aoi_controller.parent.images[self.aoi_controller.parent.current_image]
         if hasattr(self.aoi_controller.parent, 'current_image_array') and self.aoi_controller.parent.current_image_array is not None:
-            # Save scroll position and selection
-            scroll_pos = self.get_scroll_position()
-            selected_idx = self.aoi_controller.selected_aoi_index
-
-            # Reload AOIs
+            # Rebuild the list, returning to the current scroll position once
+            # it is built. The selection is the controller's state and is
+            # untouched by the rebuild; _on_list_built re-applies its highlight.
             self.load_areas_of_interest(
                 self.aoi_controller.parent.current_image_array,
-                image.get('areas_of_interest', [])
+                image.get('areas_of_interest', []),
+                restore_scroll_position=self.get_scroll_position()
             )
-
-            # Restore selection and scroll
-            self.aoi_controller.selected_aoi_index = selected_idx
-            self.set_scroll_position(scroll_pos)
 
     def get_aoi_containers(self):
         """Get the list of AOI container widgets.

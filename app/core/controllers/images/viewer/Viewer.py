@@ -395,9 +395,13 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
         # Clean up gallery controller
         if hasattr(self, 'gallery_controller'):
+            # Remember the gallery pane width (no-op outside gallery mode)
+            self._save_splitter_position()
             self.gallery_controller.clear_cache()
             if hasattr(self.gallery_controller, 'model'):
                 self.gallery_controller.model.cleanup()
+            if getattr(self.gallery_controller, 'ui_component', None):
+                self.gallery_controller.ui_component.cleanup()
 
         # Clean up gallery loading overlay
         if hasattr(self, 'gallery_loading_overlay') and self.gallery_loading_overlay:
@@ -1242,6 +1246,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                     pass  # Not a valid image
         self.images = valid_images
 
+        # Dropping images whose file is missing moves every later image to a
+        # new index, so the index-keyed flag store is rebuilt against the
+        # list that is actually shown.
+        if hasattr(self, 'aoi_controller'):
+            self.aoi_controller.rebuild_flag_index()
+
     def _setupViewer(self):
         if len(self.images) == 0:
             self._show_no_images_message()
@@ -1269,7 +1279,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.previousImageButton.clicked.connect(self._previousImageButton_clicked)
             self.nextImageButton.clicked.connect(self._nextImageButton_clicked)
 
-            self.aoiSortComboBox.currentTextChanged.connect(self.aoi_controller.on_sort_combo_changed)
+            # activated, not currentTextChanged: it reports what the user
+            # chose (even the entry already showing) and stays silent when
+            # code moves the selection.
+            self.aoiSortComboBox.activated.connect(self.aoi_controller.on_sort_combo_changed)
             self.filterButton.clicked.connect(self.aoi_controller.open_filter_dialog)
 
             # Set the buttons in the AOI controller

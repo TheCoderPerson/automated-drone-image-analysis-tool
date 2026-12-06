@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QStyleOptionViewItem, QApplication)
 from PySide6.QtCore import Qt, QSize, QRect, QTimer, Signal, QModelIndex, QEvent, QObject, QPoint
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics, QPixmap, QIcon, QKeyEvent
+from shiboken6 import isValid as _qt_is_valid
 import qtawesome as qta
 
 from core.services.LoggerService import LoggerService
@@ -171,15 +172,6 @@ class AOIGalleryDelegate(QStyledItemDelegate):
         painter.drawText(badge_rect, Qt.AlignCenter, text)
         painter.restore()
 
-    def _get_confidence_color(self, confidence):
-        """Get color based on confidence level."""
-        if confidence >= 0.8:
-            return QColor(50, 255, 50)  # Green
-        elif confidence >= 0.5:
-            return QColor(255, 200, 50)  # Yellow
-        else:
-            return QColor(255, 100, 50)  # Orange/Red
-
 
 class GalleryUIComponent(TranslationMixin, QObject):
     """
@@ -223,6 +215,36 @@ class GalleryUIComponent(TranslationMixin, QObject):
             return maximum
         return (target // grid_row_height) * grid_row_height
 
+    # One notch of a standard mouse wheel, in the eighths of a degree that
+    # QWheelEvent.angleDelta reports.
+    WHEEL_NOTCH = 120
+
+    def _consume_wheel_notches(self, delta_y):
+        """Turn a wheel movement into whole notches, carrying the remainder.
+
+        The gallery scrolls a page per notch. Devices that report finer
+        movement (free-spinning wheels, some trackpads) send many small deltas
+        for what the user feels as one notch; treating each event as a notch
+        scrolled a page for every few pixels of movement. Deltas therefore
+        accumulate here until they amount to a notch.
+
+        Args:
+            delta_y (int): Vertical angleDelta of one wheel event.
+
+        Returns:
+            int: Whole notches to act on now (positive scrolls up, negative
+                down, 0 when the movement so far is less than a notch).
+        """
+        if delta_y == 0:
+            return 0
+        # A change of direction starts a new gesture.
+        if (delta_y > 0) != (self._wheel_remainder > 0):
+            self._wheel_remainder = 0
+        self._wheel_remainder += delta_y
+        notches = int(self._wheel_remainder / self.WHEEL_NOTCH)  # truncates toward zero
+        self._wheel_remainder -= notches * self.WHEEL_NOTCH
+        return notches
+
     def __init__(self, gallery_controller):
         """
         Initialize the gallery UI component.
@@ -242,10 +264,16 @@ class GalleryUIComponent(TranslationMixin, QObject):
         # Track when the view has a valid geometry and initial thumbnails are queued
         self._initial_thumbnails_loaded = False
 
-        # Scroll debounce timer for performance
+        # Scroll debounce timer for performance. Connected once here:
+        # connecting inside the scroll handler added another connection per
+        # scroll event, so one pause ran the handler once for every event.
         self.scroll_timer = QTimer()
         self.scroll_timer.setSingleShot(True)
         self.scroll_timer.setInterval(100)  # 100ms debounce
+        self.scroll_timer.timeout.connect(self._handle_scroll_end)
+
+        # Wheel movement not yet amounting to a whole notch
+        self._wheel_remainder = 0
 
     def create_gallery_widget(self, parent=None):
         """
@@ -300,19 +328,34 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 QListView.wheelEvent(self.gallery_view, event)
                 return
 
+            # Trackpads report the distance moved in pixels; let the view
+            # scroll by that distance rather than paging.
+            if not event.pixelDelta().isNull():
+                QListView.wheelEvent(self.gallery_view, event)
+                return
+
+            # A page per whole notch. A purely horizontal movement, or one
+            # still short of a notch, scrolls nothing.
+            notches = self._consume_wheel_notches(event.angleDelta().y())
+            if notches == 0:
+                event.accept()
+                return
+
             # Calculate full rows visible, scroll by that many rows
             rowsPerPage = max(1, viewportHeight // gridRowHeight)
             scrollAmount = rowsPerPage * gridRowHeight
 
             scrollBar = self.gallery_view.verticalScrollBar()
-            newValue = self._snap_wheel_scroll_value(
-                scroll_up=event.angleDelta().y() > 0,
-                current=scrollBar.value(),
-                scroll_amount=scrollAmount,
-                minimum=scrollBar.minimum(),
-                maximum=scrollBar.maximum(),
-                grid_row_height=gridRowHeight,
-            )
+            newValue = scrollBar.value()
+            for _ in range(abs(notches)):
+                newValue = self._snap_wheel_scroll_value(
+                    scroll_up=notches > 0,
+                    current=newValue,
+                    scroll_amount=scrollAmount,
+                    minimum=scrollBar.minimum(),
+                    maximum=scrollBar.maximum(),
+                    grid_row_height=gridRowHeight,
+                )
 
             scrollBar.setValue(newValue)
             event.accept()
@@ -401,8 +444,7 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 # Check if viewport is ready
                 viewport_rect = self.gallery_view.viewport().rect() if self.gallery_view else QRect()
                 if viewport_rect.width() > 0 and viewport_rect.height() > 0:
-                    self._load_visible_thumbnails()
-                    self._initial_thumbnails_loaded = True
+                    self._initial_thumbnails_loaded = self._load_visible_thumbnails()
 
     def _update_count_label(self, count):
         """Update the count label with the number of AOIs."""
@@ -419,13 +461,33 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
             self._update_main_aoi_header(count)
 
+    def _total_aoi_count(self):
+        """Count every AOI in the run, before any filter is applied."""
+        images = getattr(self.gallery_controller.parent, 'images', None)
+        try:
+            return sum(len(image.get('areas_of_interest', [])) for image in images)
+        except TypeError:
+            return None
+
     def _update_main_aoi_header(self, count):
         """Update the main AOI header title to show gallery mode with count."""
         if (self.gallery_controller and
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
             area_count_label = self.gallery_controller.parent.areaCountLabel
             if area_count_label:
-                # Format: "# Areas of Interest - Gallery Mode" (matching single-image format)
+                total = self._total_aoi_count()
+                if isinstance(total, int) and count < total:
+                    # A filter is hiding AOIs: say so, as the single-image
+                    # list does ("3 of 12 Areas").
+                    area_label = self.tr("Area") if total == 1 else self.tr("Areas")
+                    area_count_label.setText(
+                        self.tr("{filtered} of {total} {label}").format(
+                            filtered=count, total=total, label=area_label
+                        )
+                    )
+                    return
+
+                # Format: "# Areas of Interest" (matching single-image format)
                 area_label = (
                     self.tr("Area of Interest")
                     if count == 1
@@ -460,10 +522,8 @@ class GalleryUIComponent(TranslationMixin, QObject):
 
     def _on_scroll(self, value):
         """Handle scroll events for lazy loading."""
-        # Debounce scroll events
-        if self.scroll_timer.isActive():
-            self.scroll_timer.stop()
-        self.scroll_timer.timeout.connect(self._handle_scroll_end)
+        # Debounce scroll events: (re)start the timer; _handle_scroll_end
+        # runs once, after scrolling has paused.
         self.scroll_timer.start()
 
     def _handle_scroll_end(self):
@@ -471,28 +531,102 @@ class GalleryUIComponent(TranslationMixin, QObject):
         # Trigger loading of visible thumbnails after scroll
         self._load_visible_thumbnails()
 
+    def cleanup(self):
+        """Stop pending work when the viewer closes."""
+        self.scroll_timer.stop()
+
+    def _view_is_alive(self):
+        """Return True while the list view's C++ object still exists."""
+        return self.gallery_view is not None and _qt_is_valid(self.gallery_view)
+
+    def _visible_row_range(self):
+        """Find the first and last model rows inside the viewport.
+
+        Rows are located by their laid-out rectangles. Asking the view which
+        item sits at the viewport's corners does not work: tiles are inset
+        within their grid cell, so the corners land in the gutter between
+        tiles and match nothing.
+
+        Returns:
+            tuple: (first_row, last_row), or None when the view has no rows
+                or has not been laid out yet.
+        """
+        if not self._view_is_alive():
+            return None
+        view = self.gallery_view
+        model = view.model()
+        if model is None:
+            return None
+        count = model.rowCount()
+        viewport_height = view.viewport().height()
+        if count == 0 or viewport_height <= 0:
+            return None
+
+        # Apply any layout the view has scheduled but not yet performed, so
+        # the rectangles below describe the current rows.
+        view.executeDelayedItemsLayout()
+        if not view.visualRect(model.index(0, 0)).isValid():
+            return None
+
+        # Rows are laid out top to bottom, so both ends can be bisected.
+        low, high = 0, count - 1
+        while low < high:
+            middle = (low + high) // 2
+            if view.visualRect(model.index(middle, 0)).bottom() < 0:
+                low = middle + 1
+            else:
+                high = middle
+        first = low
+
+        low, high = first, count - 1
+        while low < high:
+            middle = (low + high + 1) // 2
+            if view.visualRect(model.index(middle, 0)).top() >= viewport_height:
+                high = middle - 1
+            else:
+                low = middle
+        return (first, low)
+
+    def columns_per_line(self):
+        """Return how many tiles the view currently lays out on one line."""
+        if not self._view_is_alive():
+            return 1
+        view = self.gallery_view
+        model = view.model()
+        count = model.rowCount() if model is not None else 0
+        if count == 0:
+            return 1
+        view.executeDelayedItemsLayout()
+        first_top = view.visualRect(model.index(0, 0)).top()
+        columns = 1
+        while columns < count and view.visualRect(model.index(columns, 0)).top() == first_top:
+            columns += 1
+        return columns
+
+    def lines_per_page(self):
+        """Return how many whole lines of tiles fit in the viewport."""
+        if not self._view_is_alive():
+            return 1
+        line_height = self.gallery_view.gridSize().height()
+        if line_height <= 0:
+            return 1
+        return max(1, self.gallery_view.viewport().height() // line_height)
+
     def _load_visible_thumbnails(self):
-        """Queue thumbnails for currently visible items."""
+        """Queue thumbnails for currently visible items.
+
+        Returns:
+            bool: True when the visible rows were found and queued; False
+                when the view is not laid out yet (the caller should try
+                again on the next layout or resize).
+        """
         try:
-            if not self.gallery_view or not self.gallery_view.model():
-                return
+            visible = self._visible_row_range()
+            if visible is None:
+                return False
 
             model = self.gallery_view.model()
-
-            # Get visible rectangle
-            visible_rect = self.gallery_view.viewport().rect()
-            if visible_rect.width() <= 0 or visible_rect.height() <= 0:
-                return
-
-            # Get visible item range (with buffer)
-            first_visible = self.gallery_view.indexAt(visible_rect.topLeft())
-            last_visible = self.gallery_view.indexAt(visible_rect.bottomRight())
-
-            if not first_visible.isValid():
-                return
-
-            start_row = first_visible.row()
-            end_row = last_visible.row() if last_visible.isValid() else start_row + 20
+            start_row, end_row = visible
 
             # Use the model's new queueing method
             # Queue visible with high priority
@@ -510,8 +644,11 @@ class GalleryUIComponent(TranslationMixin, QObject):
             if buffer_end > end_row:
                 model.queue_thumbnails_for_range(end_row + 1, buffer_end, high_priority=False)
 
+            return True
+
         except Exception as e:
             self.logger.error(f"Error queuing visible thumbnails: {e}")
+            return False
 
     def _on_model_ready(self):
         """Triggered when the model resets or rows are inserted."""
@@ -524,9 +661,8 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 model = self.gallery_view.model() if self.gallery_view else None
                 viewport_rect = self.gallery_view.viewport().rect() if self.gallery_view else QRect()
                 if model and model.rowCount() > 0 and viewport_rect.width() > 0 and viewport_rect.height() > 0:
-                    self._load_visible_thumbnails()
-                    self._initial_thumbnails_loaded = True
-                    if not hasattr(self, '_view_ready_emitted'):
+                    self._initial_thumbnails_loaded = self._load_visible_thumbnails()
+                    if self._initial_thumbnails_loaded and not hasattr(self, '_view_ready_emitted'):
                         self.view_ready.emit()
                         self._view_ready_emitted = True
         except Exception:
@@ -547,16 +683,32 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 if event.key() == Qt.Key_Left:
                     self.gallery_controller.navigate_gallery_aoi(-1)
                     return True
-                # Forward global Viewer shortcuts to the parent window so they
-                # fire even when the gallery has keyboard focus. Without this,
-                # QAbstractItemView's keyboard-search feature swallows letter
-                # keys before Viewer.keyPressEvent sees them.
-                global_shortcut_keys = {
-                    Qt.Key_A, Qt.Key_F, Qt.Key_G, Qt.Key_Z, Qt.Key_C, Qt.Key_R,
-                    Qt.Key_H, Qt.Key_M, Qt.Key_E, Qt.Key_W, Qt.Key_O,
-                    Qt.Key_I,
+                # Vertical movement is handled here too, for the same reason
+                # as Left/Right: every way of moving the highlight must also
+                # show that AOI. Left to the view, these keys moved the
+                # highlight to an AOI whose image was not on screen, and F
+                # then flagged an AOI the user could not see.
+                vertical_moves = {
+                    Qt.Key_Down: lambda: self.gallery_controller.navigate_gallery_lines(1),
+                    Qt.Key_Up: lambda: self.gallery_controller.navigate_gallery_lines(-1),
+                    Qt.Key_PageDown: lambda: self.gallery_controller.navigate_gallery_lines(self.lines_per_page()),
+                    Qt.Key_PageUp: lambda: self.gallery_controller.navigate_gallery_lines(-self.lines_per_page()),
+                    Qt.Key_Home: lambda: self.gallery_controller.navigate_gallery_to_end(first=True),
+                    Qt.Key_End: lambda: self.gallery_controller.navigate_gallery_to_end(first=False),
                 }
-                if event.key() in global_shortcut_keys:
+                move = vertical_moves.get(event.key())
+                if move is not None:
+                    move()
+                    return True
+                # Forward every other key to the parent window so the Viewer's
+                # shortcuts fire even when the gallery has keyboard focus.
+                # Without this, QAbstractItemView's keyboard-search feature
+                # swallows letter keys before Viewer.keyPressEvent sees them.
+                # All keys are forwarded rather than a list of known
+                # shortcuts: a list has to be kept in step with the Viewer by
+                # hand, and the keys it missed (P, U, S, ...) silently did
+                # nothing here. Tab stays with the view for focus traversal.
+                if event.key() not in (Qt.Key_Tab, Qt.Key_Backtab):
                     window = self.gallery_view.window()
                     if window is not None:
                         window.keyPressEvent(event)
@@ -673,9 +825,9 @@ class GalleryUIComponent(TranslationMixin, QObject):
                     model = self.gallery_view.model() if self.gallery_view else None
                     viewport_rect = self.gallery_view.viewport().rect() if self.gallery_view else QRect()
                     if model and model.rowCount() > 0 and viewport_rect.width() > 0 and viewport_rect.height() > 0:
-                        self._load_visible_thumbnails()
-                        self._initial_thumbnails_loaded = True
-                        self.view_ready.emit()
+                        self._initial_thumbnails_loaded = self._load_visible_thumbnails()
+                        if self._initial_thumbnails_loaded:
+                            self.view_ready.emit()
         except Exception:
             pass
         return super().eventFilter(obj, event)
@@ -706,18 +858,7 @@ class GalleryUIComponent(TranslationMixin, QObject):
             return (0, 0)
 
         try:
-            # Get visible rectangle
-            visible_rect = self.gallery_view.viewport().rect()
-            top_index = self.gallery_view.indexAt(visible_rect.topLeft())
-            bottom_index = self.gallery_view.indexAt(visible_rect.bottomRight())
-
-            if not top_index.isValid():
-                return (0, 0)
-
-            first = top_index.row()
-            last = bottom_index.row() if bottom_index.isValid() else first + 20
-
-            return (first, last)
+            return self._visible_row_range() or (0, 0)
 
         except Exception:
             return (0, 0)

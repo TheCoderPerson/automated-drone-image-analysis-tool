@@ -47,7 +47,15 @@ class ThumbnailLoader(QObject):
 
         # Track pending loads
         self.pending_loads: List[Tuple[int, int, str, Dict]] = []
+        # Every key that is queued or being generated
         self.loading_set: Set[Tuple[int, int]] = set()
+        # The subset of loading_set already handed to a worker thread. A key
+        # that is only queued can still be moved to the front of the line.
+        self._started: Set[Tuple[int, int]] = set()
+        # Bumped by clear_queue. Workers started before a clear belong to an
+        # AOI layout that may no longer exist, so their results are dropped
+        # rather than filed under a position that now names another AOI.
+        self._generation = 0
 
         # Priority queue for visible items
         self.high_priority_queue: List[Tuple[int, int, str, Dict]] = []
@@ -83,24 +91,21 @@ class ThumbnailLoader(QObject):
         if xml_path:
             aoi_data_with_xml['_xml_path'] = xml_path
 
-        # Skip if already loading (being processed by a worker thread)
-        if key in self.loading_set:
+        # Skip if a worker thread is already generating it
+        if key in self._started:
             return
 
-        # Check if already in queue
-        in_queue = any(item[0] == image_idx and item[1] == aoi_idx
-                       for item in self.high_priority_queue + self.pending_loads)
-        if in_queue:
-            # If already in queue and this is high priority, promote it to high priority queue
+        # Already queued but not started: a request for a visible item moves
+        # it from the background queue to the high-priority queue.
+        if key in self.loading_set:
             if high_priority:
-                # Remove from normal queue if present
-                self.pending_loads = [item for item in self.pending_loads
-                                      if not (item[0] == image_idx and item[1] == aoi_idx)]
-                # Add to high priority if not already there
-                if not any(item[0] == image_idx and item[1] == aoi_idx
-                           for item in self.high_priority_queue):
-                    item = (image_idx, aoi_idx, image_path, aoi_data_with_xml)
-                    self.high_priority_queue.append(item)
+                remaining = [item for item in self.pending_loads
+                             if not (item[0] == image_idx and item[1] == aoi_idx)]
+                if len(remaining) != len(self.pending_loads):
+                    self.pending_loads = remaining
+                    self.high_priority_queue.append(
+                        (image_idx, aoi_idx, image_path, aoi_data_with_xml)
+                    )
             return
 
         # Check if thumbnail is already cached - if so, load it immediately
@@ -158,9 +163,19 @@ class ThumbnailLoader(QObject):
     def _start_load(self, image_idx: int, aoi_idx: int,
                     image_path: str, aoi_data: Dict):
         """Start loading a single thumbnail."""
+        key = (image_idx, aoi_idx)
+        generation = self._generation
         try:
-            # Create worker with callback
+            self._started.add(key)
+
+            # Create worker with callback. The worker always calls back, with
+            # icon None on failure, so a key never stays marked as loading.
             def on_complete(cache_key: str, icon: Optional[QIcon]):
+                if generation != self._generation:
+                    # The queue was cleared while this worker ran; clear_queue
+                    # already reset the bookkeeping for the new layout.
+                    return
+
                 if icon:
                     self.thumbnail_ready.emit(image_idx, aoi_idx, icon)
                     self.total_loaded += 1
@@ -170,7 +185,8 @@ class ThumbnailLoader(QObject):
                         self.batch_complete.emit(self.total_loaded)
 
                 # Remove from loading set
-                self.loading_set.discard((image_idx, aoi_idx))
+                self.loading_set.discard(key)
+                self._started.discard(key)
 
             worker = ThumbnailWorker(
                 self.cache_service,
@@ -183,8 +199,9 @@ class ThumbnailLoader(QObject):
             self.thread_pool.start(worker)
 
         except Exception as e:
-            self.logger.error(f"Error starting thumbnail load: {e}")
-            self.loading_set.discard((image_idx, aoi_idx))
+            self.logger.error(f"Error starting thumbnail load for image {image_idx}, AOI {aoi_idx}: {e}")
+            self.loading_set.discard(key)
+            self._started.discard(key)
 
     def set_dataset_cache_dir(self, dataset_cache_dir: Optional[str]):
         """
@@ -199,9 +216,11 @@ class ThumbnailLoader(QObject):
 
     def clear_queue(self):
         """Clear all pending loads."""
+        self._generation += 1
         self.pending_loads.clear()
         self.high_priority_queue.clear()
         self.loading_set.clear()  # Also clear loading set so items can be re-queued
+        self._started.clear()
         self.batch_timer.stop()
 
     def reprioritize_visible(self, visible_items: List[Tuple[int, int, str, Dict]]):
@@ -216,8 +235,8 @@ class ThumbnailLoader(QObject):
             image_idx, aoi_idx = item[0], item[1]
             key = (image_idx, aoi_idx)
 
-            # Skip if already loading
-            if key in self.loading_set:
+            # Skip if a worker is already generating it
+            if key in self._started:
                 continue
 
             # Remove from normal queue if present

@@ -50,6 +50,12 @@ class AOIController(TranslationMixin):
 
         # AOI state
         self.selected_aoi_index = -1
+        # Image the selection was made on. selected_aoi_index is only an
+        # index into one image's AOI list, so it must not outlive that image.
+        self._selection_image_index = None
+        # Derived index of flagged AOIs ({image_idx: {aoi_idx}}). Each AOI's
+        # own 'flagged' value is the persisted record; this index is rebuilt
+        # from it whenever AOI positions change (see rebuild_flag_index).
         self.flagged_aois = {}
         self.filter_flagged_only = False
 
@@ -65,7 +71,7 @@ class AOIController(TranslationMixin):
         self.filter_temperature_min = None  # Minimum temperature (Celsius) for filtering
         self.filter_temperature_max = None  # Maximum temperature (Celsius) for filtering
         self.filter_heatmap_mode = 'off'  # 'off', 'filter', or 'display'
-        self.filter_heatmap_threshold = 75  # Percentile threshold (0-100)
+        self.filter_heatmap_threshold = 75  # Hot zone threshold: percent of peak density (0-100)
         self.filter_mask_path = None  # File path to mask image
         self.filter_mask_mode = 'include'  # 'include' or 'exclude'
 
@@ -141,6 +147,48 @@ class AOIController(TranslationMixin):
                             if img_idx not in self.flagged_aois:
                                 self.flagged_aois[img_idx] = set()
                             self.flagged_aois[img_idx].add(aoi_idx)
+
+    def rebuild_flag_index(self):
+        """Rebuild ``flagged_aois`` from each AOI's own ``flagged`` value.
+
+        ``flagged_aois`` addresses AOIs by position, so it goes stale whenever
+        positions move: an AOI is deleted, or images are dropped from the
+        list. Rebuilding from the AOI dicts keeps it aligned.
+        """
+        self.initialize_from_xml(getattr(self.parent, 'images', None))
+
+    # Fields only an analysis run writes: every algorithm records a contour
+    # (always persisted) and its detected pixels, and scoring adds the rest.
+    # An AOI carrying any of them was detected by an algorithm. Colour and
+    # temperature are deliberately absent: cache backfill can add those to
+    # any AOI, including a user-drawn one.
+    _ALGORITHM_AOI_FIELDS = (
+        'detected_pixels', 'contour', 'confidence', 'raw_score', 'score_type',
+        'score_method',
+    )
+
+    @classmethod
+    def is_user_created(cls, aoi):
+        """Return True if the AOI was drawn by the user rather than detected.
+
+        Current files mark these with ``user_created``. AOIs drawn before that
+        attribute existed carry none of the fields an algorithm writes, which
+        is the only way left to recognise them. The absence of
+        ``detected_pixels`` alone is not evidence: XmlService does not persist
+        pixel lists longer than 100 entries, so most reloaded detections lack
+        them.
+
+        Args:
+            aoi (dict): AOI dictionary.
+
+        Returns:
+            bool: True for a user-drawn AOI.
+        """
+        if not aoi:
+            return False
+        if aoi.get('user_created'):
+            return True
+        return not any(aoi.get(field) is not None for field in cls._ALGORITHM_AOI_FIELDS)
 
     def calculate_aoi_average_info(self, area_of_interest, is_thermal, temperature_data, temperature_unit):
         """Calculate average color or temperature for an AOI.
@@ -244,8 +292,25 @@ class AOIController(TranslationMixin):
             augmented_image: The image array to create thumbnails from
             areas_of_interest: List of AOI dictionaries
         """
+        self._drop_selection_from_other_image()
         if self.ui_component:
             self.ui_component.load_areas_of_interest(augmented_image, areas_of_interest)
+
+    def _drop_selection_from_other_image(self):
+        """Clear the selection when it was made on a different image.
+
+        Without this, the index selected on one image silently pointed at
+        whichever AOI held the same position on the next image, so F, Z and
+        the GPS-map marker acted on an AOI the user never selected.
+        """
+        if self.selected_aoi_index < 0:
+            return
+        if self._selection_image_index == getattr(self.parent, 'current_image', None):
+            return
+        self.selected_aoi_index = -1
+        self._selection_image_index = None
+        if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller:
+            self.parent.gps_map_controller.update_aoi_on_map()
 
     def area_of_interest_click(self, x, y, img):
         """Handles clicks on area of interest thumbnails.
@@ -307,6 +372,9 @@ class AOIController(TranslationMixin):
         """
         # Set new selection (business logic)
         self.selected_aoi_index = aoi_index
+        self._selection_image_index = (
+            getattr(self.parent, 'current_image', None) if aoi_index >= 0 else None
+        )
 
         # Delegate UI updates to UI component
         if self.ui_component:
@@ -321,8 +389,17 @@ class AOIController(TranslationMixin):
                 container.update()
                 container.repaint()
 
-                # Scroll the AOI list to bring the selected item into view
-                self.ui_component.scroll_to_aoi(visible_index)
+                # Scroll the AOI list to bring the selected item into view.
+                # While the list is still being built in batches its rows are
+                # incomplete, so the scroll is applied when the build ends.
+                if self.ui_component.is_building():
+                    self.ui_component.request_reveal_selection()
+                else:
+                    self.ui_component.scroll_to_aoi(visible_index)
+            elif aoi_index >= 0 and visible_index >= 0:
+                # The row has not been built yet. Ask the list to highlight
+                # and reveal the selection when the build completes.
+                self.ui_component.request_reveal_selection()
 
         # Update AOI on GPS map if available
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller:
@@ -736,6 +813,9 @@ class AOIController(TranslationMixin):
         if self.ui_component:
             self.ui_component.refresh_aoi_display()
 
+        # The gallery lists AOIs by flag state when "flagged only" is active.
+        self._notify_gallery(structure_changed=False)
+
         # Update GPS map if it's open to reflect flagged status change
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller.map_dialog:
             if self.parent.gps_map_controller.map_dialog.isVisible():
@@ -753,6 +833,24 @@ class AOIController(TranslationMixin):
                         self.parent.gps_map_controller.gps_data,
                         current_gps_index
                     )
+
+    def _notify_gallery(self, structure_changed):
+        """Tell the gallery that AOI data changed outside it.
+
+        Args:
+            structure_changed (bool): True when AOIs were added or removed
+                (their positions moved); False for a flag change.
+        """
+        gallery = getattr(self.parent, 'gallery_controller', None)
+        if gallery is None:
+            return
+        try:
+            if structure_changed:
+                gallery.notify_aois_structure_changed()
+            else:
+                gallery.notify_aoi_flags_changed()
+        except Exception as e:
+            self.logger.error(f"Error notifying gallery of AOI change: {e}")
 
     def show_aoi_context_menu(self, pos, label_widget, center, pixel_area, avg_info=None, aoi_index=None, image_idx=None):
         """Show context menu for AOI coordinate label with copy option.
@@ -1097,14 +1195,15 @@ class AOIController(TranslationMixin):
             else:
                 # Fallback: show simple message with source
                 self.parent.status_controller.show_toast(
-                    f"AOI Location: {coord_text} {source_icon}",
+                    self.tr("AOI Location: {coords} {source}").format(coords=coord_text, source=source_icon),
                     5000,
                     color="#00C853"
                 )
 
         except Exception as e:
             self.logger.error(f"Error showing AOI location: {e}")
-            self.parent.status_controller.show_toast(f"Error calculating location: {str(e)}", 3000, color="#F44336")
+            self.parent.status_controller.show_toast(
+                self.tr("Error calculating location: {error}").format(error=str(e)), 3000, color="#F44336")
 
     def calculate_hue_distance(self, hue1, hue2):
         """Calculate the circular distance between two hue values.
@@ -1180,13 +1279,23 @@ class AOIController(TranslationMixin):
 
             elif self.sort_method == 'confidence_asc':
                 # Sort by confidence, lowest first
-                # Put AOIs without confidence at the end
-                aois_with_indices.sort(key=lambda x: x[1].get('confidence', -1))
+                def confidence_sort_key_asc(item):
+                    confidence = item[1].get('confidence')
+                    # Sort AOIs without a confidence value to the end
+                    if confidence is None:
+                        return float('inf')
+                    return confidence
+                aois_with_indices.sort(key=confidence_sort_key_asc)
 
             elif self.sort_method == 'confidence_desc':
                 # Sort by confidence, highest first
-                # Put AOIs without confidence at the end
-                aois_with_indices.sort(key=lambda x: x[1].get('confidence', -1), reverse=True)
+                def confidence_sort_key_desc(item):
+                    confidence = item[1].get('confidence')
+                    # Sort AOIs without a confidence value to the end
+                    if confidence is None:
+                        return float('-inf')
+                    return confidence
+                aois_with_indices.sort(key=confidence_sort_key_desc, reverse=True)
 
             elif self.sort_method == 'color':
                 # Sort by hue distance from target color
@@ -1456,17 +1565,21 @@ class AOIController(TranslationMixin):
         combo.clear()
 
         # Define sort options with their display text, data, and icons
+        # (the item data is the stable sort key; the text is display only)
         sort_options = [
-            ("Default", None, qta.icon('fa6s.sort', color='#888888')),
-            ("Pixel Area (Smallest First)", 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
-            ("Pixel Area (Largest First)", 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
-            ("Confidence (Highest First)", 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
-            ("Confidence (Lowest First)", 'confidence_asc', qta.icon('fa6s.star-half-stroke', color='#FFD700')),
-            ("Temperature (Lowest First)", 'temperature_asc', qta.icon('fa6s.temperature-low', color='#2196F3')),
-            ("Temperature (Highest First)", 'temperature_desc', qta.icon('fa6s.temperature-high', color='#F44336')),
-            ("Color (Closest to Target)", 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
-            ("Left to Right", 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
-            ("Top to Bottom", 'y', qta.icon('fa6s.arrow-down', color='#2196F3'))
+            (self.tr("Default"), None, qta.icon('fa6s.sort', color='#888888')),
+            (self.tr("Pixel Area (Smallest First)"), 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
+            (self.tr("Pixel Area (Largest First)"), 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
+            (self.tr("Confidence (Highest First)"), 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
+            (self.tr("Confidence (Lowest First)"), 'confidence_asc',
+             qta.icon('fa6s.star-half-stroke', color='#FFD700')),
+            (self.tr("Temperature (Lowest First)"), 'temperature_asc',
+             qta.icon('fa6s.temperature-low', color='#2196F3')),
+            (self.tr("Temperature (Highest First)"), 'temperature_desc',
+             qta.icon('fa6s.temperature-high', color='#F44336')),
+            (self.tr("Color (Closest to Target)"), 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
+            (self.tr("Left to Right"), 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
+            (self.tr("Top to Bottom"), 'y', qta.icon('fa6s.arrow-down', color='#2196F3'))
         ]
 
         # Check if dataset has thermal data and AOIs have temperature values
@@ -1526,8 +1639,16 @@ class AOIController(TranslationMixin):
                     combo.setCurrentIndex(i)
                     break
 
-    def on_sort_combo_changed(self, text):
-        """Handle sort combo box selection change."""
+    def on_sort_combo_changed(self, _index=None):
+        """Handle the user choosing an entry in the sort combo box.
+
+        Connected to the combo's ``activated`` signal, which fires for every
+        choice the user makes, including picking the entry that is already
+        current. That lets "Color" be chosen again to pick a different target
+        colour. Changes made by code (``_update_combo_selection``) do not emit
+        it, so putting the combo back after a cancelled colour pick does not
+        run a second sort and refresh.
+        """
         if not hasattr(self.parent, 'aoiSortComboBox'):
             return
 
@@ -1630,7 +1751,7 @@ class AOIController(TranslationMixin):
             color = QColorDialog.getColor(
                 initial_color,
                 self.parent,
-                "Select Target Color for Sorting",
+                self.tr("Select Target Color for Sorting"),
                 QColorDialog.DontUseNativeDialog  # Use Qt dialog for consistency
             )
 
@@ -1683,7 +1804,7 @@ class AOIController(TranslationMixin):
             heatmap_service = gc.heatmap_service
             # Ensure heatmap is computed even if gallery mode hasn't been entered yet
             if not heatmap_service.is_valid() and self.parent.images:
-                heatmap_service.compute_heatmap(self.parent.images)
+                heatmap_service.compute_heatmap(self.parent.images, gridSize=heatmap_service.grid_size)
             heatmap_available = heatmap_service.has_data()
 
         dialog = AOIFilterDialog(self.parent, current_filters, temperature_unit, is_thermal,
@@ -1793,13 +1914,17 @@ class AOIController(TranslationMixin):
             hue_degrees = int(h * 360)
             if hasattr(self.parent, 'status_controller'):
                 self.parent.status_controller.show_toast(
-                    f"AOI created: Hue {hue_degrees}°, Area {aoi_area:.0f} px",
+                    self.tr("AOI created: Hue {hue}°, Area {area} px").format(
+                        hue=hue_degrees, area=f"{aoi_area:.0f}"),
                     3000,
                     color="#00C853"
                 )
 
             # Reload the image to display the new AOI
             self.parent._load_image()
+
+            # The gallery lists every AOI; add the new one.
+            self._notify_gallery(structure_changed=True)
 
         except Exception as e:
             self.logger.error(f"Error creating AOI from circle: {e}")
@@ -1816,7 +1941,7 @@ class AOIController(TranslationMixin):
         # Show instruction toast
         if hasattr(self.parent, 'status_controller'):
             self.parent.status_controller.show_toast(
-                "AOI Creation Mode: Click and drag to draw circle",
+                self.tr("AOI Creation Mode: Click and drag to draw circle"),
                 3000,
                 color="#FFA500"
             )
@@ -1860,10 +1985,7 @@ class AOIController(TranslationMixin):
             aoi = image['areas_of_interest'][aoi_index]
 
             # Only allow deletion of user-created AOIs
-            # Check if it's user-created (has user_created flag) or doesn't have detected_pixels
-            is_user_created = aoi.get('user_created', False) or 'detected_pixels' not in aoi
-
-            if not is_user_created:
+            if not self.is_user_created(aoi):
                 QMessageBox.warning(
                     self.parent,
                     self.tr("Cannot Delete AOI"),
@@ -1896,23 +2018,12 @@ class AOIController(TranslationMixin):
                 if image_xml is not None:
                     image_xml.remove(xml_element)
 
-            # Remove from flagged_aois if it's flagged
-            img_idx = self.parent.current_image
-            if img_idx in self.flagged_aois:
-                flagged_set = self.flagged_aois[img_idx]
-                if aoi_index in flagged_set:
-                    flagged_set.remove(aoi_index)
-                    # Decrement indices of all flagged AOIs after the deleted one
-                    new_flagged_set = set()
-                    for idx in flagged_set:
-                        if idx > aoi_index:
-                            new_flagged_set.add(idx - 1)
-                        else:
-                            new_flagged_set.add(idx)
-                    self.flagged_aois[img_idx] = new_flagged_set
-
             # Remove the AOI from the list
             image['areas_of_interest'].pop(aoi_index)
+
+            # Every AOI after the deleted one moved up a position, whether or
+            # not the deleted AOI was flagged, so the flag index is rebuilt.
+            self.rebuild_flag_index()
 
             # Clear selection if the deleted AOI was selected
             if self.selected_aoi_index == aoi_index:
@@ -1931,13 +2042,16 @@ class AOIController(TranslationMixin):
             # Show success message
             if hasattr(self.parent, 'status_controller'):
                 self.parent.status_controller.show_toast(
-                    "AOI deleted",
+                    self.tr("AOI deleted"),
                     2000,
                     color="#FFA726"
                 )
 
             # Reload the image to update the display
             self.parent._load_image()
+
+            # The gallery addresses AOIs by position; rebuild it.
+            self._notify_gallery(structure_changed=True)
 
         except Exception as e:
             self.logger.error(f"Error deleting AOI: {e}")

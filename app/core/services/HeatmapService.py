@@ -13,7 +13,26 @@ class HeatmapService:
     Builds a normalized 2D density grid from AOI center positions across all images.
     The grid is cached and used for spatial filtering (hot zone detection) and
     visualization in the heatmap viewer dialog.
+
+    Hot zone threshold
+    ------------------
+    The 0-100 threshold is a share of the peak density: at 75 a position is a
+    hot zone when its density is above 75% of the densest spot. That is the
+    same linear scale the heatmap picture and its colour bar are drawn on, so
+    the picture, the colour bar and the AOI filter agree on what is hot.
+
+    The threshold never drops below the density a single detection produces on
+    its own, so a detection with nothing near it is never a hot zone however
+    low the slider is set and however little clustering the dataset has.
+
+    (The threshold was previously the percentile of all grid cells. Most cells
+    of a real dataset are empty, so that percentile stayed near zero until the
+    very top of the slider and every AOI counted as hot.)
     """
+
+    # Relative margin used when comparing a density with the single-detection
+    # density, so float noise cannot make a lone detection "denser than itself".
+    _DENSITY_EPSILON = 1e-9
 
     # Grid resolution presets
     GRID_LOW = 100
@@ -27,6 +46,15 @@ class HeatmapService:
         self._totalImages = 0
         self._skippedAois = 0
         self._lastImages = None
+        self._peakDensity = 0.0
+        self._singleDetectionDensity = 0.0
+        # {threshold percent: density value}; filled lazily, reset with the grid
+        self._thresholdCache = {}
+
+    @property
+    def grid_size(self):
+        """Grid resolution (bins per dimension) of the current or next grid."""
+        return self._gridSize
 
     def compute_heatmap(self, images, gridSize=200):
         """Compute the heatmap grid from all AOIs across all images.
@@ -44,6 +72,9 @@ class HeatmapService:
         self._totalImages = 0
         self._totalAois = 0
         self._skippedAois = 0
+        self._peakDensity = 0.0
+        self._singleDetectionDensity = 0.0
+        self._thresholdCache = {}
 
         normalizedPoints = []
 
@@ -90,7 +121,30 @@ class HeatmapService:
         # Transpose: histogram2d returns (x, y) but image convention is (row, col) = (y, x)
         histogram = histogram.T
 
-        self._grid = gaussian_filter(histogram, sigma=sigma)
+        # mode='constant': nothing lies outside the image, so no density is
+        # mirrored back in from beyond the border. With the default 'reflect'
+        # a lone detection at the edge would read as twice as dense as the
+        # same detection in the middle of the frame.
+        self._grid = gaussian_filter(histogram, sigma=sigma, mode='constant', cval=0.0)
+        self._peakDensity = float(self._grid.max())
+        self._singleDetectionDensity = self._single_detection_density(sigma)
+
+    @staticmethod
+    def _single_detection_density(sigma):
+        """Density the grid holds at a detection that has no neighbours.
+
+        Args:
+                sigma: Gaussian sigma (in grid cells) used to smooth the grid.
+
+        Returns:
+                Peak value of one smoothed detection.
+        """
+        # scipy truncates the kernel at 4 sigma; make the probe grid wider
+        # than the kernel so its border cannot affect the centre value.
+        radius = int(4.0 * sigma + 0.5) + 1
+        probe = np.zeros((2 * radius + 1, 2 * radius + 1), dtype=np.float64)
+        probe[radius, radius] = 1.0
+        return float(gaussian_filter(probe, sigma=sigma, mode='constant', cval=0.0)[radius, radius])
 
     def is_valid(self):
         """Check whether a heatmap grid has been computed.
@@ -120,19 +174,57 @@ class HeatmapService:
         self._totalAois = 0
         self._totalImages = 0
         self._skippedAois = 0
+        self._peakDensity = 0.0
+        self._singleDetectionDensity = 0.0
+        self._thresholdCache = {}
 
-    def get_percentile_threshold(self, percentile):
-        """Compute the density value at the given percentile.
+    def get_hot_zone_threshold(self, percent):
+        """Density a position must exceed to count as a hot zone.
 
         Args:
-                percentile: Percentile value (0-100).
+                percent: Threshold as a share of the peak density (0-100).
 
         Returns:
-                The density value at the given percentile, or 0 if no grid exists.
+                The larger of ``percent`` % of the peak density and the density
+                of a single isolated detection, or 0 if no grid exists.
         """
         if self._grid is None:
             return 0.0
-        return float(np.percentile(self._grid, percentile))
+
+        cached = self._thresholdCache.get(percent)
+        if cached is not None:
+            return cached
+
+        share = max(0.0, min(100.0, float(percent))) / 100.0
+        floor = self._singleDetectionDensity * (1.0 + self._DENSITY_EPSILON)
+        threshold = max(share * self._peakDensity, floor)
+        self._thresholdCache[percent] = threshold
+        return threshold
+
+    def get_percentile_threshold(self, percentile):
+        """Backward-compatible name for :meth:`get_hot_zone_threshold`.
+
+        The value is a share of the peak density, not a percentile of the grid
+        cells; see the class docstring.
+        """
+        return self.get_hot_zone_threshold(percentile)
+
+    def get_threshold_fraction(self, percent):
+        """Where the hot zone threshold sits on the 0-1 density scale.
+
+        Lets a colour bar draw its threshold line where the threshold really
+        is, which is above ``percent`` when the single-detection floor applies.
+
+        Args:
+                percent: Threshold as a share of the peak density (0-100).
+
+        Returns:
+                Threshold divided by the peak density, clamped to 0-1. 1.0 when
+                there is no density at all (nothing can be a hot zone).
+        """
+        if self._grid is None or self._peakDensity <= 0:
+            return 1.0
+        return max(0.0, min(1.0, self.get_hot_zone_threshold(percent) / self._peakDensity))
 
     def get_density_at(self, center, imageWidth, imageHeight):
         """Look up the smoothed density value at a normalized AOI position.
@@ -165,15 +257,17 @@ class HeatmapService:
                 center: (x, y) pixel coordinates of the AOI center.
                 imageWidth: Width of the source image in pixels.
                 imageHeight: Height of the source image in pixels.
-                percentile: Threshold percentile (0-100).
+                percentile: Threshold as a share of the peak density (0-100).
+                        The name is kept for existing callers.
 
         Returns:
-                True if the density at the AOI position exceeds the percentile threshold.
+                True if the density at the AOI position exceeds the hot zone
+                threshold (see :meth:`get_hot_zone_threshold`).
         """
         if self._grid is None:
             return False
 
-        threshold = self.get_percentile_threshold(percentile)
+        threshold = self.get_hot_zone_threshold(percentile)
         density = self.get_density_at(center, imageWidth, imageHeight)
         return density > threshold
 
@@ -183,8 +277,10 @@ class HeatmapService:
         Args:
                 gridSize: Grid resolution to use. If different from cached, recomputes.
                         Pass None to use current cached grid.
-                thresholdPercentile: If provided, dims areas below the threshold.
-                        Value 0-100.
+                thresholdPercentile: If provided, dims areas at or below the
+                        hot zone threshold, i.e. exactly the areas whose AOIs
+                        is_in_hot_zone() rejects. Value 0-100 (share of the
+                        peak density).
 
         Returns:
                 Tuple of (BGR image as numpy array, stats dict).
@@ -210,8 +306,8 @@ class HeatmapService:
         colorMapped = cv2.applyColorMap(normalized, cv2.COLORMAP_JET)
 
         # Apply threshold mask if specified
-        if thresholdPercentile is not None and thresholdPercentile > 0:
-            threshold = self.get_percentile_threshold(thresholdPercentile)
+        if thresholdPercentile is not None:
+            threshold = self.get_hot_zone_threshold(thresholdPercentile)
             mask = self._grid <= threshold
             # Dim below-threshold areas: blend with dark gray
             dimColor = np.array([40, 40, 40], dtype=np.uint8)

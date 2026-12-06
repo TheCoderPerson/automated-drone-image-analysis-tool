@@ -15,6 +15,10 @@ from helpers.TranslationMixin import TranslationMixin
 class AOIFilterDialog(TranslationMixin, QDialog):
     """Dialog for setting color, pixel area, and spatial density filters for AOIs."""
 
+    # Largest area the spin boxes accept. Detections covering a large part of
+    # a high-resolution frame run well past a million pixels.
+    MAX_AREA_PX = 999999999
+
     def __init__(self, parent, current_filters=None, temperature_unit='C', is_thermal=False,
                  heatmap_available=False, heatmap_service=None):
         """Initialize the filter dialog.
@@ -234,7 +238,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.min_area_spin = QSpinBox()
         self.min_area_spin.setMinimum(0)
-        self.min_area_spin.setMaximum(1000000)
+        self.min_area_spin.setMaximum(self.MAX_AREA_PX)
         self.min_area_spin.setValue(int(self.area_min) if self.area_min is not None else 0)
         self.min_area_spin.setSuffix(" px")
         min_layout.addWidget(self.min_area_spin)
@@ -248,7 +252,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.max_area_spin = QSpinBox()
         self.max_area_spin.setMinimum(0)
-        self.max_area_spin.setMaximum(1000000)
+        self.max_area_spin.setMaximum(self.MAX_AREA_PX)
         self.max_area_spin.setValue(int(self.area_max) if self.area_max is not None else 100000)
         self.max_area_spin.setSuffix(" px")
         max_layout.addWidget(self.max_area_spin)
@@ -274,7 +278,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Min temperature
         min_temp_layout = QHBoxLayout()
-        min_temp_layout.addWidget(QLabel(f"Minimum Temperature ({self.temperature_unit}):"))
+        min_temp_layout.addWidget(QLabel(
+            self.tr("Minimum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.min_temp_spin = QDoubleSpinBox()
         self.min_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -296,7 +301,8 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         # Max temperature
         max_temp_layout = QHBoxLayout()
-        max_temp_layout.addWidget(QLabel(f"Maximum Temperature ({self.temperature_unit}):"))
+        max_temp_layout.addWidget(QLabel(
+            self.tr("Maximum Temperature ({unit}):").format(unit=self.temperature_unit)))
 
         self.max_temp_spin = QDoubleSpinBox()
         self.max_temp_spin.setMinimum(-273.15 if self.temperature_unit == 'C' else -459.67)
@@ -488,7 +494,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
 
         self.apply_button = QPushButton(self.tr("Apply"))
         self.apply_button.setDefault(True)
-        self.apply_button.clicked.connect(self.accept)
+        self.apply_button.clicked.connect(self.accept)  # accept() validates first
         button_layout.addWidget(self.apply_button)
 
         self.cancel_button = QPushButton(self.tr("Cancel"))
@@ -550,7 +556,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
                     border: 1px solid gray;
                 }}
             """)
-            self.hue_label.setText(f"Hue: {self.color_hue}°")
+            self.hue_label.setText(self.tr("Hue: {hue}°").format(hue=self.color_hue))
         else:
             self.color_preview.setStyleSheet("QLabel { background-color: white; border: 1px solid gray; }")
             self.hue_label.setText(self.tr("No color selected"))
@@ -645,7 +651,6 @@ class AOIFilterDialog(TranslationMixin, QDialog):
     def open_heatmap_viewer(self):
         """Open the heatmap viewer dialog."""
         if self.heatmap_service is None or not self.heatmap_service.has_data():
-            from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, self.tr("Heatmap"),
                                     self.tr("No heatmap data available. Ensure image dimensions are present in the dataset."))
             return
@@ -654,7 +659,7 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         viewer = HeatmapViewerDialog(
             self, self.heatmap_service,
             currentThreshold=self.heatmap_threshold,
-            currentGridSize=self.heatmap_service._gridSize
+            currentGridSize=self.heatmap_service.grid_size
         )
         if viewer.exec():
             # Sync threshold back from viewer
@@ -689,6 +694,44 @@ class AOIFilterDialog(TranslationMixin, QDialog):
         self.mask_path_display.clear()
         self.mask_path_display.setPlaceholderText(self.tr("No mask image selected"))
         self.on_mask_filter_toggled(False)
+
+    def validation_error(self):
+        """Describe the first setting that cannot be applied as it stands.
+
+        An enabled filter with nothing to filter on, or a range whose minimum
+        is above its maximum, would otherwise be applied without complaint and
+        either do nothing or hide every AOI.
+
+        Returns:
+            str or None: Message for the user, or None when the settings are valid.
+        """
+        if self.color_filter_enabled.isChecked() and self.color_hue is None:
+            return self.tr(
+                "The color filter is enabled but no color is selected. "
+                "Select a color or turn the color filter off.")
+
+        if self.area_filter_enabled.isChecked() and self.min_area_spin.value() > self.max_area_spin.value():
+            return self.tr("The minimum area is larger than the maximum area, so no AOI could match.")
+
+        if (self.temperature_filter_enabled.isChecked()
+                and self.min_temp_spin.value() > self.max_temp_spin.value()):
+            return self.tr(
+                "The minimum temperature is higher than the maximum temperature, so no AOI could match.")
+
+        if self.mask_filter_enabled.isChecked() and not self.mask_filter_path:
+            return self.tr(
+                "The mask filter is enabled but no mask image is selected. "
+                "Select a mask image or turn the mask filter off.")
+
+        return None
+
+    def accept(self):
+        """Apply the filters, unless a setting needs correcting first."""
+        message = self.validation_error()
+        if message:
+            QMessageBox.warning(self, self.tr("Check Filter Settings"), message)
+            return
+        super().accept()
 
     def get_filters(self):
         """Get the current filter settings.

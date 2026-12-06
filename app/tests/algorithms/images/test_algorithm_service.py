@@ -680,3 +680,31 @@ def test_representative_color_ragged_detected_pixels_falls_back():
 
     assert result is not None
     assert result['avg_rgb'] == (100, 100, 100)
+
+
+def test_generate_aoi_cache_does_not_stretch_edge_aoi_thumbnail(algorithm_service, tmp_path):
+    """An AOI at the image edge keeps its shape in the cached thumbnail.
+
+    The crop around such an AOI is clipped by the image border; resizing the
+    clipped rectangle to the square thumbnail used to distort the target.
+    """
+    from core.services.cache.ThumbnailCacheService import ThumbnailCacheService
+
+    # White disc, radius 20, centred 10 px from the left edge.
+    aoi = {'center': (10, 150), 'radius': 20, 'area': 1256.0}
+    img = np.zeros((300, 400, 3), dtype=np.uint8)
+    cv2.circle(img, aoi['center'], aoi['radius'], (255, 255, 255), -1)
+
+    with patch.object(ThumbnailCacheService, 'save_thumbnail_from_array') as save:
+        algorithm_service.generate_aoi_cache(img, str(tmp_path / 'frame.jpg'), [aoi], str(tmp_path))
+
+    save.assert_called_once()
+    thumbnail = save.call_args.args[2]
+    assert thumbnail.shape == (180, 180, 3)
+    grey = thumbnail[:, :, 0].astype(int)
+    pad = ThumbnailCacheService.EDGE_PAD_VALUE
+    # 1 image pixel = 3 thumbnail pixels; the AOI centre is the thumbnail centre.
+    assert grey[90, 90] > 200
+    assert np.all(np.abs(grey[:, :55] - pad) <= 2)        # off-image third is padding
+    assert grey[90, 140] > 200 and grey[90, 160] < 50     # disc radius is 60 px across...
+    assert grey[40, 90] > 200 and grey[20, 90] < 50       # ...and 60 px down: still round

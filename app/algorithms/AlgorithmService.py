@@ -433,15 +433,22 @@ class AlgorithmService:
                     cx, cy = center
                     crop_radius = radius + 10
 
-                    x1 = max(0, int(cx - crop_radius))
-                    y1 = max(0, int(cy - crop_radius))
-                    x2 = min(width, int(cx + crop_radius))
-                    y2 = min(height, int(cy + crop_radius))
+                    left, top = int(cx - crop_radius), int(cy - crop_radius)
+                    right, bottom = int(cx + crop_radius), int(cy + crop_radius)
+                    x1 = max(0, left)
+                    y1 = max(0, top)
+                    x2 = min(width, right)
+                    y2 = min(height, bottom)
 
                     thumbnail_region = img[y1:y2, x1:x2]
 
                     if thumbnail_region.size == 0:
                         continue
+
+                    # Keep AOIs at the image edge square (see pad_crop_to_square)
+                    thumbnail_region = thumbnail_service.pad_crop_to_square(
+                        thumbnail_region, x1 - left, y1 - top, max(right - left, bottom - top)
+                    )
 
                     thumbnail_resized = cv2.resize(thumbnail_region, (180, 180), interpolation=cv2.INTER_AREA)
 
