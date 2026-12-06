@@ -1745,7 +1745,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         navigation), so on a first visit to an area they show the reported
         altitude. The data they missed is fetched off the UI thread, and its
         arrival is the event this answers - the replacement for reading the
-        network inline.
+        network inline. That includes the flight anchor's evidence: the
+        worker that fetched it dropped the flight's cache-only failure, so
+        the readouts recomputed here resolve the anchor again.
 
         Args:
             image_path: The image the data was fetched for; a result for an

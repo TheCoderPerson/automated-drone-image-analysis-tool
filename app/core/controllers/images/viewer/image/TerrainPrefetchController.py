@@ -9,7 +9,9 @@ missed on a worker thread, then says so, and the viewer recomputes them.
 
 It adds only what a service must not - a thread, and the bookkeeping to
 keep one request in flight. What to sample is the services': the readouts'
-points (:meth:`ImageService.fetch_working_altitude_terrain`) and, when the
+points (:meth:`ImageService.fetch_working_altitude_terrain`), the evidence
+their flight anchor is resolved from
+(:func:`AltitudeAnchorService.fetch_anchor_terrain`) and, when the
 GPS map is open, its footprint's (:func:`FootprintService.fetch_footprint_terrain`,
 from the plan the map projected with, so the worker downloads exactly what
 the map reads when it redraws).
@@ -65,6 +67,7 @@ class _TerrainPrefetchWorker(QThread):
             # Each half on its own, so a failure in one leaves the other.
             if job.metadata is not None:
                 fetched |= self._fetch_readouts(job, terrain)
+                fetched |= self._fetch_anchor(job, terrain)
             if job.footprint is not None:
                 fetched |= self._fetch_footprint(job, terrain)
             if fetched:
@@ -86,6 +89,14 @@ class _TerrainPrefetchWorker(QThread):
             return bool(service.fetch_working_altitude_terrain(terrain))
         except Exception as e:  # noqa: BLE001 - see run()
             self._logger.warning(f"Terrain prefetch failed for {job.path}: {e}")
+            return False
+
+    def _fetch_anchor(self, job, terrain):
+        try:
+            from core.services.image.AltitudeAnchorService import fetch_anchor_terrain
+            return bool(fetch_anchor_terrain(job.path, terrain))
+        except Exception as e:  # noqa: BLE001 - see run()
+            self._logger.warning(f"Terrain prefetch failed for the flight anchor of {job.path}: {e}")
             return False
 
     def _fetch_footprint(self, job, terrain):

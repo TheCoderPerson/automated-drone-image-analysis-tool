@@ -59,7 +59,21 @@ def fetches(monkeypatch):
 
     monkeypatch.setattr(
         'core.services.image.ImageService.ImageService.fetch_working_altitude_terrain', fetch)
-    return SimpleNamespace(calls=calls, answers=answers, gates=gates)
+
+    anchor_calls = []
+    anchor_answers = {}
+
+    def fetch_anchor(path, terrain):
+        anchor_calls.append((path, terrain))
+        answer = anchor_answers.get(path, False)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(
+        'core.services.image.AltitudeAnchorService.fetch_anchor_terrain', fetch_anchor)
+    return SimpleNamespace(calls=calls, answers=answers, gates=gates,
+                           anchor_calls=anchor_calls, anchor_answers=anchor_answers)
 
 
 def _image(path):
@@ -266,3 +280,48 @@ def test_a_failed_footprint_leaves_the_readouts_download(controller, fetches, fo
 
     assert arrived == ['busy.jpg', 'a.jpg']
     assert 'timed out' in controller.logger.warning.call_args.args[0]
+
+
+# --------------------------------------------------------------------------- #
+#  The flight anchor's evidence                                                #
+# --------------------------------------------------------------------------- #
+
+def test_the_readouts_download_also_fetches_their_flights_anchor_evidence(
+        controller, fetches, qtbot):
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    (terrain,) = _Terrain.built
+    assert fetches.anchor_calls == [('a.jpg', terrain)]
+
+
+def test_anchor_evidence_alone_still_announces(controller, fetches, qtbot):
+    """The frame's own points were cached; the launch point was not."""
+    fetches.answers['a.jpg'] = False
+    fetches.anchor_answers['a.jpg'] = True
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert arrived == ['a.jpg']
+
+
+def test_a_failed_anchor_fetch_leaves_the_readouts_download(controller, fetches, qtbot):
+    fetches.anchor_answers['a.jpg'] = OSError('no route to host')
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert arrived == ['a.jpg']
+    assert 'no route to host' in controller.logger.warning.call_args.args[0]
+
+
+def test_the_maps_footprint_does_not_fetch_anchor_evidence(
+        controller, fetches, footprints, qtbot):
+    """The footprint is not anchored; only the readouts' request asks."""
+    controller.request_footprint(_plan('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert fetches.anchor_calls == []

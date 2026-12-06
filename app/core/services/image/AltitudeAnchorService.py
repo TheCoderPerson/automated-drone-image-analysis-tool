@@ -40,8 +40,11 @@ The mission registry at the bottom is how per-image code reaches a
 mission-level constant: the viewer registers its image list once, and
 ``get_mission_anchor()`` resolves lazily on first use. Resolution issues
 DEM lookups, so display-path callers pass ``offline_only=True`` and simply
-get no anchor until the tiles are local (terrain acquisition stocks them in
-the background).
+get no anchor until the tiles are local. Two things stock them in the
+background: terrain acquisition (the whole mission area, when enabled and
+within its size limit), and the viewer's terrain prefetch, which downloads
+the open image's flight's evidence (:func:`fetch_anchor_terrain`) so the
+anchor resolves without waiting for, or depending on, the area download.
 """
 
 from __future__ import annotations
@@ -346,6 +349,22 @@ class AltitudeAnchorService:
                               source=ANCHOR_SOURCE_DATUM_TEST,
                               spread_m=mad, sample_count=len(samples))
 
+    def evidence_points(self, images):
+        """Where :meth:`resolve` reads the DEM for ``images``.
+
+        Every rule reads it at the sampled frames' own positions and
+        nowhere else: the near-ground rule beneath the lowest frame, the
+        datum test and the plausibility check beneath each. (The geoid, the
+        datum test's other input, ships with the app.) So with the DEM
+        cached at these points, a cache-only resolve has all the evidence a
+        downloading one would.
+
+        Returns:
+            list: (lat, lon) per usable sampled frame. Metadata only - no
+            terrain is touched, so this is safe on any thread.
+        """
+        return [(fg.lat, fg.lon) for fg in self._collect_frames(images)]
+
     def _plausible(self, anchor_elev, frames, offline_only) -> bool:
         """The anchor must leave the aircraft flying over the terrain flown."""
         implied_agls = []
@@ -606,6 +625,8 @@ _segments: Optional[list] = None            # list[list[image]]
 _path_to_segment: Optional[dict] = None     # path -> segment index
 _segment_anchors: dict = {}                 # index -> AltitudeAnchor
 _segment_offline: dict = {}                 # index -> offline_only of that resolve
+_segment_evidence: set = set()              # indexes whose DEM evidence is all cached
+_generation = 0                             # bumped by every registration
 
 
 def set_mission_images(images, custom_altitude_ft=None) -> None:
@@ -616,7 +637,7 @@ def set_mission_images(images, custom_altitude_ft=None) -> None:
     :func:`get_mission_anchor` is first called.
     """
     global _mission_images, _mission_custom_alt_ft
-    global _segments, _path_to_segment
+    global _segments, _path_to_segment, _generation
     with _registry_lock:
         _mission_images = list(images) if images else None
         _mission_custom_alt_ft = custom_altitude_ft
@@ -624,6 +645,8 @@ def set_mission_images(images, custom_altitude_ft=None) -> None:
         _path_to_segment = None
         _segment_anchors.clear()
         _segment_offline.clear()
+        _segment_evidence.clear()
+        _generation += 1
 
 
 def clear_mission() -> None:
@@ -714,3 +737,75 @@ def mission_anchor_elevation(offline_only: bool = True,
     if anchor is not None and anchor.resolved:
         return anchor.elevation_m
     return None
+
+
+def fetch_anchor_terrain(image_path: Optional[str], terrain_service) -> bool:
+    """Download the DEM evidence the anchor of ``image_path``'s flight reads.
+
+    The network half of the cache-only display path, for a worker thread.
+    Display callers resolve anchors cache-only, and an unresolved
+    cache-only result is kept until something changes. Without this, that
+    something was the mission-wide area download - and with acquisition
+    switched off or over its size limit, nothing: the readouts stayed on
+    the per-frame fallback chains for the whole session.
+
+    This fetches the DEM beneath the flight's sampled frames (see
+    :meth:`AltitudeAnchorService.evidence_points`), and when anything was
+    downloaded, forgets the flight's cache-only failure so the next
+    cache-only call resolves again from the data now on disk. A resolved
+    anchor, or a failure under full access (final), is left alone, as is a
+    flight whose evidence a previous call found all cached.
+
+    Args:
+        image_path: The image whose flight's anchor is wanted.
+        terrain_service: The calling thread's own TerrainService, built
+            there without the geoid; only point elevations are read.
+
+    Returns:
+        bool: True when something was downloaded, i.e. a cache-only resolve
+        may now answer differently.
+    """
+    if not image_path:
+        return False
+    with _registry_lock:
+        if _mission_images is None:
+            return False
+        custom_alt = _mission_custom_alt_ft
+        generation = _generation
+    _ensure_segments()
+    with _registry_lock:
+        if _generation != generation or _segments is None:
+            return False
+        index = _path_to_segment.get(image_path)
+        if index is None or index in _segment_evidence:
+            return False
+        cached = _segment_anchors.get(index)
+        if cached is not None and (cached.resolved or _segment_offline.get(index) is False):
+            return False
+        segment = list(_segments[index])
+
+    # Lazy: FootprintService reaches AOIService, which imports ImageService.
+    from core.services.image.FootprintService import CacheFirstTerrain
+    reader = CacheFirstTerrain(terrain_service)
+    resolver = AltitudeAnchorService(terrain_service=reader, custom_altitude_ft=custom_alt,
+                                     strict_datum=True)
+    answered = 0
+    points = resolver.evidence_points(segment)
+    for lat, lon in points:
+        result = reader.get_elevation(lat, lon)
+        if getattr(result, 'source', None) == 'terrain' and getattr(result, 'elevation_m', None) is not None:
+            answered += 1
+
+    with _registry_lock:
+        if _generation != generation:
+            # The mission was registered again meanwhile; its anchors start
+            # from nothing and will read what was just cached.
+            return reader.downloaded
+        if points and answered == len(points):
+            _segment_evidence.add(index)
+        if reader.downloaded and _segment_offline.get(index):
+            held = _segment_anchors.get(index)
+            if held is not None and not held.resolved:
+                del _segment_anchors[index]
+                del _segment_offline[index]
+    return reader.downloaded
