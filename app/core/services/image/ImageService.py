@@ -1172,8 +1172,11 @@ class ImageService:
                 # (CLAUDE.md 2.11); takeoff + that is not the camera's
                 # elevation, so it takes the per-frame chains below, as it
                 # does in AOINeighborService and POD.
+                # A frame with no ATO to add is not anchored either, as in
+                # AOIService.estimate_aoi_gps.
+                is_ato = not (custom_altitude_ft and custom_altitude_ft > 0)
                 anchor_elev = None
-                if not (custom_altitude_ft and custom_altitude_ft > 0):
+                if is_ato and reported_agl and reported_agl > 0:
                     from core.services.image.AltitudeAnchorService import (
                         mission_anchor_elevation)
                     anchor_elev = mission_anchor_elevation(
@@ -1191,8 +1194,25 @@ class ImageService:
                     # cross-checked fallback, never the primary.
                     geoid_undulation_m = terrain_service.get_geoid_undulation(
                         drone_lat, drone_lon, offline_only=offline_only)
+                    orthometric_alt_m = None
                     if absolute_alt is not None and geoid_undulation_m is not None:
-                        drone_absolute_elev_m = absolute_alt - geoid_undulation_m
+                        orthometric_alt_m = absolute_alt - geoid_undulation_m
+                    # The low-RelativeAltitude rescue, as AOI geolocation
+                    # applies it to an unanchored frame (and to one the
+                    # anchor refused): the GSD and the person tool must
+                    # measure the frame at the height its AOIs were placed
+                    # from. Only the image's own ATO - a custom altitude is
+                    # already height above the ground flown over.
+                    if is_ato:
+                        # Lazy import to dodge the AOIService/ImageService cycle.
+                        from core.services.image.AOIService import AOIService
+                        rescued = AOIService.rescued_agl(
+                            reported_agl, absolute_alt, orthometric_alt_m,
+                            drone_terrain_elev_m)
+                        if rescued is not None:
+                            reported_agl = rescued
+                    if orthometric_alt_m is not None:
+                        drone_absolute_elev_m = orthometric_alt_m
                     elif drone_terrain_elev_m is not None:
                         drone_absolute_elev_m = drone_terrain_elev_m + reported_agl
 

@@ -139,6 +139,14 @@ class AOIService:
     # Convergence threshold in meters
     CONVERGENCE_THRESHOLD_M = 1.0
 
+    # The low-RelativeAltitude rescue (rescued_agl): an ATO under
+    # LOW_ATO_M beside an MSL figure over LOW_ATO_MSL_FLOOR_M is replaced by
+    # the MSL-derived height above the DEM beneath the aircraft, when that
+    # height is over MIN_RESCUED_AGL_M.
+    LOW_ATO_M = 10.0
+    LOW_ATO_MSL_FLOOR_M = 50.0
+    MIN_RESCUED_AGL_M = 5.0
+
     def __init__(self, image, img_array=None, image_service=None):
         """
         Args:
@@ -308,9 +316,13 @@ class AOIService:
                 and self._flight_anchor_elevation(image) is not None)
 
             # If RelativeAltitude is very low (< 10m) but we have AbsoluteAltitude and terrain,
-            # calculate AGL from terrain data instead
-            if (not flight_anchored and reported_agl < 10 and absolute_alt and absolute_alt > 50 and
-                    terrain_service and terrain_service.enabled):
+            # calculate AGL from terrain data instead (rescued_agl, the rule the
+            # inverse, the projection context and the map footprint share).
+            # Only the image's own ATO: an override or a geotag AGL is already
+            # the height above the ground flown over, however low.
+            if (altitude_is_ato and not flight_anchored
+                    and self.low_ato_rescue_applies(reported_agl, absolute_alt)
+                    and terrain_service and terrain_service.enabled):
 
                 # Get geoid undulation to convert ellipsoidal to orthometric height
                 geoid_undulation = terrain_service.get_geoid_undulation(lat0, lon0)
@@ -327,27 +339,21 @@ class AOIService:
                             "AGL rescue for low RelativeAltitude"
                         )
                 else:
-                    # Convert GPS altitude (ellipsoidal) to orthometric
-                    drone_orthometric = absolute_alt - geoid_undulation
-
-                    # Get terrain elevation at drone position
                     drone_terrain = terrain_service.get_elevation(lat0, lon0)
-
-                    if drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:
-                        # Calculate AGL from terrain
-                        terrain_based_agl = drone_orthometric - drone_terrain.elevation_m
-
-                        # Use terrain-based AGL if it's reasonable
-                        if terrain_based_agl > 5:
-                            reported_agl = terrain_based_agl
-                            # Height above the terrain now, not above the
-                            # takeoff point: no anchor may be added to it.
-                            altitude_is_ato = False
-                            if self.logger:
-                                self.logger.info(
-                                    f"AOIService: Using terrain-based AGL ({terrain_based_agl:.1f}m) "
-                                    f"instead of low RelativeAltitude"
-                                )
+                    beneath = (drone_terrain.elevation_m
+                               if drone_terrain.source == 'terrain' else None)
+                    terrain_based_agl = self.rescued_agl(
+                        reported_agl, absolute_alt, absolute_alt - geoid_undulation, beneath)
+                    if terrain_based_agl is not None:
+                        reported_agl = terrain_based_agl
+                        # Height above the terrain now, not above the
+                        # takeoff point: no anchor may be added to it.
+                        altitude_is_ato = False
+                        if self.logger:
+                            self.logger.info(
+                                f"AOIService: Using terrain-based AGL ({terrain_based_agl:.1f}m) "
+                                f"instead of low RelativeAltitude"
+                            )
 
             if reported_agl <= 0:
                 if self.logger:
@@ -671,6 +677,46 @@ class AOIService:
         lon = drone_lon + math.degrees(dlon)
 
         return (lat, lon)
+
+    @classmethod
+    def low_ato_rescue_applies(cls, reported_agl, absolute_alt):
+        """Whether a takeoff-relative altitude is too low to trust beside its MSL figure.
+
+        Only the image's own RelativeAltitude (ATO) qualifies, and only on a
+        frame with no flight anchor: callers check both. An operator override
+        or a geotag AGL is the height above the ground flown over, and an
+        anchored frame's low ATO is real (CLAUDE.md 2.11).
+        """
+        return (reported_agl is not None and reported_agl < cls.LOW_ATO_M
+                and bool(absolute_alt) and absolute_alt > cls.LOW_ATO_MSL_FLOOR_M)
+
+    @classmethod
+    def rescued_agl(cls, reported_agl, absolute_alt, orthometric_alt_m, ground_beneath_m):
+        """The aircraft's height above the DEM beneath it, for a low ATO; else None.
+
+        The one rule the forward projection (estimate_aoi_gps), its inverse
+        (AOINeighborService), the projection context behind the GSD and the
+        person tool (ImageService) and the map footprint (FootprintService)
+        apply, so a frame the rescue lifts is lifted on every surface.
+
+        Args:
+            reported_agl: The image's RelativeAltitude (m), or 0/None.
+            absolute_alt: The raw EXIF MSL figure (m). Gates the rescue only:
+                it never meets the DEM without the geoid.
+            orthometric_alt_m: That figure less the geoid undulation, or None
+                when the geoid is unknown - which refuses the rescue.
+            ground_beneath_m: DEM elevation beneath the aircraft, or None.
+
+        Returns:
+            float or None: The rescued height above terrain - which no flight
+            anchor may be added to - or None when the rescue does not apply.
+        """
+        if not cls.low_ato_rescue_applies(reported_agl, absolute_alt):
+            return None
+        if orthometric_alt_m is None or ground_beneath_m is None:
+            return None
+        agl = orthometric_alt_m - ground_beneath_m
+        return agl if agl > cls.MIN_RESCUED_AGL_M else None
 
     @staticmethod
     def _flight_anchor_elevation(image):

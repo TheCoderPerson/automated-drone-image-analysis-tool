@@ -1037,7 +1037,7 @@ _GEOID_N = -26.5
 _TRUE_AGL_M = _RIDGE_M + _LOW_ATO_M - _VALLEY_M
 
 
-def _run_low_ato_estimate(ato, anchor):
+def _run_low_ato_estimate(ato, anchor, agl_override_m=None):
     img = {'path': 'x.jpg', 'mask_path': ''}
     aoi = {'center': (2640, 2400), 'radius': 20}
     anchor_calls = []
@@ -1059,7 +1059,8 @@ def _run_low_ato_estimate(ato, anchor):
                   side_effect=fake_anchor):
         MockIS.return_value = image_service
         service = AOIService(img)
-        result = service.estimate_aoi_gps(img, aoi, use_terrain=True)
+        result = service.estimate_aoi_gps(img, aoi, agl_override_m=agl_override_m,
+                                          use_terrain=True)
     return result, anchor_calls
 
 
@@ -1111,3 +1112,149 @@ def test_the_inverse_projects_an_anchored_low_ato_frame_from_the_same_height():
         inverse_agl = inverse._terrain_adjusted_altitude(coverage, forward.terrain_elevation_m)
 
     assert inverse_agl == pytest.approx(forward.effective_agl_m, abs=0.01)
+
+
+# ---------------------------------------------------------------------------
+# The low-ATO rescue is one rule on every surface
+# ---------------------------------------------------------------------------
+#
+# A frame with no flight anchor - an anchorless mission, or a frame the
+# anchor refused because its ATO disagrees with the rest of its flight - is
+# rescued by estimate_aoi_gps when its ATO is under 10 m. The inverse
+# (neighbour crops), the projection context (GSD readout, person tool) and
+# the map footprint must lift it to the same height, or their marks and
+# measurements sit somewhere the AOI is not.
+
+# A bad 3 m RelativeAltitude on a frame really 204.8 m over the valley.
+_BAD_ATO_M = 3.0
+_GPS_ALT_M = _RIDGE_M + _LOW_ATO_M + _GEOID_N
+
+
+class TestRescuedAgl:
+
+    def test_the_msl_derived_height_above_the_ground_beneath(self):
+        assert AOIService.rescued_agl(_BAD_ATO_M, _GPS_ALT_M, _GPS_ALT_M - _GEOID_N,
+                                      _VALLEY_M) == pytest.approx(_TRUE_AGL_M)
+
+    @pytest.mark.parametrize("ato, msl, orthometric, ground", [
+        (10.0, 484.5, 511.0, 306.2),      # an ATO of 10 m or more is trusted
+        (3.0, None, 511.0, 306.2),        # no MSL figure
+        (3.0, 50.0, 511.0, 306.2),        # an MSL figure too low to mean anything
+        (3.0, 484.5, None, 306.2),        # no geoid: the raw MSL never meets the DEM
+        (3.0, 484.5, 511.0, None),        # the DEM cannot answer
+        (3.0, 484.5, 311.0, 306.2),       # 4.8 m: no better than the ATO
+        (None, 484.5, 511.0, 306.2),      # no altitude to judge
+    ])
+    def test_it_declines(self, ato, msl, orthometric, ground):
+        assert AOIService.rescued_agl(ato, msl, orthometric, ground) is None
+
+
+def _inverse_agl(altitude, anchor, aoi_terrain_m, agl_is_override=False):
+    """AOINeighborService's height for the frame, over the same flat valley."""
+    from core.services.image.AOINeighborService import AOINeighborService
+
+    inverse = AOINeighborService.__new__(AOINeighborService)
+    inverse.logger = None
+    coverage = {'altitude': altitude, 'asl_altitude': _GPS_ALT_M, 'path': 'x.jpg',
+                'agl_is_override': agl_is_override,
+                'center_lat': 30.6537, 'center_lon': -97.9521}
+    with patch('core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+               return_value=anchor), \
+            patch('core.services.image.AOINeighborService._get_terrain_service',
+                  return_value=_terrain_mock(_GEOID_N, ground_elev=_VALLEY_M)):
+        return inverse._terrain_adjusted_altitude(coverage, aoi_terrain_m)
+
+
+def _projection_agl(tmp_path, ato, anchor, custom_altitude_ft=None):
+    """ImageService's projection context and per-pixel AGL for the frame."""
+    from types import SimpleNamespace
+    from core.services.image.ImageService import ImageService
+
+    path = tmp_path / 'x.jpg'
+    cv2.imwrite(str(path), np.zeros((100, 100, 3), dtype=np.uint8))
+    service = ImageService(str(path))
+    service.get_camera_intrinsics = lambda: {
+        'focal_length_mm': 8.8, 'sensor_width_mm': 13.2, 'sensor_height_mm': 8.8}
+    service.get_camera_yaw_with_source = lambda: (0.0, 'gimbal')
+    service.get_camera_pitch = lambda: -90.0
+    service.get_gimbal_roll = lambda: 0.0
+    service.get_relative_altitude = lambda unit='m': ato
+    service.get_gps_altitude = lambda unit='m': _GPS_ALT_M
+    service.get_asl_altitude = lambda unit='m': _GPS_ALT_M
+    terrain = _terrain_mock(_GEOID_N, ground_elev=_VALLEY_M)
+    with patch('core.services.image.FrameGeometry.LocationInfo.get_gps',
+               return_value={'latitude': 30.6537, 'longitude': -97.9521}), \
+            patch('core.services.terrain.TerrainService', return_value=terrain), \
+            patch('core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+                  return_value=anchor):
+        ctx = service._get_projection_context(custom_altitude_ft=custom_altitude_ft)
+        agl = service._effective_agl_at_pixel(50, 50, None, custom_altitude_ft=custom_altitude_ft)
+    return SimpleNamespace(ctx=ctx, agl=agl)
+
+
+class TestEverySurfaceRescuesAlike:
+
+    def test_the_forward_projection_rescues_an_unanchored_bad_ato(self):
+        result, _ = _run_low_ato_estimate(_BAD_ATO_M, anchor=None)
+
+        assert result.effective_agl_m == pytest.approx(_TRUE_AGL_M, abs=0.5)
+
+    def test_the_inverse_inverts_the_rescued_height(self):
+        """It inverted from the 3 m ATO: the relief estimate (3 m) and the
+        MSL estimate (204.8 m) disagreed, so the selection kept 3 m, and
+        the neighbour crops of this frame's AOIs landed far from them."""
+        forward, _ = _run_low_ato_estimate(_BAD_ATO_M, anchor=None)
+
+        inverse = _inverse_agl(_BAD_ATO_M, None, forward.terrain_elevation_m)
+
+        assert inverse == pytest.approx(forward.effective_agl_m, abs=0.01)
+
+    def test_the_projection_context_measures_from_the_rescued_height(self, tmp_path):
+        """The GSD readout and the person tool measured the frame from 3 m,
+        so a person read ~70x too large where the AOI was placed from
+        204.8 m."""
+        forward, _ = _run_low_ato_estimate(_BAD_ATO_M, anchor=None)
+
+        projection = _projection_agl(tmp_path, _BAD_ATO_M, anchor=None)
+
+        assert projection.ctx['reported_agl'] == pytest.approx(_TRUE_AGL_M, abs=0.01)
+        assert projection.ctx['altitude_anchored'] is False
+        assert projection.agl == pytest.approx(forward.effective_agl_m, abs=0.5)
+
+    def test_an_anchored_frame_is_not_rescued_anywhere(self, tmp_path):
+        """The other side of the rule: an anchored low ATO is real."""
+        forward, _ = _run_low_ato_estimate(_LOW_ATO_M, anchor=_RIDGE_M)
+        inverse = _inverse_agl(_LOW_ATO_M, _RIDGE_M, forward.terrain_elevation_m)
+        projection = _projection_agl(tmp_path, _LOW_ATO_M, anchor=_RIDGE_M)
+
+        assert projection.ctx['altitude_anchored'] is True
+        assert projection.ctx['reported_agl'] == _LOW_ATO_M
+        for agl in (inverse, projection.agl):
+            assert agl == pytest.approx(forward.effective_agl_m, abs=0.5)
+
+
+class TestAnOverrideIsNeverRescued:
+    """An operator override is the height above the ground flown over
+    (CLAUDE.md 2.11); the rescue exists for a takeoff-relative figure that
+    lost its reference, and replacing a low override with the MSL figure
+    overruled the operator - on the forward side only."""
+
+    _OVERRIDE_M = 3.0
+
+    def test_the_forward_projection_keeps_it(self):
+        result, anchor_calls = _run_low_ato_estimate(
+            _LOW_ATO_M, anchor=None, agl_override_m=self._OVERRIDE_M)
+
+        assert anchor_calls == []
+        assert result.effective_agl_m == pytest.approx(self._OVERRIDE_M, abs=0.1)
+
+    def test_the_inverse_keeps_it(self):
+        assert _inverse_agl(self._OVERRIDE_M, None, _VALLEY_M,
+                            agl_is_override=True) == pytest.approx(self._OVERRIDE_M, abs=0.01)
+
+    def test_the_projection_context_keeps_it(self, tmp_path):
+        projection = _projection_agl(tmp_path, _LOW_ATO_M, anchor=None,
+                                     custom_altitude_ft=self._OVERRIDE_M * 3.28084)
+
+        assert projection.ctx['reported_agl'] == pytest.approx(self._OVERRIDE_M, abs=0.01)
+        assert projection.agl == pytest.approx(self._OVERRIDE_M, abs=0.1)

@@ -57,14 +57,6 @@ FOOTPRINT_SAMPLE_SPACING_M = 38.0
 REFINE_ITERATIONS = 3
 REFINE_TOLERANCE_M = 1.0
 
-#: A RelativeAltitude under this, with an MSL figure over
-#: ``LOW_ATO_MSL_FLOOR_M``, is not trusted as the start altitude (the
-#: estimate_aoi_gps special case): the DEM difference is used instead when it
-#: is over ``MIN_TERRAIN_AGL_M``.
-LOW_ATO_M = 10.0
-LOW_ATO_MSL_FLOOR_M = 50.0
-MIN_TERRAIN_AGL_M = 5.0
-
 _METRES_PER_DEGREE_LAT = 111320.0
 
 # The ``self`` AOIService._select_effective_agl reads: only ``.logger``.
@@ -197,6 +189,10 @@ class FootprintPlan:
     #: The part of the frame on screen - the map's zoom box - as four pixel
     #: corners (top-left, top-right, bottom-right, bottom-left), or None.
     view_px: Optional[Tuple[Tuple[float, float], ...]] = None
+    #: Whether :attr:`reported_agl_m` is the image's own takeoff-relative
+    #: altitude. False for an override or a geotag AGL - height above the
+    #: ground flown over - which the low-ATO rescue never replaces.
+    altitude_is_ato: bool = True
 
     def frame_px(self):
         """The whole frame's four pixel corners, in :attr:`view_px` order."""
@@ -272,6 +268,13 @@ def _terrain_on(terrain_service) -> bool:
     return terrain_service is not None and bool(getattr(terrain_service, 'enabled', False))
 
 
+def _aoi_service():
+    """AOIService, imported lazily: it imports ImageService, which imports
+    this module's callers."""
+    from core.services.image.AOIService import AOIService
+    return AOIService
+
+
 def edge_pixels(corners_px, gsd_m, spacing_m=FOOTPRINT_SAMPLE_SPACING_M):
     """Pixel positions along a quadrilateral's edges, ``spacing_m`` apart on the ground.
 
@@ -319,10 +322,10 @@ def start_agl(plan, terrain_service, offline_only):
       5 m ATO over a valley 200 m down spaced the samples 40x too far
       apart and traced nothing but the corners.
     * Otherwise the plan's reported altitude, unless it is a near-zero
-      RelativeAltitude beside a real MSL figure (the estimate_aoi_gps
-      special case): then the aircraft's height above the DEM beneath it.
-      Like estimate_aoi_gps, that needs the geoid: an MSL figure is never
-      differenced against the DEM without it.
+      RelativeAltitude beside a real MSL figure: then the aircraft's height
+      above the DEM beneath it - ``AOIService.rescued_agl``, the rule AOI
+      geolocation applies. Like estimate_aoi_gps, that needs the geoid: an
+      MSL figure is never differenced against the DEM without it.
 
     Either way, when the DEM beneath cannot say, the reported altitude.
 
@@ -343,13 +346,14 @@ def start_agl(plan, terrain_service, offline_only):
                     terrain_elevation = beneath.elevation_m
             else:
                 complete = False
-    elif (agl < LOW_ATO_M and plan.absolute_alt_m and plan.absolute_alt_m > LOW_ATO_MSL_FLOOR_M
+    elif (plan.altitude_is_ato and _aoi_service().low_ato_rescue_applies(agl, plan.absolute_alt_m)
             and plan.geoid_corrected_alt_m is not None and _terrain_on(terrain_service)):
         beneath = terrain_service.get_elevation(
             plan.camera.lat, plan.camera.lon, offline_only=offline_only)
         if _answered(beneath):
-            terrain_agl = plan.geoid_corrected_alt_m - beneath.elevation_m
-            if terrain_agl > MIN_TERRAIN_AGL_M:
+            terrain_agl = _aoi_service().rescued_agl(
+                agl, plan.absolute_alt_m, plan.geoid_corrected_alt_m, beneath.elevation_m)
+            if terrain_agl is not None:
                 agl = terrain_agl
                 terrain_elevation = beneath.elevation_m
         else:

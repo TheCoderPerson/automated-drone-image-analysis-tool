@@ -2029,7 +2029,8 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         return FootprintPlan(
             image_path=image_path, camera=camera, reported_agl_m=reported_agl,
             absolute_alt_m=absolute_alt, geoid_corrected_alt_m=geoid_corrected,
-            anchor_elevation_m=anchor)
+            anchor_elevation_m=anchor,
+            altitude_is_ato=not (custom_alt and custom_alt > 0))
 
     def _flight_anchor_elevation(self, image_path):
         """The takeoff elevation of the flight ``image_path`` belongs to, or None.

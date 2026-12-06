@@ -147,6 +147,8 @@ def test_a_footprint_that_missed_the_cache_asks_for_its_terrain(app, qtbot, tmp_
     assert plan.geoid_corrected_alt_m == 445.0
     assert plan.anchor_elevation_m is None
     assert plan.view_px is None
+    # The image's own ATO, which the low-altitude rescue may replace.
+    assert plan.altitude_is_ato is True
     # Every read the map made was cache-only.
     assert all(offline for _point, offline in dem.reads)
 
@@ -187,6 +189,8 @@ def test_a_terrain_referenced_altitude_is_not_added_to_the_anchor(app, qtbot, tm
     assert plan.reported_agl_m == pytest.approx(300.0 / 3.28084)
     assert plan.anchor_elevation_m is None
     assert anchors.calls == []
+    # Nor rescued: it is no takeoff-relative figure that lost its reference.
+    assert plan.altitude_is_ato is False
     # The per-frame chain instead: MSL less the geoid, cross-checked.
     assert plan.geoid_corrected_alt_m == 445.0
 

@@ -36,6 +36,15 @@ plausibility check are caught — which is why the near-ground rule outranks
 the ensemble, and why the resolved anchor and its source are reported
 rather than silently applied.
 
+A flight's anchor is not every frame's. On a barometer-slaved recorder
+``GPSAltitude - ATO`` is one constant per flight, so a frame whose own
+offset is far from the flight's (:meth:`AltitudeAnchor.frame_is_consistent`)
+carries a bad ATO or a bad fix - which of the two cannot be told - and
+``anchor + ATO`` would place it wherever the bad figure says. The registry
+refuses the anchor to such a frame, which then falls back like an
+anchorless one (and takes AOIService's low-ATO rescue when its ATO is the
+low one), and only consistent frames may be the near-ground launch frame.
+
 The mission registry at the bottom is how per-image code reaches a
 mission-level constant: the viewer registers its image list once, and
 ``get_mission_anchor()`` resolves lazily on first use. Resolution issues
@@ -96,6 +105,16 @@ GROUND_BAND_M = 10.0
 # cost of the fallback is bounded by the same small separation).
 MIN_DATUM_SEPARATION_M = 15.0
 
+# A frame is held to its flight's GPSAltitude - ATO offset within this, or
+# within FRAME_OFFSET_SPREAD_FACTOR times the flight's own spread (MAD) when
+# that is larger. On a barometer-slaved recorder the offset is one constant
+# (spread 0.0 on a real 238-frame mission), so this is the floor that
+# matters there: well above EXIF rounding, well below the ATO errors that
+# move a footprint. An unslaved recorder's GPS noise widens it through the
+# spread term.
+FRAME_OFFSET_TOLERANCE_M = 10.0
+FRAME_OFFSET_SPREAD_FACTOR = 5.0
+
 # A gap in capture time longer than this starts a new flight segment.
 # Battery swaps at the same launch site can be quicker - merging those is
 # harmless, the takeoff elevation is the same ground - while relocating to
@@ -112,10 +131,46 @@ class AltitudeAnchor:
     reason: str = REASON_OK            # REASON_* explaining an unresolved anchor
     spread_m: Optional[float] = None   # MAD of the ensemble, when computed
     sample_count: int = 0
+    # The flight's median GPSAltitude - ATO, and its MAD: what every frame
+    # of the flight should share (:meth:`frame_is_consistent`). None when
+    # too few frames carry both, or they spread too far to define one.
+    ato_offset_m: Optional[float] = None
+    ato_offset_spread_m: Optional[float] = None
 
     @property
     def resolved(self) -> bool:
         return self.elevation_m is not None and math.isfinite(self.elevation_m)
+
+    def frame_is_consistent(self, fg) -> bool:
+        """Whether ``fg``'s ATO is on the barometric reference its flight shares.
+
+        ``camera = anchor + ATO`` trusts the frame's ATO. The flight vouches
+        for its frames as a whole, not one by one, so a single frame whose
+        RelativeAltitude is wrong - a low value over high relief, say - was
+        anchored as readily as the rest. Its own GPSAltitude - ATO gives it
+        away: on a barometer-slaved recorder that offset is the same for
+        every frame, and an ATO error shifts it by exactly the error. GPS
+        altitude and ATO share one recorder, so no datum enters the test.
+
+        Only positive evidence refuses. Without the flight's offset, or the
+        frame's GPS altitude or ATO, there is nothing to test against, and
+        the frame is accepted as before.
+        """
+        if self.ato_offset_m is None or fg is None:
+            return True
+        asl = getattr(fg, 'asl_alt_m', None)
+        ato = getattr(fg, 'agl_m', None)
+        if asl is None or ato is None or not math.isfinite(asl) or not math.isfinite(ato):
+            return True
+        return abs(self.frame_offset_error_m(fg)) <= self.frame_offset_tolerance_m()
+
+    def frame_offset_error_m(self, fg) -> float:
+        """How far ``fg``'s GPSAltitude - ATO sits from its flight's."""
+        return (fg.asl_alt_m - fg.agl_m) - self.ato_offset_m
+
+    def frame_offset_tolerance_m(self) -> float:
+        return max(FRAME_OFFSET_TOLERANCE_M,
+                   FRAME_OFFSET_SPREAD_FACTOR * (self.ato_offset_spread_m or 0.0))
 
 
 class AltitudeAnchorService:
@@ -179,7 +234,17 @@ class AltitudeAnchorService:
             # resolver was extracted.
             return AltitudeAnchor(reason=REASON_INSUFFICIENT)
 
-        near_ground = self._near_ground_anchor(frames, offline_only)
+        # The flight's GPSAltitude - ATO offset, read before any rule: the
+        # near-ground rule takes the *lowest* frame, so one frame whose ATO
+        # reads near zero while the aircraft is well up would otherwise
+        # make the ground beneath it the takeoff point for the whole
+        # flight. The other rules take medians and shrug one frame off.
+        offset, offset_spread = self._ato_offset(frames)
+        reference = AltitudeAnchor(ato_offset_m=offset, ato_offset_spread_m=offset_spread)
+        launch_candidates = [fg for fg in frames if reference.frame_is_consistent(fg)]
+
+        near_ground = (self._near_ground_anchor(launch_candidates, offline_only)
+                       if launch_candidates else None)
         if near_ground is not None:
             anchor = AltitudeAnchor(
                 elevation_m=near_ground,
@@ -204,12 +269,32 @@ class AltitudeAnchorService:
                                   spread_m=anchor.spread_m,
                                   sample_count=anchor.sample_count)
 
+        anchor.ato_offset_m, anchor.ato_offset_spread_m = offset, offset_spread
         self.logger.info(
             f"AltitudeAnchor: takeoff elevation {anchor.elevation_m:.1f} m "
             f"({anchor.source}, {anchor.sample_count} frame(s)"
             + (f", spread {anchor.spread_m:.1f} m" if anchor.spread_m is not None else "")
             + ")")
         return anchor
+
+    @staticmethod
+    def _ato_offset(frames):
+        """``(median, MAD)`` of the frames' GPSAltitude - ATO, or ``(None, None)``.
+
+        None with too few frames carrying both, and when they spread past
+        :data:`ANCHOR_MAX_MAD_M`: the chains disagree across the flight, so
+        no one offset exists to hold a frame to.
+        """
+        samples = [fg.asl_alt_m - fg.agl_m for fg in frames
+                   if fg.asl_alt_m is not None and math.isfinite(fg.asl_alt_m)]
+        if len(samples) < ANCHOR_MIN_SAMPLES:
+            return None, None
+        arr = np.asarray(samples, dtype=np.float64)
+        median = float(np.median(arr))
+        mad = float(np.median(np.abs(arr - median)))
+        if mad > ANCHOR_MAX_MAD_M:
+            return None, None
+        return median, mad
 
     # ------------------------------------------------------------------
     # the two resolution rules
@@ -662,6 +747,7 @@ _path_to_segment: Optional[dict] = None     # path -> segment index
 _segment_anchors: dict = {}                 # index -> AltitudeAnchor
 _segment_offline: dict = {}                 # index -> offline_only of that resolve
 _segment_evidence: set = set()              # indexes whose DEM evidence is all cached
+_frame_consistency: dict = {}               # path -> frame shares its flight's ATO offset
 _generation = 0                             # bumped by every registration
 
 
@@ -682,6 +768,7 @@ def set_mission_images(images, custom_altitude_ft=None) -> None:
         _segment_anchors.clear()
         _segment_offline.clear()
         _segment_evidence.clear()
+        _frame_consistency.clear()
         _generation += 1
 
 
@@ -768,11 +855,61 @@ def get_mission_anchor(offline_only: bool = True,
 
 def mission_anchor_elevation(offline_only: bool = True,
                              image_path: Optional[str] = None) -> Optional[float]:
-    """Convenience: the resolved elevation for one image, or None."""
+    """The takeoff elevation ``image_path``'s camera is placed from, or None.
+
+    Its flight's anchor (:func:`get_mission_anchor`), unless the image's own
+    ATO is off its flight's barometric reference
+    (:meth:`AltitudeAnchor.frame_is_consistent`): such a frame cannot be
+    tied to the anchor, and falls back like an image tied to no flight.
+    Every consumer asks here, so they all refuse the same frames.
+    """
     anchor = get_mission_anchor(offline_only=offline_only, image_path=image_path)
-    if anchor is not None and anchor.resolved:
-        return anchor.elevation_m
-    return None
+    if anchor is None or not anchor.resolved:
+        return None
+    if image_path is not None and not _frame_shares_anchor(anchor, image_path):
+        return None
+    return anchor.elevation_m
+
+
+def _frame_shares_anchor(anchor: AltitudeAnchor, image_path: str) -> bool:
+    """Memoised :meth:`AltitudeAnchor.frame_is_consistent` for one image.
+
+    Metadata only - no DEM - so it is safe on the display path, and the
+    answer cannot change until the mission does.
+    """
+    if anchor.ato_offset_m is None:
+        return True
+    with _registry_lock:
+        known = _frame_consistency.get(image_path)
+        if known is not None:
+            return known
+        generation = _generation
+        index = _path_to_segment.get(image_path) if _path_to_segment else None
+        record = None
+        if index is not None:
+            record = next((image for image in _segments[index]
+                           if image.get('path') == image_path), None)
+    if record is None:
+        return True
+
+    # The image's own takeoff-relative altitude: no operator override and no
+    # geotag AGL, which callers never anchor anyway.
+    reader = AltitudeAnchorService(strict_datum=True)
+    try:
+        fg = reader._frame_geometry({**record, 'wingtra_agl_ft': None})
+    except Exception:  # noqa: BLE001 - unreadable is "nothing to test"
+        fg = None
+    consistent = anchor.frame_is_consistent(fg)
+    if not consistent:
+        reader.logger.info(
+            f"AltitudeAnchor: {image_path}: GPS altitude - ATO is "
+            f"{anchor.frame_offset_error_m(fg):+.1f} m off its flight's "
+            f"(tolerance {anchor.frame_offset_tolerance_m():.1f} m); its ATO is "
+            "not trusted against the takeoff anchor, so it falls back.")
+    with _registry_lock:
+        if _generation == generation:
+            _frame_consistency[image_path] = consistent
+    return consistent
 
 
 def fetch_anchor_terrain(image_path: Optional[str], terrain_service) -> bool:

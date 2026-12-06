@@ -376,8 +376,10 @@ class AOINeighborService:
         # The mission anchor first, matching the forward projection: camera
         # elevation is takeoff + ATO, so the height above the AOI's ground is
         # a plain difference - datum-free, no cross-check needed. Skipped for
-        # an explicit override, which is already a true AGL.
-        if not coverage_info.get('agl_is_override'):
+        # an explicit override, which is already a true AGL, and for a frame
+        # with no ATO to add, which the forward projection does not anchor.
+        is_ato = not coverage_info.get('agl_is_override')
+        if is_ato and altitude > 0:
             from core.services.image.AltitudeAnchorService import (
                 mission_anchor_elevation)
             anchor_elev = mission_anchor_elevation(
@@ -398,13 +400,25 @@ class AOINeighborService:
         if camera_ground.source != 'terrain' or camera_ground.elevation_m is None:
             return altitude
 
+        # The low-RelativeAltitude rescue, as estimate_aoi_gps applies it to
+        # a frame without a flight anchor - including one the anchor refused
+        # for disagreeing with its flight. Inverting such a frame from the
+        # ATO the forward pass replaced put its AOI marks somewhere else.
+        asl = coverage_info.get('asl_altitude')
+        if is_ato:
+            rescued = AOIService.rescued_agl(
+                altitude, asl,
+                asl - geoid if (asl is not None and geoid is not None) else None,
+                camera_ground.elevation_m)
+            if rescued is not None:
+                altitude = rescued
+
         # Terrain-relief estimate: robust to a bad geoid or a non-ellipsoidal
         # ASL, because any datum offset cancels in the DEM difference.
         agl_rel = altitude + (camera_ground.elevation_m - aoi_terrain_elevation_m)
 
         # Absolute-elevation estimate: more precise when the datum is sound.
         agl_abs = None
-        asl = coverage_info.get('asl_altitude')
         if asl is not None and geoid is not None:
             agl_abs = (asl - geoid) - aoi_terrain_elevation_m
 

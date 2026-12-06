@@ -86,12 +86,13 @@ def _camera(**overrides):
 
 
 def _plan(camera=None, reported_agl_m=120.0, absolute_alt_m=420.0, geoid_corrected_alt_m=420.0,
-          anchor_elevation_m=None, view_px=None):
+          anchor_elevation_m=None, view_px=None, altitude_is_ato=True):
     """120 m over the DEM's 300 m beneath the aircraft: 420 m, by every chain."""
     return FootprintPlan(image_path='/x/a.jpg', camera=camera or _camera(),
                          reported_agl_m=reported_agl_m, absolute_alt_m=absolute_alt_m,
                          geoid_corrected_alt_m=geoid_corrected_alt_m,
-                         anchor_elevation_m=anchor_elevation_m, view_px=view_px)
+                         anchor_elevation_m=anchor_elevation_m, view_px=view_px,
+                         altitude_is_ato=altitude_is_ato)
 
 
 #: The middle of the frame, a quarter of it each way.
@@ -277,6 +278,31 @@ def test_a_near_zero_relative_altitude_starts_from_the_dem():
     agl, terrain_elevation, complete = start_agl(plan, dem, offline_only=True)
 
     assert (agl, terrain_elevation, complete) == (180.0, 300.0, True)
+
+
+def test_the_low_altitude_case_is_aoi_geolocations_rule():
+    """The box starts where the AOI markers were placed from: the same
+    AOIService.rescued_agl, not a copy of its thresholds."""
+    from core.services.image.AOIService import AOIService
+    dem = _Dem(cached={(30.0, -97.0)})
+    for ato in (2.0, 9.9, 10.0):
+        plan = _plan(reported_agl_m=ato, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0)
+
+        agl, _terrain, _complete = start_agl(plan, dem, offline_only=True)
+
+        rescued = AOIService.rescued_agl(ato, 500.0, 480.0, 300.0)
+        assert agl == (rescued if rescued is not None else ato)
+
+
+def test_an_override_is_never_rescued():
+    """The operator's altitude is the height above the ground flown over,
+    however low: AOI geolocation keeps it, so the box keeps it too."""
+    dem = _Dem(cached={(30.0, -97.0)})
+    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0,
+                 altitude_is_ato=False)
+
+    assert start_agl(plan, dem, offline_only=True) == (2.0, None, True)
+    assert dem.reads == []
 
 
 def test_the_low_altitude_case_never_differences_the_raw_msl_figure():

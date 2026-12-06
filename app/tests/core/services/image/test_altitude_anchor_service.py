@@ -611,3 +611,156 @@ class TestFetchingTheAnchorEvidence:
         assert registry.fetch_anchor_terrain('elsewhere.jpg', mission.dem) is False
         assert registry.fetch_anchor_terrain(None, mission.dem) is False
         assert mission.dem.reads == []
+
+
+# ---------------------------------------------------------------------------
+# One frame whose ATO is off its flight's barometric reference
+# ---------------------------------------------------------------------------
+
+# A barometer-slaved recorder: GPSAltitude = takeoff estimate + ATO, so
+# GPSAltitude - ATO is one constant across the flight (here 300 m, the
+# launch point's elevation). The launch point is DEM 300 m; the flight
+# cruises 120 m above it over ground at 250 m.
+_LAUNCH = (30.0, -97.0)
+_OFFSET_M = 300.0
+
+
+def _slaved(lat, lon, ato, true_ato=None):
+    """A frame on the slaved recorder; ``true_ato`` != ``ato`` is a bad ATO."""
+    return _fg(lat=lat, lon=lon, agl=ato, asl=_OFFSET_M + (ato if true_ato is None else true_ato))
+
+
+def _flight_terrain():
+    return FakeTerrain(elevations={_LAUNCH: 300.0}, default_elev=250.0)
+
+
+def _cruise(n=8):
+    return [_slaved(30.001 + i * 1e-3, -97.0, 120.0) for i in range(n)]
+
+
+class TestFrameConsistency:
+
+    def _anchor(self, spread=0.0):
+        return AltitudeAnchor(elevation_m=300.0, source=ANCHOR_SOURCE_NEAR_GROUND,
+                              ato_offset_m=_OFFSET_M, ato_offset_spread_m=spread)
+
+    def test_a_frame_on_its_flights_reference_is_consistent(self):
+        assert self._anchor().frame_is_consistent(_slaved(30.0, -97.0, 120.0))
+
+    def test_a_wrong_low_ato_is_caught(self):
+        """ATO reads 4 m; the aircraft is 120 m up. Anchored, the camera sat
+        116 m too low - no warning, and no rescue."""
+        assert not self._anchor().frame_is_consistent(_slaved(30.0, -97.0, 4.0, true_ato=120.0))
+
+    @pytest.mark.parametrize("error_m, consistent", [(9.0, True), (-9.0, True), (11.0, False), (-11.0, False)])
+    def test_the_floor_is_ten_metres(self, error_m, consistent):
+        fg = _fg(agl=120.0, asl=_OFFSET_M + 120.0 + error_m)
+        assert self._anchor().frame_is_consistent(fg) is consistent
+
+    def test_an_unslaved_recorders_noise_widens_the_tolerance(self):
+        """GPS vertical noise (MAD 4 m) must not refuse ordinary frames."""
+        fg = _fg(agl=120.0, asl=_OFFSET_M + 120.0 + 15.0)
+        assert self._anchor(spread=4.0).frame_is_consistent(fg)
+        assert not self._anchor(spread=4.0).frame_is_consistent(
+            _fg(agl=120.0, asl=_OFFSET_M + 120.0 + 25.0))
+
+    @pytest.mark.parametrize("fg", [
+        None,
+        _fg(agl=4.0, asl=None),                   # no GPS altitude: nothing to test
+        SimpleNamespace(lat=30.0, lon=-97.0, agl_m=None, asl_alt_m=420.0),
+    ])
+    def test_without_evidence_a_frame_is_accepted(self, fg):
+        assert self._anchor().frame_is_consistent(fg)
+
+    def test_without_a_flight_offset_every_frame_is_accepted(self):
+        anchor = AltitudeAnchor(elevation_m=300.0, source=ANCHOR_SOURCE_NEAR_GROUND)
+        assert anchor.frame_is_consistent(_slaved(30.0, -97.0, 4.0, true_ato=120.0))
+
+    def test_a_resolved_anchor_carries_its_flights_offset(self):
+        frames = [_slaved(*_LAUNCH, 2.0)] + _cruise()
+        service, images = _service(frames, terrain=_flight_terrain(), strict_datum=True)
+
+        anchor = service.resolve(images)
+
+        assert anchor.elevation_m == pytest.approx(300.0)
+        assert (anchor.ato_offset_m, anchor.ato_offset_spread_m) == (pytest.approx(_OFFSET_M), 0.0)
+
+    def test_an_incoherent_flight_has_no_offset_to_hold_frames_to(self):
+        """GPS and ATO disagreeing across the flight (MAD > 15 m) define no
+        constant; the anchor (here from the launch frame) is kept, untested."""
+        frames = [_slaved(*_LAUNCH, 2.0)] + [
+            _fg(lat=30.001 + i * 1e-3, lon=-97.0, agl=120.0, asl=_OFFSET_M + 120.0 + 40.0 * (i % 3 - 1))
+            for i in range(9)]
+        service, images = _service(frames, terrain=_flight_terrain(), strict_datum=True)
+
+        anchor = service.resolve(images)
+
+        assert anchor.resolved
+        assert anchor.ato_offset_m is None
+
+    def test_a_bad_low_ato_cannot_pose_as_the_launch_frame(self):
+        """The near-ground rule takes the lowest frame. One reading 1 m while
+        120 m up over 250 m ground made 250 m the takeoff point for the whole
+        flight - plausible enough to pass, and 50 m wrong for every frame."""
+        bad = _slaved(30.02, -97.0, 1.0, true_ato=120.0)
+        frames = [_slaved(*_LAUNCH, 2.0)] + _cruise() + [bad]
+        service, images = _service(frames, terrain=_flight_terrain(), strict_datum=True)
+
+        anchor = service.resolve(images)
+
+        assert anchor.elevation_m == pytest.approx(300.0)
+
+
+class TestTheRegistryRefusesAnInconsistentFrame:
+    """Every consumer asks mission_anchor_elevation, so all refuse alike."""
+
+    @pytest.fixture
+    def mission(self, monkeypatch):
+        frames = {'launch.jpg': _slaved(*_LAUNCH, 2.0),
+                  'bad.jpg': _slaved(30.02, -97.0, 4.0, true_ato=120.0)}
+        frames.update({f'c{i}.jpg': fg for i, fg in enumerate(_cruise())})
+        reads = []
+
+        def read(self, image):
+            reads.append(image['path'])
+            assert image.get('wingtra_agl_ft') is None, "the frame's own ATO, never an override"
+            return frames[image['path']]
+
+        terrain = _flight_terrain()
+        monkeypatch.setattr(AltitudeAnchorService, '_frame_geometry', read)
+        monkeypatch.setattr(AltitudeAnchorService, 'terrain', property(lambda self: terrain))
+        # One flight: the fake paths carry no serial or capture time to split on.
+        monkeypatch.setattr(AltitudeAnchorService, 'segment_mission',
+                            staticmethod(lambda images, metadata_fn=None: [list(images)]))
+        images = [{'path': path} for path in frames]
+        set_mission_images(images)
+        return SimpleNamespace(reads=reads, images=images)
+
+    def test_the_flight_is_anchored_and_the_bad_frame_is_not(self, mission):
+        assert mission_anchor_elevation(offline_only=False, image_path='c3.jpg') == pytest.approx(300.0)
+        assert mission_anchor_elevation(offline_only=False, image_path='launch.jpg') == pytest.approx(300.0)
+        assert mission_anchor_elevation(offline_only=False, image_path='bad.jpg') is None
+
+    def test_aoi_geolocation_reads_the_same_verdict(self, mission):
+        """estimate_aoi_gps gates the low-ATO rescue on this lookup, so the
+        refused frame is rescued (and its inverse, GSD and footprint with
+        it) while the rest of its flight stays anchored."""
+        from core.services.image.AOIService import AOIService
+        assert AOIService._flight_anchor_elevation({'path': 'bad.jpg'}) is None
+        assert AOIService._flight_anchor_elevation({'path': 'c3.jpg'}) == pytest.approx(300.0)
+
+    def test_the_flight_anchor_itself_is_unchanged(self, mission):
+        anchor = get_mission_anchor(offline_only=False, image_path='bad.jpg')
+        assert anchor.elevation_m == pytest.approx(300.0)
+
+    def test_each_frame_is_read_once(self, mission):
+        mission_anchor_elevation(offline_only=False, image_path='bad.jpg')
+        before = mission.reads.count('bad.jpg')
+        for _ in range(3):
+            assert mission_anchor_elevation(offline_only=False, image_path='bad.jpg') is None
+        assert mission.reads.count('bad.jpg') == before
+
+    def test_a_new_mission_forgets_the_verdicts(self, mission):
+        mission_anchor_elevation(offline_only=False, image_path='bad.jpg')
+        set_mission_images(mission.images)
+        assert registry._frame_consistency == {}
