@@ -4,6 +4,7 @@ GPSMapView - Custom QGraphicsView widget for GPS map visualization.
 This widget renders map tiles, GPS points, connection lines, and handles user interaction.
 """
 
+import dataclasses
 import math
 from collections import OrderedDict
 from PySide6.QtWidgets import (
@@ -1977,8 +1978,10 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         """Everything the current image's footprint needs except the DEM.
 
         Gathered here, on the UI thread, because the inputs are the map's:
-        its position and bearing for the image, the operator's override and
-        the geoid (thread-affine PROJ state, so a worker cannot read it).
+        its position and bearing for the image, the operator's override, the
+        geoid (thread-affine PROJ state, so a worker cannot read it) and the
+        flight anchor (the viewer's mission registry). Both are read
+        cache-only.
 
         Returns:
             FootprintPlan or None: None without a size or intrinsics.
@@ -1992,14 +1995,43 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         else:
             reported_agl = image_service.get_relative_altitude('m') or 0
         absolute_alt = image_service.get_asl_altitude('m')
-        drone_elevation = None
-        if absolute_alt is not None and terrain_service is not None and terrain_service.enabled:
-            geoid_undulation = terrain_service.get_geoid_undulation(
-                image_lat, image_lon, offline_only=True)
-            drone_elevation = absolute_alt - (geoid_undulation or 0)
+        geoid_corrected = None
+        anchor = None
+        if terrain_service is not None and terrain_service.enabled:
+            if absolute_alt is not None:
+                geoid_undulation = terrain_service.get_geoid_undulation(
+                    image_lat, image_lon, offline_only=True)
+                # Never the raw MSL figure: its datum is unknown, and the
+                # error runs in the direction that lifts the footprint.
+                if geoid_undulation is not None:
+                    geoid_corrected = absolute_alt - geoid_undulation
+            anchor = self._flight_anchor_elevation(image_path)
         return FootprintPlan(
             image_path=image_path, camera=camera, reported_agl_m=reported_agl,
-            absolute_alt_m=absolute_alt, drone_elevation_m=drone_elevation)
+            absolute_alt_m=absolute_alt, geoid_corrected_alt_m=geoid_corrected,
+            anchor_elevation_m=anchor)
+
+    def _flight_anchor_elevation(self, image_path):
+        """The takeoff elevation of the flight ``image_path`` belongs to, or None.
+
+        Cache-only: this runs on the UI thread. The terrain prefetch
+        downloads the anchor's evidence, and the map is redrawn when it lands.
+        """
+        try:
+            from core.services.image.AltitudeAnchorService import mission_anchor_elevation
+            return mission_anchor_elevation(offline_only=True, image_path=image_path)
+        except Exception as e:  # noqa: BLE001 - the box falls back to the per-frame chain
+            self.logger.debug(f"GPS map: no flight anchor for {image_path}: {e}")
+            return None
+
+    def _footprint_terrain_service(self):
+        """The DEM the footprints read, or None when the preference is off."""
+        if not self._use_terrain_enabled():
+            return None
+        try:
+            return _get_terrain_service()
+        except Exception:  # noqa: BLE001 - the boxes fall back to flat ground
+            return None
 
     def _want_footprint_terrain(self, plan):
         """Ask for the DEM data the current footprint read and missed."""
@@ -2184,12 +2216,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # runs the same projection off the UI thread to download what
             # these cache-only reads miss, so the points it fetches are the
             # points read here when the map redraws.
-            terrain_service = None
-            if self._use_terrain_enabled():
-                try:
-                    terrain_service = _get_terrain_service()
-                except Exception:
-                    pass
+            terrain_service = self._footprint_terrain_service()
             plan = self._footprint_plan(image_service, image_path, image_lat, image_lon,
                                         bearing, custom_alt, terrain_service)
 
@@ -2218,20 +2245,10 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 if projection.points is not None:
                     corners_gps = list(projection.points)
                     has_raycast = True
-                    camera = plan.camera
+                    # The zoom box projects through this plan's view
                     self._fov_cache.update({
                         'has_raycast': True,
-                        'focal_mm': camera.focal_mm,
-                        'sensor_w_mm': camera.sensor_w_mm,
-                        'sensor_h_mm': camera.sensor_h_mm,
-                        'cx': camera.cx,
-                        'cy': camera.cy,
-                        'pitch': camera.pitch_deg,
-                        'yaw': camera.yaw_deg,
-                        'roll': camera.roll_deg,
-                        'roll_axis': camera.roll_axis_deg,
-                        'effective_agl': effective_agl,
-                        'drone_absolute_elev': plan.drone_elevation_m,
+                        'plan': plan,
                         'terrain_res_m': projection.resolution_m,
                     })
 
@@ -2420,43 +2437,23 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # Use raycast if available
             corners_scene = None
             if cache.get('has_raycast'):
-                terrain_res = cache.get('terrain_res_m', 38.0)
-                edge_pixels = self._generate_edge_pixels(rect_corners, gsd_m, terrain_res)
-                camera = FootprintCamera(
-                    lat=image_lat, lon=image_lon, width=imgWidth, height=imgHeight,
-                    focal_mm=cache['focal_mm'], sensor_w_mm=cache['sensor_w_mm'],
-                    sensor_h_mm=cache['sensor_h_mm'], pitch_deg=cache['pitch'],
-                    yaw_deg=cache['yaw'], roll_deg=cache.get('roll', 0.0),
-                    roll_axis_deg=cache.get('roll_axis'))
-
-                edge_gps = []
-                raycast_ok = True
-                for u, v in edge_pixels:
-                    result = camera.ground_position(u, v, cache['effective_agl'])
-                    if result is None:
-                        raycast_ok = False
-                        break
-                    edge_gps.append(result)
-
-                # Per-point terrain refinement, the footprint's own
-                # (FootprintService). offline_only: this runs on the GUI
-                # thread for every viewChanged (pan/zoom), so a cache miss
-                # must fall back to flat instantly rather than block on a
-                # download. The footprint's prefetch has fetched the tiles
-                # its edges cross; the zoom box lies within them.
-                drone_abs = cache.get('drone_absolute_elev')
-                if raycast_ok and drone_abs is not None and self._use_terrain_enabled():
-                    try:
-                        terrain_service = _get_terrain_service()
-                        if terrain_service and terrain_service.enabled:
-                            edge_gps, _resolution, _complete = FootprintService.refine_points(
-                                camera, edge_pixels, edge_gps, drone_abs, terrain_service,
-                                offline_only=True)
-                    except Exception:
-                        pass
-
-                if raycast_ok:
-                    corners_scene = [self.lat_lon_to_scene(lat, lon) for lat, lon in edge_gps]
+                # The footprint's plan with the visible rectangle as its
+                # view: the frame's projection, applied to the box.
+                # Cache-only - this runs on the GUI thread for every
+                # viewChanged (pan/zoom), so a miss must fall back to where
+                # the point had got to rather than block on a download. What
+                # missed is asked for like the footprint's own misses, and
+                # the box is redrawn when it lands.
+                plan = dataclasses.replace(
+                    cache['plan'], view_px=tuple(
+                        (float(u), float(v)) for u, v in rect_corners))
+                projection = FootprintService.project_view(
+                    plan, self._footprint_terrain_service(), offline_only=True)
+                if not projection.complete:
+                    self._want_footprint_terrain(plan)
+                if projection.points is not None:
+                    corners_scene = [self.lat_lon_to_scene(lat, lon)
+                                     for lat, lon in projection.points]
 
             # Fallback to flat GSD projection
             if corners_scene is None:
