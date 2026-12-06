@@ -34,7 +34,8 @@ the box's points as well as the frame's.
 
 The aircraft's height is AOI geolocation's
 (``AOIService._calculate_with_terrain``), so the box and the AOI markers
-agree: the flight anchor first, used as is (anchor + altitude, datum-free);
+agree: the flight anchor first, used as is (anchor + ATO, datum-free) and
+never added to the low-RelativeAltitude case's MSL-derived height;
 otherwise the MSL figure less the geoid, cross-checked at every point
 against the relief beneath the aircraft, because GPS altitude's datum is
 unverified per airframe (CLAUDE.md 2.11); otherwise that relief alone.
@@ -188,8 +189,9 @@ class FootprintPlan:
     #: unverified per airframe, so this is only ever used cross-checked.
     geoid_corrected_alt_m: Optional[float] = None
     #: The takeoff elevation of the image's flight
-    #: (:mod:`AltitudeAnchorService`), or None. With it the aircraft's
-    #: elevation is anchor + altitude, and is not cross-checked.
+    #: (:mod:`AltitudeAnchorService`), or None. With it, and an ATO to add,
+    #: the aircraft's elevation is anchor + ATO, and is not cross-checked.
+    #: Left None for an altitude that is not ATO (an override, a geotag AGL).
     anchor_elevation_m: Optional[float] = None
     spacing_m: float = FOOTPRINT_SAMPLE_SPACING_M
     #: The part of the frame on screen - the map's zoom box - as four pixel
@@ -296,14 +298,33 @@ def edge_pixels(corners_px, gsd_m, spacing_m=FOOTPRINT_SAMPLE_SPACING_M):
     return pixels
 
 
+def anchored(plan) -> bool:
+    """Whether the frame's camera sits at the flight anchor plus its ATO.
+
+    Only with an ATO to add: a frame without one has no takeoff-relative
+    height, and estimate_aoi_gps does not anchor it either.
+    """
+    return plan.anchor_elevation_m is not None and plan.reported_agl_m > 0
+
+
 def start_agl(plan, terrain_service, offline_only):
     """The altitude the frame's rays are first cast from.
 
-    The plan's reported altitude, unless it is a near-zero RelativeAltitude
-    beside a real MSL figure (the estimate_aoi_gps special case): then the
-    aircraft's height above the DEM beneath it, when the DEM can say. Like
-    estimate_aoi_gps, that needs the geoid: an MSL figure is never
-    differenced against the DEM without it.
+    It also spaces the edge samples (:func:`edge_pixels`), so it should be
+    the aircraft's height above the ground, not above the takeoff point.
+
+    * An anchored frame (:func:`anchored`): anchor + ATO less the DEM
+      beneath the aircraft - a difference of DEM elevations, so no datum
+      enters it. Sized from the ATO instead, a launch from high ground at
+      5 m ATO over a valley 200 m down spaced the samples 40x too far
+      apart and traced nothing but the corners.
+    * Otherwise the plan's reported altitude, unless it is a near-zero
+      RelativeAltitude beside a real MSL figure (the estimate_aoi_gps
+      special case): then the aircraft's height above the DEM beneath it.
+      Like estimate_aoi_gps, that needs the geoid: an MSL figure is never
+      differenced against the DEM without it.
+
+    Either way, when the DEM beneath cannot say, the reported altitude.
 
     Returns:
         tuple: (agl_m, terrain_elevation_m or None, complete).
@@ -311,7 +332,18 @@ def start_agl(plan, terrain_service, offline_only):
     agl = plan.reported_agl_m
     terrain_elevation = None
     complete = True
-    if (agl < LOW_ATO_M and plan.absolute_alt_m and plan.absolute_alt_m > LOW_ATO_MSL_FLOOR_M
+    if anchored(plan):
+        if _terrain_on(terrain_service):
+            beneath = terrain_service.get_elevation(
+                plan.camera.lat, plan.camera.lon, offline_only=offline_only)
+            if _answered(beneath):
+                height = plan.anchor_elevation_m + plan.reported_agl_m - beneath.elevation_m
+                if height > 0:
+                    agl = height
+                    terrain_elevation = beneath.elevation_m
+            else:
+                complete = False
+    elif (agl < LOW_ATO_M and plan.absolute_alt_m and plan.absolute_alt_m > LOW_ATO_MSL_FLOOR_M
             and plan.geoid_corrected_alt_m is not None and _terrain_on(terrain_service)):
         beneath = terrain_service.get_elevation(
             plan.camera.lat, plan.camera.lon, offline_only=offline_only)
@@ -330,8 +362,9 @@ def start_agl(plan, terrain_service, offline_only):
 def camera_altitude(plan, agl_m, terrain_service, offline_only):
     """The aircraft's height for refinement, chosen as AOI geolocation chooses it.
 
-    The flight anchor first: anchor + altitude, datum-free, so the DEM
-    beneath the aircraft is not read. Otherwise the MSL figure less the
+    The flight anchor first (:func:`anchored`): anchor + the plan's ATO,
+    datum-free, whatever ``agl_m`` the rays were cast from - adding the
+    anchor to a height above the terrain counts the relief twice. Otherwise the MSL figure less the
     geoid, cross-checked against the relief beneath the aircraft; otherwise
     that relief alone (the DEM beneath the aircraft plus the altitude).
 
@@ -344,11 +377,8 @@ def camera_altitude(plan, agl_m, terrain_service, offline_only):
     Returns:
         tuple: (CameraAltitude, complete).
     """
-    if plan.anchor_elevation_m is not None:
-        # AOI adds the altitude it cast from - after its low-altitude case -
-        # to the anchor; matched rather than corrected, so the box and the
-        # AOI markers stay on one model.
-        return CameraAltitude(plan.anchor_elevation_m + agl_m, True, agl_m), True
+    if anchored(plan):
+        return CameraAltitude(plan.anchor_elevation_m + plan.reported_agl_m, True, agl_m), True
     beneath = terrain_service.get_elevation(
         plan.camera.lat, plan.camera.lon, offline_only=offline_only)
     complete = _answered(beneath)

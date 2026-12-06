@@ -358,17 +358,57 @@ def test_the_flight_anchor_needs_nothing_beneath_the_aircraft():
     assert dem.reads == []
 
 
-def test_anchor_and_low_altitude_case_combine_as_in_aoi_geolocation():
-    """AOI adds the altitude it cast from to the anchor, after its
-    low-altitude case. Matched, so the box and the AOI markers agree."""
-    plan = _plan(reported_agl_m=2.0, absolute_alt_m=500.0, geoid_corrected_alt_m=480.0,
-                 anchor_elevation_m=290.0)
+def test_an_anchored_low_ato_is_not_rescued():
+    """A launch from a ridge at 495 m, 5 m above it over ground at 300 m.
+
+    The low-altitude case replaced the 5 m with the MSL-derived 200 m above
+    the ground, and the anchor was then added to that: the camera at 695 m,
+    the relief counted twice. As in AOI geolocation (and its inverse), an
+    anchored frame is at anchor + ATO, and the rays start 200 m up.
+    """
+    plan = _plan(reported_agl_m=5.0, absolute_alt_m=527.0, geoid_corrected_alt_m=500.0,
+                 anchor_elevation_m=495.0)
+    dem = _Dem(cached={(30.0, -97.0)})
+
+    agl, terrain, complete = start_agl(plan, dem, offline_only=True)
+    altitude, _complete = camera_altitude(plan, agl, dem, offline_only=True)
+
+    assert (agl, terrain, complete) == (200.0, 300.0, True)
+    assert (altitude.elevation_m, altitude.anchored) == (500.0, True)
+
+
+@pytest.mark.parametrize("ato", [0.0, -1.0])
+def test_a_rescued_altitude_is_never_anchored(ato):
+    """With no ATO there is nothing to add the anchor to: the low-altitude
+    case answers, and its height above the terrain is not anchored."""
+    plan = _plan(reported_agl_m=ato, absolute_alt_m=527.0, geoid_corrected_alt_m=500.0,
+                 anchor_elevation_m=495.0)
     dem = _Dem(cached={(30.0, -97.0)})
 
     agl, _terrain, _complete = start_agl(plan, dem, offline_only=True)
     altitude, _complete = camera_altitude(plan, agl, dem, offline_only=True)
 
-    assert (agl, altitude.elevation_m) == (180.0, 470.0)
+    assert agl == 200.0
+    assert (altitude.elevation_m, altitude.anchored) == (500.0, False)
+
+
+def test_an_anchored_frame_is_sampled_for_its_height_above_the_ground():
+    """30 m above a launch point 170 m over the ground flown: 200 m up.
+
+    The edge samples are spaced by the ground size of a pixel at the start
+    altitude. Started from the ATO, they were spaced for 30 m - nearly 7x
+    too far apart over this ground - and the box traced little of its
+    relief. They are now spaced as for any frame 200 m up.
+    """
+    anchored_plan = _plan(reported_agl_m=30.0, anchor_elevation_m=470.0)
+    unanchored_plan = _plan(reported_agl_m=200.0, geoid_corrected_alt_m=500.0)
+
+    anchored_frame = project_frame(anchored_plan, _Dem(), offline_only=False)
+    unanchored_frame = project_frame(unanchored_plan, _Dem(), offline_only=False)
+
+    assert anchored_frame.start_agl_m == 200.0
+    assert anchored_frame.pixels == unanchored_frame.pixels
+    assert len(anchored_frame.pixels) > len(project_frame(anchored_plan, None).pixels)
 
 
 def test_an_anchored_footprint_is_refined_from_the_anchor():
@@ -377,9 +417,13 @@ def test_an_anchored_footprint_is_refined_from_the_anchor():
 
     projection = project_frame(plan, dem, offline_only=False)
 
-    flat = project_frame(plan, None)
+    # Cast from 170 m - the anchored height above the 300 m beneath - and
+    # refined from the anchored 470 m.
+    assert projection.start_agl_m == 170.0
+    pixels = FootprintService.edge_pixels(plan.frame_px(), plan.camera.nadir_gsd_m(170.0), plan.spacing_m)
+    start = [plan.camera.ground_position(u, v, 170.0) for u, v in pixels]
     expected, _resolution, _complete = refine_points(
-        plan.camera, flat.pixels, flat.points, CameraAltitude(470.0, True, 120.0), _Dem(), False)
+        plan.camera, pixels, start, CameraAltitude(470.0, True, 170.0), _Dem(), False)
     assert projection.points == expected
     # Unanchored, the same 470 m disagrees with the relief and is rejected.
     unanchored = project_frame(_plan(geoid_corrected_alt_m=470.0), _Dem(), offline_only=False)

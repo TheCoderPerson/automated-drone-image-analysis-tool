@@ -295,9 +295,21 @@ class AOIService:
             terrain_service = _get_terrain_service() if use_terrain else None
             geoid_undulation = None
 
+            # A frame of an anchored flight is placed at anchor + ATO, as the
+            # inverse (AOINeighborService) and the projection context place
+            # it. A low ATO there is real - the climb out, or a launch from
+            # high ground with the valley below - so the rescue below must
+            # not replace it: the anchor would then be added to a height
+            # above the terrain, counting the takeoff-to-frame relief twice.
+            # An ATO of zero is no ATO (the anchor ignores such frames too).
+            flight_anchored = (
+                altitude_is_ato and reported_agl > 0
+                and terrain_service is not None and terrain_service.enabled
+                and self._flight_anchor_elevation(image) is not None)
+
             # If RelativeAltitude is very low (< 10m) but we have AbsoluteAltitude and terrain,
             # calculate AGL from terrain data instead
-            if (reported_agl < 10 and absolute_alt and absolute_alt > 50 and
+            if (not flight_anchored and reported_agl < 10 and absolute_alt and absolute_alt > 50 and
                     terrain_service and terrain_service.enabled):
 
                 # Get geoid undulation to convert ellipsoidal to orthometric height
@@ -328,6 +340,9 @@ class AOIService:
                         # Use terrain-based AGL if it's reasonable
                         if terrain_based_agl > 5:
                             reported_agl = terrain_based_agl
+                            # Height above the terrain now, not above the
+                            # takeoff point: no anchor may be added to it.
+                            altitude_is_ato = False
                             if self.logger:
                                 self.logger.info(
                                     f"AOIService: Using terrain-based AGL ({terrain_based_agl:.1f}m) "
@@ -657,6 +672,18 @@ class AOIService:
 
         return (lat, lon)
 
+    @staticmethod
+    def _flight_anchor_elevation(image):
+        """Takeoff elevation of the flight ``image`` belongs to, or None.
+
+        The one lookup the rescue gate and the terrain refinement share, so
+        they cannot disagree about whether a frame is anchored.
+        """
+        from core.services.image.AltitudeAnchorService import (
+            mission_anchor_elevation)
+        return mission_anchor_elevation(
+            offline_only=False, image_path=image.get('path'))
+
     def _select_effective_agl(self, agl_abs, agl_rel, reported_agl,
                               geoid_undulation, drone_terrain, terrain_elevation):
         """Cross-check the two effective-AGL estimates and pick the trustworthy one.
@@ -737,9 +764,9 @@ class AOIService:
             absolute_alt: GPS altitude (ellipsoidal) if available
             precomputed_geoid: Pre-computed geoid undulation if available
             altitude_is_ato: False when ``reported_agl`` is already referenced
-                to the terrain (the operator's override or a Wingtra geotag
-                AGL); the takeoff anchor only applies to a takeoff-relative
-                altitude.
+                to the terrain (the operator's override, a Wingtra geotag AGL,
+                or the low-RelativeAltitude rescue's MSL-derived AGL); the
+                takeoff anchor only applies to a takeoff-relative altitude.
         """
         current_lat = initial_lat
         current_lon = initial_lon
@@ -760,10 +787,7 @@ class AOIService:
         # anchor - takeoff elevation resolved once for the flight - wins:
         # camera elevation is then anchor + ATO, barometric per-frame
         # precision with no datum assumption on GPS altitude at all.
-        from core.services.image.AltitudeAnchorService import (
-            mission_anchor_elevation)
-        anchor_elev = mission_anchor_elevation(
-            offline_only=False, image_path=image.get('path')) if altitude_is_ato else None
+        anchor_elev = self._flight_anchor_elevation(image) if altitude_is_ato else None
         altitude_anchored = anchor_elev is not None
         drone_absolute_elev = None
         if altitude_anchored:

@@ -1021,3 +1021,93 @@ def test_the_operators_override_is_not_anchored_to_the_takeoff_point():
 
     assert anchor_calls == []
     assert result.effective_agl_m == pytest.approx(150.0, abs=0.5)
+
+
+# ---------------------------------------------------------------------------
+# Low RelativeAltitude: the rescue and the flight anchor never stack
+# ---------------------------------------------------------------------------
+
+# A launch from a ridge at 506 m, flying 5 m above it over a valley floor at
+# 306.2 m: the camera is at 511 m, 204.8 m above the ground it looks at. The
+# GPS altitude is ellipsoidal (N = -26.5 m), as EXIF GPSAltitude is here.
+_RIDGE_M = 506.0
+_VALLEY_M = 306.2
+_LOW_ATO_M = 5.0
+_GEOID_N = -26.5
+_TRUE_AGL_M = _RIDGE_M + _LOW_ATO_M - _VALLEY_M
+
+
+def _run_low_ato_estimate(ato, anchor):
+    img = {'path': 'x.jpg', 'mask_path': ''}
+    aoi = {'center': (2640, 2400), 'radius': 20}
+    anchor_calls = []
+
+    def fake_anchor(**kwargs):
+        anchor_calls.append(kwargs)
+        return anchor
+
+    image_service = _image_service_mock()
+    image_service.get_relative_altitude.return_value = ato
+    image_service.get_gps_altitude.return_value = _RIDGE_M + _LOW_ATO_M + _GEOID_N
+    with patch('core.services.image.AOIService.ImageService') as MockIS, \
+            patch('helpers.MetaDataHelper.MetaDataHelper.get_exif_data_piexif', return_value={}), \
+            patch('helpers.LocationInfo.LocationInfo.get_gps',
+                  return_value={'latitude': 30.6537, 'longitude': -97.9521}), \
+            patch('core.services.image.AOIService._get_terrain_service',
+                  return_value=_terrain_mock(_GEOID_N, ground_elev=_VALLEY_M)), \
+            patch('core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+                  side_effect=fake_anchor):
+        MockIS.return_value = image_service
+        service = AOIService(img)
+        result = service.estimate_aoi_gps(img, aoi, use_terrain=True)
+    return result, anchor_calls
+
+
+def test_an_anchored_low_ato_frame_is_placed_at_anchor_plus_ato():
+    """A low ATO in an anchored flight is real (a ridge launch over a valley).
+
+    The rescue replaced it with the MSL-derived height above the valley and
+    the anchor was then added to that, putting the camera at takeoff + 204.8
+    m - the relief counted twice, and 200 m off the inverse projection
+    (AOINeighborService), which places the same frame at anchor + ATO.
+    """
+    result, anchor_calls = _run_low_ato_estimate(_LOW_ATO_M, anchor=_RIDGE_M)
+
+    assert anchor_calls, "the frame's own ATO consults the anchor"
+    assert result.effective_agl_m == pytest.approx(_TRUE_AGL_M, abs=0.5)
+
+
+def test_without_an_anchor_the_low_ato_rescue_still_applies():
+    """The anchorless case the rescue exists for is unchanged: the camera is
+    placed from its MSL altitude less the geoid."""
+    result, _ = _run_low_ato_estimate(_LOW_ATO_M, anchor=None)
+
+    assert result.effective_agl_m == pytest.approx(_TRUE_AGL_M, abs=0.5)
+
+
+@pytest.mark.parametrize("ato", [None, 0.0])
+def test_a_rescued_altitude_is_never_anchored(ato):
+    """With no ATO to add the anchor to, the rescue supplies a height above
+    the terrain; adding the anchor to that is the same double count."""
+    result, _ = _run_low_ato_estimate(ato, anchor=_RIDGE_M)
+
+    assert result is not None
+    assert result.effective_agl_m == pytest.approx(_TRUE_AGL_M, abs=0.5)
+
+
+def test_the_inverse_projects_an_anchored_low_ato_frame_from_the_same_height():
+    """Neighbour crops invert the forward placement; they only land on the
+    AOI when both sides put the camera at the same height above its ground."""
+    from core.services.image.AOINeighborService import AOINeighborService
+
+    forward, _ = _run_low_ato_estimate(_LOW_ATO_M, anchor=_RIDGE_M)
+
+    inverse = AOINeighborService.__new__(AOINeighborService)
+    inverse.logger = None
+    coverage = {'altitude': _LOW_ATO_M, 'path': 'x.jpg',
+                'center_lat': 30.6537, 'center_lon': -97.9521}
+    with patch('core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+               return_value=_RIDGE_M):
+        inverse_agl = inverse._terrain_adjusted_altitude(coverage, forward.terrain_elevation_m)
+
+    assert inverse_agl == pytest.approx(forward.effective_agl_m, abs=0.01)
