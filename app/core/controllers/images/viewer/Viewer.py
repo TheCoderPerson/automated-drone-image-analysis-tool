@@ -1269,7 +1269,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.previousImageButton.clicked.connect(self._previousImageButton_clicked)
             self.nextImageButton.clicked.connect(self._nextImageButton_clicked)
 
-            self.aoiSortComboBox.currentTextChanged.connect(self.aoi_controller.on_sort_combo_changed)
+            # "activated" fires only for a user's choice, and also when the
+            # current entry is chosen again (how a color sort's target color
+            # is re-picked). currentTextChanged does neither.
+            self.aoiSortComboBox.activated.connect(self.aoi_controller.on_sort_combo_changed)
             self.filterButton.clicked.connect(self.aoi_controller.open_filter_dialog)
 
             # Set the buttons in the AOI controller

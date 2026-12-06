@@ -424,8 +424,9 @@ class HelpDialog(TranslationMixin, QDialog):
                 <h2>🎯 AOI Management</h2>
                 <table>
                     <tr>
-                        <td>⬍ Sort Button</td>
-                        <td>Sort AOIs by various criteria (color, size, and distance)</td>
+                        <td>⬍ Sort List</td>
+                        <td>Sort AOIs by pixel area, confidence, temperature (thermal), color or position.
+                            Choose Color again to pick a different target color.</td>
                     </tr>
                     <tr>
                         <td>⊙ Filter Button</td>

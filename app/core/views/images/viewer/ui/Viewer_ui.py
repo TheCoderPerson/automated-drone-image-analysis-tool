@@ -724,13 +724,15 @@ class Ui_Viewer(object):
         self.filterButton.setText("")
         self.aoiSortLabel.setText(QCoreApplication.translate("Viewer", u"Sort By", None))
 #if QT_CONFIG(tooltip)
-        self.aoiSortComboBox.setToolTip(QCoreApplication.translate("Viewer", u"Sort Areas of Interest (AOIs) in the list.\n"
-"Choose how to order the detected objects:\n"
-"\u2022 Pixel Area: Sort by size (largest to smallest)\n"
-"\u2022 Distance: Sort by distance from image center or reference point\n"
-"\u2022 Color: Group by similar colors\n"
-"\u2022 Detection Order: Original order from analysis\n"
-"Sorting helps prioritize review of larger or closer objects.", None))
+        self.aoiSortComboBox.setToolTip(QCoreApplication.translate("Viewer", u"Sort the Areas of Interest (AOIs) in the list and the gallery.\n"
+"\u2022 Default: Original order from the analysis\n"
+"\u2022 Pixel Area: Smallest or largest first\n"
+"\u2022 Confidence: Highest or lowest detection score first\n"
+"\u2022 Temperature: Lowest or highest first (thermal datasets)\n"
+"\u2022 Color: Closest to a color you pick. Choose it again to pick a different color\n"
+"\u2022 Left to Right / Top to Bottom: By position in the image\n"
+"AOIs with no value for the chosen sort are listed last.\n"
+"Options that do not apply to this dataset are disabled.", None))
 #endif // QT_CONFIG(tooltip)
         self.aoiSortComboBox.setCurrentText("")
         self.statusBar.setText(QCoreApplication.translate("Viewer", u"TextLabel", None))

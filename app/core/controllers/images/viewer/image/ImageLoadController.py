@@ -56,6 +56,12 @@ class ImageLoadController(TranslationMixin):
 
             image = self.parent.images[self.parent.current_image]
 
+            # AOI indices are per image: a selection made on another image
+            # must not carry over to whatever sits at that index here.
+            aoi_controller = getattr(self.parent, 'aoi_controller', None)
+            if aoi_controller is not None:
+                aoi_controller.reset_selection_if_image_changed()
+
             # A freshly loaded image invalidates the previous image's
             # selected-AOI overlay; the gallery re-shows it after zooming.
             overlay = getattr(self.parent, 'aoi_overlay_controller', None)

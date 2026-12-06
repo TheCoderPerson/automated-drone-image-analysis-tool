@@ -66,6 +66,7 @@ class AOIUIComponent(TranslationMixin):
         if self.batch_timer.isActive():
             self.batch_timer.stop()
             self._remove_progress_widget()
+        self.batch_loading_state = None
 
         # Ensure the list widget itself does not manage selection/focus styles
         # We control AOI selection visuals manually
@@ -151,6 +152,10 @@ class AOIUIComponent(TranslationMixin):
             container.setStyleSheet(
                 "#AOIItemContainer { border: 1px solid #666; border-radius: 4px; background-color: transparent; }"
             )
+            # The list is rebuilt on every sort/filter/flag change; the selected
+            # AOI must come back highlighted or the reviewer loses their place.
+            if original_index == self.aoi_controller.selected_aoi_index:
+                self.update_aoi_selection_style(container, True)
 
             # Set up click handling for selection (use original index for selection)
             def handle_click(event, idx=original_index, vis_idx=visible_container_index):
@@ -436,10 +441,7 @@ class AOIUIComponent(TranslationMixin):
         info_layout.addWidget(location_label)
 
         # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
-
-        if is_user_created:
+        if self.aoi_controller.is_user_created_aoi(area_of_interest):
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')
             delete_label = QLabel()
             delete_label.setCursor(Qt.PointingHandCursor)
@@ -626,7 +628,12 @@ class AOIUIComponent(TranslationMixin):
         """Finish batch loading and cleanup."""
         self.batch_timer.stop()
         self._remove_progress_widget()
+        reveal_selection = bool(self.batch_loading_state and self.batch_loading_state.get('reveal_selection'))
         self.batch_loading_state = None
+        # Rows only line up with visible indices once the progress row is
+        # gone, so a reveal requested while loading is applied here.
+        if reveal_selection:
+            self._reveal_selection()
         # self.logger.info("Batch loading complete")
 
     def _show_progress_widget(self):
@@ -701,26 +708,52 @@ class AOIUIComponent(TranslationMixin):
 
         self.batch_progress_widget = None
 
-    def refresh_aoi_display(self):
-        """Refresh the AOI display with current sort/filter settings."""
-        if not hasattr(self.aoi_controller.parent, 'current_image') or not hasattr(self.aoi_controller.parent, 'images'):
+    def refresh_aoi_display(self, reveal_selection=False):
+        """Refresh the AOI display with current sort/filter settings.
+
+        Args:
+            reveal_selection: When False the previous scroll offset is
+                restored (the order did not change, e.g. a flag toggle). When
+                True the selected AOI is scrolled into view instead, or the
+                list returns to the top if no visible AOI is selected - after
+                a re-sort the old offset points at unrelated rows.
+        """
+        parent = self.aoi_controller.parent
+        if not hasattr(parent, 'current_image') or not hasattr(parent, 'images'):
             return
 
-        image = self.aoi_controller.parent.images[self.aoi_controller.parent.current_image]
-        if hasattr(self.aoi_controller.parent, 'current_image_array') and self.aoi_controller.parent.current_image_array is not None:
-            # Save scroll position and selection
+        image = parent.images[parent.current_image]
+        if hasattr(parent, 'current_image_array') and parent.current_image_array is not None:
             scroll_pos = self.get_scroll_position()
-            selected_idx = self.aoi_controller.selected_aoi_index
 
-            # Reload AOIs
+            # Reload AOIs (the selection itself lives on the controller and is
+            # re-highlighted as its container is rebuilt)
             self.load_areas_of_interest(
-                self.aoi_controller.parent.current_image_array,
+                parent.current_image_array,
                 image.get('areas_of_interest', [])
             )
 
-            # Restore selection and scroll
-            self.aoi_controller.selected_aoi_index = selected_idx
-            self.set_scroll_position(scroll_pos)
+            if not reveal_selection:
+                self.set_scroll_position(scroll_pos)
+            elif self.batch_loading_state is not None:
+                # Large list still loading in batches: reveal when it finishes.
+                self.batch_loading_state['reveal_selection'] = True
+            else:
+                self._reveal_selection()
+
+    def _reveal_selection(self):
+        """Scroll to the selected AOI, or to the top when none is visible."""
+        aoi_list_widget = self.aoi_controller.parent.aoiListWidget
+        if not aoi_list_widget:
+            return
+
+        visible_index = self.aoi_controller.aoi_index_to_visible_index.get(
+            self.aoi_controller.selected_aoi_index
+        )
+        if visible_index is not None:
+            self.scroll_to_aoi(visible_index)
+        else:
+            aoi_list_widget.scrollToTop()
 
     def get_aoi_containers(self):
         """Get the list of AOI container widgets.

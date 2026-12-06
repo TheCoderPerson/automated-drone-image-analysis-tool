@@ -151,13 +151,93 @@ def test_sort_by_confidence_asc(controller):
     assert [a["confidence"] for _, a in result] == [0.1, 0.5, 0.9]
 
 
-def test_sort_by_confidence_puts_missing_first_asc(controller):
-    # No confidence -> -1 -> goes first in asc order
-    aois = [_aoi(confidence=0.5), _aoi()]
-    controller.sort_method = "confidence_asc"
+@pytest.mark.parametrize("method", ["confidence_asc", "confidence_desc"])
+def test_sort_by_confidence_puts_missing_last(controller, method):
+    # An AOI with no score has nothing to rank by: it goes last whichever
+    # way the sort runs (same rule as temperature), never to the top.
+    aois = [_aoi(), _aoi(confidence=0.5), _aoi(confidence=0.9)]
+    controller.sort_method = method
     result = controller.sort_aois_with_indices(aois)
-    # Missing confidence AOI (treated as -1) goes first
-    assert result[0][1].get("confidence") is None
+    assert result[-1][0] == 0
+    assert result[-1][1].get("confidence") is None
+
+
+def test_sort_by_color_puts_aois_without_hue_last(controller):
+    hues = {10: 200, 20: None, 30: 100}
+    aois = [_aoi(area=10), _aoi(area=20), _aoi(area=30)]
+    controller.sort_method = "color"
+    controller.sort_color_hue = 90
+    with patch.object(controller, "get_aoi_hue", side_effect=lambda aoi: hues[aoi["area"]]):
+        result = controller.sort_aois_with_indices(aois)
+    assert [idx for idx, _ in result] == [2, 0, 1]
+
+
+def test_sort_does_not_reorder_the_callers_list(controller):
+    aois = [_aoi(area=30), _aoi(area=10), _aoi(area=20)]
+    controller.sort_method = "area_asc"
+    controller.sort_aois_with_indices(aois)
+    assert [a["area"] for a in aois] == [30, 10, 20]
+
+
+# ---------------------------------------------------------------------------
+# is_user_created_aoi / delete_aoi
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("aoi, expected", [
+    # Drawn by the reviewer: flagged as such.
+    ({"user_created": True}, True),
+    ({"user_created": True, "contour": [[1, 2]]}, True),
+    # Legacy reviewer-drawn AOI from before the flag existed: nothing an
+    # analysis would have attached.
+    ({"user_created": False, "center": (1, 1), "radius": 5, "area": 50.0}, True),
+    # ...and it stays deletable once the viewer backfills its color cache.
+    ({"center": (1, 1), "color_info": {"rgb": (1, 2, 3), "hex": "#010203", "hue_degrees": 210.0}}, True),
+    # Detected, small: pixel list persisted.
+    ({"detected_pixels": [(1, 1)], "contour": [[1, 2]]}, False),
+    # Detected, over 100 px: XmlService drops detected_pixels but keeps the contour.
+    ({"user_created": False, "contour": [[1, 2], [3, 4]]}, False),
+    ({"confidence": 0.0}, False),
+    ({"temperature": 21.5}, False),
+])
+def test_is_user_created_aoi(aoi, expected):
+    from core.controllers.images.viewer.aoi.AOIController import AOIController
+    assert AOIController.is_user_created_aoi(aoi) is expected
+
+
+def _controller_with_one_aoi(aoi):
+    parent = _mock_parent(images=[{"areas_of_interest": [aoi]}])
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        return AOIController(parent), parent
+
+
+def test_delete_refuses_a_large_detected_aoi_reloaded_from_xml():
+    """Detections over 100 px come back from XML without detected_pixels;
+    that alone must not make them deletable."""
+    aoi = _aoi(area=500, contour=[[0, 0], [9, 0], [9, 9]], user_created=False)
+    controller, parent = _controller_with_one_aoi(aoi)
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.QMessageBox") as message_box:
+        controller.delete_aoi(0)
+
+    message_box.warning.assert_called_once()
+    message_box.question.assert_not_called()
+    assert parent.images[0]["areas_of_interest"] == [aoi]
+
+
+def test_delete_removes_a_user_created_aoi_and_tells_the_gallery():
+    from PySide6.QtWidgets import QMessageBox
+
+    aoi = _aoi(user_created=True)
+    controller, parent = _controller_with_one_aoi(aoi)
+
+    with patch("core.controllers.images.viewer.aoi.AOIController.QMessageBox.question",
+               return_value=QMessageBox.Yes):
+        controller.delete_aoi(0)
+
+    assert parent.images[0]["areas_of_interest"] == []
+    parent.gallery_controller.on_aois_changed.assert_called_once_with()
+    parent._load_image.assert_called_once_with()
 
 
 def test_sort_by_x(controller):

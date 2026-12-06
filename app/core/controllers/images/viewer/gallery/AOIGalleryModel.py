@@ -653,6 +653,10 @@ class AOIGalleryModel(QAbstractListModel):
         Emits progress signals for UI updates.
         """
         if not self.viewer or not self.aoi_items:
+            # Nothing to calculate is still a completed calculation. Callers
+            # wait on this signal to finish loading (and to take down the
+            # loading overlay), so it must fire on every non-cancelled path.
+            self.color_calc_complete.emit()
             return
 
         total_aois = len(self.aoi_items)

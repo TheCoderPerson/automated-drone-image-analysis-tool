@@ -132,3 +132,24 @@ def test_image_name_is_shown_with_the_full_name_on_hover():
 
     parent.fileNameLabel.setText.assert_called_once_with(name)
     parent.fileNameLabel.setToolTip.assert_called_once_with(name)
+
+
+# --------------------------------------------------------------------------- #
+#  load_image: an AOI selection belongs to the image it was made on           #
+# --------------------------------------------------------------------------- #
+
+def test_load_image_drops_a_selection_made_on_another_image():
+    """AOI indices are per image; the load pipeline asks the AOI controller to
+    clear a selection carried over from a different image before anything
+    keyed to it (GPS map marker, flag shortcut) can use it."""
+    controller, parent = _controller()
+    parent.main_image._is_destroyed = False
+    parent.current_image = 0
+    parent.images = [{"path": "/nonexistent/image.jpg", "areas_of_interest": []}]
+
+    controller.load_image()
+
+    parent.aoi_controller.reset_selection_if_image_changed.assert_called_once_with()
+    names = [call[0] for call in parent.mock_calls]
+    assert (names.index("aoi_controller.reset_selection_if_image_changed")
+            < names.index("gps_map_controller.update_current_image"))

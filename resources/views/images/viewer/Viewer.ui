@@ -1085,13 +1085,15 @@ QToolButton:pressed {
                  </font>
                 </property>
                 <property name="toolTip">
-                 <string>Sort Areas of Interest (AOIs) in the list.
-Choose how to order the detected objects:
-• Pixel Area: Sort by size (largest to smallest)
-• Distance: Sort by distance from image center or reference point
-• Color: Group by similar colors
-• Detection Order: Original order from analysis
-Sorting helps prioritize review of larger or closer objects.</string>
+                 <string>Sort the Areas of Interest (AOIs) in the list and the gallery.
+• Default: Original order from the analysis
+• Pixel Area: Smallest or largest first
+• Confidence: Highest or lowest detection score first
+• Temperature: Lowest or highest first (thermal datasets)
+• Color: Closest to a color you pick. Choose it again to pick a different color
+• Left to Right / Top to Bottom: By position in the image
+AOIs with no value for the chosen sort are listed last.
+Options that do not apply to this dataset are disabled.</string>
                 </property>
                 <property name="currentText">
                  <string/>
