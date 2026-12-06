@@ -2,6 +2,7 @@
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
+import weakref
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.LocationInfo import LocationInfo
 from core.services.cache.CachePathService import CachePathService
@@ -29,6 +30,7 @@ from core.services.AOIInteractionLogService import (
 )
 from core.controllers.images.viewer.bearing.BearingRecoveryController import BearingRecoveryController
 from core.controllers.images.viewer.path.PathValidationController import PathValidationController
+from core.controllers.images.viewer.ResultsSaveController import ResultsSaveController
 from core.controllers.images.viewer.thumbnails.ThumbnailController import ThumbnailController
 from core.controllers.images.viewer.gallery.GalleryController import GalleryController
 from core.controllers.images.viewer.aoi.AOIController import AOIController
@@ -70,6 +72,9 @@ from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
 from core.views.images.viewer.ui.Viewer_ui import Ui_Viewer
 from core.views.components.Toggle import Toggle
 from helpers.TranslationMixin import TranslationMixin
+from helpers.FormatHelper import FormatHelper
+from helpers.PreferenceValues import PreferenceValues
+from core.services.image.MeasurementService import MeasureContext
 from PySide6.QtWidgets import (
     QDialog, QMainWindow, QMessageBox, QListWidgetItem, QFileDialog, QApplication, QLabel,
     QHBoxLayout, QWidget, QProgressDialog, QVBoxLayout, QSizePolicy
@@ -122,6 +127,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 scan (behavior unchanged).
         """
         super().__init__()
+        # True when the viewer gave up opening the results (the user cancelled
+        # locating missing images). Such a viewer has told the user, cleaned
+        # up after itself and is only partly built: callers must check this
+        # before showing or keeping it.
+        self.load_cancelled = False
         self.settings_service = SettingsService()
         self.app_version = self.settings_service.get_setting('app_version', '2.0.0') or '2.0.0'
         self._threads = []
@@ -131,10 +141,17 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.messages = {}
         self.distance_unit = distance_unit
 
-        # Measure dialog state
+        # Secondary image viewers (Upscale dialog, north-oriented popup) that
+        # follow the operator's control scheme; see adopt_control_scheme().
+        # Weak: a closed dialog's viewer must not be kept alive by this.
+        self._scheme_followers = weakref.WeakSet()
+
+        # Measure dialog state. manual_gsd is only ever a GSD the operator
+        # typed into the tool (cm/px); each image's own scale is handed to
+        # the dialog per load and never stored here, so it cannot go stale.
         self.measure_dialog = None
         self.measure_dialog_open = False
-        self.current_gsd = None
+        self.manual_gsd = None
 
         # Person reference overlay state
         self.person_reference_dialog = None
@@ -166,14 +183,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # validate/relink pass below.
         self.recovery_session = recovery_session
         self.xml_service = XmlService(xml_path)
+        # Every write of the results file goes through this controller
+        # (save_results below), so a failed write is handled one way.
+        self.results_save_controller = ResultsSaveController(self)
         self.images = self.xml_service.get_images()
         # Backfill persistent run-wide AOI numbers on legacy result files so
         # every AOI has a stable identifier the reviewer can return to.
         if self.xml_service.ensure_aoi_numbers(self.images):
-            try:
-                self.xml_service.save_xml_file(self.xml_path)
-            except Exception as e:
-                self.logger.error(f"Could not persist backfilled AOI numbers: {e}")
+            self.save_results("backfilling AOI numbers", notify=False)
         # Settings parsed early so the WALDO pre-pass and source-folder enumeration
         # can both see settings['input_dir'] (the original capture folder).
         self.settings, _ = self.xml_service.get_settings()
@@ -211,7 +228,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                     "The viewer will now close."
                 )
             )
-            QTimer.singleShot(0, self.close)  # Close after __init__ completes
+            # Nothing was shown, so there is no window to close later: release
+            # what was started (the review-activity log session) right here,
+            # while this object is certain to exist. A deferred close never
+            # ran once the caller had dropped its reference.
+            self.load_cancelled = True
+            self.close()
             return
 
         self._loading_dialog.set_status(self.tr("Scanning source folder for full flight..."))
@@ -239,10 +261,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # self._ensure_review_metadata()
 
         self.loaded_thumbnails = []
-        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
-        self.skipHidden.setText(
-            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
-        )
+        # Set by _load_images, once the images that will be shown are known.
+        self.hidden_image_count = 0
 
         # Store alternative cache directory (set by _check_and_prompt_for_caches)
         self.alternative_cache_dir = None
@@ -275,8 +295,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self._loading_dialog.set_status(
             self.tr("Loading detection results from {n} images...").format(n=len(self.images))
         )
-        # Load flagged AOIs from XML
-        self.aoi_controller.initialize_from_xml(self.images)
+        # Flags are indexed by _load_images below, against the image list as
+        # it stands after images whose files are missing have been dropped.
         self.is_thermal = (self.settings['thermal'] == 'True')
 
         # Refresh sort combo now that is_thermal is set and AOI data is loaded
@@ -286,8 +306,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.current_image_array = None  # Cache for the current image RGB array
         self.current_image_service = None  # Keep reference to ImageService
 
-        self.temperature_unit = 'F' if temperature_unit == 'Fahrenheit' else 'C'
-        self.distance_unit = 'ft' if distance_unit == 'Feet' else 'm'
+        self.temperature_unit = self._viewer_temperature_unit(temperature_unit)
+        self.distance_unit = self._viewer_distance_unit(distance_unit)
         self.show_hidden = show_hidden
 
         # Terrain elevation preference for AOI positioning
@@ -454,6 +474,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
     def closeEvent(self, event):
         """Event triggered on window close; quits all thumbnail threads and terrain downloads."""
+        # Review changes a failed save left unwritten get one more attempt,
+        # and the user decides before they are thrown away. Grid marks waiting
+        # on their debounce are written first so they are part of that answer.
+        if hasattr(self, 'grid_review_controller'):
+            self.grid_review_controller.cleanup()
+        save_controller = getattr(self, 'results_save_controller', None)
+        if save_controller is not None and not save_controller.confirm_close():
+            event.ignore()
+            return
         if hasattr(self, 'interaction_log'):
             self.interaction_log.end_session()
         for thread, loader in self._threads:
@@ -525,9 +554,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Clean up similarity search controller
         if hasattr(self, 'similarity_controller'):
             self.similarity_controller.cleanup()
-        # Persist any unsaved grid review marks
-        if hasattr(self, 'grid_review_controller'):
-            self.grid_review_controller.cleanup()
 
         event.accept()
 
@@ -869,7 +895,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             # Reload gallery if in gallery mode to show cached results
             if self.gallery_mode and hasattr(self, 'gallery_controller'):
                 self.gallery_controller.model.set_dataset_directory(self.xml_path)
-                self.gallery_controller.load_all_aois()
+                self.gallery_controller.load_all_aois(reset_caches=True)
 
             # self.logger.info(f"Cache generation complete: {total_images} images, {total_aois} AOIs")
 
@@ -915,6 +941,19 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         """Close the help dialog if it's open. Called before opening other dialogs."""
         if hasattr(self, 'help_dialog') and self.help_dialog and self.help_dialog.isVisible():
             self.help_dialog.close()
+
+    def setVisible(self, visible):
+        """Show or hide the window; a viewer whose load was cancelled stays hidden.
+
+        Its __init__ returned before most of the window was built, so showing
+        it raised from the first event handler that touched a missing
+        attribute - and an uncaught error in an event handler ends the
+        application. Callers are expected to check load_cancelled; this keeps
+        one that does not from putting a broken window on screen.
+        """
+        if visible and getattr(self, 'load_cancelled', False):
+            return
+        super().setVisible(visible)
 
     def showEvent(self, event):
         """Handle the show event - widget is now visible."""
@@ -976,6 +1015,29 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 # the wipe the old settle-window timers existed to repair.
                 self.main_image.reprojectView()
 
+    def claims_image_key(self, e, image_viewer):
+        """Whether a key pressed on the main image belongs to a viewer mode.
+
+        QtImageViewer calls this before applying its own key bindings and
+        forwards the press to keyPressEvent when it returns True. Grid Review
+        binds Space, which the image would otherwise keep for hold-to-pan.
+
+        Only the main image is ever claimed. Other image viewers hosted by
+        this window (the north-oriented popup) keep their own bindings: a
+        mode running on the main image has nothing to do with them.
+
+        Args:
+            e (QKeyEvent): The key event.
+            image_viewer (QtImageViewer): The widget that received the key.
+
+        Returns:
+            bool: True when the image widget should hand the key over.
+        """
+        if image_viewer is not getattr(self, 'main_image', None):
+            return False
+        controller = getattr(self, 'grid_review_controller', None)
+        return controller is not None and controller.claims_key(e) is True
+
     def keyPressEvent(self, e):
         """Handles key press events for navigation, hiding images, and adjustments.
 
@@ -1018,10 +1080,30 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 self.gallery_controller.navigate_gallery_aoi(-1)
             else:
                 self._previousImageButton_clicked()
-        if e.key() == Qt.Key_Down or e.key() == Qt.Key_P:
-            self._hide_image_change(True)
-        if e.key() == Qt.Key_Up or e.key() == Qt.Key_U:
-            self._hide_image_change(False)
+        # Up/Down: in gallery mode the arrows walk the tile grid, exactly as
+        # Left/Right do, whichever pane has keyboard focus. They used to
+        # move the highlight when the gallery had focus and hide/unhide the
+        # image when the image pane had it - and focus moves between the two
+        # on its own (every image load hands it to the image pane), so one
+        # key press either stepped through AOIs or wrote a hidden flag to
+        # the results file. Hiding stays on P/U in both modes.
+        # No modifier check on the arrows: macOS reports KeypadModifier.
+        if e.key() == Qt.Key_Down:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(1)
+            else:
+                self._hide_image_change(True)
+        if e.key() == Qt.Key_Up:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(-1)
+            else:
+                self._hide_image_change(False)
+        # P / U hide and unhide - but only the bare keys. Ctrl+P opens the
+        # person-size reference (below); without this check it also hid the
+        # image and saved that to the results file.
+        if e.key() in (Qt.Key_P, Qt.Key_U) and not (
+                e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
+            self._hide_image_change(e.key() == Qt.Key_P)
         if e.key() == Qt.Key_G and e.modifiers() == Qt.NoModifier:
             # Toggle gallery mode with 'G' key
             if hasattr(self, 'galleryModeButton'):
@@ -1347,10 +1429,34 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 continue
 
         if updatedCount > 0:
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("backfilling image dimensions", notify=False)
+
+    def save_results(self, operation, notify=True):
+        """Write the results file through the shared save path.
+
+        Args:
+            operation (str): What the write is for, for the log.
+            notify (bool): Tell the user if the write fails (see
+                ResultsSaveController.save).
+
+        Returns:
+            bool: True if the file was written.
+        """
+        return self.results_save_controller.save(operation, notify=notify)
 
     def _load_images(self):
-        """Loads and validates images from the XML file."""
+        """Keep the images whose files are present and index review state on them.
+
+        An image the user chose to continue without ("Continue Anyway" in the
+        missing-image prompt) is dropped from self.images here; its entry
+        stays in the results file untouched.
+
+        Review state that addresses an image by its position in self.images
+        is built here, from the list as it now stands. The flag index used to
+        be built before this filter: with one image dropped, every flag after
+        it pointed at the next image's AOI, in the AOI list and in every
+        export of flagged AOIs.
+        """
         valid_images = []
         for index, image in enumerate(self.images[:]):
             path = Path(image['path'])
@@ -1361,6 +1467,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 except (UnidentifiedImageError, OSError):
                     pass  # Not a valid image
         self.images = valid_images
+
+        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
+        self.skipHidden.setText(
+            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
+        )
+        self.aoi_controller.initialize_from_xml(self.images)
 
     def _setupViewer(self):
         if len(self.images) == 0:
@@ -1463,8 +1575,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.aoiJumpLine.editingFinished.connect(self._aoiJumpLine_changed)
             self.thumbnailScrollArea.horizontalScrollBar().valueChanged.connect(self.thumbnail_controller.on_thumbnail_scroll)
 
-            # Session variable to store GSD value
-            self.current_gsd = None
+            # Session variable: a GSD the operator typed into the Measure tool
+            self.manual_gsd = None
             self.measure_dialog = None
             self.help_dialog = None
 
@@ -1474,15 +1586,68 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.gps_map_open = False
             self.rotate_image_open = False
 
+    @staticmethod
+    def _viewer_distance_unit(stored):
+        """The viewer's 'ft'/'m' for any stored DistanceUnit spelling."""
+        normalized = FormatHelper.normalize_distance_unit(stored)
+        return 'ft' if normalized == FormatHelper.DISTANCE_UNIT_FEET else 'm'
+
+    @staticmethod
+    def _viewer_temperature_unit(stored):
+        """The viewer's 'F'/'C' for any stored TemperatureUnit spelling."""
+        normalized = PreferenceValues.normalize_temperature_unit(stored)
+        return 'C' if normalized == PreferenceValues.TEMPERATURE_CELSIUS else 'F'
+
     def apply_control_scheme(self):
         """Re-read the ViewerControlScheme setting and apply it to the viewer.
 
         Pushed by the Preferences dialog when the user changes the scheme
-        while this viewer is open, so the swap takes effect immediately.
+        while this viewer is open, so the swap takes effect immediately -
+        on the main image and on every secondary image viewer that adopted
+        the scheme (see adopt_control_scheme).
         """
+        scheme = self._control_scheme_setting()
         if getattr(self, 'main_image', None) is not None:
-            self.main_image.set_control_scheme(
-                self.settings_service.get_setting('ViewerControlScheme', 'classic'))
+            self.main_image.set_control_scheme(scheme)
+        for image_viewer in list(self._scheme_followers):
+            try:
+                image_viewer.set_control_scheme(scheme)
+            except RuntimeError:
+                # Its dialog was closed and Qt already deleted the widget.
+                self._scheme_followers.discard(image_viewer)
+        # Help marks which scheme is in use; keep an open copy accurate.
+        help_dialog = getattr(self, 'help_dialog', None)
+        if help_dialog is not None and help_dialog.isVisible():
+            help_dialog.refresh_content()
+
+    def adopt_control_scheme(self, image_viewer):
+        """Give a secondary image viewer the operator's control scheme.
+
+        The preference is "Image Viewer Controls", not "main image
+        controls": a dialog that shows an image (Upscale, the
+        north-oriented view) must pan and zoom the way the main image does,
+        both when it opens and when the preference changes while it is open.
+
+        Args:
+            image_viewer (QtImageViewer): The viewer to configure and track.
+        """
+        image_viewer.set_control_scheme(self._control_scheme_setting())
+        self._scheme_followers.add(image_viewer)
+
+    def _control_scheme_setting(self):
+        """The persisted control scheme id ('classic' when unset)."""
+        return self.settings_service.get_setting('ViewerControlScheme', 'classic') or 'classic'
+
+    def apply_offline_only(self):
+        """Re-read the OfflineOnly setting and apply it to an open GPS map.
+
+        Pushed by the Preferences dialog when the user toggles Offline Only
+        while this viewer is open, so the map stops (or resumes) downloading
+        tiles immediately rather than the next time it is opened.
+        """
+        controller = getattr(self, 'gps_map_controller', None)
+        if controller is not None:
+            controller.apply_offline_mode()
 
     def apply_aoi_circle_thickness(self):
         """Redraw the current image with the AOICircleThickness setting.
@@ -1498,6 +1663,75 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
             return
         self.image_load_controller.refresh_image_preserving_view_from_cache()
+
+    def apply_display_preferences(self, position_format=None, temperature_unit=None, distance_unit=None):
+        """Adopt a changed coordinate format or unit preference and redisplay.
+
+        Pushed by the Preferences dialog. The viewer copies these three
+        preferences when it opens, so without the push an open viewer went on
+        showing the old format until it was closed and reopened - while the
+        parts that read the stored preference directly (the altitude
+        override) had already switched, leaving one window in two units.
+
+        Args:
+            position_format (str): The stored PositionFormat key, or None
+                to leave it unchanged.
+            temperature_unit (str): The stored TemperatureUnit key
+                ('Fahrenheit' / 'Celsius'), or None to leave it unchanged.
+            distance_unit (str): The stored DistanceUnit key
+                ('Feet' / 'Meters'), or None to leave it unchanged.
+
+        Each value is normalized first, so a label an older build stored
+        (or a translated one) reads as its key. A position format that
+        names no known format is ignored rather than adopted.
+
+        Returns:
+            bool: True when a preference actually changed.
+        """
+        changed = False
+        if position_format is not None:
+            position_format = PreferenceValues.normalize_position_format(position_format)
+            if position_format is not None and position_format != getattr(self, 'position_format', None):
+                self.position_format = position_format
+                changed = True
+        if temperature_unit is not None:
+            unit = self._viewer_temperature_unit(temperature_unit)
+            if unit != getattr(self, 'temperature_unit', None):
+                self.temperature_unit = unit
+                changed = True
+        if distance_unit is not None:
+            unit = self._viewer_distance_unit(distance_unit)
+            if unit != getattr(self, 'distance_unit', None):
+                self.distance_unit = unit
+                changed = True
+                self._apply_distance_unit_to_measure_dialog()
+        if not changed:
+            return False
+
+        # A closed viewer is only hidden (MainWindow keeps it): it takes the
+        # new values but has nothing on screen to redraw.
+        if not self.isVisible():
+            return True
+        if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
+            return True
+        self.image_load_controller.refresh_display_preferences()
+        return True
+
+    def _apply_distance_unit_to_measure_dialog(self):
+        """Hand a changed distance unit to an open Measure dialog.
+
+        The dialog takes its unit when it is constructed, so one left open
+        across a preference change would keep measuring in the old unit.
+        ``set_distance_unit`` redraws whatever is on screen: the distance
+        between the two points, or the shadow-mode estimate.
+        """
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is None:
+            return
+        try:
+            dialog.set_distance_unit(self.distance_unit)
+        except Exception as e:
+            self.logger.error(f"Error applying the distance unit to the Measure dialog: {e}")
 
     def _load_initial_image(self):
         """Loads the initial image and its areas of interest."""
@@ -1705,7 +1939,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         image_element = image['xml']
         if image_element is not None:
             image_element.set('hidden', "True" if state else "False")
-            self.xml_service.save_xml_file(self.xml_path)
             self.thumbnail_controller.update_thumbnail_overlay(self.current_image, state)
             if state:
                 if not image['hidden']:
@@ -1713,11 +1946,22 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             else:
                 if image['hidden']:
                     self.hidden_image_count -= 1
+            visibility_changed = bool(image['hidden']) != bool(state)
             image['hidden'] = state
             self.skipHidden.setText(
                 self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
             )
-            if state:
+            # After the in-memory state is complete: a failed write reports to
+            # the user from inside this call, and must find the viewer whole.
+            self.save_results(f"{'hiding' if state else 'unhiding'} image {image.get('path', '')}")
+            # While hidden images are skipped their AOIs are not in the
+            # gallery either. If the hidden image owned the selected tile the
+            # gallery moves on to the tile that replaced it, which is already
+            # the "next" thing to review - so the next-image step is skipped.
+            moved_on = False
+            if visibility_changed and not self.show_hidden:
+                moved_on = self._refresh_gallery_for_hidden_change()
+            if state and not moved_on:
                 self._nextImageButton_clicked()
         else:
             self.logger.error("Image XML element is None, cannot update 'hidden' attribute.")
@@ -1934,6 +2178,25 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             state (bool): True if hidden images should be skipped, False otherwise.
         """
         self.show_hidden = not state
+        # The gallery lists AOIs from the images this setting lets through.
+        self._refresh_gallery_for_hidden_change()
+
+    def _refresh_gallery_for_hidden_change(self):
+        """Rebuild the gallery after image visibility changed.
+
+        Returns:
+            bool: True when the selected tile disappeared and the gallery
+                moved the main image to the tile that replaced it.
+        """
+        gallery_controller = getattr(self, 'gallery_controller', None)
+        if gallery_controller is None:
+            return False
+        try:
+            return bool(gallery_controller.refresh_gallery(
+                activate_replacement=bool(getattr(self, 'gallery_mode', False))))
+        except Exception as e:
+            self.logger.error(f"Could not refresh the AOI gallery after an image visibility change: {e}")
+            return False
 
     def _jumpToLine_changed(self):
         """Jumps to the specified image index when changed in the jump line input."""
@@ -2154,18 +2417,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Close help dialog if open to prevent blocking
         self._close_help_dialog_if_open()
 
-        # Try to get GSD from current image if we don't have a stored value
-        if self.current_gsd is None:
-            gsd_text = self.messages.get("Estimated Average GSD")  # e.g. '3.2cm/px'
-            if gsd_text:
-                try:
-                    self.current_gsd = float(gsd_text.replace("cm/px", "").strip())
-                except Exception:
-                    pass
-
         if self.measure_dialog is None or not self.measure_dialog.isVisible():
-            self.measure_dialog = MeasureDialog(self, self.main_image, self.current_gsd, self.distance_unit)
-            self.measure_dialog.gsdChanged.connect(self._on_gsd_changed)
+            self.measure_dialog = MeasureDialog(
+                self, self.main_image, self.manual_gsd, self.distance_unit,
+                context=self._build_measure_context())
+            self.measure_dialog.manualGsdChanged.connect(self._on_manual_gsd_changed)
 
             # Connect to dialog close event to update button state
             self.measure_dialog.finished.connect(self._on_measure_dialog_closed)
@@ -2176,18 +2432,66 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             self.measure_dialog.show()
 
-    def _on_gsd_changed(self, gsd_value):
-        """Updates the stored GSD value.
+    def _build_measure_context(self):
+        """What the Measure tool needs to know about the image on screen.
+
+        The image's camera model and average GSD come from the same
+        altitude chain as the status bar - operator override, else a
+        Wingtra per-image AGL, else the image's own metadata - so the tool
+        and the readout never disagree about scale.
+        """
+        image = None
+        images = getattr(self, 'images', None) or []
+        index = getattr(self, 'current_image', None)
+        if index is not None and 0 <= index < len(images):
+            image = images[index]
+
+        agl_override_m = None
+        altitude_controller = getattr(self, 'altitude_controller', None)
+        if altitude_controller is not None:
+            try:
+                altitude_ft = altitude_controller.get_effective_altitude_for_current_image()
+            except Exception:
+                altitude_ft = None
+            if altitude_ft is not None and altitude_ft > 0:
+                agl_override_m = altitude_ft / FormatHelper.METERS_TO_FEET
+
+        return MeasureContext(
+            image=image,
+            average_gsd_cm=self._get_current_image_gsd(),
+            gsd_service=getattr(self, 'current_gsd_service', None),
+            agl_override_m=agl_override_m,
+            use_terrain=bool(getattr(self, 'use_terrain_elevation', True)),
+        )
+
+    def _refresh_measure_dialog(self):
+        """Give an open Measure tool the scale of the image just loaded.
+
+        Called by the image load pipeline once the image's GSD and camera
+        model are known. Without it the tool kept measuring every image with
+        the GSD of the one it was opened on.
+        """
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is None or not dialog.isVisible():
+            return
+        dialog.set_context(self._build_measure_context())
+
+    def _on_manual_gsd_changed(self, gsd_value):
+        """Remember the GSD the operator typed, or None after a reset.
 
         Args:
-            gsd_value (float): The new GSD value in cm/px.
+            gsd_value (float or None): GSD in cm/px.
         """
-        self.current_gsd = gsd_value
+        self.manual_gsd = gsd_value
 
     def _on_measure_dialog_closed(self):
         """Handle measure dialog close event."""
+        dialog = self.measure_dialog
         self.measure_dialog_open = False
         self.measure_dialog = None  # Clear reference for proper lifecycle
+        if dialog is not None:
+            # Closed dialogs are not re-shown; a new one is built next time.
+            dialog.deleteLater()
         self.ui_style_controller.update_measure_button_style()
 
     def _get_current_image_gsd(self):
@@ -2205,8 +2509,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             return None
 
     def _refresh_current_gsd_service(self):
-        """Rebuild the GSDService for the active image so the person-size tool
-        can query *local* GSD (varies across the frame for tilted shots)."""
+        """Rebuild the GSDService for the active image, so the Measure tool
+        and the person-size tool can query *local* scale (it varies across
+        the frame for tilted shots)."""
         image_service = getattr(self, 'current_image_service', None)
         if image_service is None or not hasattr(image_service, 'get_gsd_service'):
             self.current_gsd_service = None
@@ -2222,45 +2527,13 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         except Exception:
             self.current_gsd_service = None
 
-    def _build_gsd_at_pixel_provider(self):
-        """Return a callable(col, row) -> GSD cm/px for the current image.
-
-        The callable uses ImageService.compute_gsd_at_pixel, which combines
-        the GSDService geometry with DEM-corrected effective AGL when the
-        terrain service is enabled (per the user's UseTerrainElevation
-        setting). Returns None when no image is loaded.
-        """
-        image_service = getattr(self, 'current_image_service', None)
-        if image_service is None or not hasattr(image_service, 'compute_gsd_at_pixel'):
-            return None
-
-        custom_alt = None
-        if hasattr(self, 'altitude_controller'):
-            try:
-                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
-            except Exception:
-                custom_alt = None
-
-        use_terrain = bool(getattr(self, 'use_terrain_elevation', True))
-
-        def _provider(col, row):
-            try:
-                return image_service.compute_gsd_at_pixel(
-                    col, row,
-                    use_terrain=use_terrain,
-                    custom_altitude_ft=custom_alt,
-                )
-            except Exception:
-                return None
-
-        return _provider
-
     def _update_person_overlay_button_enabled(self):
         """Enable the person reference button only when GSD is available."""
+        # Refresh the per-pixel GSD service alongside the average GSD readout.
+        # Before the button check: the Measure tool reads the service too.
+        self._refresh_current_gsd_service()
         if not hasattr(self, 'personOverlayButton'):
             return
-        # Refresh the per-pixel GSD service alongside the average GSD readout.
-        self._refresh_current_gsd_service()
         gsd = self._get_current_image_gsd()
         has_gsd = gsd is not None and gsd > 0
         self.personOverlayButton.setEnabled(has_gsd)
@@ -2358,6 +2631,26 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Delegate to AltitudeController
         self.altitude_controller.manual_altitude_override()
 
+    @property
+    def custom_agl_altitude_ft(self):
+        """The operator's manual AGL override in feet, or None when none is set.
+
+        The value is owned by AltitudeController. AOI geolocation, cursor
+        coordinates, the GPS map, the CalTopo and PDF exports, similarity and
+        the person-size tool all read it from the viewer under this name.
+        When the controller was split out the attribute went with it and
+        nothing took its place here, so every one of those readers found no
+        attribute and silently ignored the override.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        return controller.get_effective_altitude() if controller is not None else None
+
+    @custom_agl_altitude_ft.setter
+    def custom_agl_altitude_ft(self, value):
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is not None:
+            controller.set_custom_altitude(value)
+
     def _enter_aoi_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
         # Delegate to AOIController
@@ -2391,7 +2684,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             # Add to XML
             self.xml_service.add_review_metadata(review_id, reviewer_name, review_date)
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("recording review metadata", notify=False)
 
             self.current_reviewer = reviewer_name
             self.current_review_id = review_id

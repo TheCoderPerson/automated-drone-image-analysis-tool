@@ -1,9 +1,12 @@
 import pytest
 import numpy as np
+import cv2
 import tempfile
 import os
+from collections import deque
 from unittest.mock import MagicMock
-from algorithms.images.MRMap.services.MRMapService import MRMapService, Histogram, _percent_to_u8
+from algorithms.images.MRMap.services.MRMapService import (
+    MRMapService, Histogram, BinCountTable, REFERENCE_PIXEL_COUNT, _percent_to_u8)
 from algorithms import DetectionExpansion
 from algorithms.AlgorithmService import AnalysisResult
 
@@ -156,30 +159,41 @@ def test_build_aois_from_scattered_cluster():
     assert len(aoi['contour']) == 4  # rectangle corners
 
 
+def _two_color_image(rare_pixels, shape=(100, 100), background=(10, 10, 10), rare=(250, 250, 250)):
+    """A uniform image with the given (x, y) pixels set to a second color."""
+    img = np.empty(shape + (3,), dtype=np.uint8)
+    img[:, :] = background
+    for x, y in rare_pixels:
+        img[y, x] = rare
+    return img
+
+
+def _bin_counts(img, rows=1, cols=1, scale=1.0, colorspace='RGB'):
+    return BinCountTable.build(Histogram(img, colorspace), rows, cols, scale)
+
+
 def test_add_confidence_scores(mrmap_service):
     """Test adding confidence scores to AOIs."""
+    pixels = [(45, 45), (46, 46), (47, 47)]
     areas_of_interest = [
         {
             'center': (50, 50),
             'radius': 10,
-            'detected_pixels': [(45, 45), (46, 46), (47, 47)]
+            'detected_pixels': pixels
         }
     ]
 
-    bin_counts = np.zeros((100, 100), dtype=np.float32)
-    bin_counts[45:48, 45:48] = 5.0  # Low bin count = rare = anomaly
+    # Three pixels share the rare color: bin count 3 against a limit of 100
+    bin_counts = _bin_counts(_two_color_image(pixels))
 
-    mask = np.zeros((100, 100), dtype=np.uint8)
-    mask[45:48, 45:48] = 1
-
-    result = mrmap_service._add_confidence_scores(
-        areas_of_interest, bin_counts, mask
-    )
+    result = mrmap_service._add_confidence_scores(areas_of_interest, bin_counts, 100.0)
 
     assert len(result) == 1
-    assert 'confidence' in result[0]
-    assert 'score_type' in result[0]
     assert result[0]['score_type'] == 'rarity'
+    assert result[0]['score_method'] == 'mean'
+    assert result[0]['raw_score'] == 3.0
+    # Between a single-pixel color (count 1 -> 100) and the limit (100 -> 0)
+    assert result[0]['confidence'] == pytest.approx((100 - 3) / (100 - 1) * 100, abs=0.05)
 
 
 # ---------------------------------------------------------------------------
@@ -206,22 +220,50 @@ def test_percent_to_u8_handles_invalid_input():
 # Rectangle helpers
 # ---------------------------------------------------------------------------
 
-def test_rectangles_overlap_separated(mrmap_service):
-    assert mrmap_service._rectangles_overlap([0, 0, 5, 5], [10, 10, 15, 15]) is False
+def test_first_overlapping_separated():
+    rects = np.array([[0, 0, 5, 5]])
+    assert MRMapService._first_overlapping(rects, (10, 10, 15, 15)) is None
 
 
-def test_rectangles_overlap_touching(mrmap_service):
+def test_first_overlapping_touching():
     # Corner touching still counts as overlap (inclusive bounds)
-    assert mrmap_service._rectangles_overlap([0, 0, 5, 5], [5, 5, 10, 10]) is True
+    rects = np.array([[0, 0, 5, 5]])
+    assert MRMapService._first_overlapping(rects, (5, 5, 10, 10)) == 0
 
 
-def test_rectangles_overlap_contained(mrmap_service):
-    assert mrmap_service._rectangles_overlap([0, 0, 10, 10], [2, 2, 4, 4]) is True
+def test_first_overlapping_contained():
+    rects = np.array([[0, 0, 10, 10]])
+    assert MRMapService._first_overlapping(rects, (2, 2, 4, 4)) == 0
 
 
-def test_merge_rectangles_covers_both(mrmap_service):
-    merged = mrmap_service._merge_rectangles([0, 0, 5, 5], [3, 3, 10, 10])
-    assert merged == [0, 0, 10, 10]
+def test_first_overlapping_returns_the_earliest_match():
+    # Both the second and third rectangles overlap; the earlier one wins,
+    # which is what makes the merge order the scan order
+    rects = np.array([[50, 50, 60, 60], [0, 0, 10, 10], [5, 5, 20, 20]])
+    assert MRMapService._first_overlapping(rects, (8, 8, 9, 9)) == 1
+
+
+def test_first_overlapping_with_no_rectangles():
+    assert MRMapService._first_overlapping(np.empty((0, 4), dtype=np.int64), (0, 0, 1, 1)) is None
+
+
+def test_overlapping_clusters_merge_into_one_rectangle():
+    """Two separate components whose bounding rectangles overlap become one
+    cluster spanning both."""
+    service = MRMapService((255, 0, 0), 1, 0, 0, False, {'window': 1})
+    pixel_anom = np.zeros((40, 40), dtype=bool)
+    # An L whose bounding rect is [0..10, 0..10], and a dot inside that rect
+    # but more than one pixel away from the L itself
+    pixel_anom[0, 0:11] = True
+    pixel_anom[0:11, 0] = True
+    pixel_anom[6, 6] = True
+
+    mask, clusters = service._getMRMapsContours(pixel_anom)
+
+    assert len(clusters) == 1
+    assert clusters[0]['rect'] == [0, 0, 10, 10]
+    assert len(clusters[0]['pixels']) == int(pixel_anom.sum())
+    assert np.array_equal(mask > 0, pixel_anom)
 
 
 # ---------------------------------------------------------------------------
@@ -391,22 +433,103 @@ def test_build_aois_empty_cluster_list():
 
 def test_add_confidence_scores_skips_aoi_without_pixels(mrmap_service):
     areas = [{'center': (10, 10), 'radius': 5, 'detected_pixels': []}]
-    bin_counts = np.ones((50, 50), dtype=np.float32)
-    mask = np.zeros((50, 50), dtype=np.uint8)
-    mask[10:12, 10:12] = 1
+    bin_counts = _bin_counts(_two_color_image([(10, 10)], shape=(50, 50)))
 
-    result = mrmap_service._add_confidence_scores(areas, bin_counts, mask)
+    result = mrmap_service._add_confidence_scores(areas, bin_counts, 100.0)
+    assert result[0]['confidence'] == 0.0
+    assert result[0]['score_type'] == 'rarity'
+
+
+def test_add_confidence_scores_ignores_out_of_bounds_pixels(mrmap_service):
+    areas = [{'center': (10, 10), 'radius': 5, 'detected_pixels': [(500, 500)]}]
+    bin_counts = _bin_counts(_two_color_image([(10, 10)], shape=(50, 50)))
+
+    result = mrmap_service._add_confidence_scores(areas, bin_counts, 100.0)
     assert result[0]['confidence'] == 0.0
 
 
-def test_add_confidence_scores_empty_mask_returns_input(mrmap_service):
-    areas = [{'center': (10, 10), 'radius': 5, 'detected_pixels': [(10, 10)]}]
-    bin_counts = np.ones((50, 50), dtype=np.float32)
-    mask = np.zeros((50, 50), dtype=np.uint8)  # no detected pixels
+def test_confidence_of_a_lone_detection_reflects_its_rarity(mrmap_service):
+    """Scores used to be min-max normalised over the image's own detections,
+    so the only detection in an image scored 0.0 however rare its color was."""
+    pixels = [(20, 20)]
+    areas = [{'center': (20, 20), 'radius': 5, 'detected_pixels': pixels}]
+    bin_counts = _bin_counts(_two_color_image(pixels))
 
-    result = mrmap_service._add_confidence_scores(areas, bin_counts, mask)
-    # Returned unchanged when nothing in mask
-    assert result is areas
+    result = mrmap_service._add_confidence_scores(areas, bin_counts, 100.0)
+
+    # A color found in exactly one pixel is the rarest a detection can be
+    assert result[0]['confidence'] == 100.0
+
+
+def test_confidence_does_not_depend_on_other_detections(mrmap_service):
+    """The same object must score the same whatever else is in the image:
+    a per-image ranking made confidence incomparable between images."""
+    target = [(20, 20), (21, 20), (22, 20), (20, 21), (21, 21)]
+
+    alone = _two_color_image(target, shape=(100, 100))
+    with_company = alone.copy()
+    with_company[70:72, 70:90] = (10, 250, 10)   # 40 pixels of a third color
+    with_company[5, 5] = (250, 10, 10)           # and a one-pixel fourth
+
+    scores = []
+    for img in (alone, with_company):
+        areas = [{'center': (21, 20), 'radius': 5, 'detected_pixels': list(target)}]
+        result = mrmap_service._add_confidence_scores(areas, _bin_counts(img), 100.0)
+        scores.append(result[0]['confidence'])
+
+    assert scores[0] == scores[1]
+    assert 0.0 < scores[0] < 100.0
+
+
+def test_confidence_orders_detections_by_rarity(mrmap_service):
+    rare = [(10, 10), (11, 10)]
+    common = [(60 + i, 60) for i in range(30)]
+    img = _two_color_image(rare)
+    for x, y in common:
+        img[y, x] = (10, 250, 10)
+    areas = [
+        {'center': (10, 10), 'radius': 5, 'detected_pixels': rare},
+        {'center': (75, 60), 'radius': 20, 'detected_pixels': common},
+    ]
+
+    result = mrmap_service._add_confidence_scores(areas, _bin_counts(img), 100.0)
+
+    assert result[0]['confidence'] > result[1]['confidence'] > 0.0
+    assert result[0]['raw_score'] == 2.0
+    assert result[1]['raw_score'] == 30.0
+
+
+def test_confidence_is_clipped_and_json_friendly(mrmap_service):
+    """A color at or above the limit scores 0, never negative, and the
+    stored values are plain Python floats (they are written to XML)."""
+    pixels = [(x, 50) for x in range(40)]
+    areas = [{'center': (20, 50), 'radius': 20, 'detected_pixels': pixels}]
+
+    result = mrmap_service._add_confidence_scores(areas, _bin_counts(_two_color_image(pixels)), 30.0)
+
+    assert result[0]['confidence'] == 0.0
+    assert type(result[0]['confidence']) is float
+    assert type(result[0]['raw_score']) is float
+
+
+def test_process_image_scores_a_lone_detection_above_zero():
+    """End to end: one rare object in an otherwise uniform image."""
+    service = MRMapService((255, 0, 0), 1, 0, 5, True,
+                           {'threshold': 100, 'window': 5, 'colorspace': 'RGB'})
+    img = np.empty((1000, 1200, 3), dtype=np.uint8)
+    img[:, :] = (40, 90, 40)
+    # 1.2 MP normalises one pixel to a count of 40, so a two-pixel color
+    # (count 80) is under a threshold of 100
+    img[500, 600:602] = (240, 60, 200)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    aoi = result.areas_of_interest[0]
+    assert aoi['raw_score'] == 80.0
+    assert aoi['confidence'] == pytest.approx((100 - 80) / (100 - 40) * 100, abs=0.05)
 
 
 # ---------------------------------------------------------------------------
@@ -644,8 +767,9 @@ def _reference_apply_expansion(service, areas_of_interest, img_shape, expanded_b
 
         selected = seed_mask
         if expanded_bin_mask is not None:
-            threshold_selected = DetectionExpansion.expand_threshold_mrmap(
-                expanded_bin_mask, cluster_rect, (h, w))
+            # On a cap hit the in-rectangle selection comes back on its own
+            threshold_selected, _ = DetectionExpansion.expand_threshold_mrmap(
+                expanded_bin_mask, cluster_rect, (h, w), safety_cap)
             selected = seed_mask | threshold_selected
 
         if hsv_img is not None and service.hue_expansion > 0:
@@ -778,6 +902,590 @@ def test_windowed_threshold_expansion_connectivity_across_window_border():
 
     service = _expansion_service(hue_expansion=0)
     _assert_expansion_equivalent(service, aois, shape, bin_mask, None)
+
+
+def test_threshold_expansion_is_capped_like_hue_expansion():
+    """Threshold expansion had no cap at all: where the object's color ran on
+    into a large surface, one small detection grew to cover it. Past the cap
+    the flood is dropped and the in-rectangle selection is kept."""
+    shape = (600, 900)
+    bin_mask = np.ones(shape, dtype=bool)  # the whole frame passes the expanded threshold
+    seeds = [(450, 300), (451, 300), (450, 301), (452, 302)]
+    aois = [_aoi_from_pixels(seeds)]
+
+    service = _expansion_service(hue_expansion=0)
+    service.logger = MagicMock()
+    mask = service._apply_expansion(aois, shape, bin_mask, None)
+
+    # Everything inside the cluster rectangle [450..452, 300..302], nothing beyond
+    ys, xs = np.nonzero(mask)
+    assert set(zip(xs.tolist(), ys.tolist())) == {(x, y) for x in range(450, 453) for y in range(300, 303)}
+    # Display only: the AOI keeps the pixels it was detected with
+    assert {tuple(p) for p in aois[0]['detected_pixels']} == set(seeds)
+
+    warnings = [str(call.args[0]) for call in service.logger.warning.call_args_list]
+    assert len(warnings) == 1  # once per AOI, not once per window regrowth
+    assert 'threshold expansion cap' in warnings[0]
+    assert str(aois[0]['center']) in warnings[0]
+
+
+def test_threshold_expansion_below_the_cap_still_floods():
+    """The cap must not clip an ordinary expansion."""
+    shape = (400, 600)
+    bin_mask = np.zeros(shape, dtype=bool)
+    bin_mask[180:220, 280:330] = True  # 2,000 px blob around the seeds, under the 10,000 floor
+    seeds = [(300, 200), (301, 200)]
+    aois = [_aoi_from_pixels(seeds)]
+
+    service = _expansion_service(hue_expansion=0)
+    service.logger = MagicMock()
+    mask = service._apply_expansion(aois, shape, bin_mask, None)
+
+    assert int(np.count_nonzero(mask)) == 2000
+    assert {tuple(p) for p in aois[0]['detected_pixels']} == set(seeds)
+    assert not service.logger.warning.called
+
+
+def test_windowed_threshold_cap_hit_matches_full_frame():
+    """A threshold flood that only exceeds the cap after the window has
+    regrown must still be judged against the cap, as the full frame is."""
+    shape = (500, 3000)
+    bin_mask = np.zeros(shape, dtype=bool)
+    bin_mask[195:206, 95:110] = True
+    bin_mask[190:211, 110:2900] = True  # ~58,000 px tail, far past the cap
+    seeds = [(100, 200), (101, 200)]
+    aois = [_aoi_from_pixels(seeds)]
+
+    service = _expansion_service(hue_expansion=0)
+    _assert_expansion_equivalent(service, aois, shape, bin_mask, None)
+
+
+def test_process_image_threshold_expansion_does_not_swallow_the_frame():
+    """End to end: a speck whose neighbours' colors pass the expanded
+    threshold everywhere must not come back as a frame-sized AOI."""
+    rng = np.random.default_rng(5)
+    img = rng.integers(0, 256, (400, 400, 3), dtype=np.uint8)
+    service = MRMapService((255, 0, 0), 1, 0, 5, False, {
+        'threshold': 1, 'window': 1, 'colorspace': 'RGB', 'threshold_expansion': 10 ** 9})
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+
+    assert result.error_message is None
+    assert result.areas_of_interest
+    for aoi in result.areas_of_interest:
+        xs = [p[0] for p in aoi['contour']]
+        ys = [p[1] for p in aoi['contour']]
+        rect_area = (max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1)
+        # Bounded by the cluster rectangle, which a 160,000 px frame is not
+        assert len(aoi['detected_pixels']) <= rect_area
+
+
+# ---------------------------------------------------------------------------
+# Options: defaults, stored forms, validation
+# ---------------------------------------------------------------------------
+
+def _service(options, min_area=1, max_area=0, aoi_radius=0, combine=False):
+    return MRMapService((255, 0, 0), min_area, max_area, aoi_radius, combine, options)
+
+
+@pytest.mark.parametrize('options', [{}, None])
+def test_missing_options_take_the_widget_defaults(options):
+    """A headless run that names only what it changes (batch CLI) used to
+    fail on the first option it left out - including 'segments', which the
+    service did not even use."""
+    service = _service(options)
+    assert service.threshold == 100
+    assert service.segments == 1
+    assert service.window_size == 5
+    assert service.colorspace == 'LAB'
+
+
+def test_partial_options_keep_the_rest_at_their_defaults():
+    service = _service({'threshold': 40})
+    assert service.threshold == 40
+    assert (service.segments, service.window_size, service.colorspace) == (1, 5, 'LAB')
+
+
+def test_options_are_read_in_the_string_form_xml_gives_them():
+    """XmlService returns every stored option as a string."""
+    service = _service({'threshold': '150', 'segments': '4', 'window': '3', 'colorspace': 'HSV'})
+    assert service.threshold == 150 and isinstance(service.threshold, int)
+    assert service.segments == 4 and isinstance(service.segments, int)
+    assert service.window_size == 3 and isinstance(service.window_size, int)
+    assert service.colorspace == 'HSV'
+
+
+def test_numeric_options_tolerate_float_spellings():
+    service = _service({'threshold': '100.0', 'segments': 4.0, 'window': '5.0'})
+    assert service.threshold == 100
+    assert service.segments == 4
+    assert service.window_size == 5
+
+
+def test_fractional_threshold_is_kept():
+    assert _service({'threshold': '12.5'}).threshold == 12.5
+
+
+@pytest.mark.parametrize('empty', [None, ''])
+def test_empty_option_values_take_the_default(empty):
+    service = _service({'threshold': empty, 'segments': empty, 'window': empty, 'colorspace': empty})
+    assert (service.threshold, service.segments, service.window_size, service.colorspace) == (100, 1, 5, 'LAB')
+
+
+@pytest.mark.parametrize('spelling', ['lab', 'Lab', ' LAB ', 'LAB'])
+def test_colorspace_is_case_insensitive(spelling):
+    """'lab' used to fall through to the RGB branch without a word."""
+    assert _service({'colorspace': spelling}).colorspace == 'LAB'
+
+
+def test_lowercase_colorspace_really_runs_in_that_colorspace():
+    rng = np.random.default_rng(11)
+    img = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
+
+    def flagged(colorspace):
+        service = _service({'threshold': 200, 'colorspace': colorspace})
+        captured = {}
+
+        def store_mask(input_file, output_file, mask, **kwargs):
+            captured['mask'] = mask.copy()
+            return 'm.tif'
+        service.store_mask = store_mask
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+        assert result.error_message is None
+        return captured['mask']
+
+    assert np.array_equal(flagged('hsv'), flagged('HSV'))
+    assert not np.array_equal(flagged('hsv'), flagged('RGB'))
+
+
+def test_unknown_colorspace_is_refused():
+    with pytest.raises(ValueError, match="colorspace.*'XYZ'"):
+        _service({'colorspace': 'XYZ'})
+
+
+@pytest.mark.parametrize('name', ['threshold', 'segments', 'window'])
+def test_non_numeric_option_names_itself(name):
+    with pytest.raises(ValueError, match=f"'{name}'.*'many'"):
+        _service({name: 'many'})
+
+
+@pytest.mark.parametrize('value', ['nan', 'inf', float('nan')])
+def test_non_finite_option_is_refused(value):
+    with pytest.raises(ValueError, match="'threshold'"):
+        _service({'threshold': value})
+
+
+@pytest.mark.parametrize('value', [0, -4, '0'])
+def test_segments_below_one_is_refused(value):
+    with pytest.raises(ValueError, match="'segments'"):
+        _service({'segments': value})
+
+
+# ---------------------------------------------------------------------------
+# Image segments
+# ---------------------------------------------------------------------------
+
+def _regional_image():
+    """Left half dark, right half red, with a small red patch in the left half.
+
+    Red is common in the image as a whole and rare in the left half.
+    """
+    img = np.empty((100, 200, 3), dtype=np.uint8)
+    img[:, :100] = (10, 10, 10)
+    img[:, 100:] = (10, 10, 240)
+    img[30:33, 20:23] = (10, 10, 240)
+    return img
+
+
+def test_segments_judge_rarity_within_each_segment():
+    """The Image Segments setting was read and then ignored: every value
+    produced the same output."""
+    hist = Histogram(_regional_image(), 'RGB')
+
+    whole = BinCountTable.build(hist, 1, 1, 1.0).mask_below(100)
+    halves = BinCountTable.build(hist, 1, 2, 1.0).mask_below(100)
+
+    assert not whole.any()  # 5,009 red pixels: not rare in the image
+    expected = np.zeros((100, 200), dtype=bool)
+    expected[30:33, 20:23] = True  # 9 red pixels: rare in the left half
+    assert np.array_equal(halves, expected)
+
+
+def test_process_image_detects_a_locally_rare_color_only_with_segments():
+    img = _regional_image()
+    # 20,000 px normalises one pixel to 2,400; the patch counts 21,600
+    options = {'threshold': 30000, 'window': 2, 'colorspace': 'RGB'}
+
+    results = {}
+    for segments in (1, 2):
+        service = _service(dict(options, segments=segments), aoi_radius=3)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            results[segments] = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+        assert results[segments].error_message is None
+
+    assert not results[1].areas_of_interest
+    assert len(results[2].areas_of_interest) == 1
+    aoi = results[2].areas_of_interest[0]
+    assert {tuple(p) for p in aoi['detected_pixels']} == {(x, y) for x in range(20, 23) for y in range(30, 33)}
+
+
+@pytest.mark.parametrize('segments', [1, 2, 4, 6, 9, 16, 25, 36])
+@pytest.mark.parametrize('shape', [(120, 160), (97, 131)])
+def test_segment_counts_match_the_shared_segment_grid(segments, shape):
+    """Every pixel's count is the number of same-bin pixels in its piece of
+    AlgorithmService.split_image - the grid every segmented algorithm uses."""
+    rng = np.random.default_rng(segments)
+    img = rng.integers(0, 256, shape + (3,), dtype=np.uint8)
+    service = _service({'segments': segments, 'colorspace': 'RGB'})
+    hist = Histogram(img, 'RGB')
+    rows, cols = service._segment_grid(*shape)
+    table = BinCountTable.build(hist, rows, cols, 3.0)
+
+    ys, xs = np.mgrid[0:shape[0], 0:shape[1]]
+    got = table.counts_at(xs.ravel(), ys.ravel()).reshape(shape)
+
+    pieces = service.split_image(hist.fused_index, segments)
+    assert len(pieces) * len(pieces[0]) == rows * cols
+    expected = np.concatenate([
+        np.concatenate([np.bincount(piece.ravel(), minlength=26 ** 3)[piece] * 3.0 for piece in row], axis=1)
+        for row in pieces
+    ], axis=0)
+
+    assert np.array_equal(got, expected)
+    for limit in (3.5, 9.5, 50):
+        assert np.array_equal(table.mask_below(limit), expected < limit)
+
+
+@pytest.mark.parametrize('segments', [2, 4, 6, 9, 16, 25, 36])
+def test_dividing_the_image_never_unflags_a_pixel(segments):
+    """A segment holds no more of a color than the whole image does, and
+    the normalisation is the whole image's either way."""
+    rng = np.random.default_rng(100 + segments)
+    img = rng.integers(0, 256, (150, 210, 3), dtype=np.uint8) // 24 * 24
+    service = _service({'segments': segments})
+    hist = Histogram(img, 'RGB')
+
+    whole = BinCountTable.build(hist, 1, 1, 2.0).mask_below(40)
+    divided = BinCountTable.build(hist, *service._segment_grid(150, 210), 2.0).mask_below(40)
+
+    assert whole.any()
+    assert not (whole & ~divided).any()
+    assert divided.sum() > whole.sum()
+
+
+def test_segment_grid_never_exceeds_the_image():
+    service = _service({'segments': 36})
+    assert service._segment_grid(1000, 1000) == (6, 6)
+    assert service._segment_grid(3, 4) == (3, 4)
+
+    tiny = np.zeros((3, 4, 3), dtype=np.uint8)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(tiny, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+    assert result.error_message is None
+
+
+def test_single_segment_table_matches_the_histogram():
+    rng = np.random.default_rng(3)
+    img = rng.integers(0, 256, (60, 80, 3), dtype=np.uint8)
+    hist = Histogram(img, 'LAB')
+    table = BinCountTable.build(hist, 1, 1, 7.0)
+
+    ys, xs = np.mgrid[0:60, 0:80]
+    assert np.array_equal(table.counts_at(xs.ravel(), ys.ravel()).reshape(60, 80),
+                          hist.bin_count_for_image() * 7.0)
+    assert table.shape == (60, 80)
+    assert table.scale == 7.0
+
+
+@pytest.mark.parametrize('block', [1, 7, 64, 1 << 20])
+def test_count_bins_in_blocks_matches_one_bincount(monkeypatch, block):
+    """Counting is done a block of rows at a time to bound bincount's int64
+    copy of its input; the result must not depend on the block size."""
+    import algorithms.images.MRMap.services.MRMapService as mrmap_module
+    monkeypatch.setattr(mrmap_module, 'COUNT_BLOCK_PIXELS', block)
+    rng = np.random.default_rng(block)
+    fused = rng.integers(0, 26 ** 3, (37, 53)).astype(np.uint16)
+
+    def direct(values):
+        return np.bincount(values.ravel(), minlength=26 ** 3).astype(np.float64)
+
+    region = fused[5:30, 11:40]  # a strided view, as a segment is
+    for values in (fused, region, fused[3], fused[:0]):
+        got = Histogram.count_bins(values)
+        assert got.dtype == np.float64
+        assert np.array_equal(got, direct(values))
+
+
+def test_histogram_can_release_its_image():
+    img = np.zeros((20, 20, 3), dtype=np.uint8)
+    hist = Histogram(img, 'RGB')
+    hist.release_image()
+
+    assert hist.image_array is None
+    # Bin counting needs only the fused index
+    assert hist.bin_count_for_image().shape == (20, 20)
+    assert BinCountTable.build(hist, 2, 2, 1.0).mask_below(1000).all()
+
+
+# ---------------------------------------------------------------------------
+# Anomaly limit: the threshold must not go dead on small images
+# ---------------------------------------------------------------------------
+
+def test_anomaly_limit_is_the_threshold_where_the_threshold_works():
+    service = _service({'threshold': 100})
+    assert service._anomaly_limit(1.0) == 100    # 48 MP
+    assert service._anomaly_limit(4.0) == 100    # 12 MP
+    assert service._anomaly_limit(50.0) == 100   # exactly two pixels' worth
+
+
+def test_anomaly_limit_floors_at_a_single_pixel_color():
+    service = _service({'threshold': 100})
+    assert service._anomaly_limit(64.0) == 128.0   # 12 MP at 25%
+    assert service._anomaly_limit(400.0) == 800.0  # 12 MP at 10%
+
+
+@pytest.mark.parametrize('threshold', [1, 10, 100, 200])
+def test_small_image_still_detects_a_unique_color(threshold):
+    """On a 12 MP image at 25% resolution one pixel normalises to a count of
+    64, so no threshold up to 64 could flag anything: every image came back
+    with no areas of interest and nothing said why."""
+    img = np.empty((750, 1000, 3), dtype=np.uint8)  # 0.75 MP -> scale 64
+    img[:, :] = (30, 80, 30)
+    img[400, 500] = (250, 40, 220)
+    service = _service({'threshold': threshold, 'colorspace': 'RGB'}, aoi_radius=4)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+
+    assert result.error_message is None
+    assert len(result.areas_of_interest) == 1
+    assert result.areas_of_interest[0]['detected_pixels'] == [[500, 400]]
+
+
+@pytest.mark.parametrize('threshold', [70, 100, 130, 200, 1000])
+def test_floor_leaves_working_thresholds_unchanged(threshold):
+    """Where the threshold already flagged something, the flagged set is
+    exactly what the plain rule (count * scale < threshold) gives."""
+    rng = np.random.default_rng(threshold)
+    # A few common colors, plus scattered pixels in colors held by one,
+    # two or a handful of pixels each
+    img = (rng.integers(0, 4, (750, 1000, 3)) * 60).astype(np.uint8)
+    ys, xs = rng.integers(0, 750, 3000), rng.integers(0, 1000, 3000)
+    img[ys, xs] = rng.integers(0, 256, (3000, 3)) // 32 * 32 + 8
+    scale = REFERENCE_PIXEL_COUNT / (750 * 1000)
+    assert scale == 64.0
+    service = _service({'threshold': threshold, 'colorspace': 'RGB'})
+    hist = Histogram(img, 'RGB')
+    table = BinCountTable.build(hist, 1, 1, scale)
+
+    flagged = table.mask_below(service._anomaly_limit(scale))
+    plain = (hist.bin_count_for_image() * scale) < threshold
+
+    assert plain.any()
+    assert np.array_equal(flagged, plain)
+
+
+def test_threshold_expansion_limit_never_drops_below_the_detection_limit():
+    """With the floor in force the expanded mask must still contain the
+    pixels the detection came from."""
+    img = np.empty((750, 1000, 3), dtype=np.uint8)
+    img[:, :] = (30, 80, 30)
+    img[400, 500] = (250, 40, 220)
+    service = _service({'threshold': 1, 'colorspace': 'RGB', 'threshold_expansion': 1}, aoi_radius=4)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = service.process_image(img, os.path.join(tmpdir, 'a.jpg'), tmpdir, tmpdir)
+
+    assert result.error_message is None
+    assert result.areas_of_interest[0]['detected_pixels'] == [[500, 400]]
+
+
+# ---------------------------------------------------------------------------
+# Clustering equivalence: the vectorised labelling must reproduce the
+# per-pixel breadth-first search it replaced, cluster for cluster.
+# ---------------------------------------------------------------------------
+
+def _reference_clusters(pixel_anom, window_size, min_area):
+    """The pre-vectorisation implementation, kept as the oracle."""
+    visited = np.zeros_like(pixel_anom, dtype=bool)
+    clusters = []
+    height, width = pixel_anom.shape
+
+    def overlap(rect1, rect2):
+        return not (rect1[2] < rect2[0] or rect1[0] > rect2[2] or rect1[3] < rect2[1] or rect1[1] > rect2[3])
+
+    for y, x in zip(*np.where(pixel_anom)):
+        if visited[y, x]:
+            continue
+        queue = deque([(x, y)])
+        rect = [x, y, x, y]
+        pixels = []
+        while queue:
+            px, py = queue.popleft()
+            if visited[py, px] or not pixel_anom[py, px]:
+                continue
+            visited[py, px] = True
+            pixels.append((int(px), int(py)))
+            rect = [min(rect[0], px), min(rect[1], py), max(rect[2], px), max(rect[3], py)]
+            x0, x1 = np.clip([px - window_size, px + window_size + 1], 0, width)
+            y0, y1 = np.clip([py - window_size, py + window_size + 1], 0, height)
+            for dy, dx in np.argwhere(pixel_anom[y0:y1, x0:x1] & ~visited[y0:y1, x0:x1]):
+                queue.append((x0 + dx, y0 + dy))
+
+        if len(pixels) >= min_area:
+            for existing in clusters:
+                if overlap(existing['rect'], rect):
+                    existing['rect'] = [min(existing['rect'][0], rect[0]), min(existing['rect'][1], rect[1]),
+                                        max(existing['rect'][2], rect[2]), max(existing['rect'][3], rect[3])]
+                    existing['pixels'].extend(pixels)
+                    break
+            else:
+                clusters.append({'rect': rect, 'pixels': pixels})
+    return clusters
+
+
+def _assert_clusters_equivalent(pixel_anom, window, min_area):
+    service = _service({'window': window}, min_area=min_area)
+    mask, clusters = service._getMRMapsContours(pixel_anom)
+    expected = _reference_clusters(pixel_anom, window, min_area)
+
+    # Same clusters, in the same order, with the same rectangles and pixels
+    assert [[int(v) for v in c['rect']] for c in clusters] == [[int(v) for v in c['rect']] for c in expected]
+    for got, want in zip(clusters, expected):
+        assert sorted(map(tuple, np.asarray(got['pixels']).tolist())) == sorted(want['pixels'])
+
+    expected_mask = np.zeros(pixel_anom.shape, dtype=np.uint8)
+    for cluster in expected:
+        coords = np.asarray(cluster['pixels'])
+        expected_mask[coords[:, 1], coords[:, 0]] = 255
+    assert np.array_equal(mask, expected_mask)
+    return clusters
+
+
+@pytest.mark.parametrize('window', range(1, 11))
+@pytest.mark.parametrize('density', [0.004, 0.02])
+def test_clustering_matches_reference_search(window, density):
+    rng = np.random.default_rng(window * 1000 + int(density * 1000))
+    pixel_anom = rng.random((90, 130)) < density
+    # A few solid shapes among the speckle, including ones on the frame edge
+    pixel_anom[0:4, 0:9] = True
+    pixel_anom[86:90, 120:130] = True
+    pixel_anom[40:43, 60:75] = True
+
+    for min_area in (1, 3, 12):
+        _assert_clusters_equivalent(pixel_anom, window, min_area)
+
+
+def test_clustering_links_at_exactly_the_window_distance():
+    """Pixels `window` apart on both axes link; one further do not."""
+    window = 4
+    linked = np.zeros((30, 30), dtype=bool)
+    linked[5, 5] = linked[9, 9] = True
+    apart = np.zeros((30, 30), dtype=bool)
+    apart[5, 5] = apart[10, 9] = True
+
+    assert len(_assert_clusters_equivalent(linked, window, 2)) == 1
+    assert _assert_clusters_equivalent(apart, window, 2) == []
+
+
+def test_clustering_merge_order_is_the_scan_order():
+    """Rectangle merging is a single pass in the order a row-by-row scan
+    meets each component, and the result depends on that order. The
+    vectorised version must make the same choices."""
+    pixel_anom = np.zeros((60, 60), dtype=bool)
+    # An L (rect [10..30, 10..30]) met first; a dot inside the L's rectangle
+    # but not near it; and a bar that overlaps only the grown rectangle
+    pixel_anom[10, 10:31] = True
+    pixel_anom[10:31, 10] = True
+    pixel_anom[25, 25] = True
+    pixel_anom[40, 28:45] = True
+    pixel_anom[31:41, 44] = True
+
+    _assert_clusters_equivalent(pixel_anom, 1, 1)
+
+
+def test_clustering_returns_pixels_as_xy_integer_array():
+    pixel_anom = np.zeros((20, 20), dtype=bool)
+    pixel_anom[3, 7] = pixel_anom[4, 8] = True
+    _, clusters = _service({'window': 2})._getMRMapsContours(pixel_anom)
+
+    pixels = clusters[0]['pixels']
+    assert pixels.shape == (2, 2)
+    assert np.issubdtype(pixels.dtype, np.integer)
+    assert sorted(map(tuple, pixels.tolist())) == [(7, 3), (8, 4)]
+    assert all(type(v) is int for v in clusters[0]['rect'])
+
+
+# ---------------------------------------------------------------------------
+# Combine pass equivalence: per-region masks must give the full-frame result
+# ---------------------------------------------------------------------------
+
+def _reference_combined_pixels(base_aois, shape):
+    """Pixel sets of the combined AOIs, the pre-optimisation full-frame way."""
+    height, width = shape
+    original = np.zeros((height, width), dtype=np.uint8)
+    temp_mask = np.zeros((height, width), dtype=np.uint8)
+    for aoi in base_aois:
+        coords = np.asarray(aoi['detected_pixels'])
+        original[coords[:, 1], coords[:, 0]] = 255
+        cv2.circle(temp_mask, tuple(aoi['center']), aoi['radius'], 255, -1)
+
+    contours, _ = cv2.findContours(temp_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    while True:
+        for cnt in contours:
+            (mx, my), mradius = cv2.minEnclosingCircle(cnt)
+            cv2.circle(temp_mask, (int(mx), int(my)), int(mradius), 255, -1)
+        next_contours, _ = cv2.findContours(temp_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if len(next_contours) == len(contours):
+            contours = next_contours
+            break
+        contours = next_contours
+
+    results = []
+    for cnt in contours:
+        region = np.zeros((height, width), dtype=np.uint8)
+        cv2.drawContours(region, [cnt], -1, 255, thickness=-1)
+        ys, xs = np.where(cv2.bitwise_and(original, region) > 0)
+        if len(xs) == 0:
+            continue
+        (cx, cy), radius = cv2.minEnclosingCircle(cnt)
+        results.append(((int(cx), int(cy)), int(radius), sorted(zip(xs.tolist(), ys.tolist()))))
+    return sorted(results, key=lambda item: (item[0][1], item[0][0]))
+
+
+@pytest.mark.parametrize('seed', [1, 2, 3])
+def test_combine_pass_matches_full_frame_reference(seed):
+    rng = np.random.default_rng(seed)
+    shape = (400, 600)
+    pixel_anom = np.zeros(shape, dtype=bool)
+    # Groups of small blobs, each group close enough to combine and the
+    # groups far enough apart to stay separate regions away from the origin
+    for gx, gy in [(100, 80), (420, 90), (250, 300), (520, 330), (30, 370)]:
+        for _ in range(5):
+            x, y = gx + int(rng.integers(-14, 15)), gy + int(rng.integers(-14, 15))
+            pixel_anom[y:y + int(rng.integers(1, 4)), x:x + int(rng.integers(1, 5))] = True
+    pixel_anom[0:3, 0:3] = True          # touching the top-left corner
+    pixel_anom[397:400, 590:600] = True  # and the bottom-right
+
+    options = {'window': 2}
+    _, clusters = _service(options, aoi_radius=6)._getMRMapsContours(pixel_anom)
+    base, base_count = _service(options, aoi_radius=6, combine=False)._build_aois_from_clusters(clusters, shape + (3,))
+    combined, combined_count = _service(options, aoi_radius=6, combine=True)._build_aois_from_clusters(
+        clusters, shape + (3,))
+
+    expected = _reference_combined_pixels(base, shape)
+
+    assert combined_count == base_count == len(base)
+    assert 4 <= len(combined) < len(base)  # several regions, and something actually combined
+    got = [(tuple(a['center']), a['radius'], sorted(map(tuple, a['detected_pixels']))) for a in combined]
+    assert got == expected
+    for aoi in combined:
+        assert aoi['area'] == len(aoi['detected_pixels'])
+        xs = [p[0] for p in aoi['detected_pixels']]
+        ys = [p[1] for p in aoi['detected_pixels']]
+        assert aoi['contour'] == [[min(xs), min(ys)], [max(xs), min(ys)], [max(xs), max(ys)], [min(xs), max(ys)]]
 
 
 def _mrmap_at_half_resolution(min_area, max_area):

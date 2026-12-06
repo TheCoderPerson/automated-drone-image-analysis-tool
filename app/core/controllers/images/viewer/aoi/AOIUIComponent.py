@@ -152,6 +152,12 @@ class AOIUIComponent(TranslationMixin):
             container.setStyleSheet(
                 "#AOIItemContainer { border: 1px solid #666; border-radius: 4px; background-color: transparent; }"
             )
+            # The list is rebuilt on every refresh (a flag toggle, a comment,
+            # a filter change); the selection outlives the rebuild, so the
+            # rebuilt container for the selected AOI has to carry its
+            # highlight or F / Z / D act on an AOI nothing points at.
+            if original_index == self.aoi_controller.selected_aoi_index:
+                self.update_aoi_selection_style(container, True)
 
             # Set up click handling for selection (use original index for selection)
             def handle_click(event, idx=original_index, vis_idx=visible_container_index):
@@ -193,9 +199,7 @@ class AOIUIComponent(TranslationMixin):
 
             # Calculate average color/temperature for the AOI (business logic)
             # Get temperature data from thermal controller if available
-            temperature_data = None
-            if hasattr(self.aoi_controller.parent, 'thermal_controller'):
-                temperature_data = self.aoi_controller.parent.thermal_controller.temperature_data
+            temperature_data = self.aoi_controller.current_temperature_data()
 
             avg_color_info, color_rgb = self.aoi_controller.calculate_aoi_average_info(
                 area_of_interest,
@@ -453,9 +457,9 @@ class AOIUIComponent(TranslationMixin):
         location_label.mousePressEvent = make_location_click_handler(original_index)
         info_layout.addWidget(location_label)
 
-        # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
+        # Delete/Trash icon (only for user-created AOIs) - at the end.
+        # Same test as AOIController.delete_aoi: the user_created flag alone.
+        is_user_created = bool(area_of_interest.get('user_created', False))
 
         if is_user_created:
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')
@@ -743,8 +747,18 @@ class AOIUIComponent(TranslationMixin):
                 image.get('areas_of_interest', [])
             )
 
-            # Restore selection and scroll
-            self.aoi_controller.selected_aoi_index = selected_idx
+            # Restore selection and scroll. A selection the new filter or
+            # sort hides is dropped rather than kept invisibly, where F
+            # would still flag it.
+            visible_idx = self.aoi_controller.aoi_index_to_visible_index.get(selected_idx, -1)
+            if self.aoi_controller._selection_image_index != self.aoi_controller.parent.current_image:
+                visible_idx = -1
+            if selected_idx >= 0 and visible_idx < 0:
+                self.aoi_controller.select_aoi(-1, -1)
+            else:
+                self.aoi_controller.selected_aoi_index = selected_idx
+                if 0 <= visible_idx < len(self.aoi_containers):
+                    self.update_aoi_selection_style(self.aoi_containers[visible_idx], True)
             self.set_scroll_position(scroll_pos)
 
     def get_aoi_containers(self):

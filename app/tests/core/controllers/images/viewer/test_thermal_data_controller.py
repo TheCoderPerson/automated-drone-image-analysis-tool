@@ -137,3 +137,50 @@ def test_convert_temperature_f_to_c():
 
 def test_convert_temperature_unknown_units_returns_value():
     assert ThermalDataController.convert_temperature(50.0, "K", "C") == 50.0
+
+
+# ---------------------------------------------------------------------------
+# temperature_data_for: never another image's array
+# ---------------------------------------------------------------------------
+
+def test_temperature_data_for_the_loaded_image(controller):
+    image_service = MagicMock()
+    data = np.zeros((2, 2))
+    image_service.get_thermal_data.return_value = data
+    controller.load_thermal_data(image_service, "/a.jpg", "C")
+
+    assert controller.temperature_data_for("/a.jpg") is data
+
+
+def test_temperature_data_for_another_image_is_none(controller):
+    """The AOI list is built before the next image's array loads; it must not
+    read the previous image's temperatures meanwhile."""
+    image_service = MagicMock()
+    image_service.get_thermal_data.return_value = np.zeros((2, 2))
+    controller.load_thermal_data(image_service, "/a.jpg", "C")
+
+    assert controller.temperature_data_for("/b.jpg") is None
+    assert controller.temperature_data_for(None) is None
+
+
+def test_temperature_data_for_after_clear_is_none(controller):
+    image_service = MagicMock()
+    image_service.get_thermal_data.return_value = np.zeros((2, 2))
+    controller.load_thermal_data(image_service, "/a.jpg", "C")
+
+    controller.clear_temperature_data()
+
+    assert controller.temperature_data_for("/a.jpg") is None
+
+
+def test_a_failed_load_belongs_to_no_image(controller):
+    image_service = MagicMock()
+    image_service.get_thermal_data.return_value = None
+    with patch(
+        "core.controllers.images.viewer.ThermalDataController.ThermalParserService"
+    ) as MockParser:
+        MockParser.return_value.parse_file.side_effect = RuntimeError("bad file")
+        controller.load_thermal_data(image_service, "/a.jpg", "C")
+
+    assert controller.temperature_data_path is None
+    assert controller.temperature_data_for("/a.jpg") is None

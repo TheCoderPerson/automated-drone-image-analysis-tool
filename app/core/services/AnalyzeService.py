@@ -51,7 +51,7 @@ class AnalyzeService(QObject):
 
     def __init__(self, id, algorithm, input, output, identifier_color, min_area, num_processes,
                  max_aois, aoi_radius, histogram_reference_path, kmeans_clusters, options, max_area,
-                 processing_resolution=1.0, recursive=True):
+                 processing_resolution=1.0, recursive=True, extra_settings=None):
         """Initialize the AnalyzeService with parameters for processing images.
 
         Args:
@@ -74,6 +74,10 @@ class AnalyzeService(QObject):
                 all of its subdirectories. When False, only files directly inside the
                 input directory are processed -- used by batch mode so each folder is
                 analyzed as an independent batch. Defaults to True.
+            extra_settings: Optional dictionary of additional name/value pairs
+                recorded in the results file's settings alongside the standard
+                ones. Batch mode uses it to record the parent folders of the
+                run a folder belongs to. Defaults to None.
         """
         self.logger = LoggerService()
         self.xmlService = XmlService()
@@ -88,6 +92,7 @@ class AnalyzeService(QObject):
         self.max_area = max_area
         self.processing_resolution = processing_resolution
         self.recursive = recursive
+        self.extra_settings = dict(extra_settings or {})
         self.aoi_radius = aoi_radius
         self.num_processes = num_processes
         self.max_aois = max_aois
@@ -97,6 +102,11 @@ class AnalyzeService(QObject):
         self.__id = id
         self.images_with_aois = []
         self.cancelled = False
+        # How the last process_files() pass ended, for callers that must tell a
+        # finished pass from a partial one: whether it was cancelled before
+        # every image was processed, and how many images could not be analyzed.
+        self.was_cancelled = False
+        self.failed_images = 0
         # Wall-clock start of process_files(), used for ETA calculation.
         self._start_time = time.time()
         self._completed_images = 0
@@ -160,7 +170,12 @@ class AnalyzeService(QObject):
                 max_area=self.max_area,
                 hist_ref_path=self.hist_ref_path,
                 kmeans_clusters=self.kmeans_clusters,
-                options=self.options
+                options=self.options,
+                # Recorded so a results file can reproduce its own run; neither
+                # can be recovered from the detections afterwards.
+                processing_resolution=self.processing_resolution,
+                max_aois=self.max_aois,
+                **self.extra_settings
             )
 
             image_files = []
@@ -199,6 +214,8 @@ class AnalyzeService(QObject):
 
             self._completed_images = 0
             self._total_aois = 0
+            self.failed_images = 0
+            self.was_cancelled = False
 
             tasks = []
             for file in image_files:
@@ -240,6 +257,13 @@ class AnalyzeService(QObject):
                         self.tr("Skipping {file} :: File is not an image").format(file=file)
                     )
 
+            # An algorithm that scales its search by terrain reads the DEM
+            # inside its workers, from the local cache only. Downloading
+            # alongside the pass would give the early images one altitude
+            # basis and the late ones another, so the area is stocked first.
+            if self.algorithm.get('reads_terrain') and tasks and not self.cancelled:
+                self._stock_terrain([file for file, _ in tasks])
+
             # Notify that images are queued and processing has started
             self.sig_msg.emit(
                 self.tr("All {count} images queued, processing started...").format(count=self.ttl_images)
@@ -262,6 +286,18 @@ class AnalyzeService(QObject):
                         self._process_complete(result)
             finally:
                 results.close()
+
+            # A cancel keeps what was already processed, so the file written
+            # below can be partial. Record that (and how many images failed)
+            # in the file itself: its mere existence does not mean the folder
+            # was fully analyzed. A cancel that lands after the last image
+            # finished cut nothing short and is not recorded as one.
+            self.was_cancelled = self.cancelled and self._completed_images < self.ttl_images
+            self.xmlService.set_run_status(
+                cancelled=self.was_cancelled,
+                images_total=self.ttl_images,
+                images_failed=self.failed_images
+            )
 
             # Generate the output XML with the information gathered during processing
             self.images_with_aois = sorted(self.images_with_aois, key=operator.itemgetter('path'))
@@ -512,6 +548,7 @@ class AnalyzeService(QObject):
 
         # Handle errors reported by the algorithm.
         if result.error_message is not None:
+            self.failed_images += 1
             self.sig_msg.emit(
                 self.tr("Unable to process {file} :: {error} ({percent}%)").format(
                     file=file_name,
@@ -563,6 +600,47 @@ class AnalyzeService(QObject):
                 )
             )
 
+    def _stock_terrain(self, image_files):
+        """Download the run's elevation data before any image is dispatched.
+
+        Only for algorithms whose config declares ``reads_terrain``. For
+        every other algorithm nothing in the pass reads the DEM, and the
+        main window downloads it alongside the run instead. Blocks this
+        (analysis) thread, never the UI; honours cancel between tiles. The
+        usual gates apply - terrain off, offline mode, automatic download
+        off, the size limit - and in every one of those cases the cache
+        does not change during the run, which is what consistency needs.
+
+        Args:
+            image_files (list[str]): Paths of the images about to be analysed.
+        """
+        try:
+            from core.services.SettingsService import SettingsService
+            from core.services.terrain.TerrainAcquisitionService import (
+                SKIP_ALREADY_TRIED, SKIP_CANCELLED, SKIP_COVERED, SKIP_NO_AREA,
+                SKIP_UNSUPPORTED, TRIGGER_ANALYSIS, TerrainAcquisitionService)
+            service = TerrainAcquisitionService(settings_service=SettingsService(), logger=self.logger)
+            if not service.enabled():
+                return
+            self.sig_msg.emit(self.tr("Checking elevation data for this area before analysis..."))
+            outcome = service.run(
+                images=[{'path': path} for path in image_files], trigger=TRIGGER_ANALYSIS,
+                cancel_check=lambda: self.cancelled,
+            )
+            if outcome.acquired:
+                self.sig_msg.emit(
+                    self.tr("Downloaded {count} elevation tile(s) for this area.").format(count=outcome.tiles_written)
+                )
+            elif outcome.skipped_reason and outcome.skipped_reason not in (
+                    SKIP_ALREADY_TRIED, SKIP_CANCELLED, SKIP_COVERED, SKIP_NO_AREA, SKIP_UNSUPPORTED):
+                self.sig_msg.emit(
+                    self.tr("Elevation download skipped: {reason}").format(reason=outcome.skipped_reason)
+                )
+        except Exception as e:
+            # Terrain refines the analysis; it must never stop it.
+            self.logger.warning(f"Elevation download before analysis of {self.input} failed; "
+                                f"continuing with the elevation data on disk: {e}")
+
     def _handle_failed_image(self, file_path, reason):
         """Record an image that could not be processed and keep the run going.
 
@@ -575,6 +653,7 @@ class AnalyzeService(QObject):
             reason: Human-readable explanation, written to the log and the GUI.
         """
         self._completed_images += 1
+        self.failed_images += 1
         percent_complete = int(100 * self._completed_images / self.ttl_images) if self.ttl_images else 100
         self._emit_progress()
         file_name = Path(file_path).name

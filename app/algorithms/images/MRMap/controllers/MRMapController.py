@@ -9,7 +9,7 @@ from algorithms import DetectionExpansion as _DE
 
 
 class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
-    """Controller for the RX Anomaly algorithm widget."""
+    """Controller for the MRMap algorithm widget."""
 
     def __init__(self, config, theme):
         """
@@ -137,7 +137,11 @@ class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
             dict: A dictionary containing the selected option values, including 'threshold', 'segments', 'window', and 'colorspace'.
         """
         options = dict()
-        options['threshold'] = int(self.thresholdValueLabel.text())
+        # The slider holds the threshold; the label beside it only shows it.
+        # Reading the label back made its text the setting, so a stored value
+        # outside the slider's range ran as-is while the slider showed
+        # something else, and a stored '100.0' made this method raise.
+        options['threshold'] = self.thresholdSlider.value()
         options['segments'] = int(self.segmentsComboBox.currentData())
         options['window'] = self.windowSpinBox.value()
         options['colorspace'] = str(self.colorspaceComboBox.currentData())
@@ -162,6 +166,28 @@ class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
         """
         self.thresholdValueLabel.setText(str(self.thresholdSlider.value()))
 
+    def _load_threshold(self, value):
+        """
+        Puts a stored threshold on the slider and shows the result on the label.
+
+        The slider clamps to its own range, and the label is then set from the
+        slider, so the two cannot disagree: what is displayed is what
+        ``get_options`` returns. A value that is not a number leaves the
+        current setting in place.
+
+        Args:
+            value: The stored threshold - an int, or the string or float forms
+                it takes after a round trip through XML.
+        """
+        try:
+            threshold = int(round(float(value)))
+        except (TypeError, ValueError, OverflowError):
+            return
+        self.thresholdSlider.setValue(threshold)
+        # setValue only signals a change; an unchanged value still needs the
+        # label brought into line
+        self.updatethreshold()
+
     def validate(self):
         """
         Validates that the required values have been provided.
@@ -179,8 +205,7 @@ class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
             options (dict): The options to use to set UI attributes, including 'threshold', 'segments', 'window', and 'colorspace'.
         """
         if 'threshold' in options:
-            self.thresholdValueLabel.setText(str(options['threshold']))
-            self.thresholdSlider.setProperty("value", int(options['threshold']))
+            self._load_threshold(options['threshold'])
         if 'segments' in options:
             index = self.segmentsComboBox.findData(int(options['segments']))
             if index >= 0:

@@ -17,6 +17,7 @@ from core.services.cache.ThumbnailCacheService import ThumbnailCacheService
 from core.services.cache.ColorCacheService import ColorCacheService
 from core.services.cache.TemperatureCacheService import TemperatureCacheService
 from core.services.LoggerService import LoggerService
+from core.services.image.AOIMeasurementService import color_info_from_result
 
 
 class AlgorithmService:
@@ -87,7 +88,9 @@ class AlgorithmService:
         small Max Area into "no limit", and reported areas in analysed pixels.
 
         Args:
-            pixel_count: Area in processing-resolution pixels.
+            pixel_count: Area in processing-resolution pixels, or a numpy
+                array of such areas (converted element-wise, rounding the
+                same way).
 
         Thermal services detect on the radiometric data at its native
         resolution, which Processing Resolution does not change, so their
@@ -98,7 +101,11 @@ class AlgorithmService:
         """
         if self.is_thermal or self.scale_factor >= 1.0:
             return pixel_count
-        return int(round(pixel_count * self.processing_pixel_footprint(self.scale_factor)))
+        footprint = self.processing_pixel_footprint(self.scale_factor)
+        if isinstance(pixel_count, np.ndarray):
+            # np.rint rounds half to even, as round() does for a scalar
+            return np.rint(pixel_count * footprint).astype(np.int64)
+        return int(round(pixel_count * footprint))
 
     def _scaled_for_processing(self):
         """True when AOI geometry is measured at a reduced processing resolution.
@@ -623,12 +630,10 @@ class AlgorithmService:
 
                     # Calculate representative color
                     color_result = self._calculate_aoi_representative_color(img_rgb, aoi)
-                    if color_result:
-                        color_info = {
-                            'rgb': color_result['rgb'],
-                            'hex': color_result['hex'],
-                            'hue_degrees': color_result['hue_degrees']
-                        }
+                    # Includes the measured average colour, so a grey or white
+                    # detection is not mistaken for red by the colour filter.
+                    color_info = color_info_from_result(color_result)
+                    if color_info:
                         aoi['color_info'] = color_info
                         color_service.save_color_info(image_path, aoi, color_info)
 

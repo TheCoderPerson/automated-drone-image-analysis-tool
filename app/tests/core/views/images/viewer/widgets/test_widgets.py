@@ -245,10 +245,11 @@ def test_zoom_tick_path_posts_no_layout_request(app, qtbot):
 def test_resize_refits_synchronously(app, qtbot):
     """Regression (zoom jitter): resizeEvent must refit synchronously.
 
-    Deferring the refit to a timer moves it outside updateViewer's
-    _recursion_guard, so a scrollbar flip that fitInView provokes restarts the
-    timer and drives a resize<->fit oscillation across event-loop turns —
-    visible as the view jittering in and out at the one-click zoom threshold.
+    Deferring the refit to a timer lets a resize that the fit itself provokes
+    restart the timer and drive a resize<->fit oscillation across event-loop
+    turns — visible as the view jittering in and out at the one-click zoom
+    threshold. The refit runs inside resizeEvent, through reprojectView (the
+    one geometry policy), for a held zoom and an un-zoomed view alike.
     """
     from PySide6.QtGui import QResizeEvent
     from PySide6.QtCore import QSize
@@ -259,12 +260,33 @@ def test_resize_refits_synchronously(app, qtbot):
     qtbot.wait(30)
 
     calls = []
-    viewer.updateViewer = lambda *a, **k: calls.append(1)
+    viewer.reprojectView = lambda *a, **k: calls.append(1)
 
     ev = QResizeEvent(QSize(viewer.width() + 40, viewer.height() + 20), viewer.size())
     viewer.resizeEvent(ev)
 
-    assert calls, "resizeEvent must refit synchronously (no deferred timer)"
+    assert calls == [1], "resizeEvent must refit synchronously (no deferred timer)"
+
+
+def test_resize_refits_a_held_zoom_synchronously(app, qtbot):
+    """The held-zoom half of the same guarantee, observed on the view itself."""
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtCore import QSize
+
+    viewer = _viewer_with_image(qtbot)
+    viewer.show()
+    qtbot.waitExposed(viewer)
+    viewer.zoomToArea((200, 150), 4)
+    held_rect = QRectF(viewer.zoomStack[-1])
+
+    fits = []
+    real_fit = viewer.fitInView
+    viewer.fitInView = lambda rect, mode: (fits.append(QRectF(rect)), real_fit(rect, mode))
+
+    ev = QResizeEvent(QSize(viewer.width() + 40, viewer.height() + 20), viewer.size())
+    viewer.resizeEvent(ev)
+
+    assert fits == [held_rect], "the held zoom must be re-applied inside resizeEvent"
 
 
 def test_show_event_preserves_held_zoom(app, qtbot):
@@ -1021,10 +1043,14 @@ def test_offline_missing_tile_uses_cached_ancestor(fallback_loader):
 
 def test_offline_with_no_ancestor_emits_gray(fallback_loader):
     loader, emitted, cache = fallback_loader
+    stand_ins = []
+    loader.tile_placeholder.connect(lambda x, y, z, pm: stand_ins.append((x, y, z, pm)))
     loader.set_offline_only(True)
     loader.load_tile(10, 10, 20)
-    assert len(emitted) == 1
-    pixel = emitted[0][3].toImage().pixelColor(5, 5)
+    # Gray is a failed fetch: placeholder channel, never the imagery channel.
+    assert emitted == []
+    assert len(stand_ins) == 1
+    pixel = stand_ins[0][3].toImage().pixelColor(5, 5)
     assert (pixel.red(), pixel.green(), pixel.blue()) == (200, 200, 200)
 
 
@@ -1162,3 +1188,92 @@ def test_point_capture_routes_left_clicks_to_signal(app, qtbot):
     assert getattr(viewer, '_isZooming', False) is True
     viewer.mouseReleaseEvent(_mouse_event(
         QEvent.Type.MouseButtonRelease, 60, 50, Qt.LeftButton, Qt.NoButton))
+
+
+# ---------------------------------------------------------------------------
+# zoomToCircle: frame a circle at a multiple of its diameter
+# ---------------------------------------------------------------------------
+
+def _visible_scene_rect(viewer):
+    return viewer.mapToScene(viewer.viewport().rect()).boundingRect()
+
+
+def _shown_viewer(qtbot, image_size, view_size):
+    viewer = _viewer_with_image(qtbot, *image_size)
+    viewer.resize(*view_size)
+    viewer.show()
+    qtbot.waitExposed(viewer)
+    return viewer
+
+
+def test_zoom_to_circle_frames_one_and_a_half_diameters(app, qtbot):
+    """A 400 px radius AOI gets a 1200 px view (1.5 x its 800 px diameter),
+    centred on the AOI."""
+    viewer = _shown_viewer(qtbot, (4000, 3000), (800, 600))
+
+    viewer.zoomToCircle((2000, 1500), 400, 1.5)
+
+    assert viewer.zoomStack, "zoomToCircle should hold a zoom rect"
+    rect = viewer.zoomStack[-1]
+    assert rect.width() == pytest.approx(1200.0)
+    assert rect.height() == pytest.approx(1200.0)
+    assert rect.center().x() == pytest.approx(2000.0)
+    assert rect.center().y() == pytest.approx(1500.0)
+    # The shorter side of the view shows exactly the requested span.
+    visible = _visible_scene_rect(viewer)
+    assert min(visible.width(), visible.height()) == pytest.approx(1200.0, rel=0.02)
+
+
+def test_zoom_to_circle_scales_with_the_circle(app, qtbot):
+    """Unlike the fixed 6x zoom, a small AOI is framed tighter than a large
+    one: both arrive whole, each filling the same share of the view."""
+    viewer = _shown_viewer(qtbot, (4000, 3000), (800, 600))
+
+    viewer.zoomToCircle((2000, 1500), 20, 1.5)
+    small = viewer.zoomStack[-1].width()
+    viewer.zoomToCircle((2000, 1500), 400, 1.5)
+    large = viewer.zoomStack[-1].width()
+
+    assert small == pytest.approx(60.0)
+    assert large == pytest.approx(1200.0)
+
+
+def test_zoom_to_circle_near_an_edge_shifts_instead_of_shrinking(app, qtbot):
+    """An AOI in the image corner keeps the same zoom level as one in the
+    middle; the window slides back inside the image."""
+    viewer = _shown_viewer(qtbot, (4000, 3000), (800, 600))
+
+    viewer.zoomToCircle((50, 40), 100, 1.5)
+
+    rect = viewer.zoomStack[-1]
+    assert rect.width() == pytest.approx(300.0)
+    assert rect.height() == pytest.approx(300.0)
+    assert rect.left() == pytest.approx(0.0)
+    assert rect.top() == pytest.approx(0.0)
+
+
+def test_zoom_to_circle_replaces_an_earlier_zoom(app, qtbot):
+    viewer = _shown_viewer(qtbot, (4000, 3000), (800, 600))
+    viewer.zoomToArea((500, 500), 6)
+
+    viewer.zoomToCircle((2000, 1500), 100, 1.5)
+
+    assert len(viewer.zoomStack) == 1
+    assert viewer.zoomStack[-1].width() == pytest.approx(300.0)
+
+
+def test_zoom_to_circle_has_a_floor_for_a_tiny_circle(app, qtbot):
+    viewer = _shown_viewer(qtbot, (4000, 3000), (800, 600))
+
+    viewer.zoomToCircle((2000, 1500), 0.5, 1.5)
+
+    assert viewer.zoomStack[-1].width() >= 10.0
+
+
+def test_zoom_to_circle_without_an_image_is_a_no_op(app, qtbot):
+    viewer = QtImageViewer(MagicMock())
+    qtbot.addWidget(viewer)
+
+    viewer.zoomToCircle((10, 10), 5, 1.5)
+
+    assert not viewer.zoomStack

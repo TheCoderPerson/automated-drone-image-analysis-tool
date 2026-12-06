@@ -136,7 +136,7 @@ class Ui_RectilinearShape(object):
         self.minConfidenceSpinBox.setMinimum(0.000000000000000)
         self.minConfidenceSpinBox.setMaximum(100.000000000000000)
         self.minConfidenceSpinBox.setSingleStep(5.000000000000000)
-        self.minConfidenceSpinBox.setValue(50.000000000000000)
+        self.minConfidenceSpinBox.setValue(60.000000000000000)
 
         self.optionsGridLayout.addWidget(self.minConfidenceSpinBox, 0, 6, 1, 1)
 
@@ -284,6 +284,13 @@ class Ui_RectilinearShape(object):
 
         self.optionsGridLayout.addWidget(self.debugOutputCheckBox, 5, 2, 1, 3)
 
+        self.useColorEdgesCheckBox = QCheckBox(RectilinearShape)
+        self.useColorEdgesCheckBox.setObjectName(u"useColorEdgesCheckBox")
+        self.useColorEdgesCheckBox.setFont(font)
+        self.useColorEdgesCheckBox.setChecked(True)
+
+        self.optionsGridLayout.addWidget(self.useColorEdgesCheckBox, 5, 5, 1, 2)
+
 
         self.horizontalLayout_options.addLayout(self.optionsGridLayout)
 
@@ -353,8 +360,9 @@ class Ui_RectilinearShape(object):
 #endif // QT_CONFIG(tooltip)
         self.sizeToleranceLabel.setText(QCoreApplication.translate("RectilinearShape", u"Size Tolerance:", None))
 #if QT_CONFIG(tooltip)
-        self.sizeToleranceSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"How far a shape may fall outside the size range before its score starts to drop.\n"
-"Raise when altitude data is uncertain or the terrain is steep.", None))
+        self.sizeToleranceSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"How far a shape may fall outside the size range and still be found. Inside the range its size\n"
+"scores in full; a side this much outside scores about 60%, twice as far about 15%. At 0% only\n"
+"shapes inside the range count. Raise when altitude data is uncertain or the terrain is steep.", None))
 #endif // QT_CONFIG(tooltip)
         self.sizeToleranceSpinBox.setSuffix(QCoreApplication.translate("RectilinearShape", u"%", None))
         self.angleToleranceLabel.setText(QCoreApplication.translate("RectilinearShape", u"Angle Tolerance:", None))
@@ -365,23 +373,27 @@ class Ui_RectilinearShape(object):
         self.angleToleranceSpinBox.setSuffix(QCoreApplication.translate("RectilinearShape", u"\u00b0", None))
         self.edgeContrastLabel.setText(QCoreApplication.translate("RectilinearShape", u"Edge Contrast:", None))
 #if QT_CONFIG(tooltip)
-        self.edgeContrastSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Minimum brightness step across an edge (0-255 scale).\n"
+        self.edgeContrastSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Minimum step across an edge (0-255 scale), in brightness - or in color when Use Color Edges\n"
+"is on, where one unit of color difference (Delta E) counts as 2.55.\n"
 "Raise if grass, gravel or shadows produce many weak edges; lower for faded or dusty targets.", None))
 #endif // QT_CONFIG(tooltip)
         self.edgeSupportLabel.setText(QCoreApplication.translate("RectilinearShape", u"Edge Support:", None))
 #if QT_CONFIG(tooltip)
-        self.edgeSupportSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Fraction of a candidate's outline that must lie on a real edge.\n"
+        self.edgeSupportSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Fraction of a candidate's outline that must lie on a real edge. In addition, at least three of\n"
+"its four sides must each be backed over this fraction plus 0.2, so two parallel edges (a path, a log)\n"
+"or the corner of something larger never count as a rectangle.\n"
 "Lower for partly hidden or blurred targets; raise if rock fractures produce many hits.", None))
 #endif // QT_CONFIG(tooltip)
         self.minBoxinessLabel.setText(QCoreApplication.translate("RectilinearShape", u"Min Boxiness:", None))
 #if QT_CONFIG(tooltip)
         self.minBoxinessSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Threshold for candidates found from edge orientation alone, used when blur or low contrast\n"
-"breaks the edges up. Raise if textured ground produces spurious hits.", None))
+"breaks the edges up. Lower to find more blurred targets; raise if textured ground produces spurious hits.", None))
 #endif // QT_CONFIG(tooltip)
         self.minShortSideLabel.setText(QCoreApplication.translate("RectilinearShape", u"Min Short Side:", None))
 #if QT_CONFIG(tooltip)
         self.minShortSideSpinBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Smallest target size, in processing pixels, worth searching for. Images where the target\n"
-"would be smaller are skipped and logged - raise the processing resolution or fly lower.", None))
+"would be smaller are not searched and are listed as errors, with the processing resolution that\n"
+"would be needed. On a tilted image only the part where the target is too small is skipped.", None))
 #endif // QT_CONFIG(tooltip)
         self.minShortSideSpinBox.setSuffix(QCoreApplication.translate("RectilinearShape", u" px", None))
         self.fallbackGsdLabel.setText(QCoreApplication.translate("RectilinearShape", u"Fallback GSD:", None))
@@ -401,5 +413,11 @@ class Ui_RectilinearShape(object):
 "in the output folder. Useful for tuning in new terrain; slows processing.", None))
 #endif // QT_CONFIG(tooltip)
         self.debugOutputCheckBox.setText(QCoreApplication.translate("RectilinearShape", u"Write Debug Images", None))
+#if QT_CONFIG(tooltip)
+        self.useColorEdgesCheckBox.setToolTip(QCoreApplication.translate("RectilinearShape", u"Also look for edges in color, so a target that differs from the ground only in hue - a red pack\n"
+"on green grass of the same brightness - is found. Turn off on colorful, cluttered ground if it adds\n"
+"false hits; it also costs some processing time.", None))
+#endif // QT_CONFIG(tooltip)
+        self.useColorEdgesCheckBox.setText(QCoreApplication.translate("RectilinearShape", u"Use Color Edges", None))
     # retranslateUi
 

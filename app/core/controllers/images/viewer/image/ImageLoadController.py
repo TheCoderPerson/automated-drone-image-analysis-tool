@@ -37,9 +37,22 @@ class ImageLoadController(TranslationMixin):
         """
         self.parent = parent_viewer
         self.logger = LoggerService()
+        # The image the viewer was last switched to. load_image is the one
+        # place the image on screen changes, so it is also where state that
+        # belongs to the image being left (the AOI selection) is dropped.
+        self._current_image_ref = None
 
     def load_image(self):
-        """Load the image at the current index along with areas of interest and GPS data."""
+        """Load the image at the current index along with areas of interest and GPS data.
+
+        The viewer has already moved to this image (current_image, and from
+        here on the thumbnail strip and the GPS map). If its picture cannot
+        be shown, the screen is switched to an explicit "not available" state
+        for it rather than left on the previous image: everything the user
+        does next - flag, hide, comment - applies to current_image.
+        """
+        image = None
+        shown = False
         try:
             # Prevent race conditions by checking if main_image is still valid
             if not hasattr(self.parent, 'main_image') or self.parent.main_image is None or self.parent.main_image._is_destroyed:
@@ -65,6 +78,14 @@ class ImageLoadController(TranslationMixin):
 
             image = self.parent.images[self.parent.current_image]
 
+            # The AOI selection is an index into the AOI list of the image
+            # being left. Carried over, F / D / Z acted on whichever AOI sits
+            # at that index on the new image - one that nothing on screen
+            # showed as selected. Reloading the same image keeps it.
+            if image is not self._current_image_ref:
+                self._current_image_ref = image
+                self.parent.aoi_controller.clear_selection()
+
             # A freshly loaded image invalidates the previous image's
             # selected-AOI overlay; the gallery re-shows it after zooming.
             overlay = getattr(self.parent, 'aoi_overlay_controller', None)
@@ -82,15 +103,21 @@ class ImageLoadController(TranslationMixin):
             mask_path = image.get('mask_path', '')
             calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
 
-            # Check if file exists
-            if not os.path.exists(image_path):
+            # The file can disappear after the results were opened (a card
+            # pulled, a share dropped). Returning here used to leave the
+            # previous image, its name, index and AOI list on screen while
+            # current_image had moved on.
+            if not image_path or not os.path.isfile(image_path):
                 self.logger.error(f"Image file does not exist: {image_path}")
+                self._show_unavailable_image(image)
+                status = getattr(self.parent, 'status_controller', None)
+                if status is not None:
+                    status.show_toast(
+                        self.tr("Image file not found: {name}").format(name=self._image_name(image)),
+                        5000, color="#F44336")
                 return
 
-            try:
-                image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
-            except Exception:
-                raise
+            image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
 
             # Store reference to ImageService for later use
             self.parent.current_image_service = image_service
@@ -129,6 +156,9 @@ class ImageLoadController(TranslationMixin):
                     total=len(self.parent.images)
                 )
             )
+            # Picture, name, AOI list, hide toggle and index now all belong
+            # to this image.
+            shown = True
 
             # Update metadata displays
             self._update_metadata_displays(image_service)
@@ -136,10 +166,15 @@ class ImageLoadController(TranslationMixin):
             # Update overlay
             self._update_overlay(image_service)
 
-            # Refresh tools that depend on GSD (e.g. person size reference).
-            # Stays here: later pipeline steps read current_gsd_service.
+            # Refresh tools that depend on GSD (person size reference, the
+            # Measure tool). Stays here: later pipeline steps read
+            # current_gsd_service, which this rebuilds.
             if hasattr(self.parent, '_update_person_overlay_button_enabled'):
                 self.parent._update_person_overlay_button_enabled()
+            # An open Measure tool measures the image now on screen, at its
+            # own scale - not the scale of the image it was opened on.
+            if hasattr(self.parent, '_refresh_measure_dialog'):
+                self.parent._refresh_measure_dialog()
 
             # Grid review joins the new image last: when active it re-zooms
             # to the image's first unreviewed cell, overriding the zoom
@@ -170,6 +205,67 @@ class ImageLoadController(TranslationMixin):
 
         except Exception as e:
             self._handle_load_error(e, image)
+            if image is not None and not shown:
+                # The load failed before this image was on screen (an
+                # unreadable file, say): do not leave the previous one there.
+                self._show_unavailable_image(image)
+
+    @staticmethod
+    def _image_name(image):
+        """File name of an image dict, for messages."""
+        return image.get('name') or os.path.basename(image.get('path', '') or '')
+
+    def _show_unavailable_image(self, image):
+        """Show *image* as the current image when its picture cannot be displayed.
+
+        Clears what belonged to the previous image - the picture, the cached
+        pixel data, the AOI list - and labels the header, index and hide
+        toggle for this one, so what is on screen and what current_image
+        points at are the same image. The AOI list stays empty: there is
+        nothing to review without the picture, and its rows carry actions.
+
+        Never raises: it runs on the load pipeline's failure paths.
+        """
+        parent = self.parent
+        try:
+            parent.current_image_service = None
+            parent.current_image_array = None
+
+            main_image = getattr(parent, 'main_image', None)
+            if main_image is not None and not getattr(main_image, '_is_destroyed', False):
+                main_image.clearImage()
+
+            name = self._image_name(image)
+            parent.fileNameLabel.setText(
+                self.tr("{name} (file not available)").format(name=name))
+            parent.fileNameLabel.setToolTip(image.get('path', '') or name)
+            parent.hideImageToggle.setChecked(bool(image.get('hidden', False)))
+            parent.indexLabel.setText(
+                self.tr("(Image {current} of {total})").format(
+                    current=parent.current_image + 1,
+                    total=len(parent.images)
+                )
+            )
+
+            parent.aoi_controller.load_areas_of_interest(None, [])
+            parent.coordinate_controller.update_current_coordinates(None)
+
+            # Tools that follow the image on screen: none of them has one now.
+            if hasattr(parent, 'thermal_histogram_controller'):
+                parent.thermal_histogram_controller.on_temperature_data_updated(None, [])
+            if hasattr(parent, 'color_histogram_controller'):
+                parent.color_histogram_controller.on_image_data_updated(None, [])
+            if hasattr(parent, 'overlay'):
+                parent.overlay.rotate_north_icon(None)
+            if hasattr(parent, '_update_scale_bar') and main_image is not None:
+                parent._update_scale_bar(main_image.getZoom())
+            if hasattr(parent, '_update_person_overlay_button_enabled'):
+                parent._update_person_overlay_button_enabled()
+            if hasattr(parent, 'grid_review_controller'):
+                parent.grid_review_controller.on_image_loaded()
+        except Exception as e:
+            self.logger.error(
+                f"Could not show image {image.get('path', '')} as unavailable: {e}")
 
     def _surface_terrain_degradation(self):
         """Toast the once-per-session local-DEM degradation notice, if any.
@@ -224,18 +320,34 @@ class ImageLoadController(TranslationMixin):
         mask_path = image.get('mask_path', '')
         calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
 
-        # Load and process the image
-        image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+        # Nothing of this image is on screen (its file was not available when
+        # the viewer moved to it): there is nothing to redraw.
+        if not self.parent.main_image.hasImage():
+            return
+
+        # Read and render everything before touching the display. The file
+        # can have gone since it was shown; this runs from key handlers and
+        # button slots (H, the AOI-circle toggle), where an error that
+        # escapes ends the application. The picture on screen is still this
+        # image, so it simply stays as it is.
+        try:
+            image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+            image_array = image_service.img_array
+            augmented_image = self._apply_augmentations(image_service, image, mask_path)
+            img = QImage(qimage2ndarray.array2qimage(augmented_image))
+        except Exception as e:
+            self.logger.error(f"Could not reload image {image_path}: {e}")
+            status = getattr(self.parent, 'status_controller', None)
+            if status is not None:
+                status.show_toast(
+                    self.tr("Image file is no longer available: {name}").format(
+                        name=self._image_name(image)),
+                    5000, color="#F44336")
+            return
 
         # Update the cached image array
         self.parent.current_image_service = image_service
-        self.parent.current_image_array = image_service.img_array
-
-        # Apply augmentations
-        augmented_image = self._apply_augmentations(image_service, image, mask_path)
-
-        # Update the image without resetting the view
-        img = QImage(qimage2ndarray.array2qimage(augmented_image))
+        self.parent.current_image_array = image_array
 
         # Temporarily block zoom stack updates
         self.parent.main_image.zoomStack = saved_zoom_stack
@@ -288,6 +400,36 @@ class ImageLoadController(TranslationMixin):
 
         if hasattr(self.parent, 'aoiListWidget') and aoi_scroll_pos > 0:
             self.parent.aoiListWidget.verticalScrollBar().setValue(aoi_scroll_pos)
+
+    def refresh_display_preferences(self):
+        """Redisplay the current image's unit- and format-dependent readouts.
+
+        For a distance unit, temperature unit or coordinate format changed in
+        Preferences while the viewer is open. Works from the image service
+        that is already loaded and leaves the image, the zoom and the AOI
+        selection alone: only the text changes, so the operator keeps their
+        place.
+        """
+        parent = self.parent
+        if getattr(parent, 'main_image', None) is None or getattr(parent, 'current_image', None) is None:
+            return
+        image_service = getattr(parent, 'current_image_service', None)
+        if image_service is None:
+            return
+
+        # Status bar altitude and coordinates. Thermal data is re-read in the
+        # new temperature unit here too, which the AOI list's average
+        # temperatures are built from - so the list is rebuilt after it.
+        self._update_metadata_displays(image_service)
+        aoi_controller = getattr(parent, 'aoi_controller', None)
+        if aoi_controller is not None:
+            aoi_controller.refresh_aoi_display()
+
+        # Scale bar, then the selected AOI's ruler.
+        self._update_overlay(image_service)
+        overlay = getattr(parent, 'aoi_overlay_controller', None)
+        if overlay is not None:
+            overlay.refresh()
 
     def _sync_thumbnail_state(self, image):
         """Sync the active thumbnail state."""
@@ -498,6 +640,11 @@ class ImageLoadController(TranslationMixin):
                 image_path,
                 self.parent.temperature_unit
             )
+            # AOIs without a stored temperature (drawn by the operator, or
+            # from older results) get one now that the data is here, so the
+            # temperature filter and sort see the value the list shows.
+            self.parent.aoi_controller.on_thermal_data_loaded(
+                self.parent.current_image, temperature_data, self.parent.temperature_unit)
 
         if hasattr(self.parent, 'thermal_histogram_controller'):
             self.parent.thermal_histogram_controller.on_temperature_data_updated(
@@ -542,7 +689,13 @@ class ImageLoadController(TranslationMixin):
             self.parent.overlay._place_overlay()
 
     def _handle_load_error(self, e, image):
-        """Handle image loading errors."""
+        """Handle image loading errors.
+
+        Args:
+            e: The exception.
+            image: The image dict being loaded, or None when the failure came
+                before it was resolved.
+        """
         error_msg = f"Error loading image {self.parent.current_image + 1}: {str(e)}"
         self.logger.error(error_msg)
         self.logger.error(f"Traceback:\n{traceback.format_exc()}")

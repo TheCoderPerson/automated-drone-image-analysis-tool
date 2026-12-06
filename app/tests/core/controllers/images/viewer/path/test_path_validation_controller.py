@@ -337,8 +337,10 @@ def test_recovery_persists_paths_and_updates_input_dir(controller, tmp_path):
 
     assert element.get("path") == str(tmp_path / "a.jpg"), "repair must reach the XML"
     assert controller.parent.settings["input_dir"] == str(tmp_path)
-    controller.parent.xml_service.save_xml_file.assert_called_once_with(
-        str(tmp_path / "ADIAT_Data.xml")
+    # Best-effort write through the viewer's shared save path: logged on
+    # failure, never a dialog in the middle of the load.
+    controller.parent.save_results.assert_called_once_with(
+        "saving relocated image paths", notify=False
     )
 
 
@@ -347,7 +349,8 @@ def test_unwritable_result_file_does_not_fail_the_load(controller, tmp_path):
     (tmp_path / "a.jpg").write_text("x")
     image = {"path": "/old/a.jpg", "mask_path": ""}
     controller.parent.xml_path = str(tmp_path / "ADIAT_Data.xml")
-    controller.parent.xml_service.save_xml_file.side_effect = OSError("read-only")
+    # The shared save path reports a failed write by returning False.
+    controller.parent.save_results.return_value = False
 
     with patch(f"{_MODULE}.QMessageBox") as MockMsgBox, \
             patch(f"{_MODULE}.QFileDialog") as MockFileDialog:

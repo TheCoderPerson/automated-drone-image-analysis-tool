@@ -5,6 +5,7 @@ This controller manages the export of image files to ZIP format for
 easy distribution and archiving.
 """
 
+import copy
 import os
 import shutil
 import tempfile
@@ -125,6 +126,9 @@ class ZipExportController(TranslationMixin):
         # Snapshot of the AOI circle thickness preference, taken on the GUI
         # thread in export_zip so the render thread never touches QSettings.
         self._aoi_circle_thickness = DEFAULT_AOI_CIRCLE_THICKNESS
+        # Private copy of the results document for a native export, taken on
+        # the GUI thread in export_zip (see _snapshot_results_xml).
+        self._native_xml_snapshot = None
 
     def export_zip(self, images):
         """
@@ -201,6 +205,12 @@ class ZipExportController(TranslationMixin):
             self._aoi_circle_thickness = get_aoi_circle_thickness(
                 getattr(self.parent, 'settings_service', None))
 
+            # The native export rewrites image paths in the document it ships.
+            # It gets its own copy, made here on the GUI thread, so the worker
+            # never reads or changes the document the viewer keeps saving.
+            self._native_xml_snapshot = (
+                self._snapshot_results_xml() if export_mode == 'native' else None)
+
             # Create worker thread
             self.zip_thread = ZipExportThread(self, visible_images, export_mode, file_name)
 
@@ -229,17 +239,45 @@ class ZipExportController(TranslationMixin):
             self._show_error(f"Failed to generate Zip file: {str(e)}")
             return False
 
+    def _snapshot_results_xml(self):
+        """Return a private copy of the results document for an export to rewrite.
+
+        A native export stores each image path relative to the bundle. Doing
+        that on the viewer's own XmlService changed the document every later
+        save writes back: after an export, the next flag or comment wrote
+        "../images/<name>" paths into the original ADIAT_Data.xml, and the
+        next open could not find a single source image.
+
+        Copied from the live document rather than re-read from disk, so the
+        bundle carries the review as the viewer shows it (including a change
+        a failed save has not written yet).
+
+        Returns:
+            XmlService or None: A detached copy; None when no results are loaded.
+        """
+        xml_path = getattr(self.parent, 'xml_path', None)
+        live = getattr(self.parent, 'xml_service', None)
+        if live is not None and getattr(live, 'xml', None) is not None:
+            snapshot = XmlService()
+            snapshot.xml = copy.deepcopy(live.xml)
+            snapshot.xml_path = xml_path
+            return snapshot
+        if xml_path:
+            return XmlService(xml_path)
+        return None
+
     def _export_native_prepare(self, images, staging_root):
         """Prepare folders and load XML/settings for native export."""
         # Prepare folders
         images_root = os.path.join(staging_root, "images")
         os.makedirs(images_root, exist_ok=True)
 
-        # Load XML and settings
+        # The export's own copy of the document: the one export_zip took on
+        # the GUI thread, or a fresh one when called without it. Never the
+        # viewer's live XmlService - _export_native_finalize rewrites paths.
         xml_path = getattr(self.parent, 'xml_path', None)
-        xml_service = getattr(self.parent, 'xml_service', None)
-        if xml_service is None and xml_path:
-            xml_service = XmlService(xml_path)
+        xml_service = self._native_xml_snapshot or self._snapshot_results_xml()
+        self._native_xml_snapshot = None
 
         settings = {}
         if xml_service:

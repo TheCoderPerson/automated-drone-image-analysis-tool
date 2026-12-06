@@ -149,7 +149,9 @@ class CoordinateController(TranslationMixin):
             tooltip: Optional tooltip/subtitle text to show (e.g., elevation source info)
             decimal_coords: Optional (lat, lon) the share buttons should use.
                 Without it they fall back to the viewer-level coordinates
-                (image center), which is wrong for a cursor-position popup.
+                (image center), which is wrong for a cursor-position or AOI
+                popup. A popup for anything but the image itself must pass
+                its own position here and leave current_decimal_coords alone.
         """
         # Close any existing popup
         if self.current_coords_popup:
@@ -357,15 +359,25 @@ class CoordinateController(TranslationMixin):
             return
 
         lat, lon = lat_lon
-        image = self.parent.images[self.parent.current_image]
-        image_path = image['path']
-        mask_path = image.get('mask_path', '')
-        calculated_bearing = image.get('bearing', None)
-        image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
-        yaw = image_service.get_camera_yaw()
-        pitch = image_service.get_camera_pitch()
-        altitude = image_service.get_asl_altitude('m')
-        hfov = image_service.get_camera_hfov()
+        # The camera pose only frames the Google Earth view; the position is
+        # what matters. Use the metadata already loaded for the image on
+        # screen, and fall back to the defaults below when it cannot be read
+        # (the file has gone since): this runs from a button slot, where an
+        # error that escapes ends the application.
+        yaw = pitch = altitude = hfov = None
+        try:
+            image_service = getattr(self.parent, 'current_image_service', None)
+            if image_service is None:
+                image = self.parent.images[self.parent.current_image]
+                image_service = ImageService(
+                    image['path'], image.get('mask_path', ''),
+                    calculated_bearing=image.get('bearing', None))
+            yaw = image_service.get_camera_yaw()
+            pitch = image_service.get_camera_pitch()
+            altitude = image_service.get_asl_altitude('m')
+            hfov = image_service.get_camera_hfov()
+        except Exception as e:
+            self.logger.warning(f"Google Earth view: camera pose unavailable, using defaults: {e}")
 
         if yaw is None:
             yaw = 0.0
@@ -536,6 +548,9 @@ class CoordinateController(TranslationMixin):
             # Create image viewer widget
             image_viewer = QtImageViewer(self.parent)
             image_viewer.setMinimumSize(800, 600)
+            # Same mouse controls as the main image (and kept in step if
+            # the preference changes while this window is open).
+            self.parent.adopt_control_scheme(image_viewer)
 
             # Convert rotated image to QImage and display
             qimg = qimage2ndarray.array2qimage(rotated_img)

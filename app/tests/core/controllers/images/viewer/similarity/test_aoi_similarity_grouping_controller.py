@@ -7,6 +7,7 @@ QThread plumbing with a mocked grouping service.
 """
 
 import sys
+import threading
 
 import pytest
 from unittest.mock import MagicMock
@@ -51,13 +52,15 @@ def controller(viewer):
     return AOISimilarityController(viewer)
 
 
-def make_result(groups=((0, 0), (1, 0)), unlocated=0):
+def make_result(groups=((0, 0), (1, 0)), unlocated=0, unanalyzed=0, comparable=None):
     order = [(0, 0), (1, 0)]
     return SimilarityGroupingResult(
         order=order,
         ranks={('a', 0, 0): 0, ('b', 0, 0): 1},
         groups=[list(groups)] if groups else [],
         unlocated_count=unlocated,
+        unanalyzed_count=unanalyzed,
+        comparable_count=comparable,
     )
 
 
@@ -82,6 +85,22 @@ class TestGroupingWorker:
 
         assert progress == [(1, 2)]
         assert finished == [result]
+
+    def test_run_forwards_linking_progress(self, app):
+        service = MagicMock()
+
+        def fake_group(**kwargs):
+            kwargs['link_progress_callback'](0, 40)
+            kwargs['link_progress_callback'](40, 40)
+            return make_result()
+
+        service.group.side_effect = fake_group
+        worker = SimilarityGroupingWorker(service, [], MagicMock(), 15.0, 70)
+        linking = []
+        worker.linking_progress.connect(lambda done, total: linking.append((done, total)))
+        worker.run()
+
+        assert linking == [(0, 40), (40, 40)]
 
     def test_cancel_before_run_skips_service(self, app):
         service = MagicMock()
@@ -151,6 +170,38 @@ class TestGroupingCompletion:
         viewer.aoi_controller.apply_similarity_groups.assert_not_called()
         viewer.aoi_controller.restore_sort_selection.assert_called_once()
 
+    def test_unreadable_thumbnails_are_mentioned(self, controller, viewer):
+        controller._cancelled = False
+        controller._on_grouping_complete(make_result(unanalyzed=3))
+        args = viewer.status_controller.show_toast.call_args
+        assert "3 AOI(s) whose thumbnail could not be read" in args[0][0]
+        assert args[0][1] == 6000
+
+    def test_too_few_comparable_aois_does_not_suggest_a_larger_distance(self, controller, viewer):
+        controller._cancelled = False
+        controller._on_grouping_complete(make_result(groups=None, unanalyzed=1, comparable=1))
+        message = viewer.status_controller.show_toast.call_args[0][0]
+        assert "Not enough AOIs" in message
+        assert "larger distance" not in message
+        assert "1 AOI(s) whose thumbnail could not be read" in message
+
+    def test_no_groups_among_comparable_aois_suggests_a_larger_distance(self, controller, viewer):
+        controller._cancelled = False
+        controller._on_grouping_complete(make_result(groups=None, comparable=2))
+        assert "larger distance" in viewer.status_controller.show_toast.call_args[0][0]
+
+    def test_no_readable_thumbnails_at_all_keeps_previous_sort(self, controller, viewer, monkeypatch):
+        info = MagicMock()
+        monkeypatch.setattr(QMessageBox, 'information', info)
+        controller._cancelled = False
+
+        controller._on_grouping_complete(make_result(groups=None, unanalyzed=2, comparable=0))
+
+        info.assert_called_once()
+        assert "thumbnails" in info.call_args[0][2]
+        viewer.aoi_controller.apply_similarity_groups.assert_not_called()
+        viewer.aoi_controller.restore_sort_selection.assert_called_once()
+
     def test_cancelled_completion_is_silent(self, controller, viewer):
         controller._cancelled = True
         controller._on_grouping_complete(None)
@@ -190,6 +241,122 @@ class TestGroupingCompletion:
         controller._on_progress(1, 2)
 
         viewer.aoi_controller.apply_similarity_groups.assert_called_once_with(result)
+
+
+class TestProgress:
+
+    def _dialog(self, controller):
+        dialog = MagicMock()
+        dialog.maximum.return_value = 0
+        controller.progress_dialog = dialog
+        return dialog
+
+    def test_linking_progress_moves_the_bar_and_says_so(self, controller):
+        dialog = self._dialog(controller)
+
+        controller._on_linking_progress(20, 50)
+
+        dialog.setRange.assert_called_once_with(0, 50)
+        dialog.setValue.assert_called_once_with(20)
+        assert "Comparing AOI 20 of 50" in dialog.setLabelText.call_args[0][0]
+
+    def test_progress_from_a_retired_worker_is_ignored(self, controller, monkeypatch):
+        dialog = self._dialog(controller)
+        controller._worker = MagicMock()
+        monkeypatch.setattr(controller, 'sender', lambda: MagicMock())
+
+        controller._on_progress(1, 2)
+        controller._on_linking_progress(1, 2)
+
+        dialog.setValue.assert_not_called()
+
+    def test_cancel_closes_the_progress_dialog(self, controller, viewer):
+        dialog = self._dialog(controller)
+        controller._grouping = True
+
+        controller._on_cancelled()
+
+        dialog.close.assert_called_once()
+        assert controller.progress_dialog is None
+        viewer.aoi_controller.restore_sort_selection.assert_called_once()
+
+
+class TestRetiredWorkers:
+
+    @pytest.mark.parametrize("handler, payload", [
+        ('_on_grouping_complete', None),
+        ('_on_grouping_error', "late"),
+        ('_on_search_complete', []),
+        ('_on_search_error', "late"),
+        ('_on_duplicate_candidates_complete', None),
+        ('_on_duplicate_candidates_error', "late"),
+    ])
+    def test_terminal_signal_from_a_retired_worker_is_ignored(self, controller, viewer, monkeypatch, handler, payload):
+        current_thread, current_dialog = MagicMock(), MagicMock()
+        controller._thread, controller._worker = current_thread, MagicMock()
+        controller.progress_dialog = current_dialog
+        monkeypatch.setattr(controller, 'sender', lambda: MagicMock())  # some other worker
+        for box in ('information', 'warning'):
+            monkeypatch.setattr(QMessageBox, box, MagicMock())  # a regression fails, not blocks
+
+        getattr(controller, handler)(payload)
+
+        assert controller._thread is current_thread
+        assert controller.progress_dialog is current_dialog
+        current_dialog.close.assert_not_called()
+        viewer.aoi_controller.restore_sort_selection.assert_not_called()
+
+    def test_cancelled_run_does_not_tear_down_the_next_one(self, controller, viewer, qtbot, monkeypatch):
+        """Real threads: Cancel, re-run at once, then the first worker finishes late.
+
+        Its finished(None) used to run the completion handler of the new run,
+        closing its dialog, retiring its thread and restoring the old sort.
+        """
+        result = make_result()
+        entered = [threading.Event(), threading.Event()]
+        release = [threading.Event(), threading.Event()]
+        runs = []
+
+        def group(**kwargs):
+            run = len(runs)
+            runs.append(run)
+            entered[run].set()
+            release[run].wait(10)   # stuck in one slow step, deaf to cancel
+            return None if run == 0 else result
+
+        grouping_cls = MagicMock()
+        grouping_cls.return_value.group.side_effect = group
+        monkeypatch.setattr(controller_module, 'AOISimilarityGroupingService', grouping_cls)
+        try:
+            assert controller.sort_by_similarity_groups(15.0, 70) is True
+            first_thread = controller._thread
+            qtbot.waitUntil(entered[0].is_set)
+            controller.progress_dialog.canceled.emit()        # user presses Cancel
+            assert controller._thread is None
+            assert controller.progress_dialog is None
+            viewer.aoi_controller.restore_sort_selection.assert_called_once()
+
+            assert controller.sort_by_similarity_groups(30.0, 60) is True
+            second_thread, second_dialog = controller._thread, controller.progress_dialog
+            qtbot.waitUntil(entered[1].is_set)
+
+            release[0].set()                                  # first worker finishes late
+            # Released from its own `finished`, queued after the worker's: once
+            # it is gone, every signal of the first worker has been delivered.
+            qtbot.waitUntil(lambda: first_thread not in controller._retiring)
+
+            assert controller._thread is second_thread
+            assert controller.progress_dialog is second_dialog
+            viewer.aoi_controller.restore_sort_selection.assert_called_once()
+
+            with qtbot.waitSignal(controller.grouping_completed, timeout=5000):
+                release[1].set()
+        finally:
+            for event in release:
+                event.set()
+
+        viewer.aoi_controller.apply_similarity_groups.assert_called_once_with(result)
+        assert controller._thread is None
 
 
 class TestThreadedGrouping:

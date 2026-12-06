@@ -6,6 +6,7 @@ tracking, and scale bar functionality.
 """
 
 import colorsys
+import html
 import numpy as np
 from PySide6.QtWidgets import QLabel, QMessageBox
 from PySide6.QtCore import Qt
@@ -58,9 +59,12 @@ class StatusController(TranslationMixin):
         messages = self.parent.messages
         gps_value = messages.get("GPS Coordinates")
         if gps_value:
-            # Use the GPS coordinates as the href value so "Copy Link Location" copies the coordinates
+            # Use the GPS coordinates as the href value so "Copy Link Location" copies the coordinates.
+            # Escaped: degrees-minutes-seconds text carries a '"' for seconds, which
+            # unescaped ended the href there and cut the copied link short.
             status_items.append(
-                f'<a href="{gps_value}">{label_map["GPS Coordinates"]}: {gps_value}</a>'
+                f'<a href="{html.escape(str(gps_value), quote=True)}">'
+                f'{label_map["GPS Coordinates"]}: {html.escape(str(gps_value), quote=False)}</a>'
             )
 
         # Add all other messages

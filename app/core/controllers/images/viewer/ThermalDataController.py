@@ -27,6 +27,10 @@ class ThermalDataController:
         self.parent = parent_viewer
         self.logger = LoggerService()
         self.temperature_data = None
+        # The image temperature_data was read from. The AOI list is built
+        # before the new image's thermal data loads, and used to read the
+        # previous image's array in the meantime.
+        self.temperature_data_path = None
 
     def load_thermal_data(self, image_service, image_path, temperature_unit):
         """
@@ -44,6 +48,7 @@ class ThermalDataController:
             np.ndarray or None: Temperature data array or None if unavailable
         """
         # First try to get thermal data from XMP metadata
+        self.temperature_data_path = None
         self.temperature_data = image_service.get_thermal_data(temperature_unit)
 
         # If no thermal data in XMP, try to parse it directly from the thermal image
@@ -63,6 +68,14 @@ class ThermalDataController:
                 self.logger.error(f"Failed to parse thermal data from image: {e}")
                 self.temperature_data = None
 
+        if self.temperature_data is not None:
+            self.temperature_data_path = image_path
+        return self.temperature_data
+
+    def temperature_data_for(self, image_path):
+        """The loaded temperature array if it belongs to ``image_path``, else None."""
+        if self.temperature_data is None or not image_path or image_path != self.temperature_data_path:
+            return None
         return self.temperature_data
 
     def get_temperature_at_point(self, x, y):
@@ -93,6 +106,7 @@ class ThermalDataController:
     def clear_temperature_data(self):
         """Clear the current temperature data."""
         self.temperature_data = None
+        self.temperature_data_path = None
 
     @staticmethod
     def convert_temperature(value, from_unit, to_unit):

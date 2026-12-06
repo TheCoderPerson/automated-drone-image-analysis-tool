@@ -281,6 +281,116 @@ def test_process_file_unknown_algorithm_service_returns_error(mock_fromfile, moc
     assert 'Unknown algorithm service: MissingService' in result.error_message
 
 
+class _RecordingService:
+    """Stands in for an algorithm service and records what it was built with."""
+
+    built = []
+
+    def __init__(self, identifier, min_area, max_area, aoi_radius, combine_aois, options):
+        self.record = {'min_area': min_area, 'max_area': max_area, 'scale_factor': 1.0}
+        type(self).built.append(self.record)
+
+    def set_scale_factor(self, scale_factor):
+        self.record['scale_factor'] = scale_factor
+
+    def process_image(self, img, full_path, input_dir, output_dir):
+        from algorithms.AlgorithmService import AnalysisResult
+        return AnalysisResult(input_path=full_path)
+
+
+@pytest.mark.parametrize('resolution, min_area, max_area', [
+    (0.25, 10, 10),     # scaling used to truncate both to 0, switching both filters off
+    (0.25, 10, 0),      # no maximum stays no maximum
+    (0.5, 200, 4000),
+    (1.0, 10, 500),
+])
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_keeps_area_limits_at_reduced_resolution(
+        mock_fromfile, mock_imdecode, resolution, min_area, max_area):
+    """The limits reach the service as entered, in original-image pixels, with
+    the scale factor it converts each detection's area by
+    (AlgorithmService.area_within_limits). They are not scaled down here."""
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((400, 400, 3), dtype=np.uint8)
+    _RecordingService.built = []
+
+    with patch.object(AnalyzeService, '_resolve_algorithm_service_class', return_value=_RecordingService):
+        result = AnalyzeService.process_file(
+            algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+            identifier_color=(255, 0, 0),
+            min_area=min_area,
+            max_area=max_area,
+            aoi_radius=5,
+            options={},
+            full_path='/tmp/fake.jpg',
+            input_dir='/tmp/input',
+            output_dir='/tmp/output',
+            hist_ref_path=None,
+            kmeans_clusters=None,
+            thermal=False,
+            processing_resolution=resolution,
+        )
+
+    assert result.error_message is None
+    assert _RecordingService.built == [{'min_area': min_area, 'max_area': max_area, 'scale_factor': resolution}]
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_reports_a_bad_mrmap_option_with_its_name(mock_fromfile, mock_imdecode):
+    """An unusable option value fails the image with an error that says
+    which option, instead of running with something else in its place."""
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((40, 40, 3), dtype=np.uint8)
+
+    result = AnalyzeService.process_file(
+        algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+        identifier_color=(255, 0, 0),
+        min_area=10,
+        max_area=0,
+        aoi_radius=5,
+        options={'colorspace': 'CMYK'},
+        full_path='/tmp/fake.jpg',
+        input_dir='/tmp/input',
+        output_dir='/tmp/output',
+        hist_ref_path=None,
+        kmeans_clusters=None,
+        thermal=False,
+        processing_resolution=1.0,
+    )
+
+    assert result.input_path == '/tmp/fake.jpg'
+    assert "colorspace" in result.error_message
+    assert "CMYK" in result.error_message
+
+
+@patch('core.services.AnalyzeService.cv2.imdecode')
+@patch('core.services.AnalyzeService.np.fromfile')
+def test_process_file_runs_mrmap_with_only_the_options_given(mock_fromfile, mock_imdecode):
+    """What a batch run supplies: a config naming one option, or none."""
+    mock_fromfile.return_value = np.array([1], dtype=np.uint8)
+    mock_imdecode.return_value = np.zeros((40, 40, 3), dtype=np.uint8)
+
+    for options in ({}, {'threshold': '50'}):
+        result = AnalyzeService.process_file(
+            algorithm={'name': 'MRMap', 'type': 'RGB', 'service': 'MRMapService', 'combine_overlapping_aois': True},
+            identifier_color=(255, 0, 0),
+            min_area=10,
+            max_area=0,
+            aoi_radius=5,
+            options=options,
+            full_path='/tmp/fake.jpg',
+            input_dir='/tmp/input',
+            output_dir='/tmp/output',
+            hist_ref_path=None,
+            kmeans_clusters=None,
+            thermal=False,
+            processing_resolution=1.0,
+        )
+        assert result.error_message is None
+
+
 # ---------------------------------------------------------------------------
 # _resolve_algorithm_service_class
 # ---------------------------------------------------------------------------
@@ -375,6 +485,284 @@ def test_failed_worker_is_recorded_and_run_continues(analyze_service, monkeypatc
     reasons = [call.args[1] for call in analyze_service._handle_failed_image.call_args_list]
     assert "exceeded" in reasons[0]
     assert len(reasons) == 2  # the run went on to the second image
+
+
+# ---------------------------------------------------------------------------
+# How a pass ended, recorded on the service and in its results file
+# ---------------------------------------------------------------------------
+
+def _results_file(service):
+    from core.services.XmlService import XmlService
+    return XmlService(os.path.join(service.output, "ADIAT_Data.xml"))
+
+
+def _no_results(tasks, *args):
+    """Stand-in for run_in_workers (a generator) that yields no results."""
+    yield from ()
+
+
+def test_finished_run_records_that_it_was_not_cancelled(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None  # a worker that returned nothing: the image failed
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 3)
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is False
+    assert analyze_service.failed_images == 3
+    assert _results_file(analyze_service).get_run_status() == {
+        'cancelled': False, 'images_total': 3, 'images_failed': 3}
+
+
+def test_cancel_mid_run_is_recorded_in_the_results_file(analyze_service, monkeypatch):
+    """A cancelled pass still writes a results file for the images it reached.
+    The file must say so: batch mode's resume otherwise takes it for a
+    finished folder and never analyzes the rest."""
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for index, (file, _) in enumerate(tasks):
+            if index == 1:
+                analyze_service.process_cancel()
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 3)
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is True
+    status = _results_file(analyze_service).get_run_status()
+    assert status['cancelled'] is True
+    assert status['images_total'] == 3
+
+
+def test_cancel_before_start_is_recorded_as_cancelled(analyze_service):
+    _write_images(analyze_service, 2)
+    analyze_service.process_cancel()
+
+    analyze_service.process_files()
+
+    assert analyze_service.was_cancelled is True
+    assert _results_file(analyze_service).get_run_status()['cancelled'] is True
+
+
+def test_cancel_after_the_last_image_is_not_a_cancelled_run(analyze_service, monkeypatch):
+    """A cancel that lands once every image is done cut nothing short."""
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None
+        analyze_service.process_cancel()
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 2)
+
+    analyze_service.process_files()
+
+    assert analyze_service.cancelled is True
+    assert analyze_service.was_cancelled is False
+    assert _results_file(analyze_service).get_run_status()['cancelled'] is False
+
+
+def test_outcome_counters_reset_between_runs(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+
+    def fake_run_in_workers(tasks, *args):
+        for file, _ in tasks:
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    _write_images(analyze_service, 2)
+
+    analyze_service.process_files()
+    analyze_service.process_files()
+
+    assert analyze_service.failed_images == 2
+
+
+def test_algorithm_error_counts_as_a_failed_image(analyze_service):
+    analyze_service.ttl_images = 2
+    result = MagicMock()
+    result.error_message = "decode failed"
+    result.input_path = os.path.join(analyze_service.input, "img0.png")
+
+    analyze_service._process_complete(result)
+    analyze_service._handle_failed_image(os.path.join(analyze_service.input, "img1.png"), "timed out")
+
+    assert analyze_service.failed_images == 2
+
+
+def test_results_file_records_the_settings_needed_to_repeat_the_run(monkeypatch):
+    """Processing resolution and the AOI warning limit cannot be recovered
+    from the detections, and options equal to 0 or False must be stored as
+    themselves, or a later run seeded from this file is a different run."""
+    import core.services.AnalyzeService as analyze_module
+    monkeypatch.setattr(analyze_module, "run_in_workers", _no_results)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        input_dir = os.path.join(tmpdir, 'input')
+        os.makedirs(input_dir)
+        service = AnalyzeService(
+            id=1, algorithm={'name': 'ThermalRange', 'type': 'Thermal', 'service': 'ThermalRangeService'},
+            input=input_dir, output=os.path.join(tmpdir, 'output'), identifier_color=(0, 255, 0),
+            min_area=10, num_processes=2, max_aois=250, aoi_radius=0, histogram_reference_path=None,
+            kmeans_clusters=None, options={'minTemp': 0, 'maxTemp': 40, 'colorMap': 'White Hot'}, max_area=0,
+            processing_resolution=0.5,
+            extra_settings={'batch_input_dir': '/mission/imagery', 'batch_output_dir': '/mission/results'})
+
+        service.process_files()
+
+        settings, _ = _results_file(service).get_settings()
+        attributes, options = _results_file(service).get_raw_settings()
+
+    assert settings['processing_resolution'] == 0.5
+    assert settings['max_aois'] == 250
+    assert settings['batch_input_dir'] == '/mission/imagery'
+    assert settings['batch_output_dir'] == '/mission/results'
+    assert attributes['max_area'] == "0" and attributes['aoi_radius'] == "0"
+    assert options == {'minTemp': "0", 'maxTemp': "40", 'colorMap': "White Hot"}
+
+
+def test_single_run_results_do_not_claim_to_be_part_of_a_batch(analyze_service, monkeypatch):
+    import core.services.AnalyzeService as analyze_module
+    monkeypatch.setattr(analyze_module, "run_in_workers", _no_results)
+
+    analyze_service.process_files()
+
+    settings, _ = _results_file(analyze_service).get_settings()
+    assert 'batch_input_dir' not in settings
+    assert 'batch_output_dir' not in settings
+
+
+# ---------------------------------------------------------------------------
+# Terrain stocked before dispatch for algorithms that read it
+# ---------------------------------------------------------------------------
+
+class _FakeAcquisition:
+    """Stands in for TerrainAcquisitionService and records what the run asked of it."""
+
+    def __init__(self, events, enabled=True, outcome=None, error=None):
+        self.events = events
+        self._enabled = enabled
+        self._outcome = outcome
+        self._error = error
+        self.calls = []
+
+    def __call__(self, settings_service=None, logger=None):
+        return self
+
+    def enabled(self):
+        return self._enabled
+
+    def run(self, images=None, trigger=None, cancel_check=None, **_):
+        self.events.append("terrain")
+        self.calls.append({'paths': sorted(image['path'] for image in images), 'trigger': trigger,
+                           'cancel_check': cancel_check})
+        if self._error is not None:
+            raise self._error
+        return self._outcome
+
+
+def _run_with_terrain(service, monkeypatch, acquisition, events, image_count=3):
+    import importlib
+    import core.services.AnalyzeService as analyze_module
+    # The terrain package re-exports the class under the module's own name,
+    # so attribute-style import would return the class, not the module.
+    terrain_module = importlib.import_module("core.services.terrain.TerrainAcquisitionService")
+
+    def fake_run_in_workers(tasks, *args):
+        events.append("dispatch")
+        for file, _ in tasks:
+            yield file, None
+
+    monkeypatch.setattr(analyze_module, "run_in_workers", fake_run_in_workers)
+    monkeypatch.setattr(terrain_module, "TerrainAcquisitionService", acquisition)
+    _write_images(service, image_count)
+    messages = []
+    service.sig_msg.connect(messages.append)
+    service.process_files()
+    return messages
+
+
+def test_terrain_is_stocked_before_any_image_is_dispatched(analyze_service, monkeypatch):
+    """Regression: an algorithm that scales its search by the DEM had early images measured
+    without terrain and late ones with it, because the download ran alongside the pass."""
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, TRIGGER_ANALYSIS
+    events = []
+    acquisition = _FakeAcquisition(events, outcome=AcquisitionOutcome(tiles_written=4))
+    analyze_service.algorithm['reads_terrain'] = True
+
+    messages = _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["terrain", "dispatch"]
+    [call] = acquisition.calls
+    assert call['trigger'] == TRIGGER_ANALYSIS
+    assert call['paths'] == sorted(os.path.join(analyze_service.input, f"img{i}.png") for i in range(3))
+    assert call['cancel_check']() is False
+    assert any("4 elevation tile" in message for message in messages)
+
+
+def test_terrain_is_not_stocked_for_algorithms_that_do_not_read_it(analyze_service, monkeypatch):
+    """The main window downloads alongside the pass for these; a second download would race it."""
+    events = []
+    acquisition = _FakeAcquisition(events)
+
+    _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["dispatch"]
+    assert acquisition.calls == []
+
+
+def test_terrain_is_not_stocked_when_acquisition_is_disabled(analyze_service, monkeypatch):
+    events = []
+    acquisition = _FakeAcquisition(events, enabled=False)
+    analyze_service.algorithm['reads_terrain'] = True
+
+    messages = _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["dispatch"]
+    assert not any("elevation" in message.lower() for message in messages)
+
+
+def test_a_failed_terrain_download_does_not_stop_the_run(analyze_service, monkeypatch):
+    events = []
+    acquisition = _FakeAcquisition(events, error=OSError("tile server unreachable"))
+    analyze_service.algorithm['reads_terrain'] = True
+    analyze_service.logger = MagicMock()
+
+    _run_with_terrain(analyze_service, monkeypatch, acquisition, events)
+
+    assert events == ["terrain", "dispatch"]
+    warning = analyze_service.logger.warning.call_args.args[0]
+    assert "tile server unreachable" in warning and analyze_service.input in warning
+
+
+def test_an_uninformative_terrain_skip_is_not_reported(analyze_service, monkeypatch):
+    """Cache already covering the area is the normal case on a rerun; it is not news."""
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, SKIP_COVERED
+    analyze_service.algorithm['reads_terrain'] = True
+
+    events = []
+    covered = _FakeAcquisition(events, outcome=AcquisitionOutcome(skipped_reason=SKIP_COVERED))
+    messages = _run_with_terrain(analyze_service, monkeypatch, covered, events)
+    assert not any("skipped" in message for message in messages)
+
+
+def test_an_informative_terrain_skip_is_reported(analyze_service, monkeypatch):
+    from core.services.terrain.TerrainAcquisitionService import AcquisitionOutcome, SKIP_NO_NETWORK
+    analyze_service.algorithm['reads_terrain'] = True
+
+    events = []
+    offline = _FakeAcquisition(events, outcome=AcquisitionOutcome(skipped_reason=SKIP_NO_NETWORK))
+    messages = _run_with_terrain(analyze_service, monkeypatch, offline, events)
+    assert any(SKIP_NO_NETWORK in message for message in messages)
 
 
 # ---------------------------------------------------------------------------
