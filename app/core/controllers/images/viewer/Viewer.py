@@ -1495,6 +1495,41 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             return
         self.image_load_controller.refresh_image_preserving_view_from_cache()
 
+    def apply_terrain_elevation_preference(self):
+        """Re-read the UseTerrainElevation setting and apply it to this viewer.
+
+        Pushed by the Preferences dialog when the operator toggles terrain
+        while this viewer is open. The viewer's switch is
+        ``use_terrain_elevation``, which every viewer tool consults when it
+        computes - not ``TerrainService.enabled`` - and it used to be read
+        only once, when the viewer opened, so the toggle reached nothing
+        until the next folder was loaded.
+
+        Setting the flag covers everything computed from here on (AOI
+        positions, the map, exports). What was already computed for the
+        image on screen - the altitude and GSD readouts, the scale bar and
+        the person-size overlay - is recomputed now, so the screen does not
+        show figures from one setting beside tools working under the other.
+        A closed viewer is only hidden (MainWindow keeps it) and is never
+        shown again, so it takes the flag and nothing else.
+        """
+        enabled = self.settings_service.get_bool_setting('UseTerrainElevation', True)
+        if enabled == getattr(self, 'use_terrain_elevation', None):
+            return
+        self.use_terrain_elevation = enabled
+        if not self.isVisible():
+            return
+        if getattr(self, 'current_image_service', None) is None:
+            return
+        self.image_load_controller.refresh_altitude_readouts()
+        dialog = self.person_reference_dialog
+        if dialog is not None and dialog.isVisible():
+            image_service, _image_path = self._current_person_reference_inputs()
+            if image_service is not None:
+                dialog.apply_terrain_preference(
+                    image_service,
+                    agl_override_m=self._person_reference_agl_override())
+
     def _load_initial_image(self):
         """Loads the initial image and its areas of interest."""
         try:

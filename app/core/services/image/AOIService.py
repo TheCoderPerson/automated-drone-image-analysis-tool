@@ -19,26 +19,64 @@ from core.services.LoggerService import LoggerService
 _terrain_service = None
 
 
+# The settings a TerrainService's elevation source is built from. Preferences
+# writes them (and terrain acquisition may register downloaded local tiles).
+TERRAIN_SOURCE_SETTINGS = ('TerrainProviderId', 'Terrain3DEPManifestPath', 'Terrain3DEPTilesDir')
+
+# (service, source settings) the shared instance was built for. An instance
+# with no record - one injected by a test, say - is trusted as it is.
+_terrain_service_built_for = None
+
+
+def _terrain_source_config(settings):
+    """The current values of TERRAIN_SOURCE_SETTINGS, as a comparable tuple."""
+    return tuple(str(settings.get_setting(key, '') or '') for key in TERRAIN_SOURCE_SETTINGS)
+
+
 def _get_terrain_service():
     """Lazy initialization of terrain service singleton.
 
-    The singleton's offline floor is refreshed from the app's "Offline Only"
-    preference on every fetch (cheap — called once per AOI/FOV operation, not
-    per pixel), so toggling the preference at runtime takes effect and no DEM
-    or geoid data is downloaded while offline mode is on.
+    The one terrain service the viewer's tools share (AOI positions, the GPS
+    map, the person-size reference, Preferences' cache controls). Two
+    preferences are applied on every fetch (cheap — called once per AOI/FOV
+    operation, not per pixel), so changing them at runtime takes effect:
+
+    * "Offline Only" sets the singleton's offline floor, so no DEM or geoid
+      data is downloaded while offline mode is on;
+    * the elevation source (provider, local 3DEP manifest and tiles): when it
+      no longer matches what the instance was built from, a new instance is
+      built. Replaced rather than mutated, so a caller part-way through a
+      lookup keeps the instance it holds.
     """
-    global _terrain_service
+    global _terrain_service, _terrain_service_built_for
+    settings = None
+    source_config = None
+    try:
+        from core.services.SettingsService import SettingsService
+        settings = SettingsService()
+        source_config = _terrain_source_config(settings)
+    except Exception:
+        # Settings unavailable: keep whatever instance exists.
+        pass
+
+    built_for = _terrain_service_built_for
+    if (_terrain_service is not None and source_config is not None
+            and built_for is not None and built_for[0] is _terrain_service
+            and built_for[1] != source_config):
+        _terrain_service = None
+
     if _terrain_service is None:
         try:
             from core.services.terrain import TerrainService
             _terrain_service = TerrainService()
+            _terrain_service_built_for = (
+                (_terrain_service, source_config) if source_config is not None else None)
         except Exception:
             # Terrain service not available
             pass
-    if _terrain_service is not None:
+    if _terrain_service is not None and settings is not None:
         try:
-            from core.services.SettingsService import SettingsService
-            _terrain_service.offline_only = SettingsService().get_bool_setting(
+            _terrain_service.offline_only = settings.get_bool_setting(
                 "OfflineOnly", False
             )
         except Exception:

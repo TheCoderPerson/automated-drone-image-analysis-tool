@@ -1780,7 +1780,8 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # Get GSD - use per-image AGL (e.g. Wingtra) if available, else custom
             if wingtra_agl_ft is not None:
                 custom_alt = wingtra_agl_ft
-            gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
+            gsd_cm = image_service.get_average_gsd(
+                custom_altitude_ft=custom_alt, use_terrain=self._use_terrain_enabled())
             if gsd_cm is None or gsd_cm <= 0:
                 return
 

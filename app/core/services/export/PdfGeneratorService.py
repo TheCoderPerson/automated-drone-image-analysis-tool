@@ -547,7 +547,10 @@ class PdfGeneratorService:
                 terrain_agl_ft=wingtra_agl_ft(img))
             orientation_str = self._report_value(image_service.get_camera_yaw(), "°")
             gsd_str = self._report_value(
-                image_service.get_average_gsd(custom_altitude_ft=wingtra_agl_ft(img)), "cm/px")
+                image_service.get_average_gsd(
+                    custom_altitude_ft=wingtra_agl_ft(img),
+                    use_terrain=getattr(self.viewer, 'use_terrain_elevation', True)),
+                "cm/px")
 
             # Add image header once per image (not per AOI)
             self.story.append(Paragraph(img['name'], self.h3))

@@ -829,7 +829,8 @@ class CalTopoExportController(TranslationMixin):
                 # stands in when no override is set)
                 if gsd_cm is None:
                     gsd_cm = image_service.get_average_gsd(
-                        custom_altitude_ft=resolve_altitude_ft(image, custom_alt))
+                        custom_altitude_ft=resolve_altitude_ft(image, custom_alt),
+                        use_terrain=self._use_terrain())
 
             except Exception:
                 continue

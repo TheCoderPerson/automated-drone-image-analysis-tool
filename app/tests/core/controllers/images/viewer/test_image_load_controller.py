@@ -231,7 +231,7 @@ def test_the_scale_bar_gsd_uses_a_wingtra_agl(qtbot):
 
     controller._update_overlay(svc)
 
-    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=318.0)
+    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=318.0, use_terrain=True)
 
 
 def _augmentation_parent(thickness_setting):
@@ -265,3 +265,89 @@ def test_aoi_circles_fall_back_to_the_default_thickness_when_unset():
     controller._apply_augmentations(service, {'areas_of_interest': []}, '')
 
     service.circle_areas_of_interest.assert_called_once_with((255, 0, 0), [], thickness=2)
+
+
+# --------------------------------------------------------------------------- #
+#  The altitude/GSD readouts follow the viewer's terrain preference           #
+# --------------------------------------------------------------------------- #
+
+def _readout_controller(use_terrain, monkeypatch):
+    from types import SimpleNamespace
+    import core.controllers.images.viewer.image.ImageLoadController as module
+
+    monkeypatch.setattr(module.FormatHelper, 'altitude_inline',
+                        staticmethod(lambda readings: 'ALT'))
+    controller, parent = _controller()
+    parent.use_terrain_elevation = use_terrain
+    parent.images = [{'name': 'a.jpg'}]
+    parent.current_image = 0
+    parent.messages = {}
+    parent.altitude_controller.get_effective_altitude_for_current_image.return_value = None
+    svc = _image_service()
+    svc.get_altitude_readings.return_value = SimpleNamespace(has_value=False, value=None)
+    return controller, parent, svc
+
+
+def test_readouts_use_the_dem_when_terrain_is_on(monkeypatch):
+    controller, parent, svc = _readout_controller(True, monkeypatch)
+
+    controller._update_altitude_and_gsd_displays(svc)
+
+    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=None, use_terrain=True)
+    assert svc.get_altitude_readings.call_args.kwargs['use_terrain'] is True
+    assert parent.messages['Estimated Average GSD'] == '3.2cm/px'
+
+
+def test_readouts_ignore_the_dem_when_terrain_is_off(monkeypatch):
+    """The GSD used to stay on the DEM AGL with terrain off, disagreeing
+    with the altitude readout above it and every tool honouring the
+    preference by the terrain relief."""
+    controller, parent, svc = _readout_controller(False, monkeypatch)
+
+    controller._update_altitude_and_gsd_displays(svc)
+
+    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=None, use_terrain=False)
+    assert svc.get_altitude_readings.call_args.kwargs['use_terrain'] is False
+
+
+def test_scale_bar_gsd_follows_the_terrain_preference(monkeypatch):
+    controller, parent, svc = _readout_controller(False, monkeypatch)
+
+    controller._update_overlay(svc)
+
+    assert svc.get_average_gsd.call_args.kwargs['use_terrain'] is False
+
+
+def test_gsd_is_computed_before_the_cache_only_altitude_readout(monkeypatch):
+    """The GSD may fetch the DEM tile under the image centre; the altitude
+    readout reads that same point from the cache only. In this order a
+    first visit to an area shows its AGL at once instead of on revisit."""
+    controller, parent, svc = _readout_controller(True, monkeypatch)
+
+    controller._update_altitude_and_gsd_displays(svc)
+
+    names = [name for name, _args, _kwargs in svc.method_calls]
+    assert names.index('get_average_gsd') < names.index('get_altitude_readings')
+
+
+def test_refresh_altitude_readouts_recomputes_the_image_on_screen(monkeypatch):
+    controller, parent, svc = _readout_controller(False, monkeypatch)
+    parent.current_image_service = svc
+
+    controller.refresh_altitude_readouts()
+
+    assert svc.get_average_gsd.call_count == 2  # readout + scale bar
+    assert all(c.kwargs['use_terrain'] is False for c in svc.get_average_gsd.call_args_list)
+    svc.get_altitude_readings.assert_called_once()
+    parent._update_scale_bar.assert_called_once_with(2.5)
+    parent._update_person_overlay_button_enabled.assert_called_once_with()
+
+
+def test_refresh_altitude_readouts_without_an_image_does_nothing(monkeypatch):
+    controller, parent, svc = _readout_controller(False, monkeypatch)
+    parent.current_image_service = None
+
+    controller.refresh_altitude_readouts()
+
+    parent._update_scale_bar.assert_not_called()
+    parent._update_person_overlay_button_enabled.assert_not_called()

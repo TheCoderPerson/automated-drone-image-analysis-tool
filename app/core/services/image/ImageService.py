@@ -828,18 +828,25 @@ class ImageService:
             sensor=sensor
         )
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True, offline_only=False):
         """
         Computes the estimated average Ground Sampling Distance (GSD).
 
         Args:
             custom_altitude_ft (float, optional): Custom altitude in feet to use instead of XMP data.
                                                   Useful when XMP altitude is negative or incorrect.
+            use_terrain (bool): Honor the DEM. Viewer surfaces pass the
+                viewer's ``use_terrain_elevation`` so the readout is computed
+                at the same altitude as the tools it sits beside; False
+                computes at the reported (takeoff-relative) altitude.
+            offline_only (bool): Use cached elevation only.
 
         Returns:
             float or None: Average GSD in cm/pixel, or None if required data is missing.
         """
-        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft)
+        gsd_service = self.get_gsd_service(
+            custom_altitude_ft=custom_altitude_ft, use_terrain=use_terrain,
+            offline_only=offline_only)
         if gsd_service is None:
             return None
         avg = gsd_service.compute_average_gsd()
@@ -869,7 +876,10 @@ class ImageService:
         Returns:
             GSD in cm/px, or None if not computable.
         """
-        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft)
+        # use_terrain travels into the base altitude as well: with terrain
+        # off the per-pixel figure must not still be scaled from a DEM AGL.
+        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft,
+                                           use_terrain=use_terrain)
         if gsd_service is None:
             return None
 
@@ -1105,7 +1115,11 @@ class ImageService:
         current_lat, current_lon = initial
         effective_agl = reported_agl
         for _ in range(AOIService.MAX_TERRAIN_ITERATIONS):
-            terrain_result = terrain_service.get_elevation(current_lat, current_lon)
+            # offline_only reaches the per-iteration samples as well as the
+            # projection context: a caller on the UI thread (the person tool
+            # while dragging) must never wait on a tile download here.
+            terrain_result = terrain_service.get_elevation(
+                current_lat, current_lon, offline_only=offline_only)
             if terrain_result.source != 'terrain' or terrain_result.elevation_m is None:
                 cache[ck] = None
                 return None

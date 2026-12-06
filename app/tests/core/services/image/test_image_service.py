@@ -1030,6 +1030,140 @@ class TestAglEstimateSelection:
         assert result == pytest.approx(46.0, abs=0.2)
 
 
+class TestGsdFollowsTheTerrainPreference:
+    """The GSD readout and the tools beside it work at one altitude.
+
+    The viewer's terrain preference selects between the DEM-derived AGL and
+    the reported ATO; a GSD that always used the DEM disagreed with every
+    tool honouring the preference by the whole terrain relief.
+    """
+
+    @staticmethod
+    def _service(image_service, reported=100.0, effective=71.5):
+        """GSD services whose average is altitude / 50, so it is legible."""
+        image_service.get_relative_altitude = MagicMock(return_value=reported)
+        image_service._effective_agl_at_pixel = MagicMock(return_value=effective)
+        built = []
+
+        def build(custom_altitude_ft=None, altitude_m=None):
+            gsd = MagicMock()
+            gsd.altitude_m = altitude_m
+            gsd.compute_average_gsd.return_value = (
+                altitude_m / 50.0 if altitude_m else None)
+            built.append(gsd)
+            return gsd
+
+        image_service._build_gsd_service = MagicMock(side_effect=build)
+        image_service.get_image_size = MagicMock(return_value=(100, 100))
+        return image_service, built
+
+    def test_terrain_on_scales_at_the_dem_agl(self, image_service):
+        service, _built = self._service(image_service)
+        assert service.get_average_gsd() == pytest.approx(71.5 / 50.0, abs=0.01)
+
+    def test_terrain_off_scales_at_the_reported_altitude(self, image_service):
+        service, _built = self._service(image_service)
+        assert service.get_average_gsd(use_terrain=False) == pytest.approx(2.0)
+        service._effective_agl_at_pixel.assert_not_called()
+
+    def test_an_override_wins_either_way(self, image_service):
+        service, _built = self._service(image_service)
+        for use_terrain in (True, False):
+            gsd = service.get_average_gsd(custom_altitude_ft=328.084,
+                                          use_terrain=use_terrain)
+            assert gsd == pytest.approx(100.0 / 50.0, abs=0.01)
+
+    def test_offline_only_reaches_the_dem_lookup(self, image_service):
+        service, _built = self._service(image_service)
+        service.get_average_gsd(offline_only=True)
+        assert service._effective_agl_at_pixel.call_args.kwargs['offline_only'] is True
+
+    def test_per_pixel_gsd_with_terrain_off_is_built_at_the_reported_altitude(
+            self, image_service):
+        """compute_gsd_at_pixel used to build its base at the DEM AGL even
+        when asked not to use terrain."""
+        service, built = self._service(image_service)
+        service.compute_gsd_at_pixel(10, 10, use_terrain=False)
+        service._effective_agl_at_pixel.assert_not_called()
+        assert built[-1].altitude_m == pytest.approx(100.0)
+        built[-1].compute_gsd.assert_called_once_with(10, 10)
+
+
+class _CacheOnlyTerrain:
+    """DEM stand-in whose tiles are not cached: only a lookup that may
+    download answers, and every lookup records its offline_only flag."""
+
+    enabled = True
+
+    def __init__(self, elevation_m=308.0):
+        self.elevation_m = elevation_m
+        self.offline_flags = []
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        self.offline_flags.append(offline_only)
+        if offline_only:
+            return SimpleNamespace(source='flat', elevation_m=None)
+        return SimpleNamespace(source='terrain', elevation_m=self.elevation_m)
+
+
+class TestPerPixelAglHonoursOfflineOnly:
+    """offline_only is a promise not to block on the network.
+
+    The projection context kept it but the iteration's own DEM samples did
+    not, so a cache-only caller - the person tool while dragging, the
+    altitude readout, analysis workers - could still wait on a download.
+    """
+
+    @staticmethod
+    def _iterate(service, terrain, offline_only):
+        contexts = []
+
+        def context(custom_altitude_ft=None, offline_only=False):
+            contexts.append(offline_only)
+            return {
+                'drone_lat': 30.6535, 'drone_lon': -97.9536,
+                'img_w': 4000, 'img_h': 3000, 'cx': 2000.0, 'cy': 1500.0,
+                'focal_mm': 8.8, 'sensor_w_mm': 13.2, 'sensor_h_mm': 8.8,
+                'pitch': -90.0, 'yaw': 0.0, 'roll': 0.0, 'roll_axis': None,
+                'reported_agl': 46.0,
+                'drone_terrain_elev_m': 311.7,
+                'drone_absolute_elev_m': None,
+                'geoid_undulation_m': None,
+                'terrain_service': terrain,
+            }
+
+        service._get_projection_context = MagicMock(side_effect=context)
+        result = service._effective_agl_at_pixel(
+            2000, 1500, MagicMock(), offline_only=offline_only)
+        return result, contexts
+
+    def test_every_dem_sample_of_an_offline_call_is_cache_only(self, image_service):
+        terrain = _CacheOnlyTerrain()
+        result, contexts = self._iterate(image_service, terrain, offline_only=True)
+
+        assert contexts == [True]
+        assert terrain.offline_flags and all(terrain.offline_flags)
+        # A cache miss answers "no AGL" at once; the caller falls back.
+        assert result is None
+
+    def test_an_online_call_may_fetch(self, image_service):
+        terrain = _CacheOnlyTerrain()
+        result, _contexts = self._iterate(image_service, terrain, offline_only=False)
+
+        assert terrain.offline_flags and not any(terrain.offline_flags)
+        assert result == pytest.approx(46.0 + (311.7 - 308.0), abs=0.2)
+
+    def test_an_offline_miss_does_not_stand_in_for_an_online_answer(self, image_service):
+        """The two are cached apart: a cache-only None must not be served
+        to a later caller that is allowed to fetch."""
+        terrain = _CacheOnlyTerrain()
+        offline, _ = self._iterate(image_service, terrain, offline_only=True)
+        online, _ = self._iterate(image_service, terrain, offline_only=False)
+
+        assert offline is None
+        assert online == pytest.approx(49.7, abs=0.2)
+
+
 class TestAnchoredAglResolution:
     """With a mission anchor, altitude is takeoff + ATO - no datum, no
     cross-check. The DJI_0064 case: the per-frame absolute chain read

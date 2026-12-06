@@ -256,3 +256,67 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+# ---------------------------------------------------------------------------
+# "Use terrain elevation" reaches what the viewer actually uses
+# ---------------------------------------------------------------------------
+
+def test_terrain_toggle_is_saved_and_pushed_to_the_open_viewer(preferences):
+    """The viewer's switch is its use_terrain_elevation flag; the toggle
+    used to set ``enabled`` on a terrain service only the dialog held."""
+    parent = preferences.parent
+    parent.viewer = MagicMock()
+    parent.settings_service.set_setting.reset_mock()
+
+    preferences._update_terrain_elevation(False)
+
+    parent.settings_service.set_setting.assert_any_call('UseTerrainElevation', False)
+    parent.viewer.apply_terrain_elevation_preference.assert_called_once_with()
+
+
+def test_terrain_toggle_from_a_window_without_a_viewer(preferences):
+    """The streaming window opens Preferences too; it has no image viewer."""
+    del preferences.parent.viewer
+
+    preferences._update_terrain_elevation(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call(
+        'UseTerrainElevation', True)
+
+
+def test_terrain_toggle_leaves_the_shared_terrain_service_alone(preferences, monkeypatch):
+    """TerrainService.enabled is not the preference: disabling the shared
+    instance would flatten consumers that gate on the flag themselves."""
+    shared = MagicMock()
+    shared.enabled = True
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', lambda: shared)
+    preferences.parent.viewer = MagicMock()
+
+    preferences._update_terrain_elevation(False)
+
+    assert shared.enabled is True
+
+
+def test_terrain_cache_controls_use_the_shared_service(preferences, monkeypatch):
+    """Cache size and Clear act on the instance answering the viewer's
+    lookups, for the source now selected - not on a private copy."""
+    shared = MagicMock()
+    shared.get_service_info.return_value = {
+        'provider': 'AWS Terrain Tiles', 'cache': {'total_tiles': 3, 'total_size_mb': 1.0}}
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', lambda: shared)
+
+    assert preferences._get_terrain_service() is shared
+    preferences._update_terrain_cache_display()
+    assert preferences.terrainCacheSizeLabel.text() == "3 tiles (1.0 MB)"
+
+
+def test_terrain_cache_controls_survive_an_unavailable_service(preferences, monkeypatch):
+    def broken():
+        raise RuntimeError("no terrain stack")
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', broken)
+
+    assert preferences._get_terrain_service() is None

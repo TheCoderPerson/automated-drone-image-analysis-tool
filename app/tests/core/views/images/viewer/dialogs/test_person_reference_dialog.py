@@ -692,6 +692,45 @@ def test_terrain_preference_on_enables_the_terrain_checkbox(
     assert dialog._terrain_active() is True
 
 
+def test_a_preference_change_keeps_the_operators_placement(
+        app, qtbot, isolated_settings, monkeypatch):
+    """Toggling terrain in Preferences while the tool is open re-resolves
+    the camera altitude and the DEM, but it is the same image: the person
+    stays where it was dragged and a traced time of day still applies."""
+    truth = datetime(2026, 6, 15, 17, 0, tzinfo=timezone.utc)
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain())
+    dialog, _sun_az = _solved_trace_dialog(qtbot, monkeypatch, truth, claimed)
+    traced = dialog._trace_override_utc
+    assert traced is not None
+
+    dialog.anchor_item.setPos(QtCore.QPointF(123.0, 234.0))
+    # Same image, now with relief under it: 40 m above takeoff, 30 m above
+    # the ground photographed.
+    service = _camera_image_service(40.0, working_agl_m=30.0)
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=True)
+    dialog.apply_terrain_preference(service)
+    assert dialog.camera.agl_m == pytest.approx(30.0)
+    assert dialog.terrain_service is terrain
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=False)
+    dialog.apply_terrain_preference(service)
+
+    assert dialog.camera.agl_m == pytest.approx(40.0)
+    assert dialog.terrain_service is None
+    assert dialog.terrain_check.isEnabled() is False
+    assert (dialog.anchor_item.pos().x(), dialog.anchor_item.pos().y()) == (123.0, 234.0)
+    assert dialog._trace_override_utc == traced
+    assert dialog.sun_time_source == 'shadow_trace'
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=True)
+    dialog.apply_terrain_preference(service)
+
+    assert dialog.camera.agl_m == pytest.approx(30.0)
+    assert dialog.terrain_service is terrain
+    assert (dialog.anchor_item.pos().x(), dialog.anchor_item.pos().y()) == (123.0, 234.0)
+
+
 # ---------------------------------------------------------------------------
 # Terrain reference: the ground the camera altitude is measured above
 # ---------------------------------------------------------------------------

@@ -1217,8 +1217,11 @@ class GPSMapController(QObject):
         try:
             image_service = ImageService(image_path, '')
 
-            # Use the existing ImageService method to get average GSD
-            avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_altitude_ft)
+            # Use the existing ImageService method to get average GSD, at the
+            # altitude the viewer's terrain preference selects
+            avg_gsd = image_service.get_average_gsd(
+                custom_altitude_ft=custom_altitude_ft,
+                use_terrain=bool(getattr(self.parent, 'use_terrain_elevation', True)))
             return avg_gsd
 
         except Exception:

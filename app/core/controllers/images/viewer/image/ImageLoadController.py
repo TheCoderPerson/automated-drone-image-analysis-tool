@@ -426,9 +426,51 @@ class ImageLoadController(TranslationMixin):
         self.parent.fileNameLabel.setText(name)
         self.parent.fileNameLabel.setToolTip(name)
 
-    def _update_metadata_displays(self, image_service):
-        """Update metadata displays in status bar."""
+    def _use_terrain(self):
+        """The viewer's "use terrain elevation" preference (default on)."""
+        return bool(getattr(self.parent, 'use_terrain_elevation', True))
+
+    def refresh_altitude_readouts(self):
+        """Recompute everything on screen that depends on the image altitude.
+
+        The altitude and GSD readouts, the scale bar, and the person-size
+        button the GSD gates, for the image already displayed - without
+        reloading it. Used when an input to the altitude changes under an
+        open image (the terrain preference, pushed from Preferences), so the
+        screen does not go on showing figures computed under the old one.
+        """
+        image_service = getattr(self.parent, 'current_image_service', None)
+        if image_service is None:
+            return
+        self._update_altitude_and_gsd_displays(image_service)
+        self._update_overlay(image_service)
+        if hasattr(self.parent, '_update_person_overlay_button_enabled'):
+            self.parent._update_person_overlay_button_enabled()
+
+    def _update_altitude_and_gsd_displays(self, image_service):
+        """Set the altitude and average-GSD status readouts.
+
+        Both follow the viewer's terrain preference, as every other viewer
+        tool does, so the readout and the tools beside it (Measure, the
+        person-size reference, AOI positions) work at one altitude.
+        """
         image = self.parent.images[self.parent.current_image]
+        use_terrain = self._use_terrain()
+
+        # GSD with custom altitude (or a Wingtra per-image AGL) if available.
+        # Computed before the altitude readout below: this is the call that
+        # may fetch the DEM tile under the image centre, and the readout is a
+        # cache-only display read of that same point, so in this order a
+        # first visit to an area shows its AGL straight away.
+        custom_alt = None
+        if hasattr(self.parent, 'altitude_controller'):
+            custom_alt = self.parent.altitude_controller.get_effective_altitude_for_current_image()
+        avg_gsd = image_service.get_average_gsd(
+            custom_altitude_ft=custom_alt, use_terrain=use_terrain)
+        if avg_gsd is not None:
+            self.parent.messages['Estimated Average GSD'] = f"{avg_gsd}cm/px"
+        else:
+            self.parent.messages['Estimated Average GSD'] = None
 
         # Altitude, with the plane it is measured from. The same XMP tag
         # holds height above the takeoff point for DJI imagery and a
@@ -443,7 +485,7 @@ class ImageLoadController(TranslationMixin):
         # supplies a terrain-referenced AGL once loaded.
         readings = image_service.get_altitude_readings(
             self.parent.distance_unit,
-            use_terrain=getattr(self.parent, 'use_terrain_elevation', True),
+            use_terrain=use_terrain,
             terrain_agl_ft=wingtra_agl_ft(image),
         )
         self.parent.messages['Relative Altitude'] = FormatHelper.altitude_inline(
@@ -457,22 +499,18 @@ class ImageLoadController(TranslationMixin):
                 self.parent.altitude_controller.prompt_for_custom_altitude(
                     auto_triggered=True)
 
+    def _update_metadata_displays(self, image_service):
+        """Update metadata displays in status bar."""
+        image = self.parent.images[self.parent.current_image]
+
+        self._update_altitude_and_gsd_displays(image_service)
+
         # Gimbal orientation
         direction = image_service.get_camera_yaw()
         if direction is not None:
             self.parent.messages['Gimbal Orientation'] = f"{direction}°"
         else:
             self.parent.messages['Gimbal Orientation'] = None
-
-        # GSD with custom altitude (or a Wingtra per-image AGL) if available
-        custom_alt = None
-        if hasattr(self.parent, 'altitude_controller'):
-            custom_alt = self.parent.altitude_controller.get_effective_altitude_for_current_image()
-        avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
-        if avg_gsd is not None:
-            self.parent.messages['Estimated Average GSD'] = f"{avg_gsd}cm/px"
-        else:
-            self.parent.messages['Estimated Average GSD'] = None
 
         # GPS position
         position = image_service.get_position(self.parent.position_format)
@@ -519,7 +557,8 @@ class ImageLoadController(TranslationMixin):
         custom_alt = None
         if hasattr(self.parent, 'altitude_controller'):
             custom_alt = self.parent.altitude_controller.get_effective_altitude_for_current_image()
-        avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
+        avg_gsd = image_service.get_average_gsd(
+            custom_altitude_ft=custom_alt, use_terrain=self._use_terrain())
 
         # Update overlay with new image data - AFTER zoom reset so scene is properly set up
         if hasattr(self.parent, 'overlay'):

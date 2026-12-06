@@ -270,7 +270,8 @@ class AOIOverlayController(QObject):
             return None
         try:
             return service.get_average_gsd(
-                custom_altitude_ft=self._custom_altitude_ft()
+                custom_altitude_ft=self._custom_altitude_ft(),
+                use_terrain=bool(getattr(self.parent, 'use_terrain_elevation', True)),
             )
         except Exception:
             return None

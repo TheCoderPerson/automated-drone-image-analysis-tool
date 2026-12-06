@@ -763,13 +763,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
 
     # ---------------- image / camera / sun ----------------
     def _load_image(self, image_service, image_path, agl_override_m,
-                    allow_auto_zoom=True):
+                    allow_auto_zoom=True, anchor_scene=None):
         """Build the camera model and sun position for an image, then render.
 
         Args:
             allow_auto_zoom: whether the legibility auto-zoom may run. It is
                 suppressed on image changes that land in an already-zoomed
                 view (the navigation's zoom must not be hijacked).
+            anchor_scene: scene position to put the person at instead of the
+                default anchor (a rebuild of the same image keeps the
+                operator's placement).
         """
         self.image_path = image_path
         # The viewer's working altitude (ImageService.get_working_altitude_m):
@@ -785,6 +788,8 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._resolve_sun()
         self._resolve_terrain()
         self._build_overlay()
+        if anchor_scene is not None and self.anchor_item is not None:
+            self.anchor_item.setPos(anchor_scene)
         self._update_sun_label()
         self._update_terrain_check()
         self._render_all()
@@ -905,6 +910,23 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._clear_items()
         self._pending_image = (image_service, image_path, agl_override_m)
         self._apply_pending_image()
+
+    def apply_terrain_preference(self, image_service, agl_override_m=None):
+        """Rebuild the camera and DEM state after the terrain preference changed.
+
+        Called by the Viewer when Preferences toggles terrain while the tool
+        is open. The preference selects the camera altitude (the working
+        AGL, or the reported ATO) and whether the DEM is consulted at all,
+        so both are resolved again. It is the same image, so unlike
+        :meth:`update_for_image` the operator's work is kept: the person
+        stays where it was put and a traced time of day still applies.
+        """
+        if self.image_path is None:
+            return
+        anchor = self.anchor_item.pos() if self.anchor_item is not None else None
+        self._clear_items()
+        self._load_image(image_service, self.image_path, agl_override_m,
+                         allow_auto_zoom=False, anchor_scene=anchor)
 
     def _apply_pending_image(self):
         """Tail of update_for_image; a no-op once the request is dropped.

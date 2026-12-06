@@ -126,8 +126,19 @@ def test_current_gsd_cm_uses_average_gsd_with_altitude(overlay_controller):
     assert overlay_controller._current_gsd_cm() == 2.5
     # The user-corrected altitude is forwarded, exactly as the Measure tool does.
     overlay_controller.parent.current_image_service.get_average_gsd.assert_called_with(
-        custom_altitude_ft=180.0
+        custom_altitude_ft=180.0, use_terrain=True
     )
+
+
+def test_current_gsd_cm_follows_the_terrain_preference(overlay_controller):
+    """With terrain off the ruler is scaled at the reported altitude, like
+    the GSD readout and the Measure tool beside it."""
+    overlay_controller.parent.use_terrain_elevation = False
+
+    overlay_controller._current_gsd_cm()
+
+    kwargs = overlay_controller.parent.current_image_service.get_average_gsd.call_args.kwargs
+    assert kwargs['use_terrain'] is False
 
 
 def test_current_gsd_cm_none_without_service(overlay_controller):
