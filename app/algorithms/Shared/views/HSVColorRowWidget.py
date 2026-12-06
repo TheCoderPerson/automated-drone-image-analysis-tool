@@ -16,7 +16,15 @@ import qtawesome as qta
 from algorithms.Shared.views.ColorGradientWidget import ColorGradientWidget
 from core.services.color.CustomColorsService import get_custom_colors_service
 from algorithms.Shared.views.ColorRangeDialog import ColorRangeDialog
+from helpers.ColorUtils import ColorUtils
 from helpers.TranslationMixin import TranslationMixin
+
+RANGE_KEYS = ('h', 's', 'v', 'h_minus', 'h_plus', 's_minus', 's_plus', 'v_minus', 'v_plus')
+
+
+def _hue_fraction(h):
+    """A hue as a fraction of 360 degrees in 0-1; QColor's "no hue" (-1) is 0."""
+    return max(0.0, float(h)) % 1.0
 
 
 class ClickableColorSwatch(TranslationMixin, QFrame):
@@ -58,8 +66,9 @@ class ClickableColorSwatch(TranslationMixin, QFrame):
     def _update_hsv_values(self):
         """Update HSV values from current color."""
         h, s, v, _ = self._color.getHsvF()
-        # Convert to display format: H in degrees (0-359), S/V in percent (0-100)
-        h_deg = int(round(h * 360))
+        # Convert to display format: H in degrees (0-359), S/V in percent (0-100).
+        # Greys have no hue (-1), shown as 0 rather than -360.
+        h_deg = int(round(_hue_fraction(h) * 360)) % 360
         s_pct = int(round(s * 100))
         v_pct = int(round(v * 100))
         self._hsv_values = (h_deg, s_pct, v_pct)
@@ -155,19 +164,26 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
 
     def __init__(self, parent=None, color=None, h_minus=None, h_plus=None,
                  s_minus=None, s_plus=None, v_minus=None, v_plus=None,
-                 hsv_ranges=None):
+                 hsv_ranges=None, ignore_hue_when_achromatic=False):
         """
         Initialize an HSV color row widget.
 
         Args:
             parent: Parent widget
             color: QColor or tuple (r, g, b) for the target color
-            h_minus, h_plus: Hue range (0-179, defaults to 20)
-            s_minus, s_plus: Saturation range (0-100%, defaults to 50%)
-            v_minus, v_plus: Value range (0-100%, defaults to 50%)
-            hsv_ranges: Dict with HSV range data (alternative to individual params)
+            h_minus, h_plus: Hue range in OpenCV units (0-179)
+            s_minus, s_plus: Saturation range (0-100%)
+            v_minus, v_plus: Value range (0-100%)
+                Offsets not given default to ColorUtils.DEFAULT_HSV_TOLERANCE.
+            hsv_ranges: Dict with HSV range data (alternative to individual params).
+                Its 'h', 's', 'v', when present, are the centre.
+            ignore_hue_when_achromatic: Set when the algorithm matches a white,
+                grey or black colour on every hue (see
+                ColorUtils.hsv_ranges_to_bounds); the hue fields then show that
+                instead of a window that is not used.
         """
         super().__init__(parent)
+        self._ignore_hue_when_achromatic = ignore_hue_when_achromatic
 
         # Store color
         if color is None:
@@ -177,40 +193,28 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         else:
             self.color = color
 
-        # Initialize HSV window data
+        # Initialize HSV window data (fractions: hue of 360 degrees, S/V of full scale)
+        defaults = ColorUtils.default_hsv_offsets()
         if hsv_ranges:
-            # Use provided HSV ranges (already in normalized 0-1 format)
-            # IMPORTANT: Use the passed-in color, not the HSV values from ranges
-            # The color parameter is the source of truth for the actual color
-            h, s, v, _ = self.color.getHsvF()
-            self._hsv_window = {
-                'h': h,
-                's': s,
-                'v': v,
-                'h_minus': hsv_ranges.get('h_minus', 20 / 179),
-                'h_plus': hsv_ranges.get('h_plus', 20 / 179),
-                's_minus': hsv_ranges.get('s_minus', 50 / 100),  # Default 50% = 0.5
-                's_plus': hsv_ranges.get('s_plus', 50 / 100),  # Default 50% = 0.5
-                'v_minus': hsv_ranges.get('v_minus', 50 / 100),  # Default 50% = 0.5
-                'v_plus': hsv_ranges.get('v_plus', 50 / 100)  # Default 50% = 0.5
-            }
-            # DO NOT overwrite self.color - use the passed-in color which is the source of truth
+            if all(hsv_ranges.get(k) is not None for k in ('h', 's', 'v')):
+                # The stored centre is the source of truth. The colour is its
+                # 8-bit RGB rendering: converting that back shifts the centre
+                # and loses the hue of a grey altogether.
+                h, s, v = (float(hsv_ranges[k]) for k in ('h', 's', 'v'))
+            else:
+                h, s, v, _ = self.color.getHsvF()
+            self._hsv_window = {'h': _hue_fraction(h), 's': s, 'v': v}
+            for key, default in defaults.items():
+                value = hsv_ranges.get(key)
+                self._hsv_window[key] = default if value is None else float(value)
         else:
-            # Convert color to HSV
             h, s, v, _ = self.color.getHsvF()
-            # If h_minus, etc. are provided, they're in display format, convert to normalized
-            # Otherwise use default percentages (50% = 0.5 normalized)
-            self._hsv_window = {
-                'h': h,
-                's': s,
-                'v': v,
-                'h_minus': (h_minus / 179) if h_minus is not None else (20 / 179),
-                'h_plus': (h_plus / 179) if h_plus is not None else (20 / 179),
-                's_minus': (s_minus / 100) if s_minus is not None else (50 / 100),  # Convert from percentage
-                's_plus': (s_plus / 100) if s_plus is not None else (50 / 100),  # Convert from percentage
-                'v_minus': (v_minus / 100) if v_minus is not None else (50 / 100),  # Convert from percentage
-                'v_plus': (v_plus / 100) if v_plus is not None else (50 / 100)  # Convert from percentage
-            }
+            given = {'h_minus': (h_minus, 180), 'h_plus': (h_plus, 180),
+                     's_minus': (s_minus, 100), 's_plus': (s_plus, 100),
+                     'v_minus': (v_minus, 100), 'v_plus': (v_plus, 100)}
+            self._hsv_window = {'h': _hue_fraction(h), 's': s, 'v': v}
+            for key, (value, scale) in given.items():
+                self._hsv_window[key] = defaults[key] if value is None else value / scale
 
         self._setup_ui()
         self._update_inputs()
@@ -239,9 +243,9 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         sv_validator = QIntValidator(0, 100, self)
 
         # Hue Min/Max
-        h_label = QLabel(self.tr("H (°):"), self)
-        h_label.setFont(self.font())
-        range_layout.addWidget(h_label)
+        self.hLabel = QLabel(self.tr("H (°):"), self)
+        self.hLabel.setFont(self.font())
+        range_layout.addWidget(self.hLabel)
 
         self.hMinEdit = QLineEdit(self)
         self.hMinEdit.setValidator(h_validator)
@@ -250,7 +254,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.hMinEdit.setMaximumWidth(35)
         self.hMinEdit.setMinimumHeight(24)
         self.hMinEdit.setMaximumHeight(28)
-        self.hMinEdit.editingFinished.connect(self._on_h_minus_changed)
+        self.hMinEdit.editingFinished.connect(lambda: self._on_hue_bound_changed(self.hMinEdit, 'h_minus'))
         range_layout.addWidget(self.hMinEdit)
 
         h_sep = QLabel("-", self)
@@ -263,7 +267,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.hPlusEdit.setMaximumWidth(35)
         self.hPlusEdit.setMinimumHeight(24)
         self.hPlusEdit.setMaximumHeight(28)
-        self.hPlusEdit.editingFinished.connect(self._on_h_plus_changed)
+        self.hPlusEdit.editingFinished.connect(lambda: self._on_hue_bound_changed(self.hPlusEdit, 'h_plus'))
         range_layout.addWidget(self.hPlusEdit)
 
         range_layout.addSpacing(8)
@@ -279,7 +283,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.sMinEdit.setMaximumWidth(35)
         self.sMinEdit.setMinimumHeight(24)
         self.sMinEdit.setMaximumHeight(28)
-        self.sMinEdit.editingFinished.connect(self._on_s_minus_changed)
+        self.sMinEdit.editingFinished.connect(lambda: self._on_sv_bound_changed(self.sMinEdit, 's_minus'))
         range_layout.addWidget(self.sMinEdit)
 
         s_sep = QLabel("-", self)
@@ -291,7 +295,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.sPlusEdit.setMaximumWidth(35)
         self.sPlusEdit.setMinimumHeight(24)
         self.sPlusEdit.setMaximumHeight(28)
-        self.sPlusEdit.editingFinished.connect(self._on_s_plus_changed)
+        self.sPlusEdit.editingFinished.connect(lambda: self._on_sv_bound_changed(self.sPlusEdit, 's_plus'))
         range_layout.addWidget(self.sPlusEdit)
 
         range_layout.addSpacing(8)
@@ -307,7 +311,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.vMinEdit.setMaximumWidth(35)
         self.vMinEdit.setMinimumHeight(24)
         self.vMinEdit.setMaximumHeight(28)
-        self.vMinEdit.editingFinished.connect(self._on_v_minus_changed)
+        self.vMinEdit.editingFinished.connect(lambda: self._on_sv_bound_changed(self.vMinEdit, 'v_minus'))
         range_layout.addWidget(self.vMinEdit)
 
         v_sep = QLabel("-", self)
@@ -319,7 +323,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         self.vPlusEdit.setMaximumWidth(35)
         self.vPlusEdit.setMinimumHeight(24)
         self.vPlusEdit.setMaximumHeight(28)
-        self.vPlusEdit.editingFinished.connect(self._on_v_plus_changed)
+        self.vPlusEdit.editingFinished.connect(lambda: self._on_sv_bound_changed(self.vPlusEdit, 'v_plus'))
         range_layout.addWidget(self.vPlusEdit)
 
         layout.addLayout(range_layout)
@@ -414,10 +418,11 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
                 custom_colors_service.sync_with_dialog()
 
                 # Update HSV window data
-                self._hsv_window = hsv_data
+                self._hsv_window = {k: float(hsv_data[k]) for k in RANGE_KEYS}
+                self._hsv_window['h'] = _hue_fraction(self._hsv_window['h'])
 
                 # Update color from HSV
-                h, s, v = hsv_data['h'], hsv_data['s'], hsv_data['v']
+                h, s, v = self._hsv_window['h'], self._hsv_window['s'], self._hsv_window['v']
                 self.color = QColor.fromHsvF(h, s, v)
 
                 # Update inputs
@@ -433,185 +438,95 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
     def _on_color_changed(self, color):
         """Handle color swatch change - update HSV window."""
         self.color = color
-        h, s, v, _ = color.getHsvF()
-        self._hsv_window['h'] = h
-        self._hsv_window['s'] = s
-        self._hsv_window['v'] = v
-
-        # Update min/max to ±50% for S/V, ±20 for H (defaults)
-        self._hsv_window['h_minus'] = 20 / 179
-        self._hsv_window['h_plus'] = 20 / 179
-        self._hsv_window['s_minus'] = 50 / 100
-        self._hsv_window['s_plus'] = 50 / 100
-        self._hsv_window['v_minus'] = 50 / 100
-        self._hsv_window['v_plus'] = 50 / 100
+        self._reset_window_to_color()
 
         # Update UI
         self._update_inputs()
         self._update_display()
         self.changed.emit()
 
-    def _on_h_minus_changed(self):
-        """Handle hue MIN value change (absolute degrees)."""
-        try:
-            center_deg = int(round(self._hsv_window['h'] * 360))
-            min_deg = int(self.hMinEdit.text() or 0)
-            # Clamp to valid degree range
-            min_deg = max(0, min(359, min_deg))
-            # Calculate the range, handling wrapping
-            if min_deg <= center_deg:
-                # Normal case: min is before center
-                range_deg = center_deg - min_deg
-            else:
-                # Wrapped case: min is after center (e.g., 330 to 0)
-                range_deg = center_deg + (360 - min_deg)
-            # Update minus fraction (relative to 360)
-            self._hsv_window['h_minus'] = range_deg / 360.0
-            self.hMinEdit.setText(str(min_deg))
-            self._update_display()
-            self.changed.emit()
-        except ValueError:
-            # Reset to computed min
-            center_deg = int(round(self._hsv_window['h'] * 360))
-            min_deg = (center_deg - int(round(self._hsv_window['h_minus'] * 360))) % 360
-            self.hMinEdit.setText(str(min_deg))
+    def _reset_window_to_color(self):
+        """Centre the window on self.color with the default tolerance."""
+        h, s, v, _ = self.color.getHsvF()
+        self._hsv_window = {'h': _hue_fraction(h), 's': s, 'v': v, **ColorUtils.default_hsv_offsets()}
 
-    def _on_h_plus_changed(self):
-        """Handle hue MAX value change (absolute degrees)."""
-        try:
-            center_deg = int(round(self._hsv_window['h'] * 360))
-            max_deg = int(self.hPlusEdit.text() or 0)
-            # Clamp to valid degree range
-            max_deg = max(0, min(359, max_deg))
-            # Calculate the range, handling wrapping
-            if max_deg >= center_deg:
-                # Normal case: max is after center
-                range_deg = max_deg - center_deg
-            else:
-                # Wrapped case: max is before center (e.g., 0 to 30 when center is 350)
-                range_deg = max_deg + (360 - center_deg)
-            # Update plus fraction (relative to 360)
-            self._hsv_window['h_plus'] = range_deg / 360.0
-            self.hPlusEdit.setText(str(max_deg))
-            self._update_display()
-            self.changed.emit()
-        except ValueError:
-            # Reset to computed max
-            center_deg = int(round(self._hsv_window['h'] * 360))
-            max_deg = (center_deg + int(round(self._hsv_window['h_plus'] * 360))) % 360
-            self.hPlusEdit.setText(str(max_deg))
+    def _on_hue_bound_changed(self, edit, key):
+        """Handle a typed hue MIN ('h_minus') or MAX ('h_plus'), in absolute degrees.
 
-    def _on_s_minus_changed(self):
-        """Handle saturation MIN value change (absolute %)."""
+        The offset is measured round the circle on that field's side of the
+        centre. A bound more than half a turn away was typed on the wrong side
+        of the centre and is held at the centre: reading it as a wrap - the
+        mistake this replaces - turned a minimum typed just above the centre
+        into a window of nearly every hue.
+        """
         try:
-            center_pct = int(round(self._hsv_window['s'] * 100))
-            min_pct = int(self.sMinEdit.text() or 0)
-            min_pct = max(0, min(100, min(min_pct, center_pct)))
-            try:
-                max_pct = int(self.sPlusEdit.text() or 0)
-            except ValueError:
-                max_pct = center_pct + int(round(self._hsv_window['s_plus'] * 100))
-            if min_pct > max_pct:
-                max_pct = min_pct
-                self.sPlusEdit.setText(str(max_pct))
-            self._hsv_window['s_minus'] = max(0.0, (center_pct - min_pct) / 100.0)
-            self.sMinEdit.setText(str(min_pct))
-            self._update_display()
-            self.changed.emit()
+            typed = max(0, min(359, int(edit.text())))
         except ValueError:
-            center_pct = int(round(self._hsv_window['s'] * 100))
-            min_pct = max(0, center_pct - int(round(self._hsv_window['s_minus'] * 100)))
-            self.sMinEdit.setText(str(min_pct))
+            self._update_inputs()
+            return
+        centre_deg = self._hsv_window['h'] * 360.0
+        offset = ((centre_deg - typed) if key == 'h_minus' else (typed - centre_deg)) % 360.0
+        if offset > 180.0:
+            offset = 0.0
+        self._hsv_window[key] = offset / 360.0
+        self._update_inputs()
+        self._update_display()
+        self.changed.emit()
 
-    def _on_s_plus_changed(self):
-        """Handle saturation MAX value change (absolute %)."""
-        try:
-            center_pct = int(round(self._hsv_window['s'] * 100))
-            max_pct = int(self.sPlusEdit.text() or 0)
-            max_pct = max(0, min(100, max(max_pct, center_pct)))
-            try:
-                min_pct = int(self.sMinEdit.text() or 0)
-            except ValueError:
-                min_pct = center_pct - int(round(self._hsv_window['s_minus'] * 100))
-            if max_pct < min_pct:
-                min_pct = max_pct
-                self.sMinEdit.setText(str(min_pct))
-            self._hsv_window['s_plus'] = max(0.0, (max_pct - center_pct) / 100.0)
-            self.sPlusEdit.setText(str(max_pct))
-            self._update_display()
-            self.changed.emit()
-        except ValueError:
-            center_pct = int(round(self._hsv_window['s'] * 100))
-            max_pct = min(100, center_pct + int(round(self._hsv_window['s_plus'] * 100)))
-            self.sPlusEdit.setText(str(max_pct))
+    def _on_sv_bound_changed(self, edit, key):
+        """Handle a typed saturation or value MIN/MAX, in absolute percent.
 
-    def _on_v_minus_changed(self):
-        """Handle value MIN value change (absolute %)."""
+        The offset is measured from the exact centre, so the bound used is
+        exactly the value typed. Measuring from the centre rounded to a whole
+        percent - the mistake this replaces - left a typed 100% short of full
+        scale. A MIN above the centre, or a MAX below it, is held at the centre.
+        """
         try:
-            center_pct = int(round(self._hsv_window['v'] * 100))
-            min_pct = int(self.vMinEdit.text() or 0)
-            min_pct = max(0, min(100, min(min_pct, center_pct)))
-            try:
-                max_pct = int(self.vPlusEdit.text() or 0)
-            except ValueError:
-                max_pct = center_pct + int(round(self._hsv_window['v_plus'] * 100))
-            if min_pct > max_pct:
-                max_pct = min_pct
-                self.vPlusEdit.setText(str(max_pct))
-            self._hsv_window['v_minus'] = max(0.0, (center_pct - min_pct) / 100.0)
-            self.vMinEdit.setText(str(min_pct))
-            self._update_display()
-            self.changed.emit()
+            bound = max(0, min(100, int(edit.text()))) / 100.0
         except ValueError:
-            center_pct = int(round(self._hsv_window['v'] * 100))
-            min_pct = max(0, center_pct - int(round(self._hsv_window['v_minus'] * 100)))
-            self.vMinEdit.setText(str(min_pct))
+            self._update_inputs()
+            return
+        centre = self._hsv_window[key[0]]
+        offset = (centre - bound) if key.endswith('_minus') else (bound - centre)
+        self._hsv_window[key] = max(0.0, offset)
+        self._update_inputs()
+        self._update_display()
+        self.changed.emit()
 
-    def _on_v_plus_changed(self):
-        """Handle value MAX value change (absolute %)."""
-        try:
-            center_pct = int(round(self._hsv_window['v'] * 100))
-            max_pct = int(self.vPlusEdit.text() or 0)
-            max_pct = max(0, min(100, max(max_pct, center_pct)))
-            try:
-                min_pct = int(self.vMinEdit.text() or 0)
-            except ValueError:
-                min_pct = center_pct - int(round(self._hsv_window['v_minus'] * 100))
-            if max_pct < min_pct:
-                min_pct = max_pct
-                self.vMinEdit.setText(str(min_pct))
-            self._hsv_window['v_plus'] = max(0.0, (max_pct - center_pct) / 100.0)
-            self.vPlusEdit.setText(str(max_pct))
-            self._update_display()
-            self.changed.emit()
-        except ValueError:
-            center_pct = int(round(self._hsv_window['v'] * 100))
-            max_pct = min(100, center_pct + int(round(self._hsv_window['v_plus'] * 100)))
-            self.vPlusEdit.setText(str(max_pct))
+    def hue_is_ignored(self):
+        """Whether this colour matches every hue: a white, grey or black
+        centre in a row built with ignore_hue_when_achromatic."""
+        return self._ignore_hue_when_achromatic and ColorUtils.is_achromatic(self._hsv_window['s'])
 
     def _update_inputs(self):
         """Update input field values from stored ranges as ABSOLUTE bounds."""
-        center_deg = int(round(self._hsv_window['h'] * 360))
-        h_min = (center_deg - int(round(self._hsv_window['h_minus'] * 360))) % 360
-        h_max = (center_deg + int(round(self._hsv_window['h_plus'] * 360))) % 360
-        self.hMinEdit.setText(str(h_min))
-        self.hPlusEdit.setText(str(h_max))
-        center_s = int(round(self._hsv_window['s'] * 100))
-        # Fix rounding: use round() before converting to int to avoid off-by-one errors
-        s_minus_pct = round(self._hsv_window['s_minus'] * 100)
-        s_plus_pct = round(self._hsv_window['s_plus'] * 100)
-        s_min = max(0, center_s - int(s_minus_pct))
-        s_max = min(100, center_s + int(s_plus_pct))
-        self.sMinEdit.setText(str(s_min))
-        self.sPlusEdit.setText(str(s_max))
-        center_v = int(round(self._hsv_window['v'] * 100))
-        # Fix rounding: use round() before converting to int to avoid off-by-one errors
-        v_minus_pct = round(self._hsv_window['v_minus'] * 100)
-        v_plus_pct = round(self._hsv_window['v_plus'] * 100)
-        v_min = max(0, center_v - int(v_minus_pct))
-        v_max = min(100, center_v + int(v_plus_pct))
-        self.vMinEdit.setText(str(v_min))
-        self.vPlusEdit.setText(str(v_max))
+        w = self._hsv_window
+        if self.hue_is_ignored():
+            hint = self.tr("White, grey and black have no hue, so this colour matches every hue: "
+                           "saturation and value alone define it.")
+            for edit in (self.hMinEdit, self.hPlusEdit):
+                edit.setText("")
+                edit.setPlaceholderText(self.tr("any"))
+                edit.setEnabled(False)
+                edit.setToolTip(hint)
+            self.hLabel.setToolTip(hint)
+        else:
+            centre_deg = w['h'] * 360.0
+            self.hMinEdit.setText(str(int(round(centre_deg - w['h_minus'] * 360.0)) % 360))
+            self.hPlusEdit.setText(str(int(round(centre_deg + w['h_plus'] * 360.0)) % 360))
+            for edit in (self.hMinEdit, self.hPlusEdit):
+                edit.setPlaceholderText("")
+                edit.setEnabled(True)
+                edit.setToolTip("")
+            self.hLabel.setToolTip("")
+
+        def pct(fraction):
+            return str(max(0, min(100, int(round(fraction * 100)))))
+
+        self.sMinEdit.setText(pct(w['s'] - w['s_minus']))
+        self.sPlusEdit.setText(pct(w['s'] + w['s_plus']))
+        self.vMinEdit.setText(pct(w['v'] - w['v_minus']))
+        self.vPlusEdit.setText(pct(w['v'] + w['v_plus']))
 
     def _update_display(self):
         """Update the color swatch and gradient display."""
@@ -644,18 +559,7 @@ class HSVColorRowWidget(TranslationMixin, QWidget):
         else:
             self.color = color
 
-        h, s, v, _ = self.color.getHsvF()
-        self._hsv_window['h'] = h
-        self._hsv_window['s'] = s
-        self._hsv_window['v'] = v
-
-        # Set default ranges (±50% for S/V, ±20 for H)
-        self._hsv_window['h_minus'] = 20 / 179
-        self._hsv_window['h_plus'] = 20 / 179
-        self._hsv_window['s_minus'] = 50 / 100
-        self._hsv_window['s_plus'] = 50 / 100
-        self._hsv_window['v_minus'] = 50 / 100
-        self._hsv_window['v_plus'] = 50 / 100
+        self._reset_window_to_color()
 
         self._update_inputs()
         self._update_display()

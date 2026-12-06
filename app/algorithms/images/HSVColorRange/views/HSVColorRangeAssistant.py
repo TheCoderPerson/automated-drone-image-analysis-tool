@@ -357,27 +357,31 @@ class FastImageViewer(QGraphicsView):
                     if hsv_values:
                         hsv_values = np.array(hsv_values)
 
-                        # Calculate range of selected pixels - use int to avoid overflow
-                        h_min = int(np.min(hsv_values[:, 0]))
-                        h_max = int(np.max(hsv_values[:, 0]))
+                        # Hue is circular: take the shortest arc holding the
+                        # clicked hues, so red (hues either side of 0) gives a
+                        # narrow window, not the whole circle
+                        h_start, h_length = ColorUtils.opencv_hue_arc(hsv_values[:, 0])
+                        h_min, h_max = h_start, h_start + h_length
                         s_min = int(np.min(hsv_values[:, 1]))
                         s_max = int(np.max(hsv_values[:, 1]))
                         v_min = int(np.min(hsv_values[:, 2]))
                         v_max = int(np.max(hsv_values[:, 2]))
 
-                        # Add tolerance - use int to avoid overflow
+                        # Add tolerance - use int to avoid overflow. Hue bounds
+                        # stay unclamped and wrap round past 0 / 179
                         tolerance = int(self.tolerance)
-                        h_min = max(0, h_min - tolerance)
-                        h_max = min(179, h_max + tolerance)
+                        h_min, h_max = h_min - tolerance, h_max + tolerance
                         s_min = max(0, s_min - tolerance)
                         s_max = min(255, s_max + tolerance)
                         v_min = max(0, v_min - tolerance)
                         v_max = min(255, v_max + tolerance)
 
                         # Find all pixels in image matching this range
-                        lower = np.array([h_min, s_min, v_min], dtype=np.uint8)
-                        upper = np.array([h_max, s_max, v_max], dtype=np.uint8)
-                        matching_mask = cv2.inRange(self.image_hsv, lower, upper) > 0
+                        matching_mask = np.zeros(self.image_hsv.shape[:2], dtype=bool)
+                        for lo, hi in ColorUtils.opencv_hue_spans(h_min, h_max):
+                            lower = np.array([lo, s_min, v_min], dtype=np.uint8)
+                            upper = np.array([hi, s_max, v_max], dtype=np.uint8)
+                            matching_mask |= cv2.inRange(self.image_hsv, lower, upper) > 0
 
                         # Update selection mask
                         if is_erasing:
@@ -1238,14 +1242,16 @@ class HSVColorRangeAssistant(TranslationMixin, QDialog):
         self.pixel_count_label.setText(self.tr("Selected Pixels: {0:,}").format(pixel_count))
         self.selected_percent_label.setText(self.tr("Coverage: {0:.1f}%").format(percentage))
 
+        # Hue centre and extent measured round the circle: a plain mean, min
+        # and max put the centre of a red selection (hues 175-179 and 0-5) on
+        # cyan and its range round the whole circle
+        h_mean, h_deviation_minus, h_deviation_plus = ColorUtils.opencv_hue_spread(pixels[:, 0])
+
         # Calculate average
-        h_mean = float(np.mean(pixels[:, 0]))
         s_mean = float(np.mean(pixels[:, 1]))
         v_mean = float(np.mean(pixels[:, 2]))
 
         # Calculate ranges
-        h_min = float(np.min(pixels[:, 0]))
-        h_max = float(np.max(pixels[:, 0]))
         s_min = float(np.min(pixels[:, 1]))
         s_max = float(np.max(pixels[:, 1]))
         v_min = float(np.min(pixels[:, 2]))
@@ -1260,8 +1266,6 @@ class HSVColorRangeAssistant(TranslationMixin, QDialog):
         v_plus_buffer = float(self.v_plus_buffer.value() * 2.55)
 
         # Calculate deviations
-        h_deviation_minus = h_mean - h_min
-        h_deviation_plus = h_max - h_mean
         s_deviation_minus = s_mean - s_min
         s_deviation_plus = s_max - s_mean
         v_deviation_minus = v_mean - v_min
@@ -1331,9 +1335,9 @@ class HSVColorRangeAssistant(TranslationMixin, QDialog):
             return
 
         # Color preview
-        h = int(self.hsv_ranges['h_center'])
-        s = int(self.hsv_ranges['s_center'])
-        v = int(self.hsv_ranges['v_center'])
+        h = int(round(self.hsv_ranges['h_center'])) % 180
+        s = int(round(self.hsv_ranges['s_center']))
+        v = int(round(self.hsv_ranges['v_center']))
 
         # Convert to RGB
         hsv_color = np.array([[[h, s, v]]], dtype=np.uint8)
@@ -1342,27 +1346,31 @@ class HSVColorRangeAssistant(TranslationMixin, QDialog):
         hex_color = "#{:02x}{:02x}{:02x}".format(rgb[0], rgb[1], rgb[2])
         self.color_preview.setStyleSheet(f"background-color: {hex_color}; border: 1px solid black;")
         self.hex_label.setText(hex_color.upper())
-        self.hsv_label.setText(f"H:{h * 2} S:{int(s / 2.55)} V:{int(v / 2.55)}")
+        self.hsv_label.setText(f"H:{h * 2} S:{round(s / 2.55)} V:{round(v / 2.55)}")
 
         # Update center labels
         self.h_center_label.setText(f"{h * 2}°")
-        self.s_center_label.setText(f"{int(s / 2.55)}%")
-        self.v_center_label.setText(f"{int(v / 2.55)}%")
+        self.s_center_label.setText(f"{round(s / 2.55)}%")
+        self.v_center_label.setText(f"{round(v / 2.55)}%")
 
         # Calculate final ranges
         # Hue is circular: leave its bounds unclamped and show them mod 360,
         # so a range across 0 reads e.g. 340°-20° rather than 0°-20°
-        h_low = h - self.hsv_ranges['h_minus']
-        h_high = h + self.hsv_ranges['h_plus']
-        s_low = max(0, s - self.hsv_ranges['s_minus'])
-        s_high = min(255, s + self.hsv_ranges['s_plus'])
-        v_low = max(0, v - self.hsv_ranges['v_minus'])
-        v_high = min(255, v + self.hsv_ranges['v_plus'])
+        r = self.hsv_ranges
+        h_low = int(round(r['h_center'] - r['h_minus']))
+        h_high = int(round(r['h_center'] + r['h_plus']))
+        s_low = max(0, r['s_center'] - r['s_minus'])
+        s_high = min(255, r['s_center'] + r['s_plus'])
+        v_low = max(0, r['v_center'] - r['v_minus'])
+        v_high = min(255, r['v_center'] + r['v_plus'])
 
         # Update range labels
-        self.h_range_label.setText(f"{int(h_low * 2) % 360}°-{int(h_high * 2) % 360}°")
-        self.s_range_label.setText(f"{int(s_low / 2.55)}%-{int(s_high / 2.55)}%")
-        self.v_range_label.setText(f"{int(v_low / 2.55)}%-{int(v_high / 2.55)}%")
+        if h_high - h_low >= 179:
+            self.h_range_label.setText("0°-360°")
+        else:
+            self.h_range_label.setText(f"{(h_low * 2) % 360}°-{(h_high * 2) % 360}°")
+        self.s_range_label.setText(f"{round(s_low / 2.55)}%-{round(s_high / 2.55)}%")
+        self.v_range_label.setText(f"{round(v_low / 2.55)}%-{round(v_high / 2.55)}%")
 
         # Check and update warning labels
         self.check_range_warnings()
@@ -1389,8 +1397,9 @@ class HSVColorRangeAssistant(TranslationMixin, QDialog):
         v_minus = float(self.hsv_ranges['v_minus'])
         v_plus = float(self.hsv_ranges['v_plus'])
 
-        s_low, s_high = int(np.clip(s - s_minus, 0, 255)), int(np.clip(s + s_plus, 0, 255))
-        v_low, v_high = int(np.clip(v - v_minus, 0, 255)), int(np.clip(v + v_plus, 0, 255))
+        # Rounded as the service rounds them (ColorUtils.hsv_ranges_to_bounds)
+        s_low, s_high = ColorUtils.fraction_to_u8((s - s_minus) / 255), ColorUtils.fraction_to_u8((s + s_plus) / 255)
+        v_low, v_high = ColorUtils.fraction_to_u8((v - v_minus) / 255), ColorUtils.fraction_to_u8((v + v_plus) / 255)
 
         # Hue bounds stay unclamped so a range across 0 keeps both halves
         mask = None
@@ -1518,8 +1527,8 @@ Click on the BROWSE button to open an image.</p>
             'h_center': self.hsv_ranges['h_center'],  # Keep in OpenCV scale
             's_center': self.hsv_ranges['s_center'],  # Keep in OpenCV scale
             'v_center': self.hsv_ranges['v_center'],  # Keep in OpenCV scale
-            'h_minus': self.hsv_ranges['h_minus'] / 179,  # Convert to 0-1
-            'h_plus': self.hsv_ranges['h_plus'] / 179,    # Convert to 0-1
+            'h_minus': self.hsv_ranges['h_minus'] / 180,  # OpenCV units to a fraction of 360 degrees
+            'h_plus': self.hsv_ranges['h_plus'] / 180,    # OpenCV units to a fraction of 360 degrees
             's_minus': self.hsv_ranges['s_minus'] / 255,  # Convert to 0-1
             's_plus': self.hsv_ranges['s_plus'] / 255,    # Convert to 0-1
             'v_minus': self.hsv_ranges['v_minus'] / 255,  # Convert to 0-1
