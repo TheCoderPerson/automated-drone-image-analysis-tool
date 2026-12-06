@@ -52,15 +52,16 @@ class MeasureDialog(TranslationMixin, QDialog):
         self.fixed_point_radius = 5  # Radius in screen pixels
         self.fixed_line_width = 2    # Line width in screen pixels
 
-        # Store original viewer settings and disable zoom/pan during measurement
-        self.original_can_zoom = self.image_viewer.canZoom
-        self.original_can_pan = self.image_viewer.canPan
-        self.original_region_zoom_button = self.image_viewer.regionZoomButton
-
-        # Disable zoom functionality to allow measurement clicks
-        self.image_viewer.canZoom = False
-        self.image_viewer.canPan = False
-        self.image_viewer.regionZoomButton = None
+        # Ask the viewer to deliver left clicks as measurement points. This
+        # replaces switching canZoom / canPan / regionZoomButton off and
+        # putting saved copies back on close, which had three costs: the
+        # image could not be panned or zoomed to reach the second point, a
+        # double click still reset the zoom (and ate the click), and a
+        # control-scheme change made while the dialog was open was undone by
+        # the stale button binding restored afterwards. Point capture leaves
+        # navigation alone and owns nothing that needs restoring.
+        self._viewer_released = False
+        self.image_viewer.begin_point_capture(self)
 
         self.setupUi()
         self.connectSignals()
@@ -693,8 +694,15 @@ class MeasureDialog(TranslationMixin, QDialog):
             self.line_item.setPen(QPen(QColor(0, 255, 0), pen_width))
             self.image_viewer.scene.addItem(self.line_item)
 
-    def closeEvent(self, event):
-        """Handle dialog close event."""
+    def _release_viewer(self):
+        """Hand the image viewer back: stop capturing clicks, drop overlays.
+
+        Safe to call more than once; only the first call does anything.
+        """
+        if self._viewer_released:
+            return
+        self._viewer_released = True
+
         # Disconnect signals
         try:
             self.image_viewer.leftMouseButtonPressed.disconnect(self.onImageClick)
@@ -703,12 +711,23 @@ class MeasureDialog(TranslationMixin, QDialog):
         except Exception:
             pass  # Already disconnected
 
-        # Restore original viewer settings
-        self.image_viewer.canZoom = self.original_can_zoom
-        self.image_viewer.canPan = self.original_can_pan
-        self.image_viewer.regionZoomButton = self.original_region_zoom_button
+        self.image_viewer.end_point_capture(self)
 
         # Clear measurement
         self.clearMeasurement()
 
+    def done(self, result):
+        """Release the viewer however the dialog ends.
+
+        Esc and the window close button both arrive here (reject() calls
+        done(); closeEvent calls reject()). closeEvent alone is not enough:
+        Esc never raises one, so the viewer used to stay locked in
+        measurement mode after an Esc.
+        """
+        self._release_viewer()
+        super().done(result)
+
+    def closeEvent(self, event):
+        """Handle dialog close event."""
+        self._release_viewer()
         super().closeEvent(event)

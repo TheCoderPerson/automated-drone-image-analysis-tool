@@ -2,7 +2,7 @@ import os
 import shutil
 
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
+    QApplication, QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
     QPushButton, QLineEdit, QGroupBox
 )
 from core.views.Preferences_ui import Ui_Preferences
@@ -397,13 +397,43 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.parent.settings_service.set_setting('PositionFormat', self.positionFormatComboBox.currentText())
 
     def _update_viewer_control_scheme(self):
-        """Persist the image-viewer control scheme and push it to an open viewer."""
+        """Persist the image-viewer control scheme and push it to open viewers."""
         scheme = self.controlSchemeComboBox.currentData() or 'classic'
         self.parent.settings_service.set_setting('ViewerControlScheme', scheme)
-        # Live apply: a viewer open right now swaps controls immediately.
-        viewer = getattr(self.parent, 'viewer', None)
-        if viewer is not None and hasattr(viewer, 'apply_control_scheme'):
-            viewer.apply_control_scheme()
+        # Live apply: every viewer open right now swaps controls immediately.
+        for viewer in self._open_results_viewers():
+            try:
+                viewer.apply_control_scheme()
+            except RuntimeError as e:
+                # A window Qt is already tearing down. The setting is saved,
+                # so the next viewer to open picks it up regardless.
+                LoggerService().warning(
+                    f"Preferences: could not apply the viewer control scheme to an open viewer: {e}")
+
+    def _open_results_viewers(self):
+        """Every open window that follows the control-scheme preference.
+
+        The window that opened this dialog knows only its own viewer
+        (``parent.viewer``), but results viewers are opened from other
+        places too - a batch from the Review Coordinator, or the main
+        window's viewer while Preferences is open from the streaming
+        window - and each would keep the old scheme until reopened. They
+        are found by what they can do (``apply_control_scheme``) rather than
+        by a list of owners that would have to grow with every new entry
+        point.
+
+        Returns:
+            list: The viewers, the opener's own first, without duplicates.
+        """
+        candidates = [getattr(self.parent, 'viewer', None)]
+        candidates.extend(QApplication.topLevelWidgets())
+        viewers = []
+        for candidate in candidates:
+            if candidate is None or any(candidate is seen for seen in viewers):
+                continue
+            if callable(getattr(candidate, 'apply_control_scheme', None)):
+                viewers.append(candidate)
+        return viewers
 
     def _update_temperature_unit(self):
         """Updates the temperature unit setting based on the selected combobox value."""

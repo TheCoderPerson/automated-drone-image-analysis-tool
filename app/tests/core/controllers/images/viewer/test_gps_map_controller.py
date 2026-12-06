@@ -49,6 +49,69 @@ def make_controller():
     return _make
 
 
+# ---------------------------------------------------------------------------
+# Map click-through: centring the image must not throw the zoom away
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def centering_rig(qtbot):
+    """A GPSMapController whose parent holds a real, shown image viewer."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap
+    from core.controllers.images.viewer.GPSMapController import GPSMapController
+    from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
+
+    class _Host:
+        aoi_creation_mode = False
+
+    image_viewer = QtImageViewer(_Host())
+    qtbot.addWidget(image_viewer)
+    pixmap = QPixmap(4000, 3000)
+    pixmap.fill(Qt.darkGray)
+    image_viewer.setImage(pixmap)
+    image_viewer.resize(800, 600)
+    image_viewer.show()
+    qtbot.waitExposed(image_viewer)
+
+    parent = _Parent()
+    parent.main_image = image_viewer
+    return GPSMapController(parent), image_viewer
+
+
+def test_map_click_keeps_a_deeper_zoom(centering_rig):
+    """getZoom() is screen px per image px (0.2 for a fitted 4000px image),
+    so comparing it with the 2x floor always chose 2x: a 6x view dropped to
+    2x on every map click."""
+    controller, image_viewer = centering_rig
+    image_viewer.zoomToArea((1000, 1000), 6)
+    scale_before = image_viewer.transform().m11()
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(6)
+    assert image_viewer.transform().m11() == pytest.approx(scale_before)
+    assert image_viewer.zoomStack[-1].center().x() == pytest.approx(3000)
+    assert image_viewer.zoomStack[-1].center().y() == pytest.approx(2000)
+
+
+def test_map_click_zooms_an_unzoomed_view_to_the_floor(centering_rig):
+    controller, image_viewer = centering_rig
+    assert image_viewer.zoomStack == []
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(2)
+
+
+def test_map_click_raises_a_shallow_zoom_to_the_floor(centering_rig):
+    controller, image_viewer = centering_rig
+    image_viewer.zoomToArea((1000, 1000), 1.5)
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(2)
+
+
 def test_marker_honors_terrain_pref_off(make_controller):
     result, calls = make_controller(_Parent(use_terrain=False))
     assert calls == [False]

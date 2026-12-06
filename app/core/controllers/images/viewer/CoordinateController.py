@@ -536,6 +536,9 @@ class CoordinateController(TranslationMixin):
             # Create image viewer widget
             image_viewer = QtImageViewer(self.parent)
             image_viewer.setMinimumSize(800, 600)
+            # Same mouse controls as the main image (and kept in step if
+            # the preference changes while this window is open).
+            self.parent.adopt_control_scheme(image_viewer)
 
             # Convert rotated image to QImage and display
             qimg = qimage2ndarray.array2qimage(rotated_img)

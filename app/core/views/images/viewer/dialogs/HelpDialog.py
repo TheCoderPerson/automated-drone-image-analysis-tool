@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QBuffer, QByteArray, QIODevice
 from helpers.TranslationMixin import TranslationMixin
 from PySide6.QtGui import QFont, QPixmap
 import base64
+from html import escape
 
 
 class HelpDialog(TranslationMixin, QDialog):
@@ -48,6 +49,7 @@ class HelpDialog(TranslationMixin, QDialog):
         text_edit = QTextEdit()
         text_edit.setReadOnly(True)
         text_edit.setHtml(self.get_help_content())
+        self.text_edit = text_edit
 
         # Set font
         font = QFont()
@@ -62,6 +64,99 @@ class HelpDialog(TranslationMixin, QDialog):
         layout.addWidget(close_btn)
 
         self.setLayout(layout)
+
+    def showEvent(self, event):
+        """Rebuild the content each time the dialog is shown.
+
+        The viewer keeps one Help dialog and re-shows it, and the mouse
+        controls it describes depend on a preference that can change in
+        between.
+        """
+        self.refresh_content()
+        super().showEvent(event)
+
+    def refresh_content(self):
+        """Regenerate the help text, keeping the reader's scroll position."""
+        scroll_bar = self.text_edit.verticalScrollBar()
+        position = scroll_bar.value()
+        self.text_edit.setHtml(self.get_help_content())
+        scroll_bar.setValue(position)
+
+    def _active_control_scheme(self):
+        """The viewer's current control scheme id, or None when unknown."""
+        main_image = getattr(self.parent_viewer, 'main_image', None)
+        reader = getattr(main_image, 'control_scheme', None)
+        scheme = reader() if callable(reader) else None
+        return scheme if scheme in ('classic', 'standard') else None
+
+    def _main_image_controls_html(self):
+        """Pan/zoom controls for the main image, for both control schemes.
+
+        The left and right mouse buttons are bound by the "Image Viewer
+        Controls" preference, so both sets are listed and the active one is
+        marked; everything else works the same in either scheme.
+
+        Returns:
+            str: HTML for the "Main Image Area" part of the mouse section.
+        """
+        def table(rows):
+            body = "".join(
+                f"<tr><td>{escape(control)}</td><td>{escape(action)}</td></tr>"
+                for control, action in rows)
+            return f"<table>{body}</table>"
+
+        # Every tr() call below stands on its own line of code, never inside
+        # an f-string: pyside6-lupdate reads an f-string as one opaque string
+        # literal and would extract nothing from it.
+        active = self._active_control_scheme()
+        in_use = self.tr("in use")
+
+        def heading(label, scheme):
+            # scheme=None is the shared table: never marked, even when the
+            # active scheme is unknown (also None).
+            marked = scheme is not None and scheme == active
+            marker = f" ({escape(in_use)})" if marked else ""
+            return f"<h4>{escape(label)}{marker}</h4>"
+
+        box_zoom = self.tr("Draw a rectangle to zoom to that section")
+        pan = self.tr("Pan the image")
+        classic_rows = [
+            (self.tr("Left Click + Drag"), box_zoom),
+            (self.tr("Right Click + Drag"), pan),
+        ]
+        standard_rows = [
+            (self.tr("Left Click + Drag"), pan),
+            (self.tr("Shift + Left Click + Drag"), box_zoom),
+        ]
+        shared_rows = [
+            (self.tr("Scroll Wheel"), self.tr("Zoom in/out toward the cursor")),
+            (self.tr("+ / - keys"), self.tr("Zoom in/out, centered on the cursor")),
+            (self.tr("Double Click"), self.tr("Reset the zoom to show the whole image")),
+            (self.tr("Shift + Scroll Wheel"), self.tr("Pan the zoomed image")),
+            (self.tr("Space + Left Click + Drag"), self.tr(
+                "Pan the image. In Grid Review mode Space moves to the next cell instead")),
+            (self.tr("Right Click"), self.tr(
+                "Open the image menu: copy or show the GPS coordinates under the cursor, "
+                "open that location in Google Maps, and zoom to fit, in or out")),
+            (self.tr("Middle Click"), self.tr("Open or close the magnifier")),
+            (self.tr("While measuring"), self.tr(
+                "With the Measure tool open, a click places a point (a quick second "
+                "click places the next one) and every pan and zoom control above "
+                "keeps working")),
+        ]
+        note = self.tr(
+            "The left and right buttons follow the Image Viewer Controls setting "
+            "in Preferences. The Upscale and north-oriented image windows use the "
+            "same controls.")
+        classic_heading = heading(self.tr("ADIAT classic controls"), 'classic')
+        standard_heading = heading(self.tr("Standard controls"), 'standard')
+        shared_heading = heading(self.tr("Both control schemes"), None)
+        return (
+            f"<p>{escape(note)}</p>"
+            f"{classic_heading}{table(classic_rows)}"
+            f"{standard_heading}{table(standard_rows)}"
+            f"{shared_heading}{table(shared_rows)}"
+        )
 
     def icon_to_base64(self, icon, size=25):
         """
@@ -158,6 +253,7 @@ class HelpDialog(TranslationMixin, QDialog):
                 body {{ font-family: Arial, sans-serif; }}
                 h2 {{ color: #2196F3; margin-top: 20px; margin-bottom: 10px; }}
                 h3 {{ color: #1976D2; margin-top: 15px; margin-bottom: 8px; }}
+                h4 {{ color: #1976D2; margin-top: 12px; margin-bottom: 6px; }}
                 table {{ width: 100%; border-collapse: collapse; margin-bottom: 15px; }}
                 td {{ padding: 8px; border-bottom: 1px solid #ddd; }}
                 td:first-child {{ font-weight: bold; width: 30%; }}
@@ -401,24 +497,7 @@ class HelpDialog(TranslationMixin, QDialog):
                 <h2>🖱️ Mouse Controls</h2>
 
                 <h3>Main Image Area</h3>
-                <table>
-                    <tr>
-                        <td>Left Click + Drag</td>
-                        <td>Draw a rectangle to zoom to that section</td>
-                    </tr>
-                    <tr>
-                        <td>Scroll Wheel</td>
-                        <td>Zoom in/out</td>
-                    </tr>
-                    <tr>
-                        <td>Middle Click</td>
-                        <td>Open magnifier</td>
-                    </tr>
-                    <tr>
-                        <td>Right Click</td>
-                        <td>Pan the image</td>
-                    </tr>
-                </table>
+                {self._main_image_controls_html()}
 
                 <h3>AOI Thumbnail Panel</h3>
                 <table>
