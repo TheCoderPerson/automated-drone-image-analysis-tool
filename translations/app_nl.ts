@@ -1928,53 +1928,68 @@ Selecteer een geldige ADIAT_Results-map.</translation>
 <context>
     <name>CalTopoAPIMapDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="46"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="14"/>
         <source>Select CalTopo Map</source>
         <translation>CalTopo-kaart selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="73"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="44"/>
         <source>Select a CalTopo map:</source>
         <translation>Selecteer een CalTopo-kaart:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="82"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="53"/>
         <source>Search:</source>
         <translation>Zoeken:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="84"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="60"/>
         <source>Filter maps by name...</source>
         <translation>Kaarten filteren op naam...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="116"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="76"/>
+        <source>Name</source>
+        <translation>Naam</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="81"/>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="86"/>
+        <source>Last Updated</source>
+        <translation>Laatst bijgewerkt</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="106"/>
         <source>Update Credentials</source>
         <translation>Inloggegevens bijwerken</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="122"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="129"/>
         <source>Select Map</source>
         <translation>Kaart selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="126"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="136"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="155"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="98"/>
         <source>No account data available.</source>
         <translation>Geen accountgegevens beschikbaar.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="528"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="574"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="472"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="521"/>
         <source>Credentials Updated</source>
         <translation>Inloggegevens bijgewerkt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="558"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="504"/>
         <source>CalTopo did not accept the new credentials, so they were not saved. The previous credentials are still in use.
 
 Please check your credentials and try again.</source>
@@ -1983,22 +1998,22 @@ Please check your credentials and try again.</source>
 Controleer uw inloggegevens en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="575"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="523"/>
         <source>Credentials have been updated and the map list has been refreshed.</source>
         <translation>De inloggegevens zijn bijgewerkt en de kaartlijst is vernieuwd.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="556"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="502"/>
         <source>Update Failed</source>
         <translation>Bijwerken mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="544"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="490"/>
         <source>Update Error</source>
         <translation>Bijwerkfout</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="545"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="491"/>
         <source>An error occurred while updating credentials:
 
 {error}</source>
@@ -2007,17 +2022,22 @@ Controleer uw inloggegevens en probeer het opnieuw.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="530"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="475"/>
         <source>Credentials have been updated. Please close and reopen this dialog to refresh the map list.</source>
         <translation>De inloggegevens zijn bijgewerkt. Sluit en open dit dialoogvenster opnieuw om de kaartlijst te vernieuwen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="591"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="540"/>
+        <source>This computer has no system credential store ADIAT can use, so these credentials will be remembered only until ADIAT is closed.</source>
+        <translation>Deze computer heeft geen systeemopslag voor inloggegevens die ADIAT kan gebruiken, dus deze inloggegevens worden alleen onthouden totdat ADIAT wordt gesloten.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="557"/>
         <source>No Map Selected</source>
         <translation>Geen kaart geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="592"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="558"/>
         <source>Please select a map from the list.</source>
         <translation>Selecteer een kaart uit de lijst.</translation>
     </message>
@@ -2043,70 +2063,70 @@ Controleer uw inloggegevens en probeer het opnieuw.</translation>
 <context>
     <name>CalTopoAuthDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="168"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="23"/>
         <source>CalTopo Login &amp; Map Selection</source>
         <translation>CalTopo aanmelden &amp; kaartselectie</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="253"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="61"/>
         <source>Current map: Not selected</source>
         <translation>Huidige kaart: niet geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="257"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="71"/>
         <source>(Login → Navigate to your map → Click &apos;I&apos;m Logged In&apos;)</source>
         <translation>(Aanmelden → navigeer naar uw kaart → klik op &apos;Ik ben aangemeld&apos;)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="271"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="834"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="787"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="117"/>
         <source>I&apos;m Logged In - Export Data</source>
         <translation>Ik ben aangemeld - Gegevens exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="273"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="114"/>
         <source>Click this after logging in and navigating to your map</source>
         <translation>Klik hierop na het aanmelden en navigeren naar uw kaart</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="276"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="130"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="385"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="334"/>
         <source>Initialization Error</source>
         <translation>Initialisatiefout</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="386"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="335"/>
         <source>Failed to initialize CalTopo browser:
 {error}</source>
         <translation>Kan CalTopo-browser niet initialiseren:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="435"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="388"/>
         <source>Failed to Load</source>
         <translation>Laden mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="437"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="390"/>
         <source>Failed to load CalTopo. Please check your internet connection and try again.</source>
         <translation>Kan CalTopo niet laden. Controleer uw internetverbinding en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="468"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="421"/>
         <source>Current map: {map_id}</source>
         <translation>Huidige kaart: {map_id}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="496"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="449"/>
         <source>No Map Selected</source>
         <translation>Geen kaart geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="498"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="451"/>
         <source>Please navigate to a CalTopo map before capturing the session.
 
 The map URL should contain a map ID (e.g., /m/ABC123 or #id=ABC123).</source>
@@ -2115,33 +2135,33 @@ The map URL should contain a map ID (e.g., /m/ABC123 or #id=ABC123).</source>
 De kaart-URL moet een kaart-ID bevatten (bijv. /m/ABC123 of #id=ABC123).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="507"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="460"/>
         <source>Browser Not Ready</source>
         <translation>Browser niet gereed</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="508"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="461"/>
         <source>The CalTopo browser is still loading. Please wait a moment and try again.</source>
         <translation>De CalTopo-browser laadt nog. Wacht even en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="514"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="467"/>
         <source>Starting export...</source>
         <translation>Export starten...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="537"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="797"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="490"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="750"/>
         <source>Authentication Failed</source>
         <translation>Authenticatie mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="538"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="491"/>
         <source>Browser not initialized. Please try again.</source>
         <translation>Browser niet geïnitialiseerd. Probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="799"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="752"/>
         <source>Could not read your CalTopo session.
 
 Make sure you are signed in to CalTopo in this window and have opened your map, then click &apos;I&apos;m Logged In - Export Data&apos; again.</source>
@@ -2825,73 +2845,73 @@ Wilt u uw team-ID, referentie-ID en referentiegeheim opnieuw invoeren?</translat
 <context>
     <name>CalTopoMethodDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="39"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="20"/>
         <source>CalTopo Export Method</source>
         <translation>CalTopo-exportmethode</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="57"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="38"/>
         <source>Select CalTopo Export Method</source>
         <translation>CalTopo-exportmethode selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="66"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="48"/>
         <source>Choose how you want to authenticate with CalTopo:</source>
         <translation>Kies hoe u zich bij CalTopo wilt authenticeren:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="73"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="58"/>
         <source>Export Method</source>
         <translation>Exportmethode</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="77"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="71"/>
         <source>API (Recommended for CalTopo Team Account)</source>
         <translation>API (aanbevolen voor CalTopo Team-account)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="80"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="67"/>
         <source>Use CalTopo Team API with service account credentials.
 Best for Teams accounts with service accounts configured.</source>
         <translation>Gebruik de CalTopo Team API met serviceaccount-inloggegevens.
 Ideaal voor Team-accounts met geconfigureerde serviceaccounts.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="84"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="88"/>
         <source>Browser Login</source>
         <translation>Aanmelden via browser</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="86"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="84"/>
         <source>Use browser-based authentication.
 Log in through an embedded browser window.</source>
         <translation>Gebruik browsergebaseerde authenticatie.
 Meld u aan via een ingebed browservenster.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="101"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="104"/>
         <source>API method requires Team ID and Credential Secret from your
 CalTopo Team Admin page. Browser method uses your regular login.</source>
         <translation>De API-methode vereist een Team-ID en inloggegeven-sleutel van uw
 CalTopo Team Admin-pagina. De browsermethode gebruikt uw normale aanmelding.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="113"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="133"/>
         <source>Sign Out of CalTopo...</source>
         <translation>Afmelden bij CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="115"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="130"/>
         <source>Remove the CalTopo API credentials and browser login saved on this computer.</source>
         <translation>De CalTopo API-inloggegevens en browseraanmelding verwijderen die op deze computer zijn opgeslagen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="123"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="156"/>
         <source>Continue</source>
         <translation>Doorgaan</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="127"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="166"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
@@ -4825,27 +4845,27 @@ Markeer AOI&apos;s in de viewer of vink &apos;Afbeeldingen zonder gemarkeerde AO
 <context>
     <name>CombinedPdfReportService</name>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="328"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="340"/>
         <source>Reading results files...</source>
         <translation>Resultaatbestanden lezen...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="371"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="383"/>
         <source>Building combined overview map...</source>
         <translation>Gecombineerde overzichtskaart maken...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="436"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="452"/>
         <source>Preparing Table of Contents...</source>
         <translation>Inhoudsopgave voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="450"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="466"/>
         <source>Starting PDF build...</source>
         <translation>PDF-opbouw starten...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="455"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="471"/>
         <source>PDF generation complete!</source>
         <translation>PDF-generatie voltooid!</translation>
     </message>
@@ -5736,32 +5756,32 @@ miniatuur</translation>
 <context>
     <name>ExportProgressDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="65"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="37"/>
         <source>Processing...</source>
         <translation>Verwerken...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="79"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="60"/>
         <source>Starting...</source>
         <translation>Starten...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="83"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="83"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="174"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="147"/>
         <source>Cancelling...</source>
         <translation>Annuleren...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="175"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="148"/>
         <source>Cancellation requested...</source>
         <translation>Annulering aangevraagd...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="194"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="167"/>
         <source>Processing item {current} of {total}...</source>
         <translation>Item {current} van {total} verwerken...</translation>
     </message>
@@ -10751,142 +10771,142 @@ AI-PERSOONSDETECTOR: deep-learning model voor nauwkeurige persoonsdetectie
 <context>
     <name>MapExportDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="34"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="20"/>
         <source>Map Export Options</source>
         <translation>Kaartexportopties</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="45"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="32"/>
         <source>Configure Map Export</source>
         <translation>Kaartexport configureren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="53"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="39"/>
         <source>Export Type</source>
         <translation>Exporttype</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="56"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="48"/>
         <source>KML File</source>
         <translation>KML-bestand</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="58"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="45"/>
         <source>Export to a KML file for use in Google Earth, etc.</source>
         <translation>Exporteren naar een KML-bestand voor gebruik in Google Earth, enz.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="60"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="64"/>
         <source>CalTopo</source>
         <translation>CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="61"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="61"/>
         <source>Export directly to a CalTopo map</source>
         <translation>Direct exporteren naar een CalTopo-kaart</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="73"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="77"/>
         <source>Data to Include</source>
         <translation>Op te nemen gegevens</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="76"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="86"/>
         <source>Drone/Image Locations</source>
         <translation>Drone-/afbeeldingslocaties</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="78"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="83"/>
         <source>Include markers for each drone image location</source>
         <translation>Markeringen voor elke drone-afbeeldingslocatie opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="80"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="99"/>
         <source>Flagged Areas of Interest</source>
         <translation>Gemarkeerde interessegebieden</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="82"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="96"/>
         <source>Include markers for flagged AOIs</source>
         <translation>Markeringen voor gemarkeerde AOI&apos;s opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="84"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="112"/>
         <source>Coverage Area</source>
         <translation>Dekkingsgebied</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="86"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="109"/>
         <source>Include polygon(s) showing the geographic coverage extent</source>
         <translation>Polygonen opnemen die de geografische dekkingsomvang tonen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="88"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="125"/>
         <source>Include images without flagged AOIs</source>
         <translation>Afbeeldingen zonder gemarkeerde AOI&apos;s opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="91"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="122"/>
         <source>If unchecked, only export locations for images that have flagged AOIs</source>
         <translation>Indien uitgeschakeld, alleen locaties exporteren voor afbeeldingen die gemarkeerde AOI&apos;s hebben</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="102"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="138"/>
         <source>Probability of Detection (POD)</source>
         <translation>Detectiekans (POD)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="105"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="147"/>
         <source>POD coverage heatmap (terrain-aware)</source>
         <translation>POD-dekkingsheatmap (terreinbewust)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="108"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="144"/>
         <source>Compute a terrain and canopy aware probability-of-detection raster for the whole mission (all non-hidden images, independent of the selections above). KML exports embed the heatmap in the KML/KMZ as an image overlay; the GeoTIFF products (coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also written — the GeoTIFF can be imported into CalTopo Map Sheets. May take several minutes.</source>
         <translation>Berekent een terrein- en bladerdakbewust detectiekans-raster voor de hele missie (alle niet-verborgen afbeeldingen, onafhankelijk van de selecties hierboven). KML-exports sluiten de heatmap als afbeeldingsoverlay in het KML/KMZ-bestand in; de GeoTIFF-producten (coverage_pod.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) worden ook geschreven — de GeoTIFF kan in CalTopo Map Sheets worden geïmporteerd. Kan enkele minuten duren.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="115"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="160"/>
         <source>Show on map when complete</source>
         <translation>Op kaart tonen na voltooiing</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="126"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="173"/>
         <source>CalTopo Options</source>
         <translation>CalTopo-opties</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="129"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="185"/>
         <source>Include Images</source>
         <translation>Afbeeldingen opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="131"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="182"/>
         <source>Upload photos to CalTopo markers (CalTopo only)</source>
         <translation>Foto&apos;s uploaden naar CalTopo-markeringen (alleen CalTopo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="136"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="197"/>
         <source>Photo for flagged AOIs:</source>
         <translation>Foto voor gemarkeerde AOI&apos;s:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="138"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="38"/>
         <source>Large Image (with zoom insets)</source>
         <translation>Grote afbeelding (met zoominzetten)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="139"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="39"/>
         <source>AOI Thumbnail Only</source>
         <translation>Alleen AOI-miniatuur</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="140"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="40"/>
         <source>Both</source>
         <translation>Beide</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="143"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="204"/>
         <source>Large Image uploads the same multi-zoom composite used in the PDF report
 (full image with 3x and 6x insets). AOI Thumbnail uploads a zoomed crop
 centered on the detection. Both uploads each.</source>
@@ -10895,12 +10915,12 @@ centered on the detection. Both uploads each.</source>
 ingezoomde uitsnede rond de detectie. &quot;Beide&quot; uploadt ze allebei.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="174"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="246"/>
         <source>Export</source>
         <translation>Exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="178"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="256"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
@@ -11342,7 +11362,7 @@ Open this file from the Image Analysis window via Menu → Load Results File.</s
         <translation>Geen afbeeldingen om te exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="149"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="148"/>
         <source>There are no images available to include in the PDF report.
 
 All images may be hidden or there are no images in the dataset.</source>
@@ -11351,7 +11371,7 @@ All images may be hidden or there are no images in the dataset.</source>
 Mogelijk zijn alle afbeeldingen verborgen of bevat de dataset geen afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="158"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="157"/>
         <source>There are no images with flagged AOIs to include in the PDF report.
 
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to include all images in the report.</source>
@@ -16761,67 +16781,77 @@ agressief</translation>
 <context>
     <name>TileFetchController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="150"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="165"/>
         <source>Invalid Area</source>
         <translation>Ongeldig gebied</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="151"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="166"/>
         <source>Please enter a valid bounding box.</source>
         <translation>Voer een geldig begrenzingsvak in.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="154"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="169"/>
         <source>No Output Folder</source>
         <translation>Geen uitvoermap</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="155"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="170"/>
         <source>Please choose an output folder.</source>
         <translation>Kies een uitvoermap.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="158"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="173"/>
         <source>No Dataset</source>
         <translation>Geen dataset</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="159"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="174"/>
         <source>Please select at least one dataset.</source>
         <translation>Selecteer minstens één dataset.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="286"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="181"/>
+        <source>Downloading Coverage Data</source>
+        <translation>Dekkingsgegevens downloaden</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="182"/>
+        <source>Downloading tiles...</source>
+        <translation>Tegels downloaden...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="304"/>
         <source>No GPS Found</source>
         <translation>Geen GPS gevonden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="305"/>
         <source>No GPS positions were found in the {source} images.</source>
         <translation>Er zijn geen GPS-posities gevonden in de {source}-afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="302"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="320"/>
         <source>Select image folder</source>
         <translation>Afbeeldingenmap selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="311"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="329"/>
         <source>No Images</source>
         <translation>Geen afbeeldingen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="312"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="330"/>
         <source>No images were found in the selected folder.</source>
         <translation>Er zijn geen afbeeldingen gevonden in de geselecteerde map.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="358"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="376"/>
         <source>Replace Canopy Source?</source>
         <translation>Kroonbron vervangen?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="359"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="377"/>
         <source>A LANDFIRE canopy source is currently configured.
 
 Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay on disk; only the selected source changes.)</source>
@@ -16830,78 +16860,78 @@ Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay
 In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-bestanden blijven op schijf; alleen de geselecteerde bron verandert.)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="368"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="386"/>
         <source>Elevation (DEM)</source>
         <translation>Hoogte (DEM)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="368"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="386"/>
         <source>Canopy height</source>
         <translation>Kroonhoogte</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="385"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="407"/>
         <source>{product}: cancelled before completion.</source>
         <translation>{product}: geannuleerd vóór voltooiing.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="387"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="409"/>
         <source>{product}: {failed} tile(s) failed to download.</source>
         <translation>{product}: {failed} tegel(s) konden niet worden gedownload.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="390"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="412"/>
         <source>{product}: no data covers this area.</source>
         <translation>{product}: geen gegevens dekken dit gebied.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="392"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="414"/>
         <source>{product}: nothing was downloaded.</source>
         <translation>{product}: er is niets gedownload.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="399"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="421"/>
         <source>{product}: registered as the active source.</source>
         <translation>{product}: geregistreerd als actieve bron.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="402"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="424"/>
         <source>{product}: NOT registered (no usable tiles).</source>
         <translation>{product}: NIET geregistreerd (geen bruikbare tegels).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="411"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="433"/>
         <source>Download Finished with Problems</source>
         <translation>Download voltooid met problemen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="417"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="439"/>
         <source>Download Complete</source>
         <translation>Download voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="406"/>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="413"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="435"/>
         <source>Downloaded {count} tiles.</source>
         <translation>{count} tegels gedownload.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="451"/>
         <source>Download Cancelled</source>
         <translation>Download geannuleerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="429"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="452"/>
         <source>The download was cancelled. No tiles were registered.</source>
         <translation>De download is geannuleerd. Er zijn geen tegels geregistreerd.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="436"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="460"/>
         <source>Download Error</source>
         <translation>Downloadfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="437"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="461"/>
         <source>Tile download failed:
 {error}</source>
         <translation>Downloaden van tegels mislukt:
@@ -17077,6 +17107,24 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
     </message>
 </context>
 <context>
+    <name>TileFetchThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="57"/>
+        <source>Step {phase}/{count}: </source>
+        <translation>Stap {phase}/{count}: </translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="77"/>
+        <source>Starting elevation (DEM) download...</source>
+        <translation>Download van hoogte (DEM) starten...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="86"/>
+        <source>Starting canopy height download...</source>
+        <translation>Download van kroonhoogte starten...</translation>
+    </message>
+</context>
+<context>
     <name>TrackGalleryWidget</name>
     <message>
         <location filename="../app/core/views/streaming/components/TrackGalleryWidget.py" line="41"/>
@@ -17189,7 +17237,7 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation>POD-dekking voltooid</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="854"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="853"/>
         <source>POD coverage complete — {count} frame(s) used online elevation (outside local DEM)</source>
         <translation>POD-dekking voltooid — {count} frame(s) gebruikten online hoogte (buiten lokale DEM)</translation>
     </message>
@@ -17204,17 +17252,17 @@ In plaats daarvan de gedownloade Meta/WRI-kroontegels registreren? (Uw LANDFIRE-
         <translation>({count} zonder hoogtegegevens)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="873"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="872"/>
         <source>(canopy data covered {pct}% of the searched area)</source>
         <translation>(bladerdakgegevens dekten {pct}% van het doorzochte gebied)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="949"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="948"/>
         <source>Terrain and canopy aware probability-of-detection heatmap.</source>
         <translation>Terrein- en bladerdakbewuste detectiekans-heatmap.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="953"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="952"/>
         <source>Mean POD over covered area: {pod}%</source>
         <translation>Gemiddelde POD over gedekt gebied: {pod}%</translation>
     </message>
@@ -17305,7 +17353,7 @@ De POD GeoTIFF-producten zijn wel naast de export geschreven.</translation>
         <translation>... en nog {count} (zie het logbestand).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1153"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1152"/>
         <source>No coverage area could be calculated: none of the images has the position, altitude and camera data a footprint needs.</source>
         <translation>Er kon geen dekkingsgebied worden berekend: geen van de afbeeldingen heeft de positie-, hoogte- en cameragegevens die een footprint nodig heeft.</translation>
     </message>
@@ -17327,7 +17375,7 @@ De POD GeoTIFF-producten zijn wel naast de export geschreven.</translation>
         <translation>(starthoogte {elev})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="888"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="887"/>
         <source>(no takeoff elevation — POD is approximate over changing terrain)</source>
         <translation>(geen starthoogte — POD is bij wisselend terrein bij benadering)</translation>
     </message>
@@ -19009,7 +19057,7 @@ Ensure image filenames in the CSV match exactly.</source>
         <translation>ZIP-export geannuleerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="883"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="882"/>
         <source>There are no images available to export.
 
 All images may be hidden or there are no images in the dataset.</source>
@@ -19018,7 +19066,7 @@ All images may be hidden or there are no images in the dataset.</source>
 Mogelijk zijn alle afbeeldingen verborgen of bevat de dataset geen afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="888"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="887"/>
         <source>There are no images with flagged AOIs to export.
 
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to export all images.</source>
@@ -19040,22 +19088,22 @@ Markeer ten minste één AOI of vink &apos;Afbeeldingen zonder gemarkeerde AOI&a
 <context>
     <name>ZipExportDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="18"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="20"/>
         <source>ZIP Export Options</source>
         <translation>Zip-exportopties</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="37"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="43"/>
         <source>Export Native data (original files + XML)</source>
         <translation>Native gegevens exporteren (originele bestanden + XML)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="38"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="53"/>
         <source>Export Augmented images (viewer overlays + metadata)</source>
         <translation>Augmented afbeeldingen exporteren (viewer-overlays + metagegevens)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="26"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="29"/>
         <source>Choose what to export:
 
 - Native: Original images, TIFF masks, and XML (paths made portable).
@@ -19068,29 +19116,29 @@ Markeer ten minste één AOI of vink &apos;Afbeeldingen zonder gemarkeerde AOI&a
 - Alleen resultaten: de XML, detectiemaskers en een close-up van elke AOI, zonder de volledige afbeeldingen. De ontvanger koppelt ze opnieuw aan de eigen kopie van de afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="39"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="60"/>
         <source>Export Results only (XML + masks + AOI close-ups, no full images)</source>
         <translation>Alleen resultaten exporteren (XML + maskers + AOI-close-ups, geen volledige afbeeldingen)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="61"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="87"/>
         <source>Include images without flagged AOIs</source>
         <translation>Afbeeldingen zonder gemarkeerde AOI&apos;s opnemen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="64"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="83"/>
         <source>When unchecked, only images with at least one flagged AOI will be exported.
 When checked, all images will be exported regardless of flagged AOI status.</source>
         <translation>Indien uitgevinkt, worden alleen afbeeldingen met ten minste één gemarkeerde AOI geëxporteerd.
 Indien aangevinkt, worden alle afbeeldingen geëxporteerd, ongeacht de status van gemarkeerde AOI&apos;s.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="70"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="112"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="71"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="119"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
