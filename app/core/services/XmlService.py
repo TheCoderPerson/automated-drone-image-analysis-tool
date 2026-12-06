@@ -240,8 +240,9 @@ class XmlService:
                     duplicate_of = parse_duplicate_of(area_of_interest_xml.get('duplicate_of'))
                     if duplicate_of is not None:
                         area_of_interest['duplicate_of'] = duplicate_of
-                    # Load user_created flag (default to False if not present)
-                    area_of_interest['user_created'] = area_of_interest_xml.get('user_created') == 'True'
+                    # Whether the reviewer drew this AOI (it may be deleted)
+                    # or the analysis detected it (it may not).
+                    area_of_interest['user_created'] = self._is_user_created(area_of_interest_xml)
                     # Load confidence scoring data if present
                     if area_of_interest_xml.get('confidence'):
                         area_of_interest['confidence'] = float(area_of_interest_xml.get('confidence'))
@@ -281,6 +282,33 @@ class XmlService:
                 images.append(image)
 
         return images
+
+    @staticmethod
+    def _is_user_created(area_of_interest_xml):
+        """Tell a hand-drawn AOI element from a detected one.
+
+        The 'user_created' attribute is the answer wherever it is present.
+        Without it, the element name decides: the viewer stores a hand-drawn
+        AOI as <area_of_interest>, the analysis writes <areas_of_interest>.
+        That keeps a hand-drawn AOI from a results file that lacks the
+        attribute recognisable - and deletable - without falling back on
+        what an AOI does not carry.
+
+        The viewer used to infer "hand-drawn" from a missing
+        'detected_pixels' list, but that list is only persisted for AOIs of
+        at most 100 pixels (see add_image_to_xml), so every larger detection
+        read back as hand-drawn and could be deleted for good.
+
+        Args:
+            area_of_interest_xml: The AOI's XML element.
+
+        Returns:
+            bool: True if the reviewer drew the AOI.
+        """
+        flag = area_of_interest_xml.get('user_created')
+        if flag is not None:
+            return flag == 'True'
+        return area_of_interest_xml.tag == 'area_of_interest'
 
     def ensure_aoi_numbers(self, images):
         """Backfill run-wide unique AOI numbers onto legacy result files.

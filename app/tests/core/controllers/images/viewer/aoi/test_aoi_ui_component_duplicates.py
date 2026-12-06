@@ -55,3 +55,27 @@ def test_flagged_and_plain_flags_unchanged(component):
     plain = component._create_bottom_info_widget(None, None, 2, set(), _aoi(component, 2))
     assert "Unflag AOI" in [label.toolTip() for label in _labels(flagged)]
     assert "Flag AOI" in [label.toolTip() for label in _labels(plain)]
+
+
+# ---------------------------------------------------------------------------
+# The delete (trash) icon: only on AOIs the reviewer drew
+# ---------------------------------------------------------------------------
+
+def _has_delete_icon(component, aoi):
+    widget = component._create_bottom_info_widget(None, None, 0, set(), aoi)
+    return "Delete this AOI" in [label.toolTip() for label in _labels(widget)]
+
+
+def test_detections_get_no_delete_icon_even_without_stored_pixels(component):
+    """A detection over 100 pixels reloads without 'detected_pixels'; that
+    used to be read as hand-drawn."""
+    detection = {'center': (10, 10), 'radius': 14, 'area': 400, 'number': 1, 'user_created': False}
+    assert 'detected_pixels' not in detection
+
+    assert _has_delete_icon(component, detection) is False
+
+
+def test_hand_drawn_aois_get_the_delete_icon(component):
+    drawn = {'center': (10, 10), 'radius': 14, 'area': 400, 'number': 1, 'user_created': True}
+
+    assert _has_delete_icon(component, drawn) is True

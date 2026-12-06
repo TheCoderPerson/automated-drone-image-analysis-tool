@@ -2115,9 +2115,12 @@ class AOIController(TranslationMixin):
 
             aoi = image['areas_of_interest'][aoi_index]
 
-            # Only allow deletion of user-created AOIs
-            # Check if it's user-created (has user_created flag) or doesn't have detected_pixels
-            is_user_created = aoi.get('user_created', False) or 'detected_pixels' not in aoi
+            # Only allow deletion of user-created AOIs. The flag is the whole
+            # test (XmlService sets it for every AOI it reads, old files
+            # included). A missing 'detected_pixels' list says nothing: it is
+            # not persisted for detections over 100 pixels, which made every
+            # larger algorithm AOI deletable after a reload.
+            is_user_created = bool(aoi.get('user_created', False))
 
             if not is_user_created:
                 QMessageBox.warning(

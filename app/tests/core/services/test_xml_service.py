@@ -714,3 +714,82 @@ def test_save_through_a_link_rewrites_the_real_file(sample_xml, tmp_path):
 
     assert os.path.islink(link)
     assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+
+
+# ---------------------------------------------------------------------------
+# user_created: which AOIs the reviewer drew (and may delete)
+# ---------------------------------------------------------------------------
+
+def _aoi_file(tmp_path, aoi_elements):
+    path = tmp_path / "aois.xml"
+    path.write_text(f'<data><images><image path="a.jpg">{aoi_elements}</image></images></data>')
+    return path
+
+
+def _user_created_flags(path):
+    return [aoi["user_created"] for aoi in XmlService(path).get_images()[0]["areas_of_interest"]]
+
+
+def test_a_detection_without_stored_pixels_is_not_user_created(tmp_path):
+    """Detections over 100 pixels are saved without 'detected_pixels'; the
+    viewer used to take that absence as "hand-drawn" and offer to delete them."""
+    service = XmlService()
+    service.add_image_to_xml({"path": "a.jpg", "aois": [
+        {"center": (30, 20), "radius": 8, "area": 60.0, "detected_pixels": [(10 + i, 20) for i in range(60)]},
+        {"center": (30, 25), "radius": 14, "area": 400.0,
+         "detected_pixels": [(10 + i % 40, 20 + i // 40) for i in range(400)]},
+    ]})
+    path = tmp_path / "detections.xml"
+    service.save_xml_file(path)
+
+    aois = XmlService(path).get_images()[0]["areas_of_interest"]
+
+    assert "detected_pixels" in aois[0] and "detected_pixels" not in aois[1]
+    assert [aoi["user_created"] for aoi in aois] == [False, False]
+
+
+def test_a_hand_drawn_aoi_is_user_created(tmp_path):
+    """Current format: the viewer writes user_created="True"."""
+    path = _aoi_file(tmp_path, '<area_of_interest center="(5, 5)" radius="3" area="18.8" user_created="True"/>')
+
+    assert _user_created_flags(path) == [True]
+
+
+def test_a_hand_drawn_aoi_without_the_flag_is_still_user_created(tmp_path):
+    """Read-compatibility: without the attribute, the element name the viewer
+    gives a hand-drawn AOI (<area_of_interest>) identifies it; the analysis
+    writes <areas_of_interest>."""
+    path = _aoi_file(
+        tmp_path,
+        '<area_of_interest center="(5, 5)" radius="3" area="18.8"/>'
+        '<areas_of_interest center="(9, 9)" radius="14" area="400.0"/>')
+
+    assert _user_created_flags(path) == [True, False]
+
+
+def test_the_flag_wins_over_the_element_name(tmp_path):
+    path = _aoi_file(
+        tmp_path,
+        '<area_of_interest center="(5, 5)" radius="3" area="18.8" user_created="False"/>'
+        '<areas_of_interest center="(9, 9)" radius="14" area="400.0" user_created="True"/>')
+
+    assert _user_created_flags(path) == [False, True]
+
+
+def test_an_aoi_drawn_in_the_viewer_reloads_as_user_created(tmp_path):
+    """End to end over the real writer: draw, save, reopen."""
+    from unittest.mock import MagicMock, patch
+    import numpy as np
+
+    path = _aoi_file(tmp_path, '<areas_of_interest center="(9, 9)" radius="14" area="400.0" number="1"/>')
+    service = XmlService(path)
+    viewer = MagicMock()
+    viewer.images = service.get_images()
+    viewer.current_image = 0
+    viewer.current_image_array = np.zeros((100, 100, 3), dtype=np.uint8)
+    viewer.save_results = lambda operation, notify=True: service.save_xml_file(path) or True
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        AOIController(viewer).create_aoi_from_circle(50, 50, 10)
+
+    assert _user_created_flags(path) == [False, True]

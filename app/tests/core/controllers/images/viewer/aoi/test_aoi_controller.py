@@ -887,10 +887,16 @@ def _confirm_delete():
     return patch.object(QMessageBox, "question", return_value=QMessageBox.Yes)
 
 
+def _hand_drawn(controller, image_idx, aoi_idx):
+    """Mark an AOI as drawn by the reviewer - the only kind that can be deleted."""
+    controller.parent.images[image_idx]["areas_of_interest"][aoi_idx]["user_created"] = True
+
+
 def test_delete_unflagged_aoi_shifts_later_flag_down(bulk_controller):
     """Deleting an unflagged AOI before a flagged one must re-index the flag;
     otherwise the survivor reads as unflagged and drops out of KML/CalTopo/PDF
     exports until the results are reopened."""
+    _hand_drawn(bulk_controller, 0, 0)
     bulk_controller.set_aoi_flags_bulk([(0, 1)], True)
     survivor = bulk_controller.parent.images[0]["areas_of_interest"][1]
 
@@ -902,6 +908,7 @@ def test_delete_unflagged_aoi_shifts_later_flag_down(bulk_controller):
 
 
 def test_delete_flagged_aoi_removes_its_flag(bulk_controller):
+    _hand_drawn(bulk_controller, 0, 0)
     bulk_controller.set_aoi_flags_bulk([(0, 0)], True)
 
     with _confirm_delete():
@@ -909,6 +916,70 @@ def test_delete_flagged_aoi_removes_its_flag(bulk_controller):
 
     assert len(bulk_controller.parent.images[0]["areas_of_interest"]) == 1
     assert bulk_controller.flagged_aois == {0: set()}
+
+
+# ---------------------------------------------------------------------------
+# delete_aoi: only AOIs the reviewer drew
+# ---------------------------------------------------------------------------
+
+_AOI_MODULE = "core.controllers.images.viewer.aoi.AOIController"
+
+
+def test_a_detection_without_stored_pixels_cannot_be_deleted(bulk_controller):
+    """'detected_pixels' is only persisted for detections of up to 100
+    pixels, so after a reload every larger one lacked it - and was taken for
+    hand-drawn: a trash icon and one confirmation removed it for good."""
+    aoi = bulk_controller.parent.images[0]["areas_of_interest"][0]
+    aoi["user_created"] = False
+    assert "detected_pixels" not in aoi
+
+    with patch(f"{_AOI_MODULE}.QMessageBox") as box:
+        bulk_controller.delete_aoi(0)
+
+    box.warning.assert_called_once()
+    box.question.assert_not_called()
+    assert bulk_controller.parent.images[0]["areas_of_interest"][0] is aoi
+    bulk_controller.parent.save_results.assert_not_called()
+
+
+def test_a_detection_with_stored_pixels_cannot_be_deleted(bulk_controller):
+    aoi = bulk_controller.parent.images[0]["areas_of_interest"][0]
+    aoi["detected_pixels"] = [(10, 10), (11, 10)]
+
+    with patch(f"{_AOI_MODULE}.QMessageBox") as box:
+        bulk_controller.delete_aoi(0)
+
+    box.warning.assert_called_once()
+    assert len(bulk_controller.parent.images[0]["areas_of_interest"]) == 2
+
+
+def test_a_hand_drawn_aoi_can_be_deleted_after_confirming(bulk_controller):
+    _hand_drawn(bulk_controller, 0, 1)
+
+    with patch(f"{_AOI_MODULE}.QMessageBox") as box:
+        box.Yes, box.No = 1, 0
+        box.question.return_value = box.Yes
+        bulk_controller.delete_aoi(1)
+
+    box.warning.assert_not_called()
+    assert len(bulk_controller.parent.images[0]["areas_of_interest"]) == 1
+    bulk_controller.parent.save_results.assert_called_once()
+
+
+def test_an_aoi_drawn_in_this_session_can_be_deleted(bulk_controller):
+    """create_aoi_from_circle marks what it makes."""
+    import numpy as np
+    parent = bulk_controller.parent
+    parent.current_image_array = np.zeros((100, 100, 3), dtype=np.uint8)
+    bulk_controller.create_aoi_from_circle(50, 50, 10)
+    assert parent.images[0]["areas_of_interest"][-1]["user_created"] is True
+
+    with patch(f"{_AOI_MODULE}.QMessageBox") as box:
+        box.Yes, box.No = 1, 0
+        box.question.return_value = box.Yes
+        bulk_controller.delete_aoi(2)
+
+    assert len(parent.images[0]["areas_of_interest"]) == 2
 
 
 # ---------------------------------------------------------------------------
