@@ -1422,7 +1422,13 @@ class GPSMapController(QObject):
     def _store_user_aoi_position(self, aoi, lat, lon):
         """Write (or clear, when lat/lon are None) an AOI's user-corrected
         GPS position on the dict and its backing XML element, save the result
-        file, and redraw the marker from the stored state."""
+        file, and redraw the marker from the stored state.
+
+        Returns:
+            bool: True if the results file was written. A failed write has
+            already been reported to the user by the viewer's shared save
+            path; the correction still applies for this session.
+        """
         xml_element = aoi.get('xml')
         if lat is None or lon is None:
             aoi.pop('user_latitude', None)
@@ -1436,11 +1442,11 @@ class GPSMapController(QObject):
             if xml_element is not None:
                 xml_element.set('user_latitude', str(lat))
                 xml_element.set('user_longitude', str(lon))
-        try:
-            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-        except Exception as e:
-            self.logger.error(f"Failed to save AOI position correction: {e}")
+        saved = bool(self.parent.save_results(
+            f"{'clearing' if lat is None or lon is None else 'saving'} the corrected "
+            f"position of AOI {aoi.get('number', '')}"))
         self.update_aoi_on_map()
+        return saved
 
     def on_aoi_marker_moved(self, lat, lon):
         """Confirm and persist an AOI position the user dragged on the map.
@@ -1472,8 +1478,10 @@ class GPSMapController(QObject):
         if resp != QMessageBox.StandardButton.Yes:
             view.reset_aoi_marker_position()
             return
-        self._store_user_aoi_position(aoi, float(lat), float(lon))
-        if hasattr(self.parent, 'status_controller'):
+        # Announced only once it is on disk; a failed write was reported by
+        # the save path and must not be followed by a success message.
+        if (self._store_user_aoi_position(aoi, float(lat), float(lon))
+                and hasattr(self.parent, 'status_controller')):
             self.parent.status_controller.show_toast(
                 self.tr("AOI location updated"), 3000)
 
@@ -1482,7 +1490,7 @@ class GPSMapController(QObject):
         aoi = self._resolve_marker_aoi()
         if aoi is None:
             return
-        self._store_user_aoi_position(aoi, None, None)
-        if hasattr(self.parent, 'status_controller'):
+        if (self._store_user_aoi_position(aoi, None, None)
+                and hasattr(self.parent, 'status_controller')):
             self.parent.status_controller.show_toast(
                 self.tr("AOI location reset to the computed estimate"), 3000)
