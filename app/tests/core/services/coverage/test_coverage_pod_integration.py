@@ -223,15 +223,15 @@ def test_end_to_end_real_geometry_writes_valid_products(tmp_path, testData):
     for p in paths.values():
         assert os.path.exists(p)
 
-    # coverage_pod.tif: 4-band uint8 RGBA GeoTIFF in EPSG:3857.
+    # coverage_eac.tif: 4-band uint8 RGBA GeoTIFF in EPSG:3857.
     with rasterio.open(paths["pod"]) as ds:
         assert ds.count == 4
         assert ds.dtypes[0] == "uint8"
         assert ds.crs.to_epsg() == 3857
         assert (ds.height, ds.width) == pod.shape
-        assert ds.tags().get("ADIAT_PRODUCT") == "coverage_pod"
+        assert ds.tags().get("ADIAT_PRODUCT") == "coverage_eac"
 
-    # coverage_pod_values.tif: float32 probabilities, NaN where never looked at.
+    # coverage_eac_values.tif: float32 probabilities, NaN where never looked at.
     with rasterio.open(paths["pod_values"]) as ds:
         assert ds.count == 1
         assert ds.dtypes[0] == "float32"
@@ -263,7 +263,7 @@ def test_end_to_end_real_geometry_writes_valid_products(tmp_path, testData):
     with open(paths["stats"], encoding="utf-8") as fh:
         stats = json.load(fh)
     assert set(stats["area_sqm"].keys()) == {
-        "looks_ge_1", "pod_ge_0_25", "pod_ge_0_50", "pod_ge_0_75"}
+        "looks_ge_1", "eac_ge_0_25", "eac_ge_0_50", "eac_ge_0_75"}
     assert stats["area_sqm"]["looks_ge_1"] > 0.0
     assert stats["grid"]["rows"] == pod.shape[0]
     assert stats["grid"]["cols"] == pod.shape[1]

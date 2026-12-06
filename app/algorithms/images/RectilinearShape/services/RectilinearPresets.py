@@ -34,14 +34,24 @@ PRESET_SIZES_CM = {
 }
 
 # Stable sensitivity ids and the AOI emission threshold each implies.
+#
+# Placed against measured score distributions (synthetic frames; to be
+# revisited with field data). Hypotheses that clear every geometric gate
+# score from about 30 upward on rough ground with no target in it, thinning
+# out sharply above 55 and gone by 70. Visible targets - including weak
+# contrast, soft edges, one side hidden, rounded corners and sizes 20 %
+# outside the range - score 67 and up, except the faintest on rough ground,
+# which bottom out at 55-60. High sits where those faint targets are all
+# still shown; nothing true was measured below it, so lower thresholds only
+# ever added false detections.
 SENSITIVITY_LOW = 'low'
 SENSITIVITY_MEDIUM = 'medium'
 SENSITIVITY_HIGH = 'high'
 SENSITIVITY_IDS = (SENSITIVITY_LOW, SENSITIVITY_MEDIUM, SENSITIVITY_HIGH)
 SENSITIVITY_TO_CONFIDENCE = {
-    SENSITIVITY_LOW: 65.0,
-    SENSITIVITY_MEDIUM: 50.0,
-    SENSITIVITY_HIGH: 35.0,
+    SENSITIVITY_LOW: 70.0,
+    SENSITIVITY_MEDIUM: 60.0,
+    SENSITIVITY_HIGH: 50.0,
 }
 
 # Every option the service reads, with its default. load_options() and the
@@ -59,8 +69,9 @@ DEFAULT_OPTIONS = {
     'min_edge_support': 0.45,
     'use_boxiness': True,
     'min_boxiness': 0.35,
+    'use_color_edges': True,
     'min_short_side_px': 12,
-    'min_confidence': 50.0,
+    'min_confidence': SENSITIVITY_TO_CONFIDENCE[SENSITIVITY_MEDIUM],
     'max_detections_per_image': 25,
     'fallback_gsd_cm': None,
     'debug_output': False,
@@ -74,7 +85,12 @@ _FLOAT_KEYS = (
     'min_boxiness', 'min_confidence',
 )
 _INT_KEYS = ('min_short_side_px', 'max_detections_per_image')
-_BOOL_KEYS = ('use_boxiness', 'debug_output')
+_SIZE_KEYS = ('long_side_cm_min', 'long_side_cm_max', 'short_side_cm_min', 'short_side_cm_max')
+
+# A stored size within this of a preset's table value is that preset's size:
+# an inch display rounds to two decimals, which moves a size by up to 0.013 cm.
+_PRESET_MATCH_CM = 0.05
+_BOOL_KEYS = ('use_boxiness', 'use_color_edges', 'debug_output')
 
 
 def _to_bool(value, default):
@@ -112,6 +128,15 @@ def normalize_options(options):
     ADIAT_Data.xml round-trips them as. An unknown preset id becomes
     'custom' so the stored sizes are honoured rather than overwritten.
 
+    The preset label and the four sizes are reconciled, so they can never
+    disagree downstream. The sizes are what a run actually searched for, so
+    they win: a named preset arriving with sizes that are not that preset's
+    (a run saved before the preset table was retuned, or a hand-edited dict)
+    becomes 'custom' with the stored sizes, where it used to be shown under
+    the preset's name while the service ran the stored sizes and the panel
+    wrote the table's back out. A named preset arriving with no sizes at all
+    takes the table's.
+
     Args:
         options (dict | None): Options as saved, loaded or produced by a controller.
 
@@ -137,6 +162,19 @@ def normalize_options(options):
         elif key == 'target_preset':
             preset = str(value) if value is not None else default
             result[key] = preset if preset in PRESET_IDS else PRESET_CUSTOM
+
+    table = PRESET_SIZES_CM.get(result['target_preset'])
+    if table is not None:
+        if any(key in source for key in _SIZE_KEYS):
+            # A partial set is completed from the preset before comparing.
+            for key, value in zip(_SIZE_KEYS, table):
+                if key not in source:
+                    result[key] = value
+            if any(abs(result[key] - value) > _PRESET_MATCH_CM for key, value in zip(_SIZE_KEYS, table)):
+                result['target_preset'] = PRESET_CUSTOM
+        if result['target_preset'] != PRESET_CUSTOM:
+            for key, value in zip(_SIZE_KEYS, table):
+                result[key] = value
     return result
 
 

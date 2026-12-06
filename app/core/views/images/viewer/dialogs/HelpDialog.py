@@ -186,19 +186,19 @@ class HelpDialog(TranslationMixin, QDialog):
                 <table>
                     <tr>
                         <td>→ (Right Arrow)</td>
-                        <td>Next image</td>
+                        <td>Next image (Gallery View: next AOI)</td>
                     </tr>
                     <tr>
                         <td>← (Left Arrow)</td>
-                        <td>Previous image</td>
+                        <td>Previous image (Gallery View: previous AOI)</td>
                     </tr>
                     <tr>
                         <td>↑ (Up Arrow) or U</td>
-                        <td>Unhide/show current image</td>
+                        <td>Unhide/show current image (Gallery View: ↑ opens the AOI in the row above; use U to unhide)</td>
                     </tr>
                     <tr>
                         <td>↓ (Down Arrow) or P</td>
-                        <td>Hide current image</td>
+                        <td>Hide current image (Gallery View: ↓ opens the AOI in the row below; use P to hide)</td>
                     </tr>
                     <tr>
                         <td>Shift + F</td>

@@ -30,6 +30,7 @@ from helpers.LocationInfo import LocationInfo
 from helpers.ColorUtils import ColorUtils
 from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
+from core.services.MapTileCacheService import MapTileCacheService
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOICompositeService import AOICompositeService
@@ -913,9 +914,8 @@ class PdfGeneratorService:
             canvas_height = num_tiles_y * tile_size
             tile_canvas = np.ones((canvas_height, canvas_width, 3), dtype=np.uint8) * 245
 
-            # Setup cache directory
-            cache_dir = Path(tempfile.gettempdir()) / "adiat_map_cache"
-            cache_dir.mkdir(exist_ok=True)
+            # The tile cache shared with the interactive maps
+            cache_dir = MapTileCacheService.default_cache_dir()
 
             # Download and place tiles in parallel for better performance
             tile_coords = [(tx, ty) for ty in range(min_tile_y, max_tile_y + 1)
@@ -1034,11 +1034,16 @@ class PdfGeneratorService:
         """
         try:
             tile_source = self.map_tile_source
-            cache_path = cache_dir / f"{tile_source}_{zoom}_{x_tile}_{y_tile}.png"
+            cache_path = Path(cache_dir) / MapTileCacheService.tile_filename(
+                tile_source, zoom, x_tile, y_tile)
 
-            # Check cache first
-            if cache_path.exists():
-                tile_img = cv2.imread(str(cache_path))
+            # Check cache first (tiles cached by older versions in the temp
+            # folder are still read)
+            cached_path = MapTileCacheService.find_tile(
+                cache_dir, tile_source, zoom, x_tile, y_tile,
+                legacy_dir=MapTileCacheService.legacy_cache_dir())
+            if cached_path is not None:
+                tile_img = cv2.imread(str(cached_path))
                 if tile_img is not None and tile_img.shape[0] == 256 and tile_img.shape[1] == 256:
                     return tile_img
 

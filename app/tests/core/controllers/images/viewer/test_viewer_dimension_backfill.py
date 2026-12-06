@@ -40,7 +40,7 @@ def test_no_missing_dimensions_returns_early(stub_viewer):
 
     msg_box.question.assert_not_called()
     stub_viewer._loading_dialog.hide.assert_not_called()
-    stub_viewer.xml_service.save_xml_file.assert_not_called()
+    stub_viewer.save_results.assert_not_called()
 
 
 def test_loading_dialog_hidden_before_modal_prompt(stub_viewer):
@@ -74,7 +74,7 @@ def test_decline_does_not_modify_or_save(stub_viewer):
         Viewer._backfill_image_dimensions_if_needed(stub_viewer)
 
     assert stub_viewer.images[0]['width'] is None
-    stub_viewer.xml_service.save_xml_file.assert_not_called()
+    stub_viewer.save_results.assert_not_called()
     # Loading dialog restored even on decline.
     stub_viewer._loading_dialog.show.assert_called_once()
 
@@ -100,4 +100,4 @@ def test_accept_backfills_dimensions_and_saves(stub_viewer):
     assert missing['height'] == 600
     missing['xml'].set.assert_any_call('width', '800')
     missing['xml'].set.assert_any_call('height', '600')
-    stub_viewer.xml_service.save_xml_file.assert_called_once_with('results.xml')
+    stub_viewer.save_results.assert_called_once()

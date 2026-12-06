@@ -265,3 +265,311 @@ def test_aoi_circles_fall_back_to_the_default_thickness_when_unset():
     controller._apply_augmentations(service, {'areas_of_interest': []}, '')
 
     service.circle_areas_of_interest.assert_called_once_with((255, 0, 0), [], thickness=2)
+
+
+# --------------------------------------------------------------------------- #
+#  The AOI selection belongs to the image it was made on                       #
+# --------------------------------------------------------------------------- #
+
+def _viewer_with_two_images():
+    """A stand-in viewer whose image files do not exist: load_image stops
+    right after the image switch, which is the part under test."""
+    parent = MagicMock()
+    parent.main_image._is_destroyed = False
+    parent.images = [
+        {'path': '/no/such/a.jpg', 'name': 'a.jpg', 'areas_of_interest': [{}, {}, {}], 'hidden': False},
+        {'path': '/no/such/b.jpg', 'name': 'b.jpg', 'areas_of_interest': [{}, {}, {}], 'hidden': False},
+    ]
+    parent.current_image = 0
+    return parent
+
+
+def test_switching_images_clears_the_aoi_selection():
+    parent = _viewer_with_two_images()
+    controller = ImageLoadController(parent)
+    controller.load_image()
+    parent.aoi_controller.clear_selection.reset_mock()
+
+    parent.current_image = 1
+    controller.load_image()
+
+    parent.aoi_controller.clear_selection.assert_called_once()
+
+
+def test_reloading_the_same_image_keeps_the_aoi_selection():
+    """Deleting or creating an AOI, or changing the altitude override,
+    reloads the image on screen; the selection is still about that image."""
+    parent = _viewer_with_two_images()
+    controller = ImageLoadController(parent)
+    controller.load_image()
+    parent.aoi_controller.clear_selection.reset_mock()
+
+    controller.load_image()
+
+    parent.aoi_controller.clear_selection.assert_not_called()
+
+
+def test_flag_key_after_an_image_change_flags_nothing():
+    """Regression, end to end over the real controllers: select the 3rd AOI,
+    go to the next image, press F. The 3rd AOI of the new image was flagged
+    and saved although nothing on screen showed it as selected."""
+    from unittest.mock import patch
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        parent = _viewer_with_two_images()
+        parent.gallery_mode = False
+        parent.aoi_controller = AOIController(parent)
+    loader = ImageLoadController(parent)
+    loader.load_image()
+    parent.aoi_controller.select_aoi(2, 2)
+    assert parent.aoi_controller.selected_aoi_index == 2
+
+    parent.current_image = 1
+    loader.load_image()
+    parent.aoi_controller.toggle_aoi_flag()
+
+    assert parent.aoi_controller.selected_aoi_index == -1
+    assert parent.aoi_controller.flagged_aois == {}
+    parent.save_results.assert_not_called()
+
+
+# --------------------------------------------------------------------------- #
+#  An image whose file is not available                                        #
+#                                                                              #
+#  The viewer has already moved to it (current_image, thumbnails, GPS map).    #
+#  Returning early left the previous picture, name, index and AOI list on      #
+#  screen, so flag / hide applied to an image other than the one shown.        #
+# --------------------------------------------------------------------------- #
+
+_MODULE = 'core.controllers.images.viewer.image.ImageLoadController'
+
+
+def test_a_missing_file_puts_the_new_image_on_screen_as_unavailable():
+    parent = _viewer_with_two_images()
+    parent.images[1]['hidden'] = True
+    parent.current_image = 1
+    controller = ImageLoadController(parent)
+
+    controller.load_image()
+
+    parent.main_image.clearImage.assert_called_once()
+    assert parent.current_image_service is None
+    assert parent.current_image_array is None
+    assert 'b.jpg' in parent.fileNameLabel.setText.call_args[0][0]
+    assert parent.fileNameLabel.setText.call_args[0][0] != 'b.jpg'      # says it is unavailable
+    assert '2' in parent.indexLabel.setText.call_args[0][0]
+    parent.hideImageToggle.setChecked.assert_called_once_with(True)
+    # No AOI rows (they carry flag / comment / delete actions) for a picture nobody can see.
+    parent.aoi_controller.load_areas_of_interest.assert_called_once_with(None, [])
+    parent.coordinate_controller.update_current_coordinates.assert_called_once_with(None)
+    parent.status_controller.show_toast.assert_called_once()
+    assert 'b.jpg' in parent.status_controller.show_toast.call_args[0][0]
+
+
+def test_unavailable_state_clears_the_real_image_view(qtbot):
+    """With the real widgets: the previous picture is gone from the view."""
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QLabel
+    from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
+
+    parent = _viewer_with_two_images()
+    parent.main_image = QtImageViewer(None)
+    qtbot.addWidget(parent.main_image)
+    parent.main_image.setImage(QPixmap(64, 48))          # the previous image
+    parent.fileNameLabel = QLabel('a.jpg')
+    parent.indexLabel = QLabel('(Image 1 of 2)')
+    qtbot.addWidget(parent.fileNameLabel)
+    qtbot.addWidget(parent.indexLabel)
+    parent.current_image = 1
+    controller = ImageLoadController(parent)
+
+    controller.load_image()
+
+    assert parent.main_image.hasImage() is False
+    assert parent.fileNameLabel.text().startswith('b.jpg')
+    assert parent.fileNameLabel.text() != 'b.jpg'
+    assert parent.indexLabel.text() == '(Image 2 of 2)'
+
+
+def test_a_load_that_fails_before_display_does_not_leave_the_previous_image():
+    """Same desync for an unreadable file: the error is shown, then the
+    screen switches to the image the viewer is now on."""
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    parent.current_image = 1
+    controller = ImageLoadController(parent)
+
+    with patch(f'{_MODULE}.os.path.isfile', return_value=True), \
+            patch(f'{_MODULE}.ImageService', side_effect=ValueError('not an image')), \
+            patch(f'{_MODULE}.QMessageBox') as box:
+        controller.load_image()
+
+    box.critical.assert_called_once()
+    parent.main_image.clearImage.assert_called_once()
+    parent.aoi_controller.load_areas_of_interest.assert_called_once_with(None, [])
+
+
+def test_a_failure_after_the_image_is_displayed_keeps_it_on_screen():
+    """A metadata problem must not blank a picture that did load."""
+    import numpy as np
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    parent.showAOIsButton.isChecked.return_value = False
+    parent.showPOIsButton.isChecked.return_value = False
+    parent.is_thermal = False
+    parent.color_histogram_controller.get_visibility_mask.return_value = None
+    parent.color_histogram_controller.get_hover_mask.return_value = None
+    controller = ImageLoadController(parent)
+    service = MagicMock()
+    service.img_array = np.zeros((4, 6, 3), dtype=np.uint8)
+
+    with patch(f'{_MODULE}.os.path.isfile', return_value=True), \
+            patch(f'{_MODULE}.ImageService', return_value=service), \
+            patch.object(controller, '_update_metadata_displays', side_effect=ValueError('bad EXIF')), \
+            patch(f'{_MODULE}.QMessageBox') as box:
+        controller.load_image()
+
+    box.critical.assert_called_once()
+    parent.main_image.setImage.assert_called_once()
+    parent.main_image.clearImage.assert_not_called()
+
+
+def test_a_failure_before_the_image_is_resolved_is_still_handled():
+    """`image` was unbound in the error handler: the handler itself raised."""
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    parent.images = []
+    controller = ImageLoadController(parent)
+
+    with patch(f'{_MODULE}.QMessageBox') as box:
+        controller.load_image()
+
+    box.critical.assert_called_once()
+
+
+def test_showing_an_image_as_unavailable_never_raises():
+    """It runs on the load pipeline's failure paths."""
+    parent = _viewer_with_two_images()
+    parent.fileNameLabel.setText.side_effect = RuntimeError('widget deleted')
+    controller = ImageLoadController(parent)
+    controller.logger = MagicMock()
+
+    controller._show_unavailable_image(parent.images[0])
+
+    controller.logger.error.assert_called_once()
+
+
+# --------------------------------------------------------------------------- #
+#  reload_image_preserving_view: H, Ctrl+I and the AOI-circle toggle           #
+# --------------------------------------------------------------------------- #
+
+def test_reload_with_the_file_gone_keeps_the_picture_and_tells_the_user():
+    """FileNotFoundError used to leave keyPressEvent for the excepthook that
+    ends the application."""
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    previous_service = parent.current_image_service
+    controller = ImageLoadController(parent)
+
+    with patch(f'{_MODULE}.ImageService', side_effect=FileNotFoundError(2, 'No such file')):
+        controller.reload_image_preserving_view()
+
+    parent.main_image.setImage.assert_not_called()
+    assert parent.current_image_service is previous_service
+    parent.status_controller.show_toast.assert_called_once()
+    assert 'a.jpg' in parent.status_controller.show_toast.call_args[0][0]
+
+
+def test_reload_does_nothing_for_an_image_that_is_not_on_screen():
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    parent.main_image.hasImage.return_value = False
+    controller = ImageLoadController(parent)
+
+    with patch(f'{_MODULE}.ImageService') as service_cls:
+        controller.reload_image_preserving_view()
+
+    service_cls.assert_not_called()
+    parent.status_controller.show_toast.assert_not_called()
+
+
+def test_reload_redraws_the_image_when_the_file_is_there():
+    import numpy as np
+    from unittest.mock import patch
+    parent = _viewer_with_two_images()
+    parent.showAOIsButton.isChecked.return_value = False
+    parent.showPOIsButton.isChecked.return_value = False
+    parent.is_thermal = False
+    parent.color_histogram_controller.get_visibility_mask.return_value = None
+    parent.color_histogram_controller.get_hover_mask.return_value = None
+    parent.aoiListWidget.verticalScrollBar.return_value.value.return_value = 0
+    controller = ImageLoadController(parent)
+    service = MagicMock()
+    service.img_array = np.zeros((4, 6, 3), dtype=np.uint8)
+
+    with patch(f'{_MODULE}.ImageService', return_value=service):
+        controller.reload_image_preserving_view()
+
+    parent.main_image.setImage.assert_called_once()
+    assert parent.current_image_service is service
+
+
+# --------------------------------------------------------------------------- #
+#  refresh_display_preferences: a unit / coordinate-format change redisplays  #
+#  the current image's readouts without reloading or re-zooming it            #
+# --------------------------------------------------------------------------- #
+
+def _display_refresh_controller():
+    controller, parent = _controller()
+    parent.current_image = 0
+    parent.images = [{'areas_of_interest': []}]
+    calls = []
+    controller._update_metadata_displays = MagicMock(side_effect=lambda svc: calls.append('metadata'))
+    controller._update_overlay = MagicMock(side_effect=lambda svc: calls.append('scale bar'))
+    parent.aoi_controller.refresh_aoi_display.side_effect = lambda: calls.append('aoi list')
+    parent.aoi_overlay_controller.refresh.side_effect = lambda: calls.append('ruler')
+    return controller, parent, calls
+
+
+def test_display_refresh_updates_every_unit_dependent_readout():
+    controller, parent, calls = _display_refresh_controller()
+    service = _image_service()
+    parent.current_image_service = service
+
+    controller.refresh_display_preferences()
+
+    # The AOI list is rebuilt after the metadata pass because that pass
+    # re-reads the thermal data in the new temperature unit.
+    assert calls == ['metadata', 'aoi list', 'scale bar', 'ruler']
+    controller._update_metadata_displays.assert_called_once_with(service)
+    controller._update_overlay.assert_called_once_with(service)
+
+
+def test_display_refresh_does_not_reload_or_rezoom_the_image():
+    controller, parent, _ = _display_refresh_controller()
+    parent.current_image_service = _image_service()
+
+    controller.refresh_display_preferences()
+
+    parent.main_image.setImage.assert_not_called()
+    parent.main_image.resetZoom.assert_not_called()
+    parent._load_image.assert_not_called()
+
+
+def test_display_refresh_without_a_loaded_image_does_nothing():
+    controller, parent, calls = _display_refresh_controller()
+    parent.current_image_service = None
+
+    controller.refresh_display_preferences()
+
+    assert calls == []
+
+
+def test_display_refresh_before_any_image_is_selected_does_nothing():
+    controller, parent, calls = _display_refresh_controller()
+    parent.current_image_service = _image_service()
+    parent.current_image = None
+
+    controller.refresh_display_preferences()
+
+    assert calls == []

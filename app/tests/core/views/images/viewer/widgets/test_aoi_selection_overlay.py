@@ -208,3 +208,39 @@ def test_overlay_item_paints_rotated_ruler(app):
         item.paint(painter, QStyleOptionGraphicsItem(), None)
     finally:
         painter.end()
+
+
+# ---------------------------------------------------------------------------
+# The ruler measures the detection, which is narrower than the drawn circle
+# ---------------------------------------------------------------------------
+
+def test_build_ruler_model_reports_its_half_width():
+    model = build_ruler_model(12.5, 2.0, 'Meters')
+
+    assert model['half_width_px'] == 12.5
+    assert model['width_units'] * model['pixels_per_unit'] == pytest.approx(25.0, abs=1e-6)
+
+
+def test_ruler_spans_the_measured_width_not_the_circle(app):
+    """The drawn circle (radius 60) includes the analysis padding; the ruler
+    is built for the 10 px detection inside it and must be drawn that wide,
+    while still hanging below the circle."""
+    item = AOISelectionOverlay()
+    item.configure((100.0, 100.0), 60, 4, build_ruler_model(10, 2.0, 'Meters'))
+    item.set_ruler_angle(0.0)
+
+    handle = item.handle_scene_pos()
+
+    assert handle.x() == pytest.approx(110.0)   # centre + the measured radius
+    assert handle.y() > 160.0                   # below the circle's edge
+
+
+def test_ruler_falls_back_to_the_circle_for_a_model_without_a_width(app):
+    """Ruler models built before half_width_px existed still draw."""
+    item = AOISelectionOverlay()
+    legacy_model = build_ruler_model(60, 2.0, 'Meters')
+    del legacy_model['half_width_px']
+    item.configure((100.0, 100.0), 60, 4, legacy_model)
+    item.set_ruler_angle(0.0)
+
+    assert item.handle_scene_pos().x() == pytest.approx(160.0)

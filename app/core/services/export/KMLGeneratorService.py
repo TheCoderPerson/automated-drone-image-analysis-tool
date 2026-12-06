@@ -146,10 +146,10 @@ class KMLGeneratorService:
 
         return line
 
-    def add_pod_overlay(self, image_path, box, name="POD Coverage",
+    def add_pod_overlay(self, image_path, box, name="Estimated Area Coverage (EAC)",
                         description=None, packed=False, href=None):
         """
-        Adds the POD heatmap as a KML GroundOverlay.
+        Adds the EAC heatmap as a KML GroundOverlay.
 
         Args:
             image_path (str): Path to the overlay PNG on disk.

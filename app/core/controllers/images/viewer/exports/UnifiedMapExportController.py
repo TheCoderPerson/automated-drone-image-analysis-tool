@@ -381,7 +381,7 @@ class CoveragePodExportThread(QThread):
             if result.cancelled or self.is_cancelled():
                 self.canceled.emit()
                 return
-            self.progressUpdated.emit(1, 1, "Writing POD outputs...")
+            self.progressUpdated.emit(1, 1, "Writing EAC outputs...")
             write_all_outputs(result, self.output_dir)
             self.podCompleted.emit(result)
             self.finished.emit()
@@ -411,9 +411,9 @@ class UnifiedMapExportController(TranslationMixin):
         self.pod_thread = None
         self.pod_progress_dialog = None
         self._pending_pod_result = None
-        # KML/KMZ path a completed POD pass should embed its overlay into
-        # (None outside a KML export with POD selected), plus the service
-        # holding that document and the folder the POD products landed in.
+        # KML/KMZ path a completed EAC pass should embed its overlay into
+        # (None outside a KML export with EAC selected), plus the service
+        # holding that document and the folder the EAC products landed in.
         self._kml_pod_target = None
         self._last_kml_service = None
         self._pod_last_output_dir = None
@@ -438,7 +438,7 @@ class UnifiedMapExportController(TranslationMixin):
             include_pod = dialog.should_include_pod()
             show_pod_on_map = dialog.should_show_pod_on_map()
 
-            # Validate selections (POD is a valid stand-alone selection).
+            # Validate selections (EAC is a valid stand-alone selection).
             if not (include_locations or include_flagged_aois or include_coverage or include_pod):
                 QMessageBox.warning(
                     self.parent,
@@ -454,7 +454,7 @@ class UnifiedMapExportController(TranslationMixin):
                                                include_flagged_aois, include_coverage)
                 if include_pod and kml_path:
                     # Embed the heatmap into the just-saved document when the
-                    # POD pass completes (see _embed_pod_overlay_in_kml).
+                    # EAC pass completes (see _embed_pod_overlay_in_kml).
                     self._kml_pod_target = kml_path
                     self._run_pod_export(self._pod_dir_for_kml(kml_path), show_pod_on_map)
             else:  # caltopo
@@ -473,7 +473,7 @@ class UnifiedMapExportController(TranslationMixin):
                                             include_coverage, include_images, aoi_photo_mode)
                 if include_pod:
                     pod_dir = QFileDialog.getExistingDirectory(
-                        self.parent, self.tr("Select folder for POD coverage files"))
+                        self.parent, self.tr("Select folder for EAC files"))
                     if pod_dir:
                         self._run_pod_export(pod_dir, show_pod_on_map)
 
@@ -496,7 +496,7 @@ class UnifiedMapExportController(TranslationMixin):
             include_coverage: Whether to include coverage extent
         """
         try:
-            # Show file save dialog (KMZ packs the POD overlay image into a
+            # Show file save dialog (KMZ packs the EAC overlay image into a
             # single self-contained file; plain KML references it as a sidecar).
             file_name, _ = QFileDialog.getSaveFileName(
                 self.parent,
@@ -519,7 +519,7 @@ class UnifiedMapExportController(TranslationMixin):
             # Create services
             kml_service = KMLGeneratorService(custom_altitude_ft=custom_alt, use_terrain=use_terrain)
             coverage_service = CoverageExtentService(custom_altitude_ft=custom_alt, logger=self.logger, use_terrain=use_terrain)
-            # Keep the document so a following POD pass can embed its overlay
+            # Keep the document so a following EAC pass can embed its overlay
             # and re-save (see _embed_pod_overlay_in_kml).
             self._last_kml_service = kml_service
 
@@ -595,10 +595,10 @@ class UnifiedMapExportController(TranslationMixin):
 
     @staticmethod
     def _pod_dir_for_kml(kml_path):
-        """Sibling subfolder next to the KML for the POD product set."""
+        """Sibling subfolder next to the KML for the EAC product set."""
         import os
         base = os.path.splitext(os.path.basename(kml_path))[0]
-        return os.path.join(os.path.dirname(kml_path), f"{base}_coverage_pod")
+        return os.path.join(os.path.dirname(kml_path), f"{base}_coverage_eac")
 
     def _build_pod_service(self):
         """Construct a CoveragePodService from settings (fresh TerrainService for
@@ -624,19 +624,19 @@ class UnifiedMapExportController(TranslationMixin):
                                   custom_altitude_ft=custom_alt, logger=self.logger)
 
     def run_pod(self, output_dir, show_on_map=True):
-        """Public entry point for a standalone POD calculation (no KML/CalTopo
-        export required) — used by the GPS Map View's Calculate POD button."""
+        """Public entry point for a standalone EAC calculation (no KML/CalTopo
+        export required) — used by the GPS Map View's Calculate EAC button."""
         self._run_pod_export(output_dir, show_on_map)
 
     def _pod_image_set(self):
-        """The image set POD coverage is computed over: the FULL flight capture
+        """The image set EAC is computed over: the FULL flight capture
         set (every image the drone took), not just the AOI-flagged subset the
-        result XML carries. Coverage/POD answers "how well was this area
+        result XML carries. Coverage/EAC answers "how well was this area
         searched", which depends on every frame, whether or not it flagged an
         AOI.
 
         AOI images keep their richer dicts (bearing, mask, hidden, wingtra AGL)
-        so POD reuses any computed geometry hints; source-only captures become
+        so EAC reuses any computed geometry hints; source-only captures become
         minimal {path, name} entries (pose/GSD come from their EXIF/XMP). Falls
         back to the AOI subset when the full set is unavailable (e.g. the source
         folder is offline)."""
@@ -649,15 +649,15 @@ class UnifiedMapExportController(TranslationMixin):
                 for e in source]
 
     def _run_pod_export(self, output_dir, show_on_map):
-        """Run the POD pass on the full flight capture set (see _pod_image_set),
+        """Run the EAC pass on the full flight capture set (see _pod_image_set),
         write outputs, cache the result, and optionally show it on the map."""
         try:
             pod_service = self._build_pod_service()
         except Exception as e:
-            self.logger.error(f"Failed to build POD service: {e}")
+            self.logger.error(f"Failed to build EAC service: {e}")
             QMessageBox.critical(
-                self.parent, self.tr("POD Error"),
-                self.tr("Could not start the POD calculation:\n{error}").format(error=str(e)))
+                self.parent, self.tr("EAC Error"),
+                self.tr("Could not start the EAC calculation:\n{error}").format(error=str(e)))
             return
 
         self._pending_pod_result = None
@@ -666,8 +666,8 @@ class UnifiedMapExportController(TranslationMixin):
 
         pod_images = self._pod_image_set()
         self.pod_progress_dialog = ExportProgressDialog(
-            self.parent, title="Coverage / POD", total_items=len(pod_images) + 2)
-        self.pod_progress_dialog.set_title("Calculating probability of detection...")
+            self.parent, title=self.tr("Coverage / EAC"), total_items=len(pod_images) + 2)
+        self.pod_progress_dialog.set_title(self.tr("Calculating estimated area coverage..."))
 
         self.pod_thread = CoveragePodExportThread(pod_service, pod_images, output_dir)
         self.pod_thread.podCompleted.connect(self._on_pod_completed)
@@ -699,7 +699,7 @@ class UnifiedMapExportController(TranslationMixin):
             cache.set_result(result, fingerprint)
 
     def _pod_completion_summary(self, result):
-        """(message, color) telling the truth about a finished POD pass.
+        """(message, color) telling the truth about a finished EAC pass.
 
         A run where frames were skipped (beyond user-hidden ones) must not
         read identically to a clean run: it reports the skip count, singling
@@ -707,7 +707,7 @@ class UnifiedMapExportController(TranslationMixin):
         Fallback-served frames are surfaced as information, not a warning.
         """
         if result is None:
-            return self.tr("POD coverage complete"), "#00C853"
+            return self.tr("EAC complete"), "#00C853"
         from core.services.coverage.contracts import (
             SKIP_HIDDEN, SKIP_NO_DEM, SKIP_NO_DEM_AT_NADIR)
 
@@ -716,22 +716,22 @@ class UnifiedMapExportController(TranslationMixin):
         if not skipped:
             if fallback:
                 msg = self.tr(
-                    "POD coverage complete — {count} frame(s) used online "
+                    "EAC complete — {count} frame(s) used online "
                     "elevation (outside local DEM)").format(count=fallback)
             else:
-                msg = self.tr("POD coverage complete")
+                msg = self.tr("EAC complete")
             color = "#00C853"
         else:
             attempted = result.image_count + len(skipped)
             no_dem = sum(1 for _, r in skipped if r in (SKIP_NO_DEM, SKIP_NO_DEM_AT_NADIR))
-            msg = self.tr("POD complete — {skipped} of {total} frames skipped").format(
+            msg = self.tr("EAC complete — {skipped} of {total} frames skipped").format(
                 skipped=len(skipped), total=attempted)
             if no_dem:
                 msg += " " + self.tr("({count} without elevation data)").format(count=no_dem)
             color = "#FFA726"
 
         # Canopy that didn't cover the whole searched area silently overstates
-        # POD there (no attenuation on bare-treated ground), so surface it.
+        # EAC there (no attenuation on bare-treated ground), so surface it.
         frac = getattr(result, 'canopy_coverage_fraction', None)
         if frac is not None and frac < 0.99:
             msg += " " + self.tr(
@@ -741,7 +741,7 @@ class UnifiedMapExportController(TranslationMixin):
         # Camera elevation basis. The takeoff elevation is the one number that
         # reveals a GPS-altitude datum mismatch (which the pipeline cannot detect
         # on its own), so it is shown for the user to check against the launch
-        # point; falling back to reported AGL skews POD wherever the ground is
+        # point; falling back to reported AGL skews EAC wherever the ground is
         # not at launch elevation, which is a warning.
         anchor = getattr(result, 'altitude_anchor_m', None)
         sources = getattr(result, 'altitude_source_counts', None) or {}
@@ -750,7 +750,7 @@ class UnifiedMapExportController(TranslationMixin):
                 elev=self._format_elevation(anchor))
         elif sources.get('agl_nadir'):
             msg += " " + self.tr(
-                "(no takeoff elevation — POD is approximate over changing terrain)")
+                "(no takeoff elevation — EAC is approximate over changing terrain)")
             color = "#FFA726"
         return msg, color
 
@@ -778,16 +778,16 @@ class UnifiedMapExportController(TranslationMixin):
                     controller.show_map()
                     controller.enable_pod_overlay()
                 except Exception as e:
-                    self.logger.warning(f"Could not show POD overlay: {e}")
+                    self.logger.warning(f"Could not show EAC overlay: {e}")
         self._pending_pod_result = None
 
     def _embed_pod_overlay_in_kml(self, result):
-        """Embed the POD heatmap into the exported document as a GroundOverlay.
+        """Embed the EAC heatmap into the exported document as a GroundOverlay.
 
         The plain export was already saved (crash-safe); this re-saves it with
         the overlay added. A ``.kmz`` target packs the PNG into the archive
         (self-contained); a ``.kml`` target references the PNG written into the
-        sibling POD products folder. Failure leaves the original export intact
+        sibling EAC products folder. Failure leaves the original export intact
         and is surfaced as a warning, not an error.
         """
         kml_path = self._kml_pod_target
@@ -800,7 +800,7 @@ class UnifiedMapExportController(TranslationMixin):
             from core.services.coverage.writers import write_pod_overlay_png
 
             os.makedirs(self._pod_last_output_dir, exist_ok=True)
-            png_path = os.path.join(self._pod_last_output_dir, "pod_overlay.png")
+            png_path = os.path.join(self._pod_last_output_dir, "eac_overlay.png")
             box = write_pod_overlay_png(result, png_path)
 
             packed = str(kml_path).lower().endswith('.kmz')
@@ -811,24 +811,24 @@ class UnifiedMapExportController(TranslationMixin):
                 ).replace(os.sep, '/')
 
             description = self.tr(
-                "Terrain and canopy aware probability-of-detection heatmap.")
-            mean_pod = (result.stats or {}).get('mean_pod_covered')
+                "Terrain and canopy aware Estimated Area Coverage (EAC) heatmap.")
+            mean_pod = (result.stats or {}).get('mean_eac_covered')
             if mean_pod is not None:
                 description += "\n" + self.tr(
-                    "Mean POD over covered area: {pod}%").format(pod=round(mean_pod * 100))
+                    "Mean EAC over covered area: {eac}%").format(eac=round(mean_pod * 100))
 
             kml_service.add_pod_overlay(
-                png_path, box, name=self.tr("POD Coverage"),
+                png_path, box, name=self.tr("Estimated Area Coverage (EAC)"),
                 description=description, packed=packed, href=href)
             kml_service.save_kml(kml_path)
-            self.logger.info(f"POD overlay embedded into {kml_path}")
+            self.logger.info(f"EAC overlay embedded into {kml_path}")
         except Exception as e:
             # The GeoTIFF products still exist; only the KML embedding failed.
-            self.logger.error(f"Failed to embed POD overlay into {kml_path}: {e}")
+            self.logger.error(f"Failed to embed EAC overlay into {kml_path}: {e}")
             QMessageBox.warning(
-                self.parent, self.tr("POD Overlay"),
-                self.tr("The POD coverage was computed, but embedding it into the "
-                        "exported file failed:\n{error}\n\nThe POD GeoTIFF products "
+                self.parent, self.tr("EAC Overlay"),
+                self.tr("The EAC heatmap was computed, but embedding it into the "
+                        "exported file failed:\n{error}\n\nThe EAC GeoTIFF products "
                         "were still written next to the export.").format(error=str(e)))
 
     def _on_pod_cancelled(self):
@@ -840,16 +840,16 @@ class UnifiedMapExportController(TranslationMixin):
             self.pod_progress_dialog.reject()
         if hasattr(self.parent, 'status_controller'):
             self.parent.status_controller.show_toast(
-                self.tr("POD calculation cancelled"), 3000, color="#FFA726")
+                self.tr("EAC calculation cancelled"), 3000, color="#FFA726")
 
     def _on_pod_error(self, error_message):
         self._kml_pod_target = None
         if self.pod_progress_dialog and self.pod_progress_dialog.isVisible():
             self.pod_progress_dialog.reject()
-        self.logger.error(f"POD export error: {error_message}")
+        self.logger.error(f"EAC export error: {error_message}")
         QMessageBox.critical(
-            self.parent, self.tr("POD Error"),
-            self.tr("POD calculation failed:\n{error}").format(error=error_message))
+            self.parent, self.tr("EAC Error"),
+            self.tr("EAC calculation failed:\n{error}").format(error=error_message))
 
     def _export_to_caltopo(self, include_locations, include_images_without_flagged_aois, include_flagged_aois,
                            include_coverage, include_images=True, aoi_photo_mode='full'):

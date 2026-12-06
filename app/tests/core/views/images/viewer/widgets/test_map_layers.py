@@ -127,15 +127,19 @@ def test_cached_transparent_overlay_tile_served_verbatim(app, tmp_path):
 
 def test_offline_uncached_base_still_reports_and_grays(app, tmp_path):
     loader = _loader(tmp_path, 'topo', offline=True)
-    tiles, errors = [], []
+    tiles, stand_ins, errors = [], [], []
     loader.tile_loaded.connect(lambda x, y, z, pm: tiles.append(pm))
+    loader.tile_placeholder.connect(lambda x, y, z, pm: stand_ins.append(pm))
     loader.tile_error.connect(errors.append)
 
     loader.load_tile(5, 6, 10)
 
-    assert len(tiles) == 1
+    # The gray stand-in is a failed fetch, not imagery: it goes out on the
+    # placeholder channel so the view never keeps it.
+    assert tiles == []
+    assert len(stand_ins) == 1
     assert len(errors) == 1
-    assert tiles[0].toImage().pixelColor(128, 128).alpha() == 255
+    assert stand_ins[0].toImage().pixelColor(128, 128).alpha() == 255
 
 
 # ---------------------------------------------------------------------------

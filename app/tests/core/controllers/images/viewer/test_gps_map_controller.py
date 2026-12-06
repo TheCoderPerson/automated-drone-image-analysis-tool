@@ -154,6 +154,9 @@ def _controller_with_marker():
     parent.images = [{'name': 'img1.jpg', 'areas_of_interest': [aoi]}]
     parent.xml_service = MagicMock()
     parent.xml_path = 'results/ADIAT_Data.xml'
+    # The viewer's shared save path (Viewer.save_results): True = written.
+    parent.save_results = MagicMock(return_value=True)
+    parent.status_controller = MagicMock()
     controller = GPSMapController(parent)
     dialog = MagicMock()
     dialog.isVisible.return_value = True
@@ -175,8 +178,10 @@ def test_marker_drag_accept_persists_user_position():
     assert aoi['user_longitude'] == pytest.approx(-117.002)
     assert float(xml_element.get('user_latitude')) == pytest.approx(37.001)
     assert float(xml_element.get('user_longitude')) == pytest.approx(-117.002)
-    parent.xml_service.save_xml_file.assert_called_once_with(parent.xml_path)
+    parent.save_results.assert_called_once()
+    parent.xml_service.save_xml_file.assert_not_called()     # never around the shared path
     controller.update_aoi_on_map.assert_called_once()
+    parent.status_controller.show_toast.assert_called_once()
 
 
 def test_marker_drag_decline_restores_marker():
@@ -187,7 +192,7 @@ def test_marker_drag_decline_restores_marker():
     view.reset_aoi_marker_position.assert_called_once()
     assert 'user_latitude' not in aoi
     assert xml_element.get('user_latitude') is None
-    parent.xml_service.save_xml_file.assert_not_called()
+    parent.save_results.assert_not_called()
 
 
 def test_marker_reset_clears_user_position():
@@ -201,7 +206,7 @@ def test_marker_reset_clears_user_position():
     assert 'user_longitude' not in aoi
     assert xml_element.get('user_latitude') is None
     assert xml_element.get('user_longitude') is None
-    parent.xml_service.save_xml_file.assert_called_once_with(parent.xml_path)
+    parent.save_results.assert_called_once()
 
 
 def test_marker_drag_with_stale_marker_metadata_is_safe():
@@ -212,7 +217,21 @@ def test_marker_drag_with_stale_marker_metadata_is_safe():
     controller.on_aoi_marker_moved(37.001, -117.002)
     view.reset_aoi_marker_position.assert_called_once()
     assert 'user_latitude' not in aoi
-    parent.xml_service.save_xml_file.assert_not_called()
+    parent.save_results.assert_not_called()
+
+
+def test_marker_drag_that_cannot_be_saved_is_not_announced_as_saved():
+    """The save path reports the failure; a success toast must not follow it."""
+    controller, parent, aoi, xml_element, view = _controller_with_marker()
+    parent.save_results.return_value = False
+    with patch('core.controllers.images.viewer.GPSMapController.QMessageBox') as box:
+        box.question.return_value = box.StandardButton.Yes
+        controller.on_aoi_marker_moved(37.001, -117.002)
+    # The correction still applies for this session and is redrawn...
+    assert aoi['user_latitude'] == pytest.approx(37.001)
+    controller.update_aoi_on_map.assert_called_once()
+    # ...but nothing claims it was saved
+    parent.status_controller.show_toast.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

@@ -6,6 +6,8 @@ import multiprocessing
 import time
 from multiprocessing import Pipe
 
+import pytest
+
 from helpers.WorkerProcessHelper import run_in_workers
 
 QUICK = "6 * 7"
@@ -58,3 +60,20 @@ def test_already_cancelled_run_starts_no_workers():
 
     assert list(run_in_workers(_tasks(a=QUICK), 2, cancel_reader, eval, timeout=300)) == []
     assert multiprocessing.active_children() == []
+
+
+@pytest.mark.parametrize("workers", [0, -1])
+def test_tasks_with_no_workers_is_an_error_not_an_empty_run(workers):
+    """With no workers nothing is ever yielded, which a caller cannot tell
+    from a run that finished: every task would be silently dropped."""
+    cancel_reader, _ = Pipe(duplex=False)
+
+    with pytest.raises(ValueError, match="worker processes"):
+        list(run_in_workers(_tasks(a=QUICK), workers, cancel_reader, eval, timeout=300))
+    assert multiprocessing.active_children() == []
+
+
+def test_no_tasks_needs_no_workers():
+    cancel_reader, _ = Pipe(duplex=False)
+
+    assert list(run_in_workers([], 0, cancel_reader, eval, timeout=300)) == []

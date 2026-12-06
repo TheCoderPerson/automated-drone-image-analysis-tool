@@ -163,6 +163,7 @@ class AlignImageView(QGraphicsView):
         self.tile_loader = MapTileLoader(offline_only=self.offline_only)
         self.tile_loader.set_tile_source(self._tile_source)
         self.tile_loader.tile_loaded.connect(self._on_tile_loaded)
+        self.tile_loader.tile_placeholder.connect(self._on_tile_placeholder)
 
         # Local-coordinate origin (absolute Web-Mercator pixels at REFERENCE_ZOOM
         # of the footprint centre); set in load().
@@ -637,6 +638,18 @@ class AlignImageView(QGraphicsView):
                 self._place_tile(x_tile, y_tile, zoom, pixmap)
         except Exception as e:
             self.logger.error(f"AlignImageView: placing tile failed - {e}")
+
+    def _on_tile_placeholder(self, x_tile, y_tile, zoom, pixmap):
+        """Show the stand-in for a tile that could not be fetched.
+
+        Placed but never cached, so the tile is requested again the next time
+        this detail level is drawn instead of staying gray for the session.
+        """
+        try:
+            if zoom == self.tile_zoom:
+                self._place_tile(x_tile, y_tile, zoom, pixmap)
+        except Exception as e:
+            self.logger.error(f"AlignImageView: placing tile stand-in failed - {e}")
 
     # --- Events ---
 

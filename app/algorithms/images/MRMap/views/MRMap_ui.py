@@ -114,7 +114,6 @@ class Ui_MRMap(object):
         self.thresholdSlider.setValue(100)
         self.thresholdSlider.setSliderPosition(100)
         self.thresholdSlider.setOrientation(Qt.Horizontal)
-        self.thresholdSlider.setInvertedAppearance(True)
         self.thresholdSlider.setTickPosition(QSlider.TicksBelow)
         self.thresholdSlider.setTickInterval(1)
 
@@ -146,12 +145,11 @@ class Ui_MRMap(object):
         MRMap.setWindowTitle(QCoreApplication.translate("MRMap", u"Form", None))
 #if QT_CONFIG(tooltip)
         self.segmentsLabel.setToolTip(QCoreApplication.translate("MRMap", u"Number of segments to divide each image into for MR Map analysis.\n"
-"Each segment is processed independently for multi-resolution feature detection.\n"
-"Performance impact:\n"
-"\u2022 Higher number of segments: INCREASES processing time (more segments to analyze)\n"
-"\u2022 Lower number of segments: DECREASES processing time (fewer segments to analyze)\n"
-"\u2022 1 segment: Fastest processing (analyzes whole image once)\n"
-"Higher segment counts improve detection in images with varying features.", None))
+"A color is judged rare within its own segment instead of across the whole image.\n"
+"\u2022 1 segment: a color must be rare in the whole image to be detected\n"
+"\u2022 More segments: a color that is common elsewhere in the image is still detected\n"
+"  where it is locally rare\n"
+"Higher segment counts detect more and may add false positives.", None))
 #endif // QT_CONFIG(tooltip)
         self.segmentsLabel.setText(QCoreApplication.translate("MRMap", u"Image Segments:", None))
         self.segmentsComboBox.setItemText(0, QCoreApplication.translate("MRMap", u"1", None))
@@ -166,12 +164,14 @@ class Ui_MRMap(object):
 #if QT_CONFIG(tooltip)
         self.segmentsComboBox.setToolTip(QCoreApplication.translate("MRMap", u"Select the number of segments to divide each image into.\n"
 "\u2022 Options: 1, 2, 4, 6, 9, 16, 25, 36 segments\n"
-"\u2022 Default: 1 (analyze entire image as one segment)\n"
-"The MR Map (Multi-Resolution Map) algorithm analyzes features at multiple scales:\n"
-"\u2022 1 segment: Process whole image (best for small images or uniform content)\n"
-"\u2022 More segments: Analyze local regions independently (better for large images)\n"
-"Higher segment counts improve detection in images with varying features across the scene.\n"
-"Recommended: 4-9 segments for typical drone imagery.", None))
+"\u2022 Default: 1 (colors are judged against the whole image)\n"
+"MR Map detects pixels whose color is rare. With more than one segment,\n"
+"rarity is judged within each segment:\n"
+"\u2022 1 segment: Best for scenes with uniform content\n"
+"\u2022 More segments: Best for scenes with distinct regions (for example water beside forest),\n"
+"  where an object can match a color that is common in another part of the image\n"
+"Higher segment counts detect more and may add false positives.\n"
+"Recommended: Start with 1; try 4 or more when the scene has distinct regions.", None))
 #endif // QT_CONFIG(tooltip)
         self.colorspaceLabel.setText(QCoreApplication.translate("MRMap", u"Color Space:", None))
         self.colorspaceComboBox.setItemText(0, QCoreApplication.translate("MRMap", u"LAB", None))
@@ -188,42 +188,46 @@ class Ui_MRMap(object):
 "Recommended: LAB for most cases, HSV for color-rich imagery.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
-        self.windowLabel.setToolTip(QCoreApplication.translate("MRMap", u"Window size for multi-resolution analysis.\n"
-"Determines the spatial scale of features to detect.", None))
+        self.windowLabel.setToolTip(QCoreApplication.translate("MRMap", u"Distance used to group rare pixels into one detection.\n"
+"Rare pixels within this many pixels of each other are joined.", None))
 #endif // QT_CONFIG(tooltip)
         self.windowLabel.setText(QCoreApplication.translate("MRMap", u"Window Size:", None))
 #if QT_CONFIG(tooltip)
-        self.windowSpinBox.setToolTip(QCoreApplication.translate("MRMap", u"Set the window size for multi-resolution analysis.\n"
-"\u2022 Range: 1 to 10\n"
+        self.windowSpinBox.setToolTip(QCoreApplication.translate("MRMap", u"Set how close rare pixels must be to be grouped into one detection.\n"
+"\u2022 Range: 1 to 10 pixels\n"
 "\u2022 Default: 5\n"
-"The MR Map algorithm analyzes features at multiple spatial scales using sliding windows:\n"
-"\u2022 Smaller values (1-3): Detect fine details and small features\n"
-"\u2022 Medium values (4-6): Balanced detection (recommended for most cases)\n"
-"\u2022 Larger values (7-10): Detect larger features and patterns\n"
-"Window size affects the spatial resolution of feature detection.\n"
-"Larger windows provide more context but may miss small objects.", None))
+"Rare pixels within this distance of each other (horizontally, vertically or diagonally)\n"
+"are joined into a single detection:\n"
+"\u2022 Smaller values (1-3): Only touching or nearly touching pixels are joined;\n"
+"  a speckled object can break into pieces smaller than the minimum object area\n"
+"\u2022 Medium values (4-6): Balanced grouping (recommended for most cases)\n"
+"\u2022 Larger values (7-10): Wider gaps are bridged; nearby objects may merge into one detection\n"
+"Window size does not change which pixels are detected as rare, only how they are grouped.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
-        self.thresholdLabel.setToolTip(QCoreApplication.translate("MRMap", u"Detection threshold for MR Map feature detection.\n"
-"Controls the sensitivity of feature detection across multiple resolutions.", None))
+        self.thresholdLabel.setToolTip(QCoreApplication.translate("MRMap", u"Rarity threshold for MR Map detection.\n"
+"Controls how rare a color must be in the image to be detected.", None))
 #endif // QT_CONFIG(tooltip)
         self.thresholdLabel.setText(QCoreApplication.translate("MRMap", u"Threshold:", None))
 #if QT_CONFIG(tooltip)
-        self.thresholdSlider.setToolTip(QCoreApplication.translate("MRMap", u"Adjust the detection threshold for MR Map algorithm.\n"
+        self.thresholdSlider.setToolTip(QCoreApplication.translate("MRMap", u"Adjust how rare a color must be to be detected by the MR Map algorithm.\n"
 "\u2022 Range: 1 to 200\n"
 "\u2022 Default: 100\n"
-"\u2022 Slider is inverted: LEFT = higher threshold, RIGHT = lower threshold\n"
-"The MR Map algorithm detects features at multiple spatial resolutions:\n"
-"\u2022 Lower values (1-50): Very sensitive, detects many features (may include noise)\n"
+"\u2022 LEFT = lower threshold (fewer detections), RIGHT = higher threshold (more detections)\n"
+"MR Map counts the pixels that share each color and detects pixels whose color count\n"
+"is below the threshold. Counts are scaled to a 48 MP image, so a value means the same\n"
+"rarity at any image size:\n"
+"\u2022 Lower values (1-50): Strict, only the rarest colors are detected\n"
 "\u2022 Medium values (51-150): Balanced detection (recommended for most cases)\n"
-"\u2022 Higher values (151-200): Less sensitive, only detects prominent features\n"
-"Threshold controls how distinct a feature must be to be detected.\n"
-"Note: Slider appearance is inverted - move left for stricter, right for more lenient.", None))
+"\u2022 Higher values (151-200): Lenient, more colors count as rare (may include noise)\n"
+"On small images or a reduced Processing Resolution the lowest values all give the same result:\n"
+"a color found in a single pixel is always detected, and the threshold only has an effect\n"
+"above that point.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
-        self.thresholdValueLabel.setToolTip(QCoreApplication.translate("MRMap", u"Current threshold value for MR Map feature detection.\n"
+        self.thresholdValueLabel.setToolTip(QCoreApplication.translate("MRMap", u"Current threshold value for MR Map detection.\n"
 "Displays the value selected on the threshold slider (1-200).\n"
-"Lower values = more sensitive detection.", None))
+"Higher values = more detections.", None))
 #endif // QT_CONFIG(tooltip)
         self.thresholdValueLabel.setText(QCoreApplication.translate("MRMap", u"100", None))
     # retranslateUi

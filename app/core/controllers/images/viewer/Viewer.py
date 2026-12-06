@@ -29,6 +29,7 @@ from core.services.AOIInteractionLogService import (
 )
 from core.controllers.images.viewer.bearing.BearingRecoveryController import BearingRecoveryController
 from core.controllers.images.viewer.path.PathValidationController import PathValidationController
+from core.controllers.images.viewer.ResultsSaveController import ResultsSaveController
 from core.controllers.images.viewer.thumbnails.ThumbnailController import ThumbnailController
 from core.controllers.images.viewer.gallery.GalleryController import GalleryController
 from core.controllers.images.viewer.aoi.AOIController import AOIController
@@ -122,6 +123,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 scan (behavior unchanged).
         """
         super().__init__()
+        # True when the viewer gave up opening the results (the user cancelled
+        # locating missing images). Such a viewer has told the user, cleaned
+        # up after itself and is only partly built: callers must check this
+        # before showing or keeping it.
+        self.load_cancelled = False
         self.settings_service = SettingsService()
         self.app_version = self.settings_service.get_setting('app_version', '2.0.0') or '2.0.0'
         self._threads = []
@@ -166,14 +172,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # validate/relink pass below.
         self.recovery_session = recovery_session
         self.xml_service = XmlService(xml_path)
+        # Every write of the results file goes through this controller
+        # (save_results below), so a failed write is handled one way.
+        self.results_save_controller = ResultsSaveController(self)
         self.images = self.xml_service.get_images()
         # Backfill persistent run-wide AOI numbers on legacy result files so
         # every AOI has a stable identifier the reviewer can return to.
         if self.xml_service.ensure_aoi_numbers(self.images):
-            try:
-                self.xml_service.save_xml_file(self.xml_path)
-            except Exception as e:
-                self.logger.error(f"Could not persist backfilled AOI numbers: {e}")
+            self.save_results("backfilling AOI numbers", notify=False)
         # Settings parsed early so the WALDO pre-pass and source-folder enumeration
         # can both see settings['input_dir'] (the original capture folder).
         self.settings, _ = self.xml_service.get_settings()
@@ -211,7 +217,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                     "The viewer will now close."
                 )
             )
-            QTimer.singleShot(0, self.close)  # Close after __init__ completes
+            # Nothing was shown, so there is no window to close later: release
+            # what was started (the review-activity log session) right here,
+            # while this object is certain to exist. A deferred close never
+            # ran once the caller had dropped its reference.
+            self.load_cancelled = True
+            self.close()
             return
 
         self._loading_dialog.set_status(self.tr("Scanning source folder for full flight..."))
@@ -239,10 +250,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # self._ensure_review_metadata()
 
         self.loaded_thumbnails = []
-        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
-        self.skipHidden.setText(
-            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
-        )
+        # Set by _load_images, once the images that will be shown are known.
+        self.hidden_image_count = 0
 
         # Store alternative cache directory (set by _check_and_prompt_for_caches)
         self.alternative_cache_dir = None
@@ -275,8 +284,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self._loading_dialog.set_status(
             self.tr("Loading detection results from {n} images...").format(n=len(self.images))
         )
-        # Load flagged AOIs from XML
-        self.aoi_controller.initialize_from_xml(self.images)
+        # Flags are indexed by _load_images below, against the image list as
+        # it stands after images whose files are missing have been dropped.
         self.is_thermal = (self.settings['thermal'] == 'True')
 
         # Refresh sort combo now that is_thermal is set and AOI data is loaded
@@ -454,6 +463,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
     def closeEvent(self, event):
         """Event triggered on window close; quits all thumbnail threads and terrain downloads."""
+        # Review changes a failed save left unwritten get one more attempt,
+        # and the user decides before they are thrown away. Grid marks waiting
+        # on their debounce are written first so they are part of that answer.
+        if hasattr(self, 'grid_review_controller'):
+            self.grid_review_controller.cleanup()
+        save_controller = getattr(self, 'results_save_controller', None)
+        if save_controller is not None and not save_controller.confirm_close():
+            event.ignore()
+            return
         if hasattr(self, 'interaction_log'):
             self.interaction_log.end_session()
         for thread, loader in self._threads:
@@ -525,9 +543,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Clean up similarity search controller
         if hasattr(self, 'similarity_controller'):
             self.similarity_controller.cleanup()
-        # Persist any unsaved grid review marks
-        if hasattr(self, 'grid_review_controller'):
-            self.grid_review_controller.cleanup()
 
         event.accept()
 
@@ -916,6 +931,19 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if hasattr(self, 'help_dialog') and self.help_dialog and self.help_dialog.isVisible():
             self.help_dialog.close()
 
+    def setVisible(self, visible):
+        """Show or hide the window; a viewer whose load was cancelled stays hidden.
+
+        Its __init__ returned before most of the window was built, so showing
+        it raised from the first event handler that touched a missing
+        attribute - and an uncaught error in an event handler ends the
+        application. Callers are expected to check load_cancelled; this keeps
+        one that does not from putting a broken window on screen.
+        """
+        if visible and getattr(self, 'load_cancelled', False):
+            return
+        super().setVisible(visible)
+
     def showEvent(self, event):
         """Handle the show event - widget is now visible."""
         super().showEvent(event)
@@ -1018,10 +1046,30 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 self.gallery_controller.navigate_gallery_aoi(-1)
             else:
                 self._previousImageButton_clicked()
-        if e.key() == Qt.Key_Down or e.key() == Qt.Key_P:
-            self._hide_image_change(True)
-        if e.key() == Qt.Key_Up or e.key() == Qt.Key_U:
-            self._hide_image_change(False)
+        # Up/Down: in gallery mode the arrows walk the tile grid, exactly as
+        # Left/Right do, whichever pane has keyboard focus. They used to
+        # move the highlight when the gallery had focus and hide/unhide the
+        # image when the image pane had it - and focus moves between the two
+        # on its own (every image load hands it to the image pane), so one
+        # key press either stepped through AOIs or wrote a hidden flag to
+        # the results file. Hiding stays on P/U in both modes.
+        # No modifier check on the arrows: macOS reports KeypadModifier.
+        if e.key() == Qt.Key_Down:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(1)
+            else:
+                self._hide_image_change(True)
+        if e.key() == Qt.Key_Up:
+            if self.gallery_mode and hasattr(self, 'gallery_controller'):
+                self.gallery_controller.navigate_gallery_row(-1)
+            else:
+                self._hide_image_change(False)
+        # P / U hide and unhide - but only the bare keys. Ctrl+P opens the
+        # person-size reference (below); without this check it also hid the
+        # image and saved that to the results file.
+        if e.key() in (Qt.Key_P, Qt.Key_U) and not (
+                e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
+            self._hide_image_change(e.key() == Qt.Key_P)
         if e.key() == Qt.Key_G and e.modifiers() == Qt.NoModifier:
             # Toggle gallery mode with 'G' key
             if hasattr(self, 'galleryModeButton'):
@@ -1347,10 +1395,34 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 continue
 
         if updatedCount > 0:
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("backfilling image dimensions", notify=False)
+
+    def save_results(self, operation, notify=True):
+        """Write the results file through the shared save path.
+
+        Args:
+            operation (str): What the write is for, for the log.
+            notify (bool): Tell the user if the write fails (see
+                ResultsSaveController.save).
+
+        Returns:
+            bool: True if the file was written.
+        """
+        return self.results_save_controller.save(operation, notify=notify)
 
     def _load_images(self):
-        """Loads and validates images from the XML file."""
+        """Keep the images whose files are present and index review state on them.
+
+        An image the user chose to continue without ("Continue Anyway" in the
+        missing-image prompt) is dropped from self.images here; its entry
+        stays in the results file untouched.
+
+        Review state that addresses an image by its position in self.images
+        is built here, from the list as it now stands. The flag index used to
+        be built before this filter: with one image dropped, every flag after
+        it pointed at the next image's AOI, in the AOI list and in every
+        export of flagged AOIs.
+        """
         valid_images = []
         for index, image in enumerate(self.images[:]):
             path = Path(image['path'])
@@ -1361,6 +1433,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 except (UnidentifiedImageError, OSError):
                     pass  # Not a valid image
         self.images = valid_images
+
+        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
+        self.skipHidden.setText(
+            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
+        )
+        self.aoi_controller.initialize_from_xml(self.images)
 
     def _setupViewer(self):
         if len(self.images) == 0:
@@ -1484,6 +1562,17 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.main_image.set_control_scheme(
                 self.settings_service.get_setting('ViewerControlScheme', 'classic'))
 
+    def apply_offline_only(self):
+        """Re-read the OfflineOnly setting and apply it to an open GPS map.
+
+        Pushed by the Preferences dialog when the user toggles Offline Only
+        while this viewer is open, so the map stops (or resumes) downloading
+        tiles immediately rather than the next time it is opened.
+        """
+        controller = getattr(self, 'gps_map_controller', None)
+        if controller is not None:
+            controller.apply_offline_mode()
+
     def apply_aoi_circle_thickness(self):
         """Redraw the current image with the AOICircleThickness setting.
 
@@ -1498,6 +1587,68 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
             return
         self.image_load_controller.refresh_image_preserving_view_from_cache()
+
+    def apply_display_preferences(self, position_format=None, temperature_unit=None, distance_unit=None):
+        """Adopt a changed coordinate format or unit preference and redisplay.
+
+        Pushed by the Preferences dialog. The viewer copies these three
+        preferences when it opens, so without the push an open viewer went on
+        showing the old format until it was closed and reopened - while the
+        parts that read the stored preference directly (the altitude
+        override) had already switched, leaving one window in two units.
+
+        Args:
+            position_format (str): The stored PositionFormat value, or None
+                to leave it unchanged.
+            temperature_unit (str): The stored TemperatureUnit value
+                ('Fahrenheit' / 'Celsius'), or None to leave it unchanged.
+            distance_unit (str): The stored DistanceUnit value
+                ('Feet' / 'Meters'), or None to leave it unchanged.
+
+        Returns:
+            bool: True when a preference actually changed.
+        """
+        changed = False
+        if position_format is not None and position_format != getattr(self, 'position_format', None):
+            self.position_format = position_format
+            changed = True
+        if temperature_unit is not None:
+            unit = 'F' if temperature_unit == 'Fahrenheit' else 'C'
+            if unit != getattr(self, 'temperature_unit', None):
+                self.temperature_unit = unit
+                changed = True
+        if distance_unit is not None:
+            unit = 'ft' if distance_unit == 'Feet' else 'm'
+            if unit != getattr(self, 'distance_unit', None):
+                self.distance_unit = unit
+                changed = True
+                self._apply_distance_unit_to_measure_dialog()
+        if not changed:
+            return False
+
+        # A closed viewer is only hidden (MainWindow keeps it): it takes the
+        # new values but has nothing on screen to redraw.
+        if not self.isVisible():
+            return True
+        if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
+            return True
+        self.image_load_controller.refresh_display_preferences()
+        return True
+
+    def _apply_distance_unit_to_measure_dialog(self):
+        """Hand a changed distance unit to an open Measure dialog.
+
+        The dialog takes its unit when it is constructed, so one left open
+        across a preference change would keep measuring in the old unit.
+        """
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is None:
+            return
+        try:
+            dialog.distance_unit = self.distance_unit
+            dialog.calculateDistance()
+        except Exception as e:
+            self.logger.error(f"Error applying the distance unit to the Measure dialog: {e}")
 
     def _load_initial_image(self):
         """Loads the initial image and its areas of interest."""
@@ -1705,7 +1856,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         image_element = image['xml']
         if image_element is not None:
             image_element.set('hidden', "True" if state else "False")
-            self.xml_service.save_xml_file(self.xml_path)
             self.thumbnail_controller.update_thumbnail_overlay(self.current_image, state)
             if state:
                 if not image['hidden']:
@@ -1713,11 +1863,22 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             else:
                 if image['hidden']:
                     self.hidden_image_count -= 1
+            visibility_changed = bool(image['hidden']) != bool(state)
             image['hidden'] = state
             self.skipHidden.setText(
                 self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
             )
-            if state:
+            # After the in-memory state is complete: a failed write reports to
+            # the user from inside this call, and must find the viewer whole.
+            self.save_results(f"{'hiding' if state else 'unhiding'} image {image.get('path', '')}")
+            # While hidden images are skipped their AOIs are not in the
+            # gallery either. If the hidden image owned the selected tile the
+            # gallery moves on to the tile that replaced it, which is already
+            # the "next" thing to review - so the next-image step is skipped.
+            moved_on = False
+            if visibility_changed and not self.show_hidden:
+                moved_on = self._refresh_gallery_for_hidden_change()
+            if state and not moved_on:
                 self._nextImageButton_clicked()
         else:
             self.logger.error("Image XML element is None, cannot update 'hidden' attribute.")
@@ -1934,6 +2095,25 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             state (bool): True if hidden images should be skipped, False otherwise.
         """
         self.show_hidden = not state
+        # The gallery lists AOIs from the images this setting lets through.
+        self._refresh_gallery_for_hidden_change()
+
+    def _refresh_gallery_for_hidden_change(self):
+        """Rebuild the gallery after image visibility changed.
+
+        Returns:
+            bool: True when the selected tile disappeared and the gallery
+                moved the main image to the tile that replaced it.
+        """
+        gallery_controller = getattr(self, 'gallery_controller', None)
+        if gallery_controller is None:
+            return False
+        try:
+            return bool(gallery_controller.refresh_gallery(
+                activate_replacement=bool(getattr(self, 'gallery_mode', False))))
+        except Exception as e:
+            self.logger.error(f"Could not refresh the AOI gallery after an image visibility change: {e}")
+            return False
 
     def _jumpToLine_changed(self):
         """Jumps to the specified image index when changed in the jump line input."""
@@ -2358,6 +2538,26 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Delegate to AltitudeController
         self.altitude_controller.manual_altitude_override()
 
+    @property
+    def custom_agl_altitude_ft(self):
+        """The operator's manual AGL override in feet, or None when none is set.
+
+        The value is owned by AltitudeController. AOI geolocation, cursor
+        coordinates, the GPS map, the CalTopo and PDF exports, similarity and
+        the person-size tool all read it from the viewer under this name.
+        When the controller was split out the attribute went with it and
+        nothing took its place here, so every one of those readers found no
+        attribute and silently ignored the override.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        return controller.get_effective_altitude() if controller is not None else None
+
+    @custom_agl_altitude_ft.setter
+    def custom_agl_altitude_ft(self, value):
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is not None:
+            controller.set_custom_altitude(value)
+
     def _enter_aoi_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
         # Delegate to AOIController
@@ -2391,7 +2591,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             # Add to XML
             self.xml_service.add_review_metadata(review_id, reviewer_name, review_date)
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("recording review metadata", notify=False)
 
             self.current_reviewer = reviewer_name
             self.current_review_id = review_id

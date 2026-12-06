@@ -566,14 +566,10 @@ class PathValidationController(TranslationMixin):
         xml_path = getattr(self.parent, 'xml_path', None)
         if xml_service is None or not xml_path:
             return
-        try:
-            xml_service.save_xml_file(xml_path)
-        except Exception as e:
-            # Read-only media or a locked file: the in-memory repair still
-            # stands for this session, so the load continues.
-            self.logger.warning(
-                f"Could not persist relocated paths to {xml_path}: {e}"
-            )
+        # Read-only media or a locked file: the in-memory repair still stands
+        # for this session, so the load continues - the shared save path logs
+        # the failure and, for this best-effort write, does not interrupt.
+        self.parent.save_results("saving relocated image paths", notify=False)
 
     def _format_file_list(self, filenames, limit=10):
         """Render a bulleted, truncated filename list for a message box."""

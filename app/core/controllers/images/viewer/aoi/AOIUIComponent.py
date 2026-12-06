@@ -152,6 +152,12 @@ class AOIUIComponent(TranslationMixin):
             container.setStyleSheet(
                 "#AOIItemContainer { border: 1px solid #666; border-radius: 4px; background-color: transparent; }"
             )
+            # The list is rebuilt on every refresh (a flag toggle, a comment,
+            # a filter change); the selection outlives the rebuild, so the
+            # rebuilt container for the selected AOI has to carry its
+            # highlight or F / Z / D act on an AOI nothing points at.
+            if original_index == self.aoi_controller.selected_aoi_index:
+                self.update_aoi_selection_style(container, True)
 
             # Set up click handling for selection (use original index for selection)
             def handle_click(event, idx=original_index, vis_idx=visible_container_index):
@@ -451,9 +457,9 @@ class AOIUIComponent(TranslationMixin):
         location_label.mousePressEvent = make_location_click_handler(original_index)
         info_layout.addWidget(location_label)
 
-        # Delete/Trash icon (only for user-created AOIs) - at the end
-        # Check if this is a user-created AOI (has user_created flag or no detected_pixels)
-        is_user_created = area_of_interest.get('user_created', False) or 'detected_pixels' not in area_of_interest
+        # Delete/Trash icon (only for user-created AOIs) - at the end.
+        # Same test as AOIController.delete_aoi: the user_created flag alone.
+        is_user_created = bool(area_of_interest.get('user_created', False))
 
         if is_user_created:
             delete_icon = qta.icon('fa6s.trash', color='#FF5252')

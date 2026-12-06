@@ -54,6 +54,9 @@ class TeamPlanningMapView(TranslationMixin, QGraphicsView):
 
         self.tile_loader = MapTileLoader(offline_only=self.offline_only)
         self.tile_loader.tile_loaded.connect(self._on_tile_loaded)
+        # Gray stand-ins for tiles that could not be fetched arrive on their
+        # own channel; this view shows them like any other tile.
+        self.tile_loader.tile_placeholder.connect(self._on_tile_loaded)
 
         self.tile_items: dict = {}
         self.current_zoom = 15
@@ -426,6 +429,7 @@ class TeamPlanningMapView(TranslationMixin, QGraphicsView):
     def set_tile_source(self, source: str):
         # Disconnect so abort-triggered callbacks never reach us
         self.tile_loader.tile_loaded.disconnect(self._on_tile_loaded)
+        self.tile_loader.tile_placeholder.disconnect(self._on_tile_loaded)
 
         for reply in list(self.tile_loader.active_downloads.values()):
             reply.abort()
@@ -445,4 +449,7 @@ class TeamPlanningMapView(TranslationMixin, QGraphicsView):
 
         # Reconnect and load fresh tiles for the new source
         self.tile_loader.tile_loaded.connect(self._on_tile_loaded)
+        # Gray stand-ins for tiles that could not be fetched arrive on their
+        # own channel; this view shows them like any other tile.
+        self.tile_loader.tile_placeholder.connect(self._on_tile_loaded)
         self._load_visible_tiles()

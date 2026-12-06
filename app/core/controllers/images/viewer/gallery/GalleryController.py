@@ -22,6 +22,15 @@ from core.services.image.MaskFilterService import MaskFilterService
 from .AOIGalleryModel import AOIGalleryModel
 from .GalleryUIComponent import GalleryUIComponent
 
+# Opening an AOI from the gallery frames it at this multiple of its circle's
+# diameter (a 400 px radius AOI gets a 1200 px view), so an AOI of any size
+# arrives whole with a margin of context around it.
+AOI_ZOOM_DIAMETER_FACTOR = 1.5
+
+# Zoom factor for AOIs with no usable radius (legacy files): the fixed
+# framing the gallery used for every AOI before it was sized from the radius.
+AOI_ZOOM_FALLBACK_SCALE = 6
+
 
 class GalleryController:
     """
@@ -262,6 +271,14 @@ class GalleryController:
             # Finalize gallery load (apply sorting/filtering)
             self._finalize_gallery_load()
 
+            # Colours the gallery had to work out itself (a results file
+            # written without them, a hand-drawn AOI) are now on the AOIs'
+            # XML elements. Saving them makes that a one-off: without it
+            # every open of such a file decoded all its images again.
+            # Best-effort, like the other load-time backfills.
+            if self.model.take_stored_color_count():
+                self.parent.save_results("storing calculated AOI colours", notify=False)
+
         except Exception as e:
             self.logger.error(f"Error completing color calculation: {e}")
 
@@ -303,7 +320,10 @@ class GalleryController:
 
             # Update count label in UI
             if self.ui_component:
-                self.ui_component._update_count_label(len(filtered_aois), len(all_aois))
+                if len(filtered_aois) < len(all_aois):
+                    self.ui_component._update_count_label(len(filtered_aois), len(all_aois))
+                else:
+                    self.ui_component._update_count_label(len(filtered_aois))
 
                 # Ensure thumbnails are loaded for the filtered results
                 # The modelReset signal will trigger _on_model_changed which loads thumbnails
@@ -327,10 +347,13 @@ class GalleryController:
         """
         all_aois = []
 
+        # "Skip Hidden" applies to the gallery as it does to image
+        # navigation: a hidden image's AOIs are not offered for review.
+        skip_hidden = not getattr(self.parent, 'show_hidden', True)
+
         for img_idx, image in enumerate(self.parent.images):
-            # Skip hidden images if desired (for now, show all)
-            # if image.get('hidden', False):
-            #     continue
+            if skip_hidden and image.get('hidden', False):
+                continue
 
             areas_of_interest = image.get('areas_of_interest', [])
 
@@ -569,38 +592,21 @@ class GalleryController:
         else:
             self._needs_reload = True
 
-    def notify_aois_changed(self, image_index=None, structural=False):
+    def notify_aois_changed(self, image_index=None):
         """An edit outside the gallery changed AOIs it may be showing.
+
+        For edits that leave every AOI at its index (flags, comments,
+        duplicate marks, a backfilled temperature): the cached thumbnails and
+        colours stay good, but filters may now admit or drop tiles. An AOI
+        added or removed goes through on_aoi_list_changed instead.
 
         Args:
             image_index: Image whose AOIs changed, or None for any.
-            structural: AOIs were added or removed, so on that image an AOI
-                index now names a different AOI: its cached thumbnails,
-                colours and temperatures are dropped, and the density grid
-                (built from AOI positions) is rebuilt when next needed.
         """
-        if structural:
-            if image_index is None:
-                self.model.clear_cache()
-            else:
-                self.model.invalidate_image(image_index)
-            self.filter_service.invalidate_heatmap()
-        self._needs_reload = True
         if self._in_gallery_mode():
-            self._reload_keeping_selection()
-
-    def _reload_keeping_selection(self):
-        """Reload the gallery and reselect the AOI that was selected, if still shown."""
-        view = self.ui_component.gallery_view if self.ui_component else None
-        selected = None
-        if view is not None:
-            current_index = view.currentIndex()
-            selected = self.model.get_aoi_info(current_index) if current_index.isValid() else None
-        self.load_all_aois()
-        if selected and view is not None:
-            row = self.model.aoi_to_row.get((selected[0], selected[1]))
-            if row is not None:
-                view.setCurrentIndex(self.model.index(row, 0))
+            self.refresh_gallery()
+        else:
+            self._needs_reload = True
 
     def sync_filters_from_aoi_controller(self):
         """
@@ -711,6 +717,40 @@ class GalleryController:
 
         self._select_and_activate_aoi(target_row)
 
+    def navigate_gallery_row(self, direction):
+        """Move one row up or down in the tile grid and open that AOI.
+
+        The vertical counterpart of navigate_gallery_aoi: the tile above or
+        below the current one becomes current and is loaded, so the
+        highlighted tile and the main image always show the same AOI.
+
+        Args:
+            direction: 1 for down, -1 for up
+        """
+        row_count = self.model.rowCount()
+        if row_count == 0 or not self.ui_component or not self.ui_component.gallery_view:
+            return
+
+        current_index = self.ui_component.gallery_view.currentIndex()
+        if not current_index.isValid():
+            self._select_and_activate_aoi(0 if direction == 1 else row_count - 1)
+            return
+
+        columns = self.ui_component.column_count()
+        current_row = current_index.row()
+        target_row = current_row + direction * columns
+        if target_row < 0:
+            # Already in the top row of tiles.
+            return
+        if target_row >= row_count:
+            # The tile directly below does not exist. From any row but the
+            # last, step down to the last tile; in the last row, stay.
+            if current_row // columns == (row_count - 1) // columns:
+                return
+            target_row = row_count - 1
+
+        self._select_and_activate_aoi(target_row)
+
     def _select_and_activate_aoi(self, row):
         """Select an AOI by row index and trigger click behavior."""
         index = self.model.index(row, 0)
@@ -746,9 +786,17 @@ class GalleryController:
             # user landed on the right image, un-zoomed, with only an
             # "Error zooming to AOI" line to show for it).
             #
-            # zoomToArea(center_xy, scale) where scale 6 = 6x zoom
-            if hasattr(viewer, 'zoomToArea'):
-                viewer.zoomToArea(center, 6)
+            # The view is sized from the AOI itself. A fixed 6x zoom showed
+            # the same window for every AOI, so the largest detections -
+            # first in the default sort - opened cropped to their interior.
+            try:
+                radius = float(aoi_data.get('radius') or 0)
+            except (TypeError, ValueError):
+                radius = 0.0
+            if radius > 0 and hasattr(viewer, 'zoomToCircle'):
+                viewer.zoomToCircle(center, radius, AOI_ZOOM_DIAMETER_FACTOR)
+            elif hasattr(viewer, 'zoomToArea'):
+                viewer.zoomToArea(center, AOI_ZOOM_FALLBACK_SCALE)
             else:
                 self.logger.warning("Viewer does not have zoomToArea method")
 
@@ -779,14 +827,103 @@ class GalleryController:
             self.logger.error(f"Error zooming to AOI: {e}")
             self.logger.error(traceback.format_exc())
 
-    def refresh_gallery(self):
-        """Refresh the gallery display (deferred to the next entry while hidden)."""
-        if not self._in_gallery_mode():
-            self._needs_reload = True
-            return
-        self._reload_keeping_selection()
+    def refresh_gallery(self, activate_replacement=False):
+        """Rebuild the gallery, keeping the tile the reviewer had selected.
+
+        The rebuild resets the model, which clears the view's current index.
+        After saving a comment (or a bulk edit, or deleting an AOI) the tile
+        being worked on lost its highlight and F / D / Z did nothing until it
+        was clicked again. The tile is found again by its AOI, not by its
+        (image index, AOI index) key, so it survives an AOI before it on the
+        same image being deleted.
+
+        When the selected AOI is no longer in the gallery nothing is
+        selected, unless *activate_replacement* is set.
+
+        Args:
+            activate_replacement (bool): When the selected AOI is gone, select
+                the tile that took its row and load it (image + zoom), so the
+                highlighted tile and the main image keep showing the same AOI
+                and the review carries on from the same place instead of
+                restarting at the first tile. Hiding an image while the
+                gallery is the active view uses this.
+
+        Returns:
+            bool: True when a replacement tile was activated.
+        """
+        selected_aoi = self._selected_aoi()
+        selected_row = self._selected_row()
+        self.load_all_aois()
         if self.ui_component:
             self.ui_component.refresh_gallery()
+        if selected_aoi is None or self._reselect_aoi(selected_aoi):
+            return False
+        if not activate_replacement:
+            return False
+        row_count = self.model.rowCount()
+        if row_count == 0:
+            return False
+        self._select_and_activate_aoi(min(max(selected_row, 0), row_count - 1))
+        return True
+
+    def _selected_aoi(self):
+        """Return the AOI dict of the gallery's current tile, or None."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None:
+            return None
+        current_index = view.currentIndex()
+        if not current_index.isValid():
+            return None
+        aoi_info = self.model.get_aoi_info(current_index)
+        return aoi_info[2] if aoi_info else None
+
+    def _selected_row(self):
+        """Return the row of the gallery's current tile, or -1."""
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None:
+            return -1
+        return view.currentIndex().row()
+
+    def _reselect_aoi(self, aoi):
+        """Make the tile showing *aoi* current again, if it is still in the gallery.
+
+        Returns:
+            bool: True when the AOI still has a tile and it was made current.
+        """
+        view = self.ui_component.gallery_view if self.ui_component else None
+        if view is None or aoi is None:
+            return False
+        for row, item in enumerate(self.model.aoi_items):
+            if item[2] is aoi:
+                view.setCurrentIndex(self.model.index(row, 0))
+                return True
+        return False
+
+    def on_aoi_list_changed(self, image_index=None):
+        """Rebuild the gallery after an AOI was added to or removed from an image.
+
+        Every tile is addressed by (image index, AOI index). Deleting an AOI
+        shifts the AOI index of each later AOI on that image, so the tiles
+        kept acting on their neighbours (F on the tile for AOI #2 flagged
+        AOI #3) and the deleted AOI kept its tile; a newly drawn AOI had none.
+
+        The model's cached thumbnails, colours and temperatures for that image
+        are keyed by the old indices and are dropped, as is the density grid
+        (built from AOI positions). The rebuild happens now when the gallery
+        is showing, otherwise on the next entry to it.
+
+        Args:
+            image_index: Image whose AOI list changed, or None for any.
+        """
+        if image_index is None:
+            self.model.clear_cache()
+        else:
+            self.model.invalidate_image(image_index)
+        self.filter_service.invalidate_heatmap()
+        if self._in_gallery_mode():
+            self.refresh_gallery()
+        else:
+            self._needs_reload = True
 
     def refresh_review_state(self):
         """Show changed flag/duplicate state without losing the reviewer's place.
@@ -802,7 +939,15 @@ class GalleryController:
         view = self.ui_component.gallery_view
 
         if self.filter_flagged_only or self.filter_hide_duplicates:
-            self._reload_keeping_selection()
+            # A flag or duplicate mark moves no AOI, so the index key still
+            # names the selected AOI after the reload.
+            current_index = view.currentIndex()
+            selected = self.model.get_aoi_info(current_index) if current_index.isValid() else None
+            self.load_all_aois()
+            if selected:
+                row = self.model.aoi_to_row.get((selected[0], selected[1]))
+                if row is not None:
+                    view.setCurrentIndex(self.model.index(row, 0))
         else:
             view.viewport().update()
 
@@ -904,7 +1049,7 @@ class GalleryController:
                 # its index would flag a different AOI. Rebuild instead.
                 self.logger.warning(
                     f"Gallery tile for image {image_idx}, AOI {aoi_idx} was stale; reloading instead of flagging")
-                self._reload_keeping_selection()
+                self.refresh_gallery()
                 return
             # self.logger.info(f"Toggling flag for gallery item at row {current_index.row()}: image {image_idx}, AOI {aoi_idx}")
             self.toggle_aoi_flag_by_index(image_idx, aoi_idx)

@@ -102,3 +102,75 @@ def test_review_selected_batch_no_selection_warns(coordinator_window):
 
     mock_box.information.assert_called_once()
     open_viewer.assert_not_called()
+
+
+# --- opening a batch in the results viewer ---------------------------------
+
+_VIEWER = 'core.controllers.images.viewer.Viewer.Viewer'
+
+
+def _batch_results(coordinator_window, tmp_path):
+    """Point the coordinator's first batch at an existing results file."""
+    results = tmp_path / 'ADIAT_Data.xml'
+    results.write_text('<data><settings/><images/></data>')
+    coordinator_window._batch_status = [{'xml_path': str(results)}]
+
+
+def test_open_batch_shows_the_viewer(coordinator_window, tmp_path):
+    from PySide6.QtWidgets import QApplication
+    _batch_results(coordinator_window, tmp_path)
+
+    with patch(_VIEWER) as viewer_cls:
+        viewer_cls.return_value.load_cancelled = False
+        coordinator_window._open_batch_in_viewer(0, 0)
+
+    viewer_cls.return_value.show.assert_called_once()
+    assert coordinator_window.batch_viewer is viewer_cls.return_value
+    assert QApplication.overrideCursor() is None
+    coordinator_window.batch_viewer = None
+
+
+def test_open_batch_does_not_show_a_viewer_whose_load_was_cancelled(coordinator_window, tmp_path):
+    """The user cancelled locating the batch's missing images: the viewer is
+    half built and must not be shown or kept."""
+    _batch_results(coordinator_window, tmp_path)
+
+    with patch(_VIEWER) as viewer_cls:
+        viewer_cls.return_value.load_cancelled = True
+        coordinator_window._open_batch_in_viewer(0, 0)
+
+    viewer_cls.return_value.show.assert_not_called()
+    assert coordinator_window.batch_viewer is None
+
+
+def test_open_batch_closes_the_previous_viewer_first(coordinator_window, tmp_path):
+    """A replaced viewer is deleted without a closeEvent; left open, its
+    running threads go down with it."""
+    from unittest.mock import MagicMock
+    _batch_results(coordinator_window, tmp_path)
+    previous = MagicMock()
+    previous.close.return_value = True
+    coordinator_window.batch_viewer = previous
+
+    with patch(_VIEWER) as viewer_cls:
+        viewer_cls.return_value.load_cancelled = False
+        coordinator_window._open_batch_in_viewer(0, 0)
+
+    previous.close.assert_called_once()
+    assert coordinator_window.batch_viewer is viewer_cls.return_value
+    coordinator_window.batch_viewer = None
+
+
+def test_open_batch_keeps_a_viewer_that_refuses_to_close(coordinator_window, tmp_path):
+    from unittest.mock import MagicMock
+    _batch_results(coordinator_window, tmp_path)
+    previous = MagicMock()
+    previous.close.return_value = False      # unsaved review changes, kept open by the user
+    coordinator_window.batch_viewer = previous
+
+    with patch(_VIEWER) as viewer_cls:
+        coordinator_window._open_batch_in_viewer(0, 0)
+
+    viewer_cls.assert_not_called()
+    assert coordinator_window.batch_viewer is previous
+    coordinator_window.batch_viewer = None

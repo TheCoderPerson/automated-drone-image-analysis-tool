@@ -389,8 +389,9 @@ class AOIController(TranslationMixin):
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller:
             self.parent.gps_map_controller.update_aoi_on_map()
 
-        # Sync selection to gallery (if it exists)
-        if hasattr(self.parent, 'gallery_controller'):
+        # Sync selection to gallery (if it exists). A deselect has no tile to
+        # find, and looking for one walks the whole gallery model.
+        if aoi_index >= 0 and hasattr(self.parent, 'gallery_controller'):
             # Only sync if actually in gallery mode to avoid unnecessary work
             if hasattr(self.parent, 'gallery_mode') and self.parent.gallery_mode:
                 self.parent.gallery_controller.sync_selection_from_aoi_controller(
@@ -405,6 +406,16 @@ class AOIController(TranslationMixin):
                 overlay.show_for_aoi(selected[0])
             else:
                 overlay.clear()
+
+    def clear_selection(self):
+        """Deselect the current AOI, if any.
+
+        Called by the image load pipeline when the image on screen changes:
+        the selection is an index into the previous image's AOI list and
+        means nothing on another image.
+        """
+        if self.selected_aoi_index >= 0:
+            self.select_aoi(-1, -1)
 
     def find_aoi_by_number(self, number):
         """Resolve a run-wide AOI number to its (image_index, aoi_index).
@@ -575,17 +586,9 @@ class AOIController(TranslationMixin):
                 # Update the XML element if it exists
                 if 'xml' in aoi and aoi['xml'] is not None:
                     self._sync_review_state_to_xml(aoi)
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            # Use the xml_service save method
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
-                    else:
-                        pass
-                else:
-                    pass
+                    self.parent.save_results(
+                        f"{'flagging' if is_flagged else 'unflagging'} AOI "
+                        f"{aoi.get('number', aoi_index)} of {image.get('path', image_index)}")
 
     def save_aoi_comment_to_xml(self, image_index, aoi_index, comment):
         """Save a user comment for an AOI to XML.
@@ -610,12 +613,9 @@ class AOIController(TranslationMixin):
                         if 'user_comment' in aoi['xml'].attrib:
                             del aoi['xml'].attrib['user_comment']
 
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
+                    self.parent.save_results(
+                        f"saving the comment on AOI {aoi.get('number', aoi_index)} "
+                        f"of {image.get('path', image_index)}")
 
     def set_aoi_flags_bulk(self, items, flagged):
         """Set the flag state on multiple AOIs with a single XML save.
@@ -761,11 +761,7 @@ class AOIController(TranslationMixin):
         if not touched_images:
             return
 
-        if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-            try:
-                self.parent.xml_service.save_xml_file(self.parent.xml_path)
-            except Exception as e:
-                self.logger.error(f"Failed to save duplicate AOI changes to '{self.parent.xml_path}': {e}")
+        self.parent.save_results("saving duplicate AOI changes")
 
         if getattr(self.parent, 'current_image', None) in touched_images and self.ui_component:
             self.ui_component.refresh_aoi_display()
@@ -806,11 +802,7 @@ class AOIController(TranslationMixin):
 
     def _save_xml_and_refresh_bulk(self, touched_images):
         """Persist bulk AOI edits with one XML save and refresh affected displays."""
-        if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-            try:
-                self.parent.xml_service.save_xml_file(self.parent.xml_path)
-            except Exception:
-                pass
+        self.parent.save_results("saving bulk AOI changes")
 
         if getattr(self.parent, 'current_image', None) in touched_images and self.ui_component:
             self.ui_component.refresh_aoi_display()
@@ -1317,29 +1309,34 @@ class AOIController(TranslationMixin):
 
             # Show popup using coordinate controller's method
             if hasattr(self.parent, 'coordinate_controller'):
-                # Store decimal coordinates for sharing (needed for coordinate controller methods)
-                self.parent.coordinate_controller.current_decimal_coords = (lat, lon)
-
                 # Build display text with elevation source
                 display_text = f"{coord_text} {source_icon}"
 
+                # The AOI's position travels with this popup only. It used to
+                # be written into the coordinate controller's viewer-level
+                # coordinates (the image's own position), where it stayed:
+                # the status-bar popup then showed the image's coordinates in
+                # its title and shared this AOI's.
                 self.parent.coordinate_controller.show_coordinates_popup(
                     display_text,
                     anchor_widget=anchor_widget,
                     anchor_point=anchor_point,
-                    tooltip=source_tooltip
+                    tooltip=source_tooltip,
+                    decimal_coords=(lat, lon)
                 )
             else:
                 # Fallback: show simple message with source
                 self.parent.status_controller.show_toast(
-                    f"AOI Location: {coord_text} {source_icon}",
+                    self.tr("AOI Location: {coordinates} {source}").format(
+                        coordinates=coord_text, source=source_icon),
                     5000,
                     color="#00C853"
                 )
 
         except Exception as e:
             self.logger.error(f"Error showing AOI location: {e}")
-            self.parent.status_controller.show_toast(f"Error calculating location: {str(e)}", 3000, color="#F44336")
+            self.parent.status_controller.show_toast(
+                self.tr("Error calculating location: {error}").format(error=str(e)), 3000, color="#F44336")
 
     def calculate_hue_distance(self, hue1, hue2):
         """Calculate the circular distance between two hue values.
@@ -1423,13 +1420,18 @@ class AOIController(TranslationMixin):
         except Exception as e:
             self.logger.error(f"Could not measure the new AOI at {aoi.get('center')}: {e}")
 
-    def _notify_gallery_aois_changed(self, image_index=None, structural=False):
-        """Tell the gallery an edit here changed AOIs it may be showing."""
+    def _notify_gallery_aois_changed(self, image_index=None):
+        """Tell the gallery an edit here changed AOIs it may be showing.
+
+        For edits that keep every AOI at its index (flag, comment, duplicate
+        marks); an AOI added or removed goes through
+        _notify_gallery_aoi_list_changed.
+        """
         gallery = getattr(self.parent, 'gallery_controller', None)
         if gallery is None or not hasattr(gallery, 'notify_aois_changed'):
             return
         try:
-            gallery.notify_aois_changed(image_index, structural=structural)
+            gallery.notify_aois_changed(image_index)
         except Exception as e:
             self.logger.error(f"Error refreshing the gallery after an AOI change on image {image_index}: {e}")
 
@@ -2093,12 +2095,11 @@ class AOIController(TranslationMixin):
                 # Store reference to XML element
                 new_aoi['xml'] = aoi_xml
 
-                # Save XML file
-                if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                    try:
-                        self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                    except Exception as e:
-                        self.logger.error(f"Failed to save XML: {e}")
+                self.parent.save_results(
+                    f"adding AOI {new_aoi['number']} to {image.get('path', '')}")
+
+            # The gallery has no tile for the new AOI until it is rebuilt.
+            self._notify_gallery_aoi_list_changed(self.parent.current_image)
 
             # Show success message with hue information
             hue_degrees = int(h * 360)
@@ -2110,14 +2111,27 @@ class AOIController(TranslationMixin):
                         hue=hue_degrees, area=f"{aoi_area:.0f}")
                 self.parent.status_controller.show_toast(message, 3000, color="#00C853")
 
-            self._notify_gallery_aois_changed(self.parent.current_image, structural=True)
-
             # Reload the image to display the new AOI
             self.parent._load_image()
 
         except Exception as e:
             self.logger.error(f"Error creating AOI from circle: {e}")
             self.logger.error(traceback.format_exc())
+
+    def _notify_gallery_aoi_list_changed(self, image_index=None):
+        """Tell the gallery that an AOI was added to or removed from an image.
+
+        Args:
+            image_index: The image whose AOI list changed, so the gallery can
+                drop only that image's cached entries; None for any.
+        """
+        gallery_controller = getattr(self.parent, 'gallery_controller', None)
+        if gallery_controller is None:
+            return
+        try:
+            gallery_controller.on_aoi_list_changed(image_index)
+        except Exception as e:
+            self.logger.error(f"Error rebuilding the gallery after an AOI list change: {e}")
 
     def enter_creation_mode(self):
         """Enter AOI creation mode - user can click and drag to draw a circle."""
@@ -2130,7 +2144,7 @@ class AOIController(TranslationMixin):
         # Show instruction toast
         if hasattr(self.parent, 'status_controller'):
             self.parent.status_controller.show_toast(
-                "AOI Creation Mode: Click and drag to draw circle",
+                self.tr("AOI Creation Mode: Click and drag to draw circle"),
                 3000,
                 color="#FFA500"
             )
@@ -2173,9 +2187,12 @@ class AOIController(TranslationMixin):
 
             aoi = image['areas_of_interest'][aoi_index]
 
-            # Only allow deletion of user-created AOIs
-            # Check if it's user-created (has user_created flag) or doesn't have detected_pixels
-            is_user_created = aoi.get('user_created', False) or 'detected_pixels' not in aoi
+            # Only allow deletion of user-created AOIs. The flag is the whole
+            # test (XmlService sets it for every AOI it reads, old files
+            # included). A missing 'detected_pixels' list says nothing: it is
+            # not persisted for detections over 100 pixels, which made every
+            # larger algorithm AOI deletable after a reload.
+            is_user_created = bool(aoi.get('user_created', False))
 
             if not is_user_created:
                 QMessageBox.warning(
@@ -2242,12 +2259,12 @@ class AOIController(TranslationMixin):
                 # Decrement selection index if it was after the deleted AOI
                 self.selected_aoi_index -= 1
 
-            # Save XML file
-            if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                try:
-                    self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                except Exception as e:
-                    self.logger.error(f"Failed to save XML after AOI deletion: {e}")
+            self.parent.save_results(
+                f"deleting AOI {aoi.get('number', aoi_index)} from {image.get('path', '')}")
+
+            # Every later AOI on this image just moved up one index; the
+            # gallery addresses its tiles by that index.
+            self._notify_gallery_aoi_list_changed(img_idx)
 
             # Show success message
             if hasattr(self.parent, 'status_controller'):
@@ -2256,10 +2273,6 @@ class AOIController(TranslationMixin):
                     2000,
                     color="#FFA726"
                 )
-
-            # Every later AOI on this image moved down one index; the
-            # gallery's tiles for it now name the wrong AOIs.
-            self._notify_gallery_aois_changed(img_idx, structural=True)
 
             # Reload the image to update the display
             self.parent._load_image()

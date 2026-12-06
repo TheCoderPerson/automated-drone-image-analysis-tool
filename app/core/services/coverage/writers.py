@@ -1,14 +1,14 @@
 """
 writers - serialize a CoverageResult to the four mission products.
 
-* coverage_pod.tif    - RGBA colormapped GeoTIFF (EPSG:3857), auto-places in
+* coverage_eac.tif    - RGBA colormapped GeoTIFF (EPSG:3857), auto-places in
                         CalTopo Map Sheets.
-* coverage_pod_values.tif - float32 POD probabilities 0-1 (NaN = no looks), the
+* coverage_eac_values.tif - float32 EAC values 0-1 (NaN = no looks), the
                         GIS-queryable counterpart of the RGBA render.
 * coverage_looks.tif  - uint16 look-count raster (binary coverage = count >= 1).
-* coverage_gaps.geojson - WGS84 polygons where POD < gap_threshold inside the
+* coverage_gaps.geojson - WGS84 polygons where EAC < gap_threshold inside the
                         flight-track hull (the re-tasking product).
-* stats.json          - areas at POD thresholds, mean POD, skip reasons, canopy
+* stats.json          - areas at EAC thresholds, mean EAC, skip reasons, canopy
                         source, terrain datum.
 
 Also exposes ``compute_gap_polygons`` / ``build_stats`` used by
@@ -65,7 +65,7 @@ def write_pod_geotiff(path, rgba: np.ndarray, transform, params=None,
         dst.colorinterp = [ColorInterp.red, ColorInterp.green,
                            ColorInterp.blue, ColorInterp.alpha]
         dst.write(np.moveaxis(rgba, 2, 0))
-        tags = {"ADIAT_PRODUCT": "coverage_pod"}
+        tags = {"ADIAT_PRODUCT": "coverage_eac"}
         if params is not None:
             tags["ADIAT_PARAMS"] = json.dumps(params.to_dict())
         dst.update_tags(**tags)
@@ -91,7 +91,7 @@ def write_pod_values_geotiff(path, pod: np.ndarray, look_count: np.ndarray,
     )
     with rasterio.open(path, "w", **profile) as dst:
         dst.write(data, 1)
-        tags = {"ADIAT_PRODUCT": "coverage_pod_values"}
+        tags = {"ADIAT_PRODUCT": "coverage_eac_values"}
         if params is not None:
             tags["ADIAT_PARAMS"] = json.dumps(params.to_dict())
         dst.update_tags(**tags)
@@ -179,7 +179,7 @@ def write_gaps_geojson(path, gap_polygons, gap_threshold) -> None:
             "type": "Feature",
             "properties": {"kind": "coverage_gap",
                            "area_sqm": round(area, 1),
-                           "pod_threshold": gap_threshold},
+                           "eac_threshold": gap_threshold},
             "geometry": mapping(g),
         })
     with open(path, "w", encoding="utf-8") as fh:
@@ -210,11 +210,11 @@ def build_stats(pod, look_count, transform, skipped, gap_polygons, params,
         },
         "area_sqm": {
             "looks_ge_1": float(covered.sum() * cell_area),
-            "pod_ge_0_25": float((pod >= 0.25).sum() * cell_area),
-            "pod_ge_0_50": float((pod >= 0.50).sum() * cell_area),
-            "pod_ge_0_75": float((pod >= 0.75).sum() * cell_area),
+            "eac_ge_0_25": float((pod >= 0.25).sum() * cell_area),
+            "eac_ge_0_50": float((pod >= 0.50).sum() * cell_area),
+            "eac_ge_0_75": float((pod >= 0.75).sum() * cell_area),
         },
-        "mean_pod_covered": float(pod[covered].mean()) if covered.any() else 0.0,
+        "mean_eac_covered": float(pod[covered].mean()) if covered.any() else 0.0,
         "skipped": [{"image": n, "reason": r} for n, r in skipped],
         "skipped_counts": reason_counts,
         "gaps": {"count": len(gap_polygons), "area_sqm": float(gap_area)},
@@ -228,12 +228,12 @@ def write_all_outputs(result, out_dir: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     paths = {}
 
-    pod_path = os.path.join(out_dir, "coverage_pod.tif")
+    pod_path = os.path.join(out_dir, "coverage_eac.tif")
     rgba = pod_to_rgba(result.pod, result.look_count, result.params)
     write_pod_geotiff(pod_path, rgba, result.transform, result.params)
     paths["pod"] = pod_path
 
-    values_path = os.path.join(out_dir, "coverage_pod_values.tif")
+    values_path = os.path.join(out_dir, "coverage_eac_values.tif")
     write_pod_values_geotiff(values_path, result.pod, result.look_count,
                              result.transform, result.params)
     paths["pod_values"] = values_path

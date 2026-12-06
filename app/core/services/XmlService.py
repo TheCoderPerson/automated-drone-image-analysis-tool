@@ -1,5 +1,6 @@
 import os
 import math
+import time
 from ast import literal_eval
 from datetime import datetime
 import uuid
@@ -8,6 +9,15 @@ from core.services.AOIDuplicateService import get_duplicate_of, parse_duplicate_
 from core.services.GridReviewService import GridReviewService
 from core.services.LoggerService import LoggerService
 from helpers.PathHelper import is_absolute_any_platform, canonical_path
+
+# Moving the freshly written temporary file over the results file can be
+# refused on Windows while another process holds either file open without
+# delete sharing - in practice a virus scanner looking at the file that was
+# just written. The refusal clears within moments and there is no event to
+# wait for, so the move is retried after these delays (seconds) before the
+# save falls back to writing in place. Other platforms do not have this
+# sharing rule; there a refusal is final and is not waited on.
+_REPLACE_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4) if os.name == 'nt' else ()
 
 
 class XmlService:
@@ -113,6 +123,23 @@ class XmlService:
             settings['algorithm'] = settings_xml.get('algorithm', "default")
             settings['thermal'] = settings_xml.get('thermal', "False")
 
+            # Attributes newer builds record. Results written before they
+            # existed simply lack them, so each key is added only when the
+            # file carries a usable value and older files keep the exact
+            # dictionary shape they always produced.
+            resolution = self._to_float(settings_xml.get('processing_resolution'))
+            if resolution is not None:
+                settings['processing_resolution'] = resolution
+            max_aois = settings_xml.get('max_aois')
+            if max_aois and max_aois != "None":
+                try:
+                    settings['max_aois'] = int(max_aois)
+                except ValueError:
+                    pass
+            for key in ('batch_input_dir', 'batch_output_dir'):
+                if settings_xml.get(key):
+                    settings[key] = settings_xml.get(key)
+
             settings['options'] = {}
             options_xml = settings_xml.find('options')
             if options_xml is not None:
@@ -124,6 +151,93 @@ class XmlService:
             image_count = len(images_xml)
 
         return settings, image_count
+
+    @staticmethod
+    def _to_float(value):
+        """Convert stored text to a float, or None when it is absent or unusable."""
+        if not value or value == "None":
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def setting_text(value):
+        """Return the text a settings or option value is stored as.
+
+        None is stored as an empty string. Every other value is stored as
+        ``str(value)`` - including 0 and False, which older builds also wrote
+        as an empty string and so could not be told apart from "not set" when
+        the file was read back.
+
+        Args:
+            value: The value to store.
+
+        Returns:
+            str: The text written to the XML attribute.
+        """
+        return "" if value is None else str(value)
+
+    def get_raw_settings(self):
+        """Return the stored settings exactly as written, without defaults.
+
+        get_settings() fills in a default for every attribute it knows, which
+        hides whether the file recorded the value at all. Callers comparing a
+        results file against a requested configuration need the difference.
+
+        Returns:
+            tuple: (attributes, options). ``attributes`` maps each settings
+                attribute to its stored text. ``options`` maps each algorithm
+                option to its stored text, or is None when the file has no
+                options element. Both are empty/None when the file has no
+                settings element.
+        """
+        settings_xml = self.xml.getroot().find("settings")
+        if settings_xml is None:
+            return {}, None
+        options = None
+        options_xml = settings_xml.find('options')
+        if options_xml is not None:
+            options = {option.get('name'): option.get('value', "") for option in options_xml}
+        return dict(settings_xml.attrib), options
+
+    def set_run_status(self, cancelled, images_total, images_failed):
+        """Record how the analysis pass that produced this file ended.
+
+        Args:
+            cancelled (bool): True when the pass was cancelled before every
+                image had been processed, so the results are partial.
+            images_total (int): Number of images the pass set out to analyze.
+            images_failed (int): Number of those that could not be analyzed.
+        """
+        root = self.xml.getroot()
+        status_xml = root.find('run_status')
+        if status_xml is None:
+            status_xml = ET.SubElement(root, 'run_status')
+        status_xml.set('cancelled', str(bool(cancelled)))
+        status_xml.set('images_total', str(int(images_total)))
+        status_xml.set('images_failed', str(int(images_failed)))
+
+    def get_run_status(self):
+        """Return how the analysis pass that produced this file ended.
+
+        Returns:
+            dict or None: ``{'cancelled': bool, 'images_total': int,
+                'images_failed': int}``, or None for results written before
+                the status was recorded (or when it is unreadable).
+        """
+        status_xml = self.xml.getroot().find('run_status')
+        if status_xml is None:
+            return None
+        try:
+            return {
+                'cancelled': status_xml.get('cancelled') == 'True',
+                'images_total': int(status_xml.get('images_total', '0')),
+                'images_failed': int(status_xml.get('images_failed', '0')),
+            }
+        except ValueError:
+            return None
 
     def get_images(self):
         """Parse the XML file to retrieve images with areas of interest.
@@ -279,8 +393,9 @@ class XmlService:
                     duplicate_of = parse_duplicate_of(area_of_interest_xml.get('duplicate_of'))
                     if duplicate_of is not None:
                         area_of_interest['duplicate_of'] = duplicate_of
-                    # Load user_created flag (default to False if not present)
-                    area_of_interest['user_created'] = area_of_interest_xml.get('user_created') == 'True'
+                    # Whether the reviewer drew this AOI (it may be deleted)
+                    # or the analysis detected it (it may not).
+                    area_of_interest['user_created'] = self._is_user_created(area_of_interest_xml)
                     # Load confidence scoring data if present
                     if area_of_interest_xml.get('confidence'):
                         area_of_interest['confidence'] = float(area_of_interest_xml.get('confidence'))
@@ -317,6 +432,33 @@ class XmlService:
                 images.append(image)
 
         return images
+
+    @staticmethod
+    def _is_user_created(area_of_interest_xml):
+        """Tell a hand-drawn AOI element from a detected one.
+
+        The 'user_created' attribute is the answer wherever it is present.
+        Without it, the element name decides: the viewer stores a hand-drawn
+        AOI as <area_of_interest>, the analysis writes <areas_of_interest>.
+        That keeps a hand-drawn AOI from a results file that lacks the
+        attribute recognisable - and deletable - without falling back on
+        what an AOI does not carry.
+
+        The viewer used to infer "hand-drawn" from a missing
+        'detected_pixels' list, but that list is only persisted for AOIs of
+        at most 100 pixels (see add_image_to_xml), so every larger detection
+        read back as hand-drawn and could be deleted for good.
+
+        Args:
+            area_of_interest_xml: The AOI's XML element.
+
+        Returns:
+            bool: True if the reviewer drew the AOI.
+        """
+        flag = area_of_interest_xml.get('user_created')
+        if flag is not None:
+            return flag == 'True'
+        return area_of_interest_xml.tag == 'area_of_interest'
 
     def ensure_aoi_numbers(self, images):
         """Backfill run-wide unique AOI numbers onto legacy result files.
@@ -382,10 +524,9 @@ class XmlService:
                     for option_key, option_value in value.items():
                         option_xml = ET.SubElement(options_xml, "option")
                         option_xml.set("name", option_key)
-                        option_xml.set("value", str(option_value) if option_value else "")
+                        option_xml.set("value", self.setting_text(option_value))
                 else:
-                    val = str(value) if value else ""
-                    settings_xml.set(key, val)
+                    settings_xml.set(key, self.setting_text(value))
         except Exception as e:
             self.logger.error(e)
 
@@ -502,16 +643,101 @@ class XmlService:
         """
         Save the XML document to the specified path.
 
+        The document is written to a temporary file beside the target and then
+        moved over it with os.replace, so the target is always either the old
+        complete document or the new complete document. Writing it in place
+        truncated the file first: a disk that filled up, a share that dropped
+        or a crash part-way through left a results file that no longer parsed,
+        and with it every flag and comment of the review.
+
         Args:
             path (str): The full path where the XML file will be saved.
+
+        Raises:
+            OSError: The file could not be written. The target is left as it
+                was before the call, unless the save had to fall back to
+                writing in place (see the two fallbacks below).
         """
         if isinstance(self.xml, ET.Element):
             mydata = ET.ElementTree(self.xml)
         else:
             mydata = self.xml
 
-        with open(path, "wb") as fh:
-            mydata.write(fh)
+        # realpath: a results file reached through a link must be rewritten
+        # where it really lives, not replaced by a regular file at the link.
+        target = os.path.realpath(os.fspath(path))
+        temp_path = f"{target}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            temp_file = open(temp_path, "xb")
+        except PermissionError as e:
+            # The folder accepts no new files (a results file that is writable
+            # inside a folder that is not, some network shares). Writing in
+            # place is the only way left to save there, and it is what every
+            # earlier build did; when the file is not writable either, the
+            # open below fails before anything is truncated. Only a
+            # permission refusal falls back: a full disk must not.
+            self.logger.warning(
+                f"Cannot create a temporary file beside {target} ({e}); saving it in place"
+            )
+            with open(target, "wb") as fh:
+                mydata.write(fh)
+            return
+
+        try:
+            with temp_file:
+                mydata.write(temp_file)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+            if os.path.exists(target):
+                # The replacement must stay readable by whoever could read the
+                # original (shared review folders).
+                try:
+                    os.chmod(temp_path, os.stat(target).st_mode & 0o7777)
+                except OSError:
+                    pass
+            moved = self._replace(temp_path, target)
+        except BaseException:
+            self._remove_quietly(temp_path)
+            raise
+
+        if not moved:
+            # The move stayed refused. Saving in place is what every earlier
+            # build did, and it beats not saving: the same refusal would
+            # otherwise come back on every review change.
+            self.logger.warning(
+                f"Could not move the saved copy over {target}; saving it in place"
+            )
+            try:
+                with open(target, "wb") as fh:
+                    mydata.write(fh)
+            finally:
+                self._remove_quietly(temp_path)
+
+    @staticmethod
+    def _replace(temp_path, target):
+        """Move *temp_path* over *target*, retrying a refusal that can pass.
+
+        Returns:
+            bool: True once moved; False if the move is still refused for
+            lack of permission after the retries. Any other error raises.
+        """
+        for delay in (*_REPLACE_RETRY_DELAYS, None):
+            try:
+                os.replace(temp_path, target)
+                return True
+            except PermissionError:
+                if delay is None:
+                    return False
+                time.sleep(delay)
+        return False
+
+    @staticmethod
+    def _remove_quietly(path):
+        """Remove a temporary file, ignoring one that is already gone or held."""
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     def get_review_metadata(self):
         """

@@ -55,7 +55,7 @@ def test_colour_pass_skips_known_colours_and_opens_each_image_once(gallery_model
     with patch("core.controllers.images.viewer.gallery.AOIGalleryModel.AOIService", return_value=service) as factory:
         gallery_model._precalculate_color_info()
 
-    factory.assert_called_once_with({'path': 'b.jpg'})
+    factory.assert_called_once_with({'path': 'b.jpg'}, img_array=None)
     assert service.get_aoi_representative_color.call_count == 2
     assert gallery_model._color_info_cache[(0, 0)] == {'hue_degrees': 10}
     assert gallery_model._color_info_cache[(0, 1)] is stored

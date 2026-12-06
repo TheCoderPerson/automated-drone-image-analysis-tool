@@ -124,3 +124,40 @@ def test_very_aggressive_finds_more_than_very_conservative(app, qtbot, rare_colo
     aggressive_hits = _detected_pixels(aggressive, rare_color_image)
 
     assert aggressive_hits > conservative_hits
+
+
+def test_complex_scene_answer_selects_the_segment_count(app, qtbot):
+    wizard = _wizard(qtbot)
+
+    wizard.radioComplexNo.setChecked(True)
+    assert wizard.get_options()['segments'] == 1
+
+    wizard.radioComplexYes.setChecked(True)
+    assert wizard.get_options()['segments'] == 4
+
+
+def test_complex_scene_answer_changes_what_is_detected(app, qtbot):
+    """The wizard has always sent four segments for a complex scene; the
+    service read the number and did nothing with it, so the answer to the
+    question made no difference to the result."""
+    # Red fills a block in the bottom-right quadrant and appears as one
+    # small patch in the top-left: common in the frame, rare in its quadrant
+    img = np.full((1500, 2000, 3), 128, dtype=np.uint8)
+    img[1000:1100, 1400:1500] = (0, 0, 255)
+    img[200:202, 300:302] = (0, 0, 255)
+
+    def detections(complex_scene):
+        wizard = _wizard(qtbot)
+        wizard.aggressivenessSlider.setValue(2)  # Moderate
+        (wizard.radioComplexYes if complex_scene else wizard.radioComplexNo).setChecked(True)
+        service = MRMapService((255, 0, 0), 3, 0, 5, False, wizard.get_options())
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = service.process_image(img, os.path.join(tmpdir, "test.jpg"), tmpdir, tmpdir)
+        assert result.error_message is None
+        return result.areas_of_interest or []
+
+    assert detections(complex_scene=False) == []
+
+    found = detections(complex_scene=True)
+    assert len(found) == 1
+    assert {tuple(p) for p in found[0]['detected_pixels']} == {(300, 200), (301, 200), (300, 201), (301, 201)}
