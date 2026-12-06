@@ -17,6 +17,7 @@ from core.services.cache.ThumbnailCacheService import ThumbnailCacheService
 from core.services.cache.ColorCacheService import ColorCacheService
 from core.services.cache.TemperatureCacheService import TemperatureCacheService
 from core.services.LoggerService import LoggerService
+from core.services.image.AOIMeasurementService import color_info_from_result
 
 
 class AlgorithmService:
@@ -481,12 +482,10 @@ class AlgorithmService:
 
                     # Calculate representative color
                     color_result = self._calculate_aoi_representative_color(img_rgb, aoi)
-                    if color_result:
-                        color_info = {
-                            'rgb': color_result['rgb'],
-                            'hex': color_result['hex'],
-                            'hue_degrees': color_result['hue_degrees']
-                        }
+                    # Includes the measured average colour, so a grey or white
+                    # detection is not mistaken for red by the colour filter.
+                    color_info = color_info_from_result(color_result)
+                    if color_info:
                         aoi['color_info'] = color_info
                         color_service.save_color_info(image_path, aoi, color_info)
 

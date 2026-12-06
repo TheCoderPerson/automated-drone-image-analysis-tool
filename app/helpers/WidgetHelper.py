@@ -4,7 +4,49 @@ Collects the small Qt lifecycle details that are easy to get wrong the same
 way in several places.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
+
+_COMBO_WHEEL_GUARD_NAME = "closedComboWheelGuard"
+
+
+class _ClosedComboWheelGuard(QObject):
+    """Event filter that drops wheel events aimed at a combo box whose popup is closed."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Wheel:
+            view = obj.view() if hasattr(obj, 'view') else None
+            if view is None or not view.isVisible():
+                return True
+        return False
+
+
+def guard_combo_input(combo):
+    """Stop a combo box from changing by accident: no wheel, no focus on click.
+
+    Qt's defaults suit a form, not a selector that sits beside a canvas the
+    user scrolls and drives with single-key shortcuts:
+
+    * The wheel steps a *closed* combo through its items (Windows and Linux
+      styles), so scrolling past it changes the selection, and every step
+      runs the selection handler - including ones that open dialogs.
+    * ``Qt.WheelFocus`` makes a mouse click (or wheel) give the combo the
+      keyboard focus and keep it after the popup closes. Letter and arrow
+      keys then pick items instead of reaching the window's shortcuts.
+
+    After this call the combo changes only through its popup or deliberate
+    keyboard use: it is still reachable with Tab (``Qt.TabFocus``), and the
+    wheel still scrolls an open popup. Calling it again is harmless.
+
+    Args:
+        combo: The QComboBox to guard. ``None`` is accepted and ignored.
+    """
+    if combo is None:
+        return
+    combo.setFocusPolicy(Qt.TabFocus)
+    if combo.findChild(QObject, _COMBO_WHEEL_GUARD_NAME) is None:
+        guard = _ClosedComboWheelGuard(combo)
+        guard.setObjectName(_COMBO_WHEEL_GUARD_NAME)
+        combo.installEventFilter(guard)
 
 
 def retire_widget(widget, layout=None):

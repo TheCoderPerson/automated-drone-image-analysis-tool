@@ -530,18 +530,194 @@ def test_use_terrain_defaults_to_true(monkeypatch):
     assert result.confidence in ('ok', 'warning')
 
 
-def test_airframe_without_agl_points_at_how_the_pre_pass_really_runs():
-    """The message used to send the operator to "Tools > WALDO Pre-Pass", a
-    menu that does not exist: the pre-pass runs on its own when an analysis
-    starts and when results are opened."""
-    from types import SimpleNamespace
-    from core.services.shadow.ShadowHeightEstimator import _diagnose_projection_failure
+# ---------------------------------------------------------------------------
+# Altitude override (the viewer's override / Wingtra per-image AGL)
+# ---------------------------------------------------------------------------
 
-    image_service = SimpleNamespace(get_camera_intrinsics=lambda: {'focal_mm': 50.0},
-                                    get_relative_altitude=lambda unit: None,
-                                    get_camera_pitch=lambda: -90.0)
-    exif = {'GPS': {1: b'N'}, '0th': {271: b'Canon'}}
-    message = _diagnose_projection_failure(SimpleNamespace(image_service=image_service), exif, "head")
-    assert "Tools >" not in message
-    assert "head click" in message
-    assert "when an analysis starts" in message and "results are opened" in message
+def _install_kwarg_recording(monkeypatch, scene):
+    recorded = []
+
+    class _RecordingAOIService(_FakeAOIService):
+        def estimate_aoi_gps(self, _image, aoi, *args, **kwargs):
+            recorded.append(kwargs)
+            return self._scene.project(aoi['center'])
+
+    monkeypatch.setattr(
+        she_module, 'AOIService', lambda _image, *a, **k: _RecordingAOIService(scene)
+    )
+    monkeypatch.setattr(she_module, 'get_solar_position', lambda *_: (45.0, 90.0))
+    return recorded
+
+
+def test_altitude_override_reaches_both_projections(monkeypatch):
+    """The operator's altitude override sizes and places everything else in
+    the viewer; the shadow estimate used to project with the image's own."""
+    scene = _Scene({('b',): (0.0, 0.0, 100.0), ('t',): (-2.0, 0.0, 100.0)})
+    recorded = _install_kwarg_recording(monkeypatch, scene)
+
+    ShadowHeightEstimator().estimate(
+        {'path': '/fake'}, base_px=('b',), tip_px=('t',), agl_override_m=91.44)
+
+    assert [k.get('agl_override_m') for k in recorded] == [91.44, 91.44]
+
+
+@pytest.mark.parametrize('override', [None, 0.0, -5.0])
+def test_no_usable_override_projects_with_the_images_altitude(monkeypatch, override):
+    scene = _Scene({('b',): (0.0, 0.0, 100.0), ('t',): (-2.0, 0.0, 100.0)})
+    recorded = _install_kwarg_recording(monkeypatch, scene)
+
+    ShadowHeightEstimator().estimate(
+        {'path': '/fake'}, base_px=('b',), tip_px=('t',), agl_override_m=override)
+
+    assert [k.get('agl_override_m') for k in recorded] == [None, None]
+
+
+def test_with_an_override_missing_altitude_metadata_is_not_the_diagnosis():
+    exif = {'0th': {}, 'GPS': {1: b'N'}}
+
+    class _Svc:
+        def get_camera_intrinsics(self):
+            return {'focal_length_mm': 12.0}
+
+        def get_relative_altitude(self, _unit):
+            return None
+
+        def get_camera_pitch(self):
+            return -90.0
+
+    aoi = type('A', (), {'image_service': _Svc()})()
+
+    _, without_code, _ = she_module._diagnose_projection_failure(aoi, exif, she_module.POINT_BASE)
+    _, with_code, params = she_module._diagnose_projection_failure(
+        aoi, exif, she_module.POINT_TIP, agl_override_m=30.0)
+
+    assert without_code == she_module.REJECT_NO_ALTITUDE
+    assert with_code == she_module.REJECT_MISSED_GROUND
+    assert params == {'point': she_module.POINT_TIP}
+
+
+def test_airframe_imagery_without_altitude_points_at_the_pre_pass():
+    """The pre-pass runs when results open; there is no menu item to send
+    the operator to, so the message must not name one."""
+    exif = {'0th': {she_module._PIEXIF_MAKE_TAG: b'Canon'}, 'GPS': {1: b'N'}}
+
+    class _Svc:
+        def get_camera_intrinsics(self):
+            return {'focal_length_mm': 35.0}
+
+        def get_relative_altitude(self, _unit):
+            return None
+
+        def get_camera_pitch(self):
+            return -90.0
+
+    aoi = type('A', (), {'image_service': _Svc()})()
+
+    reason, code, params = she_module._diagnose_projection_failure(aoi, exif, she_module.POINT_BASE)
+
+    assert code == she_module.REJECT_AIRFRAME_NO_AGL
+    assert params == {'point': she_module.POINT_BASE}
+    assert 'WALDO pre-pass' in reason
+    assert 'Tools >' not in reason
+
+
+# ---------------------------------------------------------------------------
+# Message codes: every message has a stable code a UI can translate
+# ---------------------------------------------------------------------------
+
+def _estimate(monkeypatch, points, sun_elev=45.0, sun_az=90.0, source='terrain', **kwargs):
+    _install(monkeypatch, _Scene(points, elevation_source=source), sun_elev_deg=sun_elev, sun_az_deg=sun_az)
+    return ShadowHeightEstimator().estimate({'path': '/fake'}, base_px=('b',), tip_px=('t',), **kwargs)
+
+
+_WEST_2M = {('b',): (0.0, 0.0, 100.0), ('t',): (-2.0, 0.0, 100.0)}
+
+
+def test_azimuth_rejection_code(monkeypatch):
+    result = _estimate(monkeypatch, {('b',): (0.0, 0.0, 100.0), ('t',): (0.0, 2.0, 100.0)})
+    assert result.rejection_code == she_module.REJECT_AZIMUTH_MISMATCH
+    assert result.rejection_params['sun_az'] == pytest.approx(90.0)
+    assert abs(result.rejection_params['delta']) == pytest.approx(90.0, abs=0.5)
+
+
+def test_sun_gate_codes(monkeypatch):
+    low = _estimate(monkeypatch, _WEST_2M, sun_elev=3.0)
+    high = _estimate(monkeypatch, _WEST_2M, sun_elev=88.0)
+    assert (low.rejection_code, low.rejection_params) == (she_module.REJECT_SUN_TOO_LOW, {'elevation': 3.0})
+    assert (high.rejection_code, high.rejection_params) == (she_module.REJECT_SUN_TOO_HIGH, {'elevation': 88.0})
+
+
+def test_same_point_code(monkeypatch):
+    _install(monkeypatch, _Scene({('p',): (0.0, 0.0, 100.0)}), sun_elev_deg=45.0, sun_az_deg=90.0)
+    result = ShadowHeightEstimator().estimate({'path': '/fake'}, base_px=('p',), tip_px=('p',))
+    assert result.rejection_code == she_module.REJECT_SAME_GROUND_POINT
+
+
+def test_non_positive_height_code(monkeypatch):
+    # Tip 3 m below the base on a 1 m shadow at 45°: H = -3 + 1 < 0.
+    result = _estimate(monkeypatch, {('b',): (0.0, 0.0, 100.0), ('t',): (-1.0, 0.0, 97.0)})
+    assert result.rejection_code == she_module.REJECT_NON_POSITIVE_HEIGHT
+    assert result.rejection_params['height_m'] < 0
+
+
+def test_projection_failure_code_names_the_point(monkeypatch):
+    result = _estimate(monkeypatch, {('b',): (0.0, 0.0, 100.0)})
+    assert result.rejection_code.startswith('projection_')
+    assert result.rejection_params.get('point') == she_module.POINT_TIP
+
+
+def test_unresolvable_time_code(monkeypatch):
+    monkeypatch.setattr(she_module.MetaDataHelper, 'get_exif_data_piexif',
+                        lambda _p: {'0th': {}, 'GPS': {}, 'Exif': {}})
+    result = _estimate(monkeypatch, _WEST_2M)
+    assert result.rejection_code == she_module.REJECT_CAPTURE_TIME_UNRESOLVED
+
+
+def test_exif_failure_code(monkeypatch):
+    def broken(_p):
+        raise OSError('unreadable')
+    monkeypatch.setattr(she_module.MetaDataHelper, 'get_exif_data_piexif', broken)
+    result = _estimate(monkeypatch, _WEST_2M)
+    assert result.rejection_code == she_module.REJECT_EXIF_UNREADABLE
+    assert 'unreadable' in result.rejection_params['error']
+
+
+def test_warning_codes(monkeypatch):
+    flat = _estimate(monkeypatch, {('b',): (0.0, 0.0, 0.0), ('t',): (-2.0, 0.0, 0.0)}, source='flat')
+    off = _estimate(monkeypatch, {('b',): (0.0, 0.0, 100.0), ('t',): (-2.0, 0.35, 100.0)})
+    forced = _estimate(monkeypatch, {('b',): (0.0, 0.0, 100.0), ('t',): (0.0, 2.0, 100.0)},
+                       allow_azimuth_override=True)
+
+    assert [c for c, _ in flat.warning_codes] == [she_module.WARN_NO_DEM]
+    assert [c for c, _ in off.warning_codes] == [she_module.WARN_AZIMUTH]
+    assert [c for c, _ in forced.warning_codes] == [she_module.WARN_AZIMUTH_OVERRIDE]
+    assert forced.warning_codes[0][1]['delta'] == pytest.approx(90.0, abs=0.5)
+
+
+def test_a_clean_estimate_has_no_codes(monkeypatch):
+    result = _estimate(monkeypatch, _WEST_2M)
+    assert result.confidence == 'ok'
+    assert result.rejection_code is None
+    assert result.warning_codes == []
+
+
+# ---------------------------------------------------------------------------
+# The sigma estimate reads the image size from the header
+# ---------------------------------------------------------------------------
+
+def test_sigma_does_not_decode_the_image():
+    class _HeaderOnlyImageService:
+        def get_camera_intrinsics(self):
+            return {'focal_length_mm': 12.29, 'sensor_width_mm': 17.3}
+
+        def get_image_size(self):
+            return 5280, 3956
+
+        @property
+        def img_array(self):
+            raise AssertionError('decoded the full image to learn its width')
+
+    sigma = she_module._estimate_horizontal_sigma(60.0, 60.0, _HeaderOnlyImageService())
+
+    focal_px = 12.29 * 5280 / 17.3
+    assert sigma == pytest.approx(2.0 * 60.0 / focal_px)

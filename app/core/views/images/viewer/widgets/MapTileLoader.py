@@ -5,7 +5,7 @@ Serves the base layers (street map, satellite, topo) and the transparent
 overlay layers (roads, USFS MVUM, hiking trails) from one registry. Each
 loader instance carries ONE source; the map view runs a loader per enabled
 layer. Tiles are cached on disk keyed by source name, so cached layers keep
-working in Offline Only mode.
+working in Offline Only mode (folder and size cap: MapTileCacheService).
 """
 
 import os
@@ -16,6 +16,9 @@ from PySide6.QtCore import QObject, Signal, QThread, QUrl, QTimer, Qt
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtGui import QPixmap, QImage, QColor, qGray
 import tempfile
+
+from core.services.LoggerService import LoggerService
+from core.services.MapTileCacheService import MapTileCacheService
 
 # Web Mercator (EPSG:3857) half-world extent in metres, for ArcGIS export
 # endpoints that render a bbox instead of serving a tile pyramid.
@@ -32,6 +35,13 @@ BASE_SOURCES = {
         'url': ("https://server.arcgisonline.com/ArcGIS/rest/services/"
                 "World_Imagery/MapServer/tile/{z}/{y}/{x}"),
         'max_zoom': 20,
+        # Esri answers 200 with a near-uniform "Map data not yet available"
+        # image where it has no imagery at a zoom level. Only sources that do
+        # this get the uniform-tile check: a street or topo tile over
+        # wilderness is legitimately one flat fill with a single trail on it,
+        # and treating that as "no imagery" replaced it with a blurred crop of
+        # its parent and lost the trail.
+        'placeholder_tiles': True,
     },
     'topo': {
         # OpenTopoMap: global topographic rendering of OSM + SRTM contours.
@@ -77,23 +87,34 @@ class MapTileLoader(QObject):
 
     # Signal emitted when a tile is loaded
     tile_loaded = Signal(int, int, int, QPixmap)  # x, y, zoom, pixmap
-    # An overlay tile that is transparent because the FETCH failed (offline or
-    # network error), not because the layer is legitimately empty there. Kept
-    # distinct from tile_loaded so consumers never cache a failure as imagery
-    # and can retry once conditions change.
+    # A stand-in for a tile whose FETCH failed (offline or network error):
+    # transparent for overlays, gray for base layers. Kept distinct from
+    # tile_loaded so consumers never cache a failure as imagery and can retry
+    # once conditions change.
     tile_placeholder = Signal(int, int, int, QPixmap)  # x, y, zoom, pixmap
 
     # Signal emitted when there's an error loading tiles
     tile_error = Signal(str)  # error message
 
+    # Give up on a tile request after this long. Without it a stalled
+    # connection kept its entry in active_downloads for the rest of the
+    # session, so that tile was never requested again.
+    REQUEST_TIMEOUT_MS = 15000
+
     def __init__(self, offline_only=False):
         """Initialize the tile loader."""
         super().__init__()
         self.offline_only = offline_only
+        self.logger = LoggerService()
+        self._cache_write_failed = False
 
-        # Tile cache directory
-        self.cache_dir = Path(tempfile.gettempdir()) / "adiat_map_cache"
-        self.cache_dir.mkdir(exist_ok=True)
+        # Tile cache directory (per-user, size-capped; tiles cached by older
+        # versions in the temp folder are still read).
+        self._cache_dir = MapTileCacheService.default_cache_dir()
+        self._legacy_cache_dir = MapTileCacheService.legacy_cache_dir()
+        if self._legacy_cache_dir == self._cache_dir:
+            self._legacy_cache_dir = None
+        MapTileCacheService.prune_in_background(self._cache_dir)
 
         # Network manager for downloading tiles
         self.network_manager = QNetworkAccessManager()
@@ -143,6 +164,65 @@ class MapTileLoader(QObject):
         self.error_reset_timer = QTimer()
         self.error_reset_timer.setSingleShot(True)
         self.error_reset_timer.timeout.connect(self.reset_error_count)
+
+    @property
+    def cache_dir(self):
+        """Folder tiles are cached in."""
+        return self._cache_dir
+
+    @cache_dir.setter
+    def cache_dir(self, value):
+        # A folder chosen explicitly stands alone: the fallback to the old
+        # temp-folder cache belongs to the default location only.
+        self._cache_dir = Path(value)
+        self._legacy_cache_dir = None
+
+    def _cache_path(self, source, zoom, x_tile, y_tile):
+        """Where a tile of ``source`` is (or would be) written."""
+        return self._cache_dir / MapTileCacheService.tile_filename(source, zoom, x_tile, y_tile)
+
+    def _cached_pixmap(self, source, zoom, x_tile, y_tile):
+        """A tile from the disk cache, or None when it is not cached/readable."""
+        path = MapTileCacheService.find_tile(
+            self._cache_dir, source, zoom, x_tile, y_tile, legacy_dir=self._legacy_cache_dir)
+        if path is None:
+            return None
+        pixmap = QPixmap(str(path))
+        return None if pixmap.isNull() else pixmap
+
+    def _write_cache(self, source, zoom, x_tile, y_tile, data):
+        """Save a downloaded tile. A full or read-only disk must not break
+        the map, so a failed write is logged once and the tile still shows."""
+        try:
+            with open(self._cache_path(source, zoom, x_tile, y_tile), 'wb') as f:
+                f.write(data)
+        except OSError as e:
+            if not self._cache_write_failed:
+                self._cache_write_failed = True
+                self.logger.warning(
+                    f"Map tiles cannot be cached in {self._cache_dir} ({e}); "
+                    f"they will not be available offline.")
+
+    def _gray_tile(self):
+        """The base layers' 'could not fetch this tile' stand-in."""
+        pixmap = QPixmap(self.tile_size, self.tile_size)
+        pixmap.fill(QColor(200, 200, 200))
+        return pixmap
+
+    def _emit_failure_tile(self, x_tile, y_tile, zoom, source):
+        """Emit the stand-in for a tile that could not be fetched, on the
+        placeholder channel so the view never keeps it as imagery."""
+        stand_in = self._transparent_tile() if self.is_overlay(source) else self._gray_tile()
+        self.tile_placeholder.emit(x_tile, y_tile, zoom, stand_in)
+
+    def _is_placeholder(self, pixmap, source):
+        """True when ``pixmap`` is a server's "no imagery here" image.
+
+        Only checked for sources known to send one (see 'placeholder_tiles'
+        in the registry); every other source's tiles are taken as served.
+        """
+        spec = BASE_SOURCES.get(source) or {}
+        return bool(spec.get('placeholder_tiles')) and self._looks_unavailable(pixmap)
 
     def lat_lon_to_tile(self, lat, lon, zoom):
         """
@@ -210,10 +290,12 @@ class MapTileLoader(QObject):
     def is_overlay(source):
         """True for transparent overlay sources (roads/MVUM/trails).
 
-        Overlays skip the placeholder heuristic and the ancestor fallback: a
+        Overlays skip the placeholder heuristic and the failure fallback: a
         fully transparent tile is a legitimate answer ("no trail here"), not
         missing imagery, and failures must yield transparency rather than a
-        gray square that would blot out the base map.
+        gray square that would blot out the base map. The one ancestor crop
+        an overlay does get is from its own deepest level, when the base
+        layer is zoomed further than the overlay goes.
         """
         return source in OVERLAY_SOURCES
 
@@ -268,38 +350,42 @@ class MapTileLoader(QObject):
             y_tile: Y tile coordinate
             zoom: Zoom level
         """
-        # Check cache first (include source type in cache filename)
-        cache_path = self.cache_dir / f"{self.tile_source}_{zoom}_{x_tile}_{y_tile}.png"
-        overlay = self.is_overlay(self.tile_source)
+        source = self.tile_source
+        overlay = self.is_overlay(source)
 
-        if cache_path.exists():
-            # Load from cache
-            pixmap = QPixmap(str(cache_path))
-            if not pixmap.isNull():
-                # A cached "no imagery at this zoom" placeholder is worth
-                # less than an upscaled crop of real imagery from a lower
-                # zoom - prefer the ancestor when one is usable. Overlays are
-                # exempt: their tiles are legitimately near-empty.
-                if (not overlay and self._looks_unavailable(pixmap)
-                        and self._emit_fallback_tile(x_tile, y_tile, zoom)):
-                    return
-                self.tile_loaded.emit(x_tile, y_tile, zoom, pixmap)
+        # Check cache first (the source is part of the cache filename)
+        pixmap = self._cached_pixmap(source, zoom, x_tile, y_tile)
+        if pixmap is not None:
+            # A cached "no imagery at this zoom" placeholder is worth less
+            # than an upscaled crop of real imagery from a lower zoom - prefer
+            # the ancestor when one is usable.
+            if (self._is_placeholder(pixmap, source)
+                    and self._emit_fallback_tile(x_tile, y_tile, zoom)):
                 return
+            self.tile_loaded.emit(x_tile, y_tile, zoom, pixmap)
+            return
+
+        # Deeper than the source goes (an overlay under a base layer that
+        # zooms further): the server has nothing to send, so show an upscaled
+        # crop of the source's deepest level instead of requesting tiles that
+        # do not exist.
+        if zoom > self.max_zoom():
+            if not self._emit_fallback_tile(x_tile, y_tile, zoom):
+                self._emit_failure_tile(x_tile, y_tile, zoom, source)
+            return
+
         # If offline, don't attempt network: fall back to a cached ancestor
-        # crop when possible, gray placeholder otherwise. Overlays go
-        # transparent instead - a gray square would blot out the base map.
+        # crop when possible, a failure stand-in otherwise (gray for a base
+        # layer; transparent for an overlay, where gray would blot out the
+        # base map).
         if self.offline_only:
             if overlay:
-                # A failure placeholder, NOT imagery: emitted on its own
-                # channel so it is never cached as a successful (empty) tile.
-                self.tile_placeholder.emit(x_tile, y_tile, zoom, self._transparent_tile())
+                self._emit_failure_tile(x_tile, y_tile, zoom, source)
                 return
             if self._emit_fallback_tile(x_tile, y_tile, zoom):
                 return
             self.tile_error.emit("Offline mode: map tiles unavailable")
-            pixmap = QPixmap(self.tile_size, self.tile_size)
-            pixmap.fill(QColor(200, 200, 200))
-            self.tile_loaded.emit(x_tile, y_tile, zoom, pixmap)
+            self._emit_failure_tile(x_tile, y_tile, zoom, source)
             return
 
         # Download tile when online
@@ -324,6 +410,7 @@ class MapTileLoader(QObject):
         # Create network request
         request = QNetworkRequest(QUrl(url))
         request.setRawHeader(b"User-Agent", b"ADIAT/1.0")
+        request.setTransferTimeout(self.REQUEST_TIMEOUT_MS)
 
         # Start download
         reply = self.network_manager.get(request)
@@ -362,26 +449,23 @@ class MapTileLoader(QObject):
         if key in self.active_downloads:
             del self.active_downloads[key]
 
-        if reply.error() == QNetworkReply.NetworkError.NoError:
-            # Get data
+        pixmap = QPixmap()
+        failed = reply.error() != QNetworkReply.NetworkError.NoError
+        if not failed:
             data = reply.readAll()
-
-            # Save to cache (include source type in filename)
-            cache_path = self.cache_dir / f"{source}_{zoom}_{x_tile}_{y_tile}.png"
-            with open(cache_path, 'wb') as f:
-                f.write(data.data())
-
-            # Create pixmap
-            pixmap = QPixmap()
             pixmap.loadFromData(data)
+            # A 200 whose body is not an image (a captive-portal or error
+            # page) is a failed fetch, and must not be cached as a tile.
+            failed = pixmap.isNull()
 
-            if current and not pixmap.isNull():
+        if not failed:
+            self._write_cache(source, zoom, x_tile, y_tile, data.data())
+
+            if current:
                 # Some servers answer 200 with a "no imagery at this zoom"
                 # placeholder image; replace it with an upscaled ancestor
-                # crop when one is available (or arriving). Overlays are
-                # exempt (near-empty transparent tiles are legitimate).
-                if (not self.is_overlay(source)
-                        and self._looks_unavailable(pixmap)
+                # crop when one is available (or arriving).
+                if (self._is_placeholder(pixmap, source)
                         and self._emit_fallback_tile(x_tile, y_tile, zoom)):
                     pass
                 else:
@@ -396,15 +480,14 @@ class MapTileLoader(QObject):
             http_status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
 
             # Check if we have a cached version from a previous session
-            cache_path = self.cache_dir / f"{source}_{zoom}_{x_tile}_{y_tile}.png"
-            if cache_path.exists():
-                pixmap = QPixmap(str(cache_path))
-                if not pixmap.isNull():
-                    if current:
-                        self.tile_loaded.emit(x_tile, y_tile, zoom, pixmap)
-                    self._serve_fallback_waiters(x_tile, y_tile, zoom, source)
-                    # Don't count as error if we have cache
-                    return
+            cached = self._cached_pixmap(source, zoom, x_tile, y_tile)
+            if cached is not None:
+                if current:
+                    self.tile_loaded.emit(x_tile, y_tile, zoom, cached)
+                self._serve_fallback_waiters(x_tile, y_tile, zoom, source)
+                # Don't count as error if we have cache
+                reply.deleteLater()
+                return
 
             # Remember the failure so fallback walks climb past this tile
             # instead of re-requesting it in a loop while the network is down.
@@ -417,15 +500,15 @@ class MapTileLoader(QObject):
                 pass  # never surface a tile for a deselected source
             elif self.is_overlay(source):
                 # A failed overlay tile goes transparent so the base map stays
-                # readable - but on the placeholder channel, so the miss is
+                # readable - on the placeholder channel, so the miss is
                 # retryable instead of cached as a successful empty tile.
-                self.tile_placeholder.emit(x_tile, y_tile, zoom, self._transparent_tile())
+                self._emit_failure_tile(x_tile, y_tile, zoom, source)
             elif not self._emit_fallback_tile(x_tile, y_tile, zoom):
                 # Prefer an upscaled ancestor crop over a blank gray tile so
                 # the user keeps context of where they are in the imagery.
-                pixmap = QPixmap(self.tile_size, self.tile_size)
-                pixmap.fill(QColor(200, 200, 200))
-                self.tile_loaded.emit(x_tile, y_tile, zoom, pixmap)
+                # The gray stand-in goes out on the placeholder channel too:
+                # as "imagery" it stayed on the map for the whole session.
+                self._emit_failure_tile(x_tile, y_tile, zoom, source)
 
             # Resolve any descendants waiting on this (failed) ancestor: their
             # walk will now skip it and climb further up.
@@ -501,27 +584,35 @@ class MapTileLoader(QObject):
         nor known-failed is downloaded (when online) and the tile is queued
         on it; the fallback then completes in on_tile_downloaded.
 
+        The walk starts at the source's deepest level, so a tile asked for
+        beyond it (an overlay under a deeper base layer) is cut from a tile
+        the server actually has.
+
         Returns:
             bool: True when a crop was emitted or a download was scheduled;
                 False when every ancestor up to MAX_FALLBACK_LEVELS is
                 exhausted (caller should emit its own last-resort tile).
         """
-        for dz in range(1, self.MAX_FALLBACK_LEVELS + 1):
+        source = self.tile_source
+        first = max(1, zoom - self.max_zoom())
+        # An overlay only ever falls back to its own deepest level: a failed
+        # overlay tile stays transparent and retryable rather than climbing.
+        levels = 1 if self.is_overlay(source) else self.MAX_FALLBACK_LEVELS
+        for dz in range(first, first + levels):
             ancestor_zoom = zoom - dz
             if ancestor_zoom < 1:
                 break
             ax = x_tile >> dz
             ay = y_tile >> dz
-            cache_path = self.cache_dir / f"{self.tile_source}_{ancestor_zoom}_{ax}_{ay}.png"
-            if cache_path.exists():
-                pixmap = QPixmap(str(cache_path))
-                if not pixmap.isNull() and not self._looks_unavailable(pixmap):
+            pixmap = self._cached_pixmap(source, ancestor_zoom, ax, ay)
+            if pixmap is not None:
+                if not self._is_placeholder(pixmap, source):
                     self.tile_loaded.emit(
                         x_tile, y_tile, zoom,
                         self._crop_from_ancestor(pixmap, x_tile, y_tile, dz))
                     return True
                 continue  # cached but unusable - climb further
-            key = (ax, ay, ancestor_zoom, self.tile_source)
+            key = (ax, ay, ancestor_zoom, source)
             if self.offline_only or key in self._fallback_failed:
                 continue  # can't/shouldn't fetch this one - climb further
             self.fallback_waiters.setdefault(key, []).append((x_tile, y_tile, zoom))
@@ -554,17 +645,22 @@ class MapTileLoader(QObject):
             if self._emit_fallback_tile(wx, wy, wz):
                 continue
             # Exhausted: fall back to the tile's own cached content (the
-            # placeholder we suppressed earlier) or a gray tile.
-            own_cache = self.cache_dir / f"{self.tile_source}_{wz}_{wx}_{wy}.png"
-            pixmap = QPixmap(str(own_cache)) if own_cache.exists() else QPixmap()
-            if pixmap.isNull():
-                pixmap = QPixmap(self.tile_size, self.tile_size)
-                pixmap.fill(QColor(200, 200, 200))
-            self.tile_loaded.emit(wx, wy, wz, pixmap)
+            # placeholder we suppressed earlier) or a failure stand-in.
+            pixmap = self._cached_pixmap(source, wz, wx, wy)
+            if pixmap is not None:
+                self.tile_loaded.emit(wx, wy, wz, pixmap)
+            else:
+                self._emit_failure_tile(wx, wy, wz, source)
+
+    @staticmethod
+    def _mercator_y(lat):
+        """Web Mercator y of a latitude, in radians (clamped to the tile grid's range)."""
+        lat = max(-85.0511, min(85.0511, lat))
+        return math.asinh(math.tan(math.radians(lat)))
 
     def calculate_zoom_for_bounds(self, min_lat, max_lat, min_lon, max_lon, map_width, map_height):
         """
-        Calculate appropriate zoom level for given bounds.
+        Calculate the deepest tile zoom at which the given bounds fit the view.
 
         Args:
             min_lat, max_lat, min_lon, max_lon: Geographic bounds
@@ -573,26 +669,33 @@ class MapTileLoader(QObject):
         Returns:
             int: Appropriate zoom level
         """
-        # Calculate zoom to fit bounds
-        lat_diff = max_lat - min_lat
-        lon_diff = max_lon - min_lon
+        # A view that has no size yet (not shown) still gets an answer.
+        map_width = max(1, map_width)
+        map_height = max(1, map_height)
+
+        lon_diff = abs(max_lon - min_lon)
+        # The tile grid is Web Mercator: 360 degrees of longitude and the
+        # same span (2*pi) of Mercator y both cover one world width. Dividing
+        # the latitude span into 180 degrees, as this used to, understated the
+        # zoom by up to a level and a half away from the equator.
+        merc_diff = abs(self._mercator_y(max_lat) - self._mercator_y(min_lat))
 
         # Prevent division by zero
-        if lat_diff == 0:
-            lat_diff = 0.001
         if lon_diff == 0:
             lon_diff = 0.001
+        if merc_diff == 0:
+            merc_diff = math.radians(0.001)
 
         # Calculate zoom for width and height
         zoom_x = math.log2(360 / lon_diff * map_width / self.tile_size)
-        zoom_y = math.log2(180 / lat_diff * map_height / self.tile_size)
+        zoom_y = math.log2(2 * math.pi / merc_diff * map_height / self.tile_size)
 
-        # Use minimum zoom to ensure all points fit
+        # Use minimum zoom to ensure all points fit, clamped to the source's
+        # range. The view scales the scene to frame the points exactly; the
+        # level returned here only has to be the one whose tiles are then
+        # drawn at (or just above) their native size.
         zoom = min(zoom_x, zoom_y)
-
-        # Clamp to the source's max and leave one level of margin for
-        # smooth fitting.
-        return max(1, min(self.max_zoom(), int(zoom) - 1))
+        return max(1, min(self.max_zoom(), int(math.floor(zoom))))
 
     def _handle_tile_error(self, error_code, error_string, http_status):
         """

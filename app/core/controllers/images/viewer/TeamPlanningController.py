@@ -137,7 +137,9 @@ class TeamPlanningController(TranslationMixin, QObject):
             return
         teams = self.dialog.get_teams()
         self.viewer.xml_service.save_team_planning(teams)
-        self.viewer.xml_service.save_xml_file(self.viewer.xml_path)
+        # Through the viewer's shared save path, so a results file that
+        # cannot be written is reported instead of raising out of the slot.
+        self.viewer.save_results("saving the team list")
 
     def _persist_assignment(self, entry: dict):
         """Write a single AOI team assignment to XML."""
@@ -145,7 +147,7 @@ class TeamPlanningController(TranslationMixin, QObject):
             entry['image_index'], entry['aoi_index'],
             entry['team'], self.viewer.images,
         )
-        self.viewer.xml_service.save_xml_file(self.viewer.xml_path)
+        self.viewer.save_results("saving an AOI team assignment")
 
     # --------------------------------------------------- signal wiring
     def _wire_signals(self):

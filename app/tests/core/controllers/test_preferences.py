@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from PySide6.QtWidgets import QWidget
 
 from core.controllers.Preferences import Preferences
 
@@ -210,6 +211,54 @@ def test_control_scheme_change_persists_and_pushes_live(preferences):
     preferences.parent.viewer.apply_control_scheme.assert_called()
 
 
+class _OpenViewerWindow(QWidget):
+    """A top-level window that follows the control scheme, like Viewer."""
+
+    def __init__(self):
+        super().__init__()
+        self.applied = 0
+
+    def apply_control_scheme(self):
+        self.applied += 1
+
+
+def test_control_scheme_change_reaches_viewers_the_opener_does_not_own(preferences, qtbot):
+    """A batch viewer opened from the Review Coordinator is not
+    ``parent.viewer``; it used to keep the old scheme until reopened."""
+    batch_viewer = _OpenViewerWindow()
+    qtbot.addWidget(batch_viewer)
+    bystander = QWidget()                    # a window with no such method
+    qtbot.addWidget(bystander)
+
+    index = preferences.controlSchemeComboBox.findData('standard')
+    preferences.controlSchemeComboBox.setCurrentIndex(index)   # fires the handler
+
+    assert batch_viewer.applied == 1
+    preferences.parent.viewer.apply_control_scheme.assert_called_once_with()
+
+
+def test_control_scheme_change_applies_each_viewer_once(preferences, qtbot):
+    """The opener's own viewer is also a top-level window: no double apply."""
+    own_viewer = _OpenViewerWindow()
+    qtbot.addWidget(own_viewer)
+    preferences.parent.viewer = own_viewer
+
+    preferences._update_viewer_control_scheme()
+
+    assert own_viewer.applied == 1
+
+
+def test_control_scheme_change_without_any_open_viewer(preferences):
+    """Opened from a window with no viewer (streaming): persists, pushes nothing."""
+    preferences.parent.viewer = None
+
+    index = preferences.controlSchemeComboBox.findData('standard')
+    preferences.controlSchemeComboBox.setCurrentIndex(index)   # fires the handler
+
+    preferences.parent.settings_service.set_setting.assert_any_call(
+        'ViewerControlScheme', 'standard')
+
+
 # ---------------------------------------------------------------------------
 # AOI circle thickness
 # ---------------------------------------------------------------------------
@@ -256,6 +305,379 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+def test_control_scheme_change_survives_a_viewer_being_torn_down(preferences, qtbot):
+    """One window Qt has already deleted must not stop the others updating."""
+    class _DyingViewer(_OpenViewerWindow):
+        def apply_control_scheme(self):
+            raise RuntimeError("Internal C++ object already deleted")
+
+    dying = _DyingViewer()
+    qtbot.addWidget(dying)
+    healthy = _OpenViewerWindow()
+    qtbot.addWidget(healthy)
+
+    preferences._update_viewer_control_scheme()
+
+    assert healthy.applied == 1
+
+
+# ---------------------------------------------------------------------------
+# Offline Only
+# ---------------------------------------------------------------------------
+
+def test_toggling_offline_only_persists_it_and_pushes_it_to_the_viewer(preferences):
+    """An open GPS map used to learn about the change only when it was reopened."""
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_called_once_with('OfflineOnly', True)
+    preferences.parent.viewer.apply_offline_only.assert_called_once_with()
+
+
+def test_toggling_offline_only_without_a_viewer_still_persists(preferences):
+    preferences.parent.viewer = None
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('OfflineOnly', True)
+
+
+def test_toggling_offline_only_tolerates_a_viewer_without_the_hook(preferences):
+    preferences.parent.viewer = MagicMock(spec=[])
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('OfflineOnly', True)
+
+
+# ---------------------------------------------------------------------------
+# Distance unit
+#
+# The combo used to be read and written by its displayed text. Under a
+# translated UI that stored "Pies"/"Metri"/"Voet": the viewer read anything
+# but 'Feet' as metres, and the next start reset anything but 'Feet' or
+# 'Meters' to 'Feet' - whichever unit the operator had picked.
+# ---------------------------------------------------------------------------
+
+def _preferences_with_unit(qtbot, stored):
+    parent = _make_parent()
+    base_get_setting = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored if key == 'DistanceUnit' else base_get_setting(key, default))
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def test_distance_combo_uses_stable_ids(preferences):
+    combo = preferences.distanceComboBox
+    assert [combo.itemData(i) for i in range(combo.count())] == ['Meters', 'Feet']
+    assert combo.currentData() == 'Feet'
+
+
+def test_distance_unit_is_stored_by_id_not_by_label(preferences):
+    combo = preferences.distanceComboBox
+    # What a Spanish UI shows.
+    combo.setItemText(combo.findData('Meters'), 'Metros')
+    combo.setItemText(combo.findData('Feet'), 'Pies')
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.settings_service.set_setting.assert_called_once_with('DistanceUnit', 'Meters')
+
+    combo.setCurrentIndex(combo.findData('Feet'))
+    preferences.parent.settings_service.set_setting.assert_called_with('DistanceUnit', 'Feet')
+
+
+def test_distance_unit_change_reaches_an_open_viewer(preferences):
+    combo = preferences.distanceComboBox
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(distance_unit='Meters')
+
+
+def test_distance_unit_change_tolerates_a_viewer_without_the_hook(preferences):
+    preferences.parent.viewer = MagicMock(spec=[])
+    combo = preferences.distanceComboBox
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', 'Meters')
+
+
+@pytest.mark.parametrize('stored, key', [
+    ('Feet', 'Feet'), ('Meters', 'Meters'),
+    ('ft', 'Feet'), ('m', 'Meters'),
+    ('Pies', 'Feet'), ('Piedi', 'Feet'), ('Voet', 'Feet'),
+    ('Metros', 'Meters'), ('Metri', 'Meters'), ('Meter', 'Meters'),
+])
+def test_stored_distance_units_load_and_migrate(qtbot, stored, key):
+    dialog = _preferences_with_unit(qtbot, stored)
+
+    assert dialog.distanceComboBox.currentData() == key
+    set_setting = dialog.parent.settings_service.set_setting
+    if stored == key:
+        assert ('DistanceUnit', key) not in [c.args for c in set_setting.call_args_list]
+    else:
+        set_setting.assert_any_call('DistanceUnit', key)
+
+
+# ---------------------------------------------------------------------------
+# Theme, position format and temperature unit
+#
+# Same defect as the distance unit: the combos were selected and saved by
+# their displayed text, so a Spanish UI stored "Oscuro" and
+# "Lat/Lon - Grados decimales", and choosing "Claro" applied the dark theme
+# because MainWindow.update_theme only recognises 'Light'.
+# ---------------------------------------------------------------------------
+
+_SPANISH_LABELS = {
+    'themeComboBox': {'Light': 'Claro', 'Dark': 'Oscuro'},
+    'positionFormatComboBox': {
+        'Lat/Long - Decimal Degrees': 'Lat/Lon - Grados decimales',
+        'Lat/Long - Degrees, Minutes, Seconds': 'Lat/Lon - Grados, minutos, segundos',
+        'UTM': 'UTM',
+    },
+    'temperatureComboBox': {'Fahrenheit': 'Fahrenheit', 'Celsius': 'Celsius'},
+}
+
+_COMBO_SETTINGS = [
+    ('themeComboBox', 'Theme', ['Light', 'Dark']),
+    ('positionFormatComboBox', 'PositionFormat',
+     ['Lat/Long - Decimal Degrees', 'Lat/Long - Degrees, Minutes, Seconds', 'UTM']),
+    ('temperatureComboBox', 'TemperatureUnit', ['Fahrenheit', 'Celsius']),
+]
+
+
+def _show_spanish(dialog, combo_name):
+    combo = getattr(dialog, combo_name)
+    for key, label in _SPANISH_LABELS[combo_name].items():
+        combo.setItemText(combo.findData(key), label)
+    return combo
+
+
+def _preferences_with(qtbot, **stored):
+    parent = _make_parent()
+    base_get_setting = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored[key] if key in stored else base_get_setting(key, default))
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_combo_items_carry_stable_keys(preferences, combo_name, setting, keys):
+    combo = getattr(preferences, combo_name)
+    assert [combo.itemData(i) for i in range(combo.count())] == keys
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_choice_is_stored_by_key_not_by_label(preferences, combo_name, setting, keys):
+    combo = _show_spanish(preferences, combo_name)
+    set_setting = preferences.parent.settings_service.set_setting
+
+    for key in keys:
+        if combo.currentData() == key:       # selecting the current item emits nothing
+            combo.setCurrentIndex(combo.findData(next(k for k in keys if k != key)))
+        set_setting.reset_mock()
+
+        combo.setCurrentIndex(combo.findData(key))
+
+        set_setting.assert_called_once_with(setting, key)
+
+
+def test_choosing_light_under_a_translated_ui_applies_light(preferences):
+    combo = _show_spanish(preferences, 'themeComboBox')
+
+    combo.setCurrentIndex(combo.findData('Light'))
+
+    preferences.parent.update_theme.assert_called_with('Light')
+    preferences.parent.settings_service.set_setting.assert_any_call('Theme', 'Light')
+
+
+@pytest.mark.parametrize('setting, stored, key', [
+    ('Theme', 'Oscuro', 'Dark'), ('Theme', 'Claro', 'Light'),
+    ('Theme', 'Chiaro', 'Light'), ('Theme', 'Donker', 'Dark'),
+    ('PositionFormat', 'Lat/Lon - Grados, minutos, segundos', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('PositionFormat', 'Lat/Long - Gradi Decimali', 'Lat/Long - Decimal Degrees'),
+    ('PositionFormat', 'Lat/Long - graden, minuten, seconden', 'Lat/Long - Degrees, Minutes, Seconds'),
+    ('TemperatureUnit', 'celsius', 'Celsius'),
+])
+def test_labels_saved_by_a_translated_ui_load_and_migrate(qtbot, setting, stored, key):
+    dialog = _preferences_with(qtbot, **{setting: stored})
+    combo_name = {name: s for name, s, _ in _COMBO_SETTINGS}
+    combo = getattr(dialog, next(name for name, s in combo_name.items() if s == setting))
+
+    assert combo.currentData() == key
+    dialog.parent.settings_service.set_setting.assert_any_call(setting, key)
+
+
+@pytest.mark.parametrize('combo_name, setting, keys', _COMBO_SETTINGS)
+def test_stored_keys_load_without_rewriting(qtbot, combo_name, setting, keys):
+    for key in keys:
+        dialog = _preferences_with(qtbot, **{setting: key})
+        assert getattr(dialog, combo_name).currentData() == key
+        written = [c.args for c in dialog.parent.settings_service.set_setting.call_args_list]
+        assert not [args for args in written if args[0] == setting]
+
+
+@pytest.mark.parametrize('setting, default, combo_name', [
+    ('Theme', 'Dark', 'themeComboBox'),
+    ('PositionFormat', 'Lat/Long - Decimal Degrees', 'positionFormatComboBox'),
+    ('TemperatureUnit', 'Fahrenheit', 'temperatureComboBox'),
+])
+def test_unrecognised_values_fall_back_to_the_default(qtbot, setting, default, combo_name):
+    dialog = _preferences_with(qtbot, **{setting: 'gibberish'})
+
+    assert getattr(dialog, combo_name).currentData() == default
+    dialog.parent.settings_service.set_setting.assert_any_call(setting, default)
+
+
+# ---------------------------------------------------------------------------
+# Live apply reaches every open results viewer
+# ---------------------------------------------------------------------------
+
+class _FakeViewer(QWidget):
+    """A top-level window with the viewer's live-apply hooks."""
+
+    def __init__(self):
+        super().__init__()
+        self.thickness_calls = 0
+        self.scheme_calls = 0
+        self.display_calls = []
+
+    def apply_aoi_circle_thickness(self):
+        self.thickness_calls += 1
+
+    def apply_control_scheme(self):
+        self.scheme_calls += 1
+
+    def apply_display_preferences(self, **kwargs):
+        self.display_calls.append(kwargs)
+
+
+@pytest.fixture
+def coordinator_viewer(qtbot):
+    """A viewer the window that opened Preferences has no reference to -
+    the Search Coordinator's batch viewer."""
+    viewer = _FakeViewer()
+    qtbot.addWidget(viewer)
+    return viewer
+
+
+def test_circle_thickness_reaches_a_viewer_the_parent_does_not_hold(preferences, coordinator_viewer):
+    """Only ``parent.viewer`` used to be told, so a viewer opened from the
+    Search Coordinator kept the old thickness until it was reopened."""
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+    preferences.parent.viewer.apply_aoi_circle_thickness.assert_called_once_with()
+
+
+def test_control_scheme_reaches_a_viewer_the_parent_does_not_hold(preferences, coordinator_viewer):
+    combo = preferences.controlSchemeComboBox
+    combo.setCurrentIndex(combo.findData('standard'))
+
+    assert coordinator_viewer.scheme_calls == 1
+
+
+def test_a_viewer_is_told_once_even_when_it_is_also_the_parents_viewer(preferences, coordinator_viewer):
+    preferences.parent.viewer = coordinator_viewer
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+
+
+def test_one_viewer_failing_does_not_stop_the_others(preferences, coordinator_viewer):
+    preferences.parent.viewer.apply_aoi_circle_thickness.side_effect = RuntimeError("boom")
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)
+
+    assert coordinator_viewer.thickness_calls == 1
+
+
+def test_windows_without_the_hook_are_left_alone(preferences, qtbot):
+    other = QWidget()
+    qtbot.addWidget(other)
+
+    preferences.AOICircleThicknessSpinBox.setValue(9)  # must not raise
+
+    assert other not in preferences._open_results_viewers('apply_aoi_circle_thickness')
+
+
+# ---------------------------------------------------------------------------
+# Units and coordinate format are pushed to open viewers
+# ---------------------------------------------------------------------------
+
+def _other_item(combo):
+    """Index and stable key of an item other than the current one."""
+    index = (combo.currentIndex() + 1) % combo.count()
+    return index, combo.itemData(index)
+
+
+def test_distance_unit_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    """Unit changes were only saved. An open viewer kept the old unit, while
+    the AOI ruler - which read the saved value - switched on its own."""
+    index, key = _other_item(preferences.distanceComboBox)
+
+    preferences.distanceComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(distance_unit=key)
+    assert coordinator_viewer.display_calls == [{'distance_unit': key}]
+
+
+def test_temperature_unit_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    index, key = _other_item(preferences.temperatureComboBox)
+
+    preferences.temperatureComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('TemperatureUnit', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(temperature_unit=key)
+    assert coordinator_viewer.display_calls == [{'temperature_unit': key}]
+
+
+def test_position_format_change_persists_and_pushes_live(preferences, coordinator_viewer):
+    index, key = _other_item(preferences.positionFormatComboBox)
+
+    preferences.positionFormatComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('PositionFormat', key)
+    preferences.parent.viewer.apply_display_preferences.assert_called_once_with(position_format=key)
+    assert coordinator_viewer.display_calls == [{'position_format': key}]
+
+
+def test_unit_change_without_any_viewer_still_persists(preferences):
+    preferences.parent.viewer = None
+    index, key = _other_item(preferences.distanceComboBox)
+
+    preferences.distanceComboBox.setCurrentIndex(index)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', key)
+
+
+@pytest.mark.parametrize('combo_name, setting, labels', [
+    ('distanceComboBox', 'distance_unit', {'Meters': 'Metros', 'Feet': 'Pies'}),
+    ('temperatureComboBox', 'temperature_unit', {'Fahrenheit': 'Fahrenheit', 'Celsius': 'Celsius'}),
+    ('positionFormatComboBox', 'position_format', {
+        'Lat/Long - Decimal Degrees': 'Lat/Lon - Grados decimales',
+        'Lat/Long - Degrees, Minutes, Seconds': 'Lat/Lon - Grados, minutos, segundos',
+        'UTM': 'UTM'}),
+])
+def test_open_viewers_are_sent_the_key_not_the_translated_label(preferences, coordinator_viewer,
+                                                                combo_name, setting, labels):
+    """The viewer maps what it is sent to a unit; sent "Pies", the old check
+    (== 'Feet', else metres) switched every open viewer to metres."""
+    combo = getattr(preferences, combo_name)
+    for key, label in labels.items():
+        combo.setItemText(combo.findData(key), label)
+    index, key = _other_item(combo)
+
+    combo.setCurrentIndex(index)
+
+    assert coordinator_viewer.display_calls == [{setting: key}]
 
 
 # ---------------------------------------------------------------------------

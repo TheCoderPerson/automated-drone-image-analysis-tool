@@ -1729,10 +1729,28 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._on_params_changed()
 
     # ---------------- close ----------------
-    def closeEvent(self, event):
+    def _release_viewer(self):
+        """Take this tool's overlays and click capture off the image.
+
+        Safe to call more than once.
+        """
         # A pending image-change rebuild must not fire into a closed dialog
         # (it would re-add overlay items that nothing would ever remove).
         self._pending_image = None
         self._reset_trace_state()
         self._clear_items()
+
+    def done(self, result):
+        """Release the viewer however the dialog ends.
+
+        Esc ends a QDialog through reject() -> done() and never reaches
+        closeEvent, so cleaning up there alone left the silhouettes in the
+        scene and - mid shadow trace - the image's left button capturing
+        clicks, which in the classic scheme is the box-zoom button.
+        """
+        self._release_viewer()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._release_viewer()
         super().closeEvent(event)

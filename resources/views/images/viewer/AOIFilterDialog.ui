@@ -1,0 +1,776 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AOIFilterDialog</class>
+ <widget class="QDialog" name="AOIFilterDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>480</width>
+    <height>640</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>460</width>
+    <height>420</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Filter AOIs</string>
+  </property>
+  <property name="modal">
+   <bool>true</bool>
+  </property>
+  <layout class="QVBoxLayout" name="outer_layout">
+   <item>
+    <widget class="QScrollArea" name="scroll_area">
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
+     </property>
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarAlwaysOff</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="scroll_contents">
+      <layout class="QVBoxLayout" name="content_layout">
+       <item>
+        <widget class="QLabel" name="instructions_label">
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+         <property name="text">
+          <string>Show only the Areas of Interest that pass every filter turned on below. The filters apply to the AOI list and to the gallery.</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="flagged_group">
+         <property name="title">
+          <string>Flagged and Duplicate AOIs</string>
+         </property>
+         <layout class="QVBoxLayout" name="flagged_layout">
+          <item>
+           <widget class="QCheckBox" name="flagged_filter_enabled">
+            <property name="text">
+             <string>Show Only Flagged AOIs</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="flagged_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Only flagged AOIs are shown, with any AOI marked as a duplicate of a flagged AOI</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="hide_duplicates_enabled">
+            <property name="text">
+             <string>Hide Duplicate AOIs</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="duplicates_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>AOIs marked as a duplicate are hidden; the original AOI each one repeats is still shown</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="comment_group">
+         <property name="title">
+          <string>Comment Filter</string>
+         </property>
+         <layout class="QVBoxLayout" name="comment_layout">
+          <item>
+           <widget class="QCheckBox" name="comment_filter_enabled">
+            <property name="text">
+             <string>Enable Comment Filter</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="comment_pattern_layout">
+            <item>
+             <widget class="QLabel" name="comment_pattern_label">
+              <property name="text">
+               <string>Pattern:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="comment_pattern_input">
+              <property name="placeholderText">
+               <string>e.g., damage or red*car</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="comment_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Case-insensitive, matched anywhere in the comment; * stands for any characters ("red*car" matches "red sports car"). AOIs without a comment are hidden.</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="color_group">
+         <property name="title">
+          <string>Color Filter</string>
+         </property>
+         <layout class="QVBoxLayout" name="color_layout">
+          <item>
+           <widget class="QCheckBox" name="color_filter_enabled">
+            <property name="text">
+             <string>Enable Color Filter</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="color_mode_layout">
+            <item>
+             <widget class="QRadioButton" name="color_include_radio">
+              <property name="text">
+               <string>Show Only This Color</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="color_exclude_radio">
+              <property name="text">
+               <string>Exclude This Color</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="color_mode_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="color_select_layout">
+            <item>
+             <widget class="QLabel" name="target_hue_label">
+              <property name="text">
+               <string>Target Hue:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="color_button">
+              <property name="text">
+               <string>Select Color...</string>
+              </property>
+              <property name="minimumSize">
+               <size>
+                <width>0</width>
+                <height>30</height>
+               </size>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="color_preview">
+              <property name="minimumSize">
+               <size>
+                <width>30</width>
+                <height>30</height>
+               </size>
+              </property>
+              <property name="maximumSize">
+               <size>
+                <width>30</width>
+                <height>30</height>
+               </size>
+              </property>
+              <property name="styleSheet">
+               <string notr="true">QLabel { border: 1px solid gray; }</string>
+              </property>
+              <property name="text">
+               <string notr="true"/>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="hue_label">
+              <property name="text">
+               <string>No color selected</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="color_select_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="range_layout">
+            <item>
+             <widget class="QLabel" name="hue_range_label">
+              <property name="text">
+               <string>Hue Range (±):</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QSlider" name="range_slider">
+              <property name="minimum">
+               <number>1</number>
+              </property>
+              <property name="maximum">
+               <number>180</number>
+              </property>
+              <property name="value">
+               <number>30</number>
+              </property>
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="tickPosition">
+               <enum>QSlider::TicksBelow</enum>
+              </property>
+              <property name="tickInterval">
+               <number>30</number>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="range_value_label">
+              <property name="text">
+               <string notr="true"/>
+              </property>
+              <property name="minimumSize">
+               <size>
+                <width>40</width>
+                <height>0</height>
+               </size>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="color_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>AOIs whose hue is within ± range of the target match. Grey, white and black AOIs have no hue and never match.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="color_unavailable_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: #F44336; font-size: 9pt; font-weight: bold; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Color filtering is unavailable for thermal imagery</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="area_group">
+         <property name="title">
+          <string>Pixel Area Filter</string>
+         </property>
+         <layout class="QVBoxLayout" name="area_layout">
+          <item>
+           <layout class="QGridLayout" name="area_bounds_layout">
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="area_min_enabled">
+              <property name="text">
+               <string>Minimum:</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QSpinBox" name="min_area_spin"/>
+            </item>
+            <item row="1" column="0">
+             <widget class="QCheckBox" name="area_max_enabled">
+              <property name="text">
+               <string>Maximum:</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="1">
+             <widget class="QSpinBox" name="max_area_spin"/>
+            </item>
+            <item row="0" column="2">
+             <spacer name="area_bounds_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="area_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Tick a bound to use it; an unticked bound leaves that end open.</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="temperature_group">
+         <property name="title">
+          <string>Temperature Filter</string>
+         </property>
+         <layout class="QVBoxLayout" name="temperature_layout">
+          <item>
+           <layout class="QGridLayout" name="temperature_bounds_layout">
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="temperature_min_enabled">
+              <property name="text">
+               <string>Minimum:</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QDoubleSpinBox" name="min_temp_spin"/>
+            </item>
+            <item row="1" column="0">
+             <widget class="QCheckBox" name="temperature_max_enabled">
+              <property name="text">
+               <string>Maximum:</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="1">
+             <widget class="QDoubleSpinBox" name="max_temp_spin"/>
+            </item>
+            <item row="0" column="2">
+             <spacer name="temperature_bounds_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="temperature_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Compared at the precision the AOI list shows (one decimal). AOIs without a temperature are hidden.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="temperature_unavailable_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: #F44336; font-size: 9pt; font-weight: bold; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Temperature filtering unavailable (no thermal data)</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="Line" name="spatial_separator">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="spatial_header_label">
+         <property name="styleSheet">
+          <string notr="true">QLabel { font-weight: bold; font-size: 10pt; }</string>
+         </property>
+         <property name="text">
+          <string>Spatial Filters</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="heatmap_group">
+         <property name="title">
+          <string>Detection Density Heatmap</string>
+         </property>
+         <layout class="QVBoxLayout" name="heatmap_layout">
+          <item>
+           <layout class="QHBoxLayout" name="heatmap_mode_layout">
+            <item>
+             <widget class="QRadioButton" name="heatmap_off_radio">
+              <property name="text">
+               <string>Off</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="heatmap_filter_radio">
+              <property name="text">
+               <string>Filter Hot Zones</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="heatmap_display_radio">
+              <property name="text">
+               <string>Show Hot Zones Only</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="heatmap_mode_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="heatmap_threshold_layout">
+            <item>
+             <widget class="QLabel" name="heatmap_threshold_title">
+              <property name="text">
+               <string>Threshold (% of peak density):</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QSlider" name="heatmap_threshold_slider">
+              <property name="minimum">
+               <number>0</number>
+              </property>
+              <property name="maximum">
+               <number>100</number>
+              </property>
+              <property name="value">
+               <number>75</number>
+              </property>
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="tickPosition">
+               <enum>QSlider::TicksBelow</enum>
+              </property>
+              <property name="tickInterval">
+               <number>25</number>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="heatmap_threshold_label">
+              <property name="text">
+               <string notr="true"/>
+              </property>
+              <property name="minimumSize">
+               <size>
+                <width>40</width>
+                <height>0</height>
+               </size>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QPushButton" name="view_heatmap_button">
+            <property name="text">
+             <string>View Heatmap...</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="heatmap_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string notr="true"/>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="heatmap_unavailable_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: #F44336; font-size: 9pt; font-weight: bold; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Heatmap filtering unavailable (image dimensions could not be determined)</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="mask_group">
+         <property name="title">
+          <string>Image Mask Filter</string>
+         </property>
+         <layout class="QVBoxLayout" name="mask_layout">
+          <item>
+           <widget class="QCheckBox" name="mask_filter_enabled">
+            <property name="text">
+             <string>Enable Image Mask Filter</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="mask_mode_layout">
+            <item>
+             <widget class="QRadioButton" name="mask_include_radio">
+              <property name="text">
+               <string>Show Only Detections in Mask</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="mask_exclude_radio">
+              <property name="text">
+               <string>Exclude Detections in Mask</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="mask_mode_spacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="mask_file_layout">
+            <item>
+             <widget class="QLineEdit" name="mask_path_display">
+              <property name="readOnly">
+               <bool>true</bool>
+              </property>
+              <property name="placeholderText">
+               <string>No mask image selected</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="mask_browse_button">
+              <property name="text">
+               <string>Browse...</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="mask_clear_button">
+              <property name="text">
+               <string>Clear</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="mask_info_label">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>White regions = areas of interest. Mask is scaled to each image's dimensions.</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="dimensions_warning_label">
+         <property name="styleSheet">
+          <string notr="true">QLabel { color: #F44336; font-size: 9pt; font-weight: bold; }</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+         <property name="text">
+          <string notr="true"/>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="content_spacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="button_layout">
+     <item>
+      <widget class="QPushButton" name="clear_button">
+       <property name="text">
+        <string>Clear All Filters</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="button_spacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="apply_button">
+       <property name="text">
+        <string>Apply</string>
+       </property>
+       <property name="default">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="cancel_button">
+       <property name="text">
+        <string>Cancel</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

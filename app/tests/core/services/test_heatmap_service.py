@@ -29,6 +29,7 @@ def test_initial_state(service):
         "totalAois": 0,
         "skippedAois": 0,
         "gridSize": 200,
+        "peakDensity": 0.0,
     }
 
 
@@ -105,16 +106,102 @@ def test_invalidate_resets_state(service):
     assert service.get_stats()["totalAois"] == 0
 
 
-def test_get_percentile_threshold_no_grid(service):
-    assert service.get_percentile_threshold(50) == 0.0
+def test_threshold_cutoff_no_grid(service):
+    assert service.get_threshold_cutoff(50) is None
 
 
-def test_get_percentile_threshold_computed(service):
+def test_threshold_cutoff_is_percent_of_peak(service):
     service.compute_heatmap([_image(centers=[(100, 100)] * 10)], gridSize=50)
-    p100 = service.get_percentile_threshold(100)
-    p0 = service.get_percentile_threshold(0)
-    assert p100 >= p0
-    assert p100 > 0
+    peak = service.get_peak_density()
+    assert service.get_threshold_cutoff(100) == pytest.approx(peak)
+    assert service.get_threshold_cutoff(50) == pytest.approx(peak / 2)
+
+
+def test_threshold_cutoff_never_below_two_detections(service):
+    service.compute_heatmap([_image(centers=[(100, 100)] * 10)], gridSize=50)
+    assert service.get_threshold_cutoff(0) == HeatmapService.MIN_HOT_DENSITY
+
+
+def test_threshold_cutoff_is_cached_per_threshold(service):
+    service.compute_heatmap([_image(centers=[(100, 100)] * 10)], gridSize=50)
+    service.get_threshold_cutoff(75)
+    service._grid = service._grid * 0      # would change the answer if recomputed
+    assert service.get_threshold_cutoff(75) > 0
+    # A recompute starts a fresh cache
+    service.compute_heatmap([_image(centers=[(100, 100)] * 2)], gridSize=50)
+    assert service.get_threshold_cutoff(75) == HeatmapService.MIN_HOT_DENSITY
+
+
+def test_density_is_measured_in_detections(service):
+    """One detection reads 1.0 and n stacked detections read n - wherever they are."""
+    service.compute_heatmap([_image(width=1000, height=1000, centers=[(500, 500)])])
+    assert service.get_density_at((500, 500), 1000, 1000) == pytest.approx(1.0)
+
+    service.compute_heatmap([_image(width=1000, height=1000, centers=[(500, 500)] * 3)])
+    assert service.get_density_at((500, 500), 1000, 1000) == pytest.approx(3.0)
+
+    # A lone detection in a corner is not inflated by edge reflection
+    service.compute_heatmap([_image(width=1000, height=1000, centers=[(0, 0)])])
+    assert service.get_density_at((0, 0), 1000, 1000) == pytest.approx(1.0)
+
+
+def test_lone_detections_are_never_hot(service):
+    """Regression: a percentile over all (mostly empty) cells was 0, so every
+    detection was 'hot' and 'Filter Hot Zones' hid everything."""
+    centers = [(100 * i + 50, 80 * i + 40) for i in range(10)]     # scattered, none repeated
+    service.compute_heatmap([_image(width=1000, height=800, centers=centers)])
+
+    for threshold in (0, 25, 50, 75, 100):
+        assert not any(service.is_in_hot_zone(c, 1000, 800, threshold) for c in centers)
+        assert service.has_hot_zones(threshold) is False
+
+
+def test_repeated_position_is_hot_and_scattered_are_not(service):
+    """A position seen in many images is hot; one-off detections elsewhere are not."""
+    images = [_image(width=1000, height=1000, centers=[(100, 100), (300 + 60 * i, 700)]) for i in range(10)]
+    service.compute_heatmap(images)
+
+    for threshold in (0, 50, 75, 100):
+        assert service.is_in_hot_zone((100, 100), 1000, 1000, threshold) is True
+        assert service.is_in_hot_zone((300, 700), 1000, 1000, threshold) is False
+
+
+def test_threshold_separates_strong_and_weak_hot_zones(service):
+    """Between 'every repeat' and 'only the peak', the threshold is a real control."""
+    strong = [_image(width=1000, height=1000, centers=[(100, 100)]) for _ in range(20)]
+    weak = [_image(width=1000, height=1000, centers=[(800, 800)]) for _ in range(4)]
+    service.compute_heatmap(strong + weak)
+
+    assert service.is_in_hot_zone((800, 800), 1000, 1000, 10) is True
+    assert service.is_in_hot_zone((800, 800), 1000, 1000, 50) is False
+    assert service.is_in_hot_zone((100, 100), 1000, 1000, 50) is True
+
+
+def test_grid_size_survives_a_rebuild_that_does_not_name_one(service):
+    """The resolution picked in the heatmap viewer is kept by the gallery's
+    next rebuild (which passes no grid size)."""
+    service.compute_heatmap([_image(centers=[(10, 10)])], gridSize=HeatmapService.GRID_HIGH)
+    service.invalidate()
+    service.compute_heatmap([_image(centers=[(10, 10)])])
+    assert service._grid.shape == (400, 400)
+
+
+def test_recompute_uses_last_images_and_dimension_resolver(service):
+    images = [{"path": "a.jpg", "areas_of_interest": [{"center": (50, 50)}]}]
+    service.compute_heatmap(images, dimensions_of=lambda image: (100, 100))
+    service.recompute(HeatmapService.GRID_LOW)
+    assert service._grid.shape == (100, 100)
+    assert service.has_data() is True
+
+
+def test_dimension_resolver_supplies_missing_dimensions(service):
+    images = [{"path": "a.jpg", "areas_of_interest": [{"center": (50, 50)}]}]
+    service.compute_heatmap(images)
+    assert service.has_data() is False
+
+    service.compute_heatmap(images, dimensions_of=lambda image: (100, 100))
+    assert service.has_data() is True
+    assert service.get_stats()["skippedAois"] == 0
 
 
 def test_get_density_at_no_grid(service):
@@ -138,7 +225,7 @@ def test_get_density_at_returns_positive_near_cluster(service):
 
 
 def test_is_in_hot_zone_no_grid(service):
-    assert service.is_in_hot_zone((10, 10), 100, 100, percentile=50) is False
+    assert service.is_in_hot_zone((10, 10), 100, 100, threshold=50) is False
 
 
 def test_is_in_hot_zone_cluster_vs_cold(service):
@@ -146,8 +233,8 @@ def test_is_in_hot_zone_cluster_vs_cold(service):
     service.compute_heatmap([_image(width=1000, height=1000, centers=centers)], gridSize=100)
 
     # Point near cluster should be hot; far corner should not.
-    assert service.is_in_hot_zone((100, 100), 1000, 1000, percentile=50) is True
-    assert service.is_in_hot_zone((990, 990), 1000, 1000, percentile=99) is False
+    assert service.is_in_hot_zone((100, 100), 1000, 1000, threshold=50) is True
+    assert service.is_in_hot_zone((990, 990), 1000, 1000, threshold=99) is False
 
 
 def test_generate_heatmap_image_no_grid(service):
@@ -172,7 +259,7 @@ def test_generate_heatmap_image_applies_threshold_mask(service):
     service.compute_heatmap([_image(width=1000, height=1000, centers=centers)], gridSize=50)
 
     image_full, _ = service.generate_heatmap_image()
-    image_thresh, _ = service.generate_heatmap_image(thresholdPercentile=90)
+    image_thresh, _ = service.generate_heatmap_image(threshold=90)
 
     # Threshold version should have large dim (gray) regions
     dim_mask = np.all(image_thresh == [40, 40, 40], axis=-1)

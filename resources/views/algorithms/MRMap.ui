@@ -27,12 +27,11 @@
          </property>
          <property name="toolTip">
           <string>Number of segments to divide each image into for MR Map analysis.
-Each segment is processed independently for multi-resolution feature detection.
-Performance impact:
-• Higher number of segments: INCREASES processing time (more segments to analyze)
-• Lower number of segments: DECREASES processing time (fewer segments to analyze)
-• 1 segment: Fastest processing (analyzes whole image once)
-Higher segment counts improve detection in images with varying features.</string>
+A color is judged rare within its own segment instead of across the whole image.
+• 1 segment: a color must be rare in the whole image to be detected
+• More segments: a color that is common elsewhere in the image is still detected
+  where it is locally rare
+Higher segment counts detect more and may add false positives.</string>
          </property>
          <property name="text">
           <string>Image Segments:</string>
@@ -55,12 +54,14 @@ Higher segment counts improve detection in images with varying features.</string
          <property name="toolTip">
           <string>Select the number of segments to divide each image into.
 • Options: 1, 2, 4, 6, 9, 16, 25, 36 segments
-• Default: 1 (analyze entire image as one segment)
-The MR Map (Multi-Resolution Map) algorithm analyzes features at multiple scales:
-• 1 segment: Process whole image (best for small images or uniform content)
-• More segments: Analyze local regions independently (better for large images)
-Higher segment counts improve detection in images with varying features across the scene.
-Recommended: 4-9 segments for typical drone imagery.</string>
+• Default: 1 (colors are judged against the whole image)
+MR Map detects pixels whose color is rare. With more than one segment,
+rarity is judged within each segment:
+• 1 segment: Best for scenes with uniform content
+• More segments: Best for scenes with distinct regions (for example water beside forest),
+  where an object can match a color that is common in another part of the image
+Higher segment counts detect more and may add false positives.
+Recommended: Start with 1; try 4 or more when the scene has distinct regions.</string>
          </property>
          <item>
           <property name="text">
@@ -195,8 +196,8 @@ Recommended: LAB for most cases, HSV for color-rich imagery.</string>
           </font>
          </property>
          <property name="toolTip">
-          <string>Window size for multi-resolution analysis.
-Determines the spatial scale of features to detect.</string>
+          <string>Distance used to group rare pixels into one detection.
+Rare pixels within this many pixels of each other are joined.</string>
          </property>
          <property name="text">
           <string>Window Size:</string>
@@ -206,15 +207,16 @@ Determines the spatial scale of features to detect.</string>
        <item>
         <widget class="QSpinBox" name="windowSpinBox">
          <property name="toolTip">
-          <string>Set the window size for multi-resolution analysis.
-• Range: 1 to 10
+          <string>Set how close rare pixels must be to be grouped into one detection.
+• Range: 1 to 10 pixels
 • Default: 5
-The MR Map algorithm analyzes features at multiple spatial scales using sliding windows:
-• Smaller values (1-3): Detect fine details and small features
-• Medium values (4-6): Balanced detection (recommended for most cases)
-• Larger values (7-10): Detect larger features and patterns
-Window size affects the spatial resolution of feature detection.
-Larger windows provide more context but may miss small objects.</string>
+Rare pixels within this distance of each other (horizontally, vertically or diagonally)
+are joined into a single detection:
+• Smaller values (1-3): Only touching or nearly touching pixels are joined;
+  a speckled object can break into pieces smaller than the minimum object area
+• Medium values (4-6): Balanced grouping (recommended for most cases)
+• Larger values (7-10): Wider gaps are bridged; nearby objects may merge into one detection
+Window size does not change which pixels are detected as rare, only how they are grouped.</string>
          </property>
          <property name="minimum">
           <number>1</number>
@@ -251,8 +253,8 @@ Larger windows provide more context but may miss small objects.</string>
           </font>
          </property>
          <property name="toolTip">
-          <string>Detection threshold for MR Map feature detection.
-Controls the sensitivity of feature detection across multiple resolutions.</string>
+          <string>Rarity threshold for MR Map detection.
+Controls how rare a color must be in the image to be detected.</string>
          </property>
          <property name="text">
           <string>Threshold:</string>
@@ -268,16 +270,19 @@ Controls the sensitivity of feature detection across multiple resolutions.</stri
           </sizepolicy>
          </property>
          <property name="toolTip">
-          <string>Adjust the detection threshold for MR Map algorithm.
+          <string>Adjust how rare a color must be to be detected by the MR Map algorithm.
 • Range: 1 to 200
 • Default: 100
-• Slider is inverted: LEFT = higher threshold, RIGHT = lower threshold
-The MR Map algorithm detects features at multiple spatial resolutions:
-• Lower values (1-50): Very sensitive, detects many features (may include noise)
+• LEFT = lower threshold (fewer detections), RIGHT = higher threshold (more detections)
+MR Map counts the pixels that share each color and detects pixels whose color count
+is below the threshold. Counts are scaled to a 48 MP image, so a value means the same
+rarity at any image size:
+• Lower values (1-50): Strict, only the rarest colors are detected
 • Medium values (51-150): Balanced detection (recommended for most cases)
-• Higher values (151-200): Less sensitive, only detects prominent features
-Threshold controls how distinct a feature must be to be detected.
-Note: Slider appearance is inverted - move left for stricter, right for more lenient.</string>
+• Higher values (151-200): Lenient, more colors count as rare (may include noise)
+On small images or a reduced Processing Resolution the lowest values all give the same result:
+a color found in a single pixel is always detected, and the threshold only has an effect
+above that point.</string>
          </property>
          <property name="minimum">
           <number>1</number>
@@ -296,9 +301,6 @@ Note: Slider appearance is inverted - move left for stricter, right for more len
          </property>
          <property name="orientation">
           <enum>Qt::Horizontal</enum>
-         </property>
-         <property name="invertedAppearance">
-          <bool>true</bool>
          </property>
          <property name="tickPosition">
           <enum>QSlider::TicksBelow</enum>
@@ -323,9 +325,9 @@ Note: Slider appearance is inverted - move left for stricter, right for more len
           </font>
          </property>
          <property name="toolTip">
-          <string>Current threshold value for MR Map feature detection.
+          <string>Current threshold value for MR Map detection.
 Displays the value selected on the threshold slider (1-200).
-Lower values = more sensitive detection.</string>
+Higher values = more detections.</string>
          </property>
          <property name="text">
           <string>100</string>

@@ -215,7 +215,7 @@ class TileFetchDialog(TranslationMixin, QDialog):
                                "— without this download, online AWS Terrain Tiles "
                                "(~30 m) are used here instead.")
             return self.tr("Your downloaded canopy tiles don't include this area "
-                           "— without this download, POD runs with no canopy "
+                           "— without this download, EAC runs with no canopy "
                            "attenuation here.")
         if status == self.STATUS_UNREGISTERED:
             if dataset == 'dem':

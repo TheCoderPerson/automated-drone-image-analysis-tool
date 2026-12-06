@@ -66,15 +66,12 @@ def invalidate_attitude_caches(viewer):
             pod_cache.invalidate()
         except Exception:
             pass
+    # The GPS map keeps positions, bearings and FOV geometry it read from the
+    # files; it forgets them and redraws the current image from the new XMP.
     map_controller = getattr(viewer, 'gps_map_controller', None)
-    map_dialog = getattr(map_controller, 'map_dialog', None)
-    map_view = getattr(map_dialog, 'map_view', None)
-    if map_view is not None:
+    if map_controller is not None and hasattr(map_controller, 'invalidate_image_metadata'):
         try:
-            map_view._fov_cache = None
-            for entry in getattr(map_view, 'gps_data', None) or []:
-                if isinstance(entry, dict) and 'bearing' in entry:
-                    entry['bearing'] = None
+            map_controller.invalidate_image_metadata()
         except Exception:
             pass
 

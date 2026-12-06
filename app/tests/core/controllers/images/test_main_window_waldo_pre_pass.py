@@ -17,13 +17,17 @@ MainWindow = mw_module.MainWindow
 prepass_module = importlib.import_module("core.controllers.images.viewer.WaldoPrePassController")
 
 
-def _prepare(mw, monkeypatch, tmp_path, order, batch):
+def _prepare(mw, monkeypatch, tmp_path, order, batch, batch_confirmed=True):
     monkeypatch.setattr(mw, '_run_waldo_pre_pass', lambda i, o: order.append(('prepass', i, o)))
     monkeypatch.setattr(mw.algorithmWidget, 'validate', lambda: None)
     monkeypatch.setattr(mw_module, 'AnalyzeService',
                         lambda *a, **k: order.append(('analyze',)) or MagicMock())
     monkeypatch.setattr(mw_module, 'QThread', MagicMock)
-    monkeypatch.setattr(mw, '_start_terrain_acquisition', lambda folder: None)
+    monkeypatch.setattr(mw, '_start_terrain_acquisition', lambda *a, **k: None)
+    # Survey + resume confirmation: returns the service, or None when the
+    # operator declines (or there is nothing to analyze).
+    monkeypatch.setattr(mw, '_prepare_batch_service',
+                        lambda *a, **k: MagicMock() if batch_confirmed else None)
     monkeypatch.setattr(mw, '_start_batch_processing', lambda *a, **k: order.append(('batch',)))
     mw.batchModeCheckbox.setChecked(batch)
     mw.inputFolderLine.setText(str(tmp_path / "in"))
@@ -42,6 +46,15 @@ def test_batch_run_stamps_before_the_batches_start(main_window, monkeypatch, tmp
     _prepare(main_window, monkeypatch, tmp_path, order, batch=True)
     main_window._startButton_clicked()
     assert [step[0] for step in order] == ['prepass', 'batch']
+
+
+def test_a_declined_batch_does_not_stamp_the_input(main_window, monkeypatch, tmp_path):
+    """Stamping rewrites the image files, so a run the operator backs out of
+    at the earlier-results prompt must not reach the pre-pass."""
+    order = []
+    _prepare(main_window, monkeypatch, tmp_path, order, batch=True, batch_confirmed=False)
+    main_window._startButton_clicked()
+    assert order == []
 
 
 def _fake_window():

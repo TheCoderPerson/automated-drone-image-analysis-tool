@@ -16,6 +16,7 @@ from core.services.LoggerService import LoggerService
 from core.services.cache.ThumbnailCacheService import ThumbnailCacheService
 from core.services.cache.ColorCacheService import ColorCacheService
 from core.services.image.AOIService import AOIService
+from core.services.image.AOIMeasurementService import color_info_from_result
 from core.services.XmlService import XmlService
 from helpers.PathHelper import image_cache_identity_map
 
@@ -247,12 +248,8 @@ class BackfillCacheService(QObject):
 
                     # Calculate and save color info
                     color_result = aoi_service.get_aoi_representative_color(aoi)
-                    if color_result:
-                        color_info = {
-                            'rgb': color_result['rgb'],
-                            'hex': color_result['hex'],
-                            'hue_degrees': color_result['hue_degrees']
-                        }
+                    color_info = color_info_from_result(color_result)
+                    if color_info:
                         # Store in memory cache
                         color_service.save_color_info(image_path, aoi, color_info)
                         # Track for XML update
@@ -314,9 +311,7 @@ class BackfillCacheService(QObject):
                     for aoi_idx, color_info in color_updates[matched_path].items():
                         if 0 <= aoi_idx < len(aoi_elements):
                             aoi_xml = aoi_elements[aoi_idx]
-                            aoi_xml.set('color_rgb', str(color_info['rgb']))
-                            aoi_xml.set('color_hex', str(color_info['hex']))
-                            aoi_xml.set('color_hue', str(color_info['hue_degrees']))
+                            XmlService.write_color_info(aoi_xml, color_info)
 
             # Save updated XML
             xml_service.save_xml_file(xml_service.xml_path)

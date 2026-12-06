@@ -398,6 +398,34 @@ def test_trace_toggles_viewer_point_capture(app, qtbot, isolated_settings,
     assert calls == ['begin', 'end']
 
 
+@pytest.mark.parametrize('dismiss', ['escape', 'close'])
+def test_dismissing_the_dialog_ends_the_trace_capture(app, qtbot, isolated_settings,
+                                                      monkeypatch, dismiss):
+    """Esc ends a QDialog through reject(), which never reaches closeEvent:
+    mid-trace the image kept capturing clicks - in the classic scheme its
+    box-zoom button - and the silhouettes stayed in the scene."""
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    _patch_sun_metadata(monkeypatch, claimed)
+    dialog, viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+    calls = []
+    viewer.leftMouseButtonPressed = MagicMock()  # connectable stand-in
+    viewer.begin_point_capture = lambda: calls.append('begin')
+    viewer.end_point_capture = lambda: calls.append('end')
+    dialog.show()
+    dialog._begin_trace()
+    assert calls == ['begin']
+
+    if dismiss == 'escape':
+        dialog.reject()
+    else:
+        dialog.close()
+
+    assert not dialog.isVisible()
+    assert not dialog._trace_active
+    assert calls[-1] == 'end'
+    assert dialog.pose_items == {}, "the overlay is taken off the image"
+
+
 def test_shadow_trace_reset_on_image_change(app, qtbot, isolated_settings,
                                             monkeypatch):
     """Switching images drops the traced time (it belongs to one frame)."""

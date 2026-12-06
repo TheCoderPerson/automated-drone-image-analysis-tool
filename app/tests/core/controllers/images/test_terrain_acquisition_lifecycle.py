@@ -119,8 +119,14 @@ def test_closing_the_main_window_stops_its_downloads(window):
 
 @pytest.fixture
 def viewers():
-    """MainWindow's Viewer class replaced by mocks, one per window opened."""
-    with patch('core.controllers.images.MainWindow.Viewer', side_effect=lambda *a, **k: MagicMock()) as viewer_class:
+    """MainWindow's Viewer class replaced by mocks, one per window opened.
+
+    Each mock opened normally (load_cancelled False): MainWindow neither shows
+    nor keeps a viewer that says its load was cancelled, and a bare MagicMock
+    attribute would read as true.
+    """
+    with patch('core.controllers.images.MainWindow.Viewer',
+               side_effect=lambda *a, **k: MagicMock(load_cancelled=False)) as viewer_class:
         yield viewer_class
 
 

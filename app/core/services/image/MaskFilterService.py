@@ -35,6 +35,10 @@ class MaskFilterService:
         self._raw: Optional[np.ndarray] = None
         # {(width, height): thresholded mask} - one entry per image size.
         self._scaled: dict = {}
+        # Why the current path could not be read, once a read was tried.
+        # Remembered so a missing file is reported once per path, not once
+        # per AOI per filter pass.
+        self._error: Optional[str] = None
 
     @property
     def path(self) -> Optional[str]:
@@ -53,9 +57,50 @@ class MaskFilterService:
         self.invalidate()
 
     def invalidate(self) -> None:
-        """Forget the loaded mask and every scaled copy of it."""
+        """Forget the loaded mask, every scaled copy of it and any read failure."""
         self._raw = None
         self._scaled = {}
+        self._error = None
+
+    def load_error(self) -> Optional[str]:
+        """Why the mask cannot be used, or None when it loaded (or none is set).
+
+        Reads the file if that has not been tried yet for this path.
+        """
+        if self._path is None:
+            return None
+        self._load()
+        return self._error
+
+    def _load(self) -> Optional[np.ndarray]:
+        if self._raw is not None or self._error is not None:
+            return self._raw
+        self._raw = self.read_grayscale(self._path)
+        if self._raw is None:
+            self._error = f"Could not load mask image: {self._path}"
+            self.logger.warning(self._error)
+        return self._raw
+
+    @staticmethod
+    def is_readable(path: Optional[str]) -> bool:
+        """True when ``path`` is an image this service can use as a mask."""
+        return bool(path) and MaskFilterService.read_grayscale(path) is not None
+
+    @staticmethod
+    def read_grayscale(path: str) -> Optional[np.ndarray]:
+        """Read an image as grayscale; None when missing or undecodable.
+
+        Decodes from bytes because ``cv2.imread`` cannot open non-ASCII
+        paths on Windows - a mask saved under an accented folder name was
+        reported as unreadable.
+        """
+        try:
+            data = np.fromfile(path, dtype=np.uint8)
+        except (OSError, ValueError):
+            return None
+        if data.size == 0:
+            return None
+        return cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
 
     def get_scaled_mask(self, width: int, height: int) -> Optional[np.ndarray]:
         """Binary mask at ``width`` x ``height``, or None.
@@ -69,11 +114,8 @@ class MaskFilterService:
         if self._path is None:
             return None
 
-        if self._raw is None:
-            self._raw = cv2.imread(self._path, cv2.IMREAD_GRAYSCALE)
-            if self._raw is None:
-                self.logger.warning(f"Could not load mask image: {self._path}")
-                return None
+        if self._load() is None:
+            return None
 
         key = (width, height)
         if key in self._scaled:

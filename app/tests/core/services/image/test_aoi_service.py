@@ -795,3 +795,61 @@ def test_estimate_aoi_gps_with_deferred_service_never_decodes(sample_image_data,
 
         assert result is not None
         deferred.get_image_size.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# detection_radius_px: the stored radius includes the analysis padding
+# ---------------------------------------------------------------------------
+
+_CONTOUR = [[100, 100], [106, 100], [106, 106], [100, 106]]
+
+
+def test_detection_radius_removes_the_analysis_padding():
+    """The detector stores min-enclosing-circle radius + the run's "AOI
+    radius". A 6 px object analysed with the default 15 px padding was
+    measured as 36 px wide."""
+    aoi = {'radius': 18, 'contour': _CONTOUR}
+
+    assert AOIService.detection_radius_px(aoi, 15) == pytest.approx(3.0)
+
+
+def test_detection_radius_accepts_the_padding_as_stored_in_settings():
+    """Settings read back from ADIAT_Data.xml can carry the value as text."""
+    aoi = {'radius': 30, 'contour': _CONTOUR}
+
+    assert AOIService.detection_radius_px(aoi, "10") == pytest.approx(20.0)
+
+
+def test_detection_radius_never_collapses_below_half_a_pixel():
+    """A one-pixel detection is stored as int(0.x) + padding == padding."""
+    aoi = {'radius': 15, 'contour': _CONTOUR}
+
+    assert AOIService.detection_radius_px(aoi, 15) == 0.5
+
+
+def test_detection_radius_keeps_a_reviewer_drawn_circle_whole():
+    """A manually created AOI is exactly the circle the reviewer drew."""
+    aoi = {'radius': 40, 'contour': _CONTOUR, 'user_created': True}
+
+    assert AOIService.detection_radius_px(aoi, 15) == 40.0
+
+
+def test_detection_radius_keeps_an_aoi_that_was_never_padded():
+    """Results built from a streaming recording derive the radius from the
+    detection box with no padding, yet declare a nominal aoi_radius. They
+    carry no contour; subtracting would understate them."""
+    aoi = {'radius': 25}
+
+    assert AOIService.detection_radius_px(aoi, 20) == 25.0
+
+
+@pytest.mark.parametrize("padding", [0, None, "", "n/a", -5])
+def test_detection_radius_without_a_usable_padding_is_the_stored_radius(padding):
+    aoi = {'radius': 18, 'contour': _CONTOUR}
+
+    assert AOIService.detection_radius_px(aoi, padding) == 18.0
+
+
+@pytest.mark.parametrize("aoi", [{}, {'radius': 0}, {'radius': None}, {'radius': 'x'}, None])
+def test_detection_radius_of_an_aoi_without_a_radius_is_zero(aoi):
+    assert AOIService.detection_radius_px(aoi, 15) == 0.0

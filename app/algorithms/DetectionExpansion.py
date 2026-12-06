@@ -71,7 +71,7 @@ def hue_distance_mask(hsv_image, mean_hue, hue_expansion, sat_floor=0, val_floor
     return mask
 
 
-def expand_threshold_mrmap(expanded_bin_mask, cluster_rect, image_shape):
+def expand_threshold_mrmap(expanded_bin_mask, cluster_rect, image_shape, safety_cap=0):
     """Two-phase threshold expansion for MRMap.
 
     Phase A (in-rectangle): every pixel inside the AOI cluster rectangle
@@ -82,14 +82,26 @@ def expand_threshold_mrmap(expanded_bin_mask, cluster_rect, image_shape):
     if they meet the expanded threshold AND are connected (8-way) through
     other expanded pixels to a Phase-A pixel. Iterates until stable.
 
+    Phase B is bounded by ``safety_cap``. Nothing else stops it: when the
+    object's color continues into a large uniform surface (a roof, a road,
+    water) the flood follows that surface as far as it runs, and one small
+    detection becomes an AOI covering much of the frame. Past the cap the
+    Phase B result is discarded and the Phase A selection stands - it cannot
+    exceed the rectangle, so it is always within the cap.
+
     Args:
         expanded_bin_mask: HxW bool. True where bin_counts > 0 and
             bin_counts < (threshold + threshold_expansion).
         cluster_rect: [xmin, ymin, xmax, ymax] of the AOI cluster.
         image_shape: (H, W[, C]) of the processing-resolution image.
+        safety_cap: Maximum number of selected pixels after Phase B. If
+            exceeded, the Phase A selection is returned along with a capped
+            flag. 0 (the default) means no cap.
 
     Returns:
-        HxW bool mask of selected pixels after both phases.
+        (selected, cap_hit):
+            selected: HxW bool mask of selected pixels.
+            cap_hit: bool, True if the safety cap was exceeded.
     """
     h, w = int(image_shape[0]), int(image_shape[1])
     xmin, ymin, xmax, ymax = cluster_rect
@@ -103,7 +115,7 @@ def expand_threshold_mrmap(expanded_bin_mask, cluster_rect, image_shape):
     selected[ymin:ymax + 1, xmin:xmax + 1] = expanded_bin_mask[ymin:ymax + 1, xmin:xmax + 1]
 
     if not selected.any():
-        return selected
+        return selected, False
 
     # Phase B: flood outward through connected expanded pixels. Using
     # connectedComponents on expanded_bin_mask and collecting any component
@@ -114,8 +126,12 @@ def expand_threshold_mrmap(expanded_bin_mask, cluster_rect, image_shape):
     seed_labels = np.unique(labels[selected])
     seed_labels = seed_labels[seed_labels != 0]
     if seed_labels.size == 0:
-        return selected
-    return np.isin(labels, seed_labels)
+        return selected, False
+
+    expanded = np.isin(labels, seed_labels)
+    if safety_cap > 0 and int(np.count_nonzero(expanded)) > safety_cap:
+        return selected, True
+    return expanded, False
 
 
 def expand_hue_flood(selected_mask, hue_ok_mask, safety_cap):

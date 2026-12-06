@@ -87,13 +87,16 @@ def compute_ruler_ticks(width_units):
 def build_ruler_model(radius_px, gsd_cm_per_px, distance_unit):
     """Build the real-world ruler description for one AOI.
 
-    The ruler measures the AOI's width (its diameter) and is calibrated in
-    the unit chosen in preferences. When no ground sample distance is
-    available the AOI cannot be measured, so None is returned and the
-    caller omits the ruler.
+    The ruler spans a circle of ``radius_px`` (its diameter) and is
+    calibrated in the unit chosen in preferences. The caller passes the
+    radius of the thing to be measured - the detection, without the padding
+    the analysis adds to the AOI circle (AOIService.detection_radius_px) -
+    not the radius of the circle drawn on the image. When no ground sample
+    distance is available nothing can be measured, so None is returned and
+    the caller omits the ruler.
 
     Args:
-        radius_px (float): AOI radius in image pixels.
+        radius_px (float): Radius of the measured extent in image pixels.
         gsd_cm_per_px (float | None): Ground sample distance in
             centimetres per pixel, or None when it cannot be computed.
         distance_unit (str): Distance-unit preference ('Feet'/'Meters';
@@ -102,7 +105,8 @@ def build_ruler_model(radius_px, gsd_cm_per_px, distance_unit):
     Returns:
         dict | None: None when the ruler cannot be built. Otherwise a dict
             with keys 'width_units', 'unit_label', 'pixels_per_unit',
-            'ticks' and 'width_text'.
+            'ticks', 'width_text' and 'half_width_px' (the measured radius,
+            which is how far the ruler extends either side of the centre).
     """
     if not gsd_cm_per_px or gsd_cm_per_px <= 0 or not radius_px or radius_px <= 0:
         return None
@@ -122,6 +126,7 @@ def build_ruler_model(radius_px, gsd_cm_per_px, distance_unit):
         'pixels_per_unit': pixels_per_unit,
         'ticks': compute_ruler_ticks(width_units),
         'width_text': f"{width_units:.2f} {unit_label}",
+        'half_width_px': float(radius_px),
     }
 
 
@@ -243,12 +248,25 @@ class AOISelectionOverlay(QGraphicsItem):
         cos_a, sin_a = math.cos(radians), math.sin(radians)
         return QPointF(x * cos_a - y * sin_a, x * sin_a + y * cos_a)
 
+    def _ruler_half_width(self):
+        """Return how far the ruler extends either side of the AOI centre.
+
+        The ruler measures the detection, which is narrower than the circle
+        drawn around it, so its span comes from the ruler model. It still
+        hangs below the circle, so its baseline uses the circle radius.
+        """
+        if self._ruler is not None:
+            half_width = self._ruler.get('half_width_px')
+            if half_width and half_width > 0:
+                return float(half_width)
+        return self._radius
+
     def _handle_item_pos(self):
         """Return the grab handle position in item coordinates."""
         if self._radius <= 0:
             return QPointF(0.0, 0.0)
         baseline_y = self._radius + self._screen(_RULER_GAP)
-        return self._rotate_point(self._radius, baseline_y, self._ruler_angle)
+        return self._rotate_point(self._ruler_half_width(), baseline_y, self._ruler_angle)
 
     def boundingRect(self):
         """Return a generous item-local bounding rectangle.
@@ -329,8 +347,9 @@ class AOISelectionOverlay(QGraphicsItem):
             """Convert a screen-pixel distance to scene units at this zoom."""
             return distance / lod
 
-        x_left = -radius
-        x_right = radius
+        half_width = self._ruler_half_width()
+        x_left = -half_width
+        x_right = half_width
         baseline_y = radius + screen(_RULER_GAP)
 
         # Dark translucent strip so the ruler stays legible on any image.

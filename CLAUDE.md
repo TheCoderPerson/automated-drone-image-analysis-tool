@@ -110,6 +110,7 @@ Everything else that builds layout in Python is a violation awaiting conversion,
 - File/module names MUST be intentional and correctly spelled.
 - Package markers MUST use `__init__.py` (not near-miss names).
 - Public-facing algorithm identifiers MUST be stable and typo-free.
+- The terrain-aware coverage heatmap is called **EAC (Estimated Area Coverage)** in everything an operator reads or shares: labels, tooltips, messages, log lines, KML layer names, and product file names and keys (`coverage_eac.tif`, `mean_eac_covered`, …). New user-facing text MUST NOT call it POD or "probability of detection". Internal identifiers (`CoveragePodService`, `PodParams`, `pod_*`), the overlay mode key `'pod'`, and the persisted settings keys (`PodGsdPreset`, `PodGridResM`, `PodGapThreshold`) keep the old name for compatibility.
 
 ### 2.8 Translation Integration (i18n)
 
