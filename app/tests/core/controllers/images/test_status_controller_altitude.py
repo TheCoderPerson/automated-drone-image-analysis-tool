@@ -10,7 +10,6 @@ The controller does no altitude reasoning of its own - it asks
 re-deriving the numbers.
 """
 
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from core.controllers.images.viewer.image.ImageLoadController import ImageLoadController
@@ -31,8 +30,10 @@ def _run(readings, use_terrain=True):
     viewer.images = [{'path': 'a.jpg', 'name': 'a.jpg'}]
     viewer.current_image = 0
 
-    ImageLoadController._update_metadata_displays(
-        SimpleNamespace(parent=viewer), service)
+    # A real controller: the metadata strip delegates the altitude and GSD
+    # readouts to a helper of its own, so a bare stand-in for ``self`` is
+    # not enough.
+    ImageLoadController(viewer)._update_metadata_displays(service)
     return viewer.messages['Relative Altitude'], service, viewer
 
 
@@ -150,8 +151,7 @@ class TestNegativeAltitudePrompt:
         # No override set yet: that is the state the prompt exists for.
         viewer.altitude_controller.custom_agl_altitude_ft = None
 
-        ImageLoadController._update_metadata_displays(
-            SimpleNamespace(parent=viewer), service)
+        ImageLoadController(viewer)._update_metadata_displays(service)
 
         viewer.altitude_controller.prompt_for_custom_altitude.assert_called_once()
 
@@ -166,8 +166,7 @@ class TestNegativeAltitudePrompt:
         viewer.current_image = 0
         viewer.altitude_controller.custom_agl_altitude_ft = 250.0
 
-        ImageLoadController._update_metadata_displays(
-            SimpleNamespace(parent=viewer), service)
+        ImageLoadController(viewer)._update_metadata_displays(service)
 
         viewer.altitude_controller.prompt_for_custom_altitude.assert_not_called()
 
@@ -182,8 +181,7 @@ class TestNegativeAltitudePrompt:
         viewer.images = [{'path': 'a.jpg', 'name': 'a.jpg'}]
         viewer.current_image = 0
 
-        ImageLoadController._update_metadata_displays(
-            SimpleNamespace(parent=viewer), service)
+        ImageLoadController(viewer)._update_metadata_displays(service)
 
         viewer.altitude_controller.prompt_for_custom_altitude.assert_not_called()
         assert viewer.messages['Relative Altitude'] is None
@@ -203,8 +201,7 @@ class TestWingtraAltitude:
         viewer.images = [{'path': 'w.jpg', 'name': 'w.jpg', 'wingtra_agl_ft': 318.0}]
         viewer.current_image = 0
 
-        ImageLoadController._update_metadata_displays(
-            SimpleNamespace(parent=viewer), service)
+        ImageLoadController(viewer)._update_metadata_displays(service)
 
         assert service.get_altitude_readings.call_args.kwargs['terrain_agl_ft'] == 318.0
         assert viewer.messages['Relative Altitude'] == "318.0 ft AGL"

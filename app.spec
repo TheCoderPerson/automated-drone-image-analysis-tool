@@ -6,6 +6,13 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
+# app_debug.spec runs this file with ADIAT_DEBUG_BUILD = True: the same
+# bundle with a console window, under its own name. Every bundling rule
+# lives here, so the debug build cannot drift from the release build (it
+# had: no tzdata, no geoid grid, and pickles that no longer exist).
+DEBUG_BUILD = bool(globals().get('ADIAT_DEBUG_BUILD', False))
+BUILD_NAME = 'ADIAT_Debug' if DEBUG_BUILD else 'ADIAT'
+
 try:
     spec_dir = os.path.abspath(os.path.dirname(__file__))
 except NameError:
@@ -53,6 +60,11 @@ tz_hiddenimports = ['tzdata'] + collect_submodules('tzdata')
 # the frozen build fails with "No module named 'rasterio.sample'" (POD/terrain).
 geo_hiddenimports = collect_submodules('rasterio') + collect_submodules('pyproj')
 geo_datas = collect_data_files('rasterio') + collect_data_files('pyproj')
+
+# keyring finds its OS backends (Windows Credential Manager, macOS Keychain)
+# through entry points and lazy imports; without them the frozen build falls
+# back to keeping the CalTopo secret for the session only.
+keyring_hiddenimports = collect_submodules('keyring.backends')
 
 
 def collect_algorithm_modules():
@@ -114,7 +126,7 @@ common_hiddenimports = [
     'pysolar.numeric_python',
     # Image and streaming algorithm packages are added by
     # collect_algorithm_modules() above - do not hand-list them here.
-] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports
+] + algorithm_hiddenimports + tz_hiddenimports + geo_hiddenimports + keyring_hiddenimports
 
 if platform.system() == 'Windows':
     a = Analysis(['app/__main__.py'],
@@ -189,11 +201,11 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(pyz,
           a.scripts,
           exclude_binaries=True,
-          name='ADIAT',
+          name=BUILD_NAME,
           debug=False,
           strip=False,
           upx=True,
-          console=False,
+          console=DEBUG_BUILD,
           icon='resources/icons/ADIAT.ico')
 
 coll = COLLECT(exe,
@@ -202,9 +214,12 @@ coll = COLLECT(exe,
                a.datas,
                strip=False,
                upx=True,
-               name='ADIAT')
+               name=BUILD_NAME)
 
-app = BUNDLE(coll,
-             name='ADIAT.app',
-             icon='resources/icons/ADIAT.ico',
-             bundle_identifier=None)
+# The debug build stays a plain folder: a console window only shows when the
+# executable is started from a terminal, not from inside a .app bundle.
+if not DEBUG_BUILD:
+    app = BUNDLE(coll,
+                 name='ADIAT.app',
+                 icon='resources/icons/ADIAT.ico',
+                 bundle_identifier=None)

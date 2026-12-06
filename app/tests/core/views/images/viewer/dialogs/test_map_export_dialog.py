@@ -101,6 +101,42 @@ def test_show_pod_on_map_requires_include(app):
     assert dialog.should_show_pod_on_map() is False
 
 
+def test_include_images_without_flagged_aois_defaults_off(app):
+    """Off, as in the PDF and ZIP exports; it used to default on here only."""
+    dialog = MapExportDialog()
+    assert dialog.should_include_images_without_flagged_aois() is False
+
+
+def test_options_round_trip_through_the_dialog(app):
+    from core.services.export.ExportOptionsService import MAP_EXPORT_DEFAULTS
+    chosen = dict(MAP_EXPORT_DEFAULTS, export_type='caltopo', include_locations=False,
+                  include_images_without_flagged_aois=True, include_pod=True,
+                  show_pod_on_map=False, include_images=False, aoi_photo_mode='thumbnail')
+    dialog = MapExportDialog()
+
+    dialog.set_options(chosen)
+
+    assert dialog.get_options() == chosen
+    # Dependent enable states follow the restored choices
+    assert dialog.caltopo_options_group.isEnabled() is True
+    assert dialog.include_images_without_flagged_aois.isEnabled() is False
+    assert dialog.show_pod_on_map.isEnabled() is True
+    assert dialog.aoi_photo_mode.isEnabled() is False
+
+
+def test_defaults_are_the_services_defaults(app):
+    from core.services.export.ExportOptionsService import MAP_EXPORT_DEFAULTS
+    assert MapExportDialog().get_options() == MAP_EXPORT_DEFAULTS
+
+
+def test_set_options_ignores_garbage(app):
+    dialog = MapExportDialog()
+    before = dialog.get_options()
+    dialog.set_options(None)
+    dialog.set_options({'export_type': 'shapefile', 'include_coverage': 'yes', 'aoi_photo_mode': 'huge'})
+    assert dialog.get_options() == before
+
+
 # ---------------------------------------------------------------------------
 # Naming: the coverage product is EAC (Estimated Area Coverage)
 # ---------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import math
 from typing import List, Dict, Any, Optional
 from shapely.geometry import Polygon, MultiPolygon
 from shapely.ops import unary_union
+from PySide6.QtCore import QCoreApplication
 
 from core.services.image.ImageService import ImageService
 from core.services.image.WingtraDataService import resolve_altitude_ft
@@ -91,7 +92,8 @@ class CoverageExtentService:
             # Update progress
             if progress_callback:
                 image_name = image.get('name', f'Image {idx + 1}')
-                progress_callback(idx, total_images, f"Processing {image_name}...")
+                progress_callback(idx, total_images, QCoreApplication.translate(
+                    "CoverageExtentService", "Processing {name}...").format(name=image_name))
 
             try:
                 # Calculate FOV polygon for this image
@@ -120,7 +122,8 @@ class CoverageExtentService:
 
         # Update progress - starting union operation
         if progress_callback:
-            progress_callback(total_images, total_images, "Merging overlapping coverage areas...")
+            progress_callback(total_images, total_images, QCoreApplication.translate(
+                "CoverageExtentService", "Merging overlapping coverage areas..."))
 
         # Check for cancellation before union
         if cancel_check and cancel_check():
@@ -283,7 +286,8 @@ class CoverageExtentService:
                     gsd_cm = None
                     effective_agl_m = None
             if gsd_cm is None or gsd_cm <= 0:
-                gsd_cm = image_service.get_average_gsd(custom_altitude_ft=altitude_ft)
+                gsd_cm = image_service.get_average_gsd(
+                    custom_altitude_ft=altitude_ft, use_terrain=self.use_terrain)
             if gsd_cm is None or gsd_cm <= 0:
                 self.logger.warning(f"Image {image.get('name', 'unknown')} skipped: no valid GSD")
                 return None

@@ -11,8 +11,10 @@ from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgress
 from helpers.TranslationMixin import TranslationMixin
 from core.views.images.viewer.dialogs.PDFExportDialog import PDFExportDialog
 from core.services import AOIDuplicateService
-from core.services.export.PdfGeneratorService import PdfGeneratorService
+from core.services.export.ExportProvenanceService import ExportProvenance
+from core.services.export.PdfGeneratorService import PdfGeneratorService, REPORT_POSITION, REPORT_WITHOUT_AOIS
 from core.services.LoggerService import LoggerService
+from helpers.ThreadHelper import release_when_finished
 
 
 class PdfGenerationThread(QThread):
@@ -37,39 +39,54 @@ class PdfGenerationThread(QThread):
     def run(self):
         """Executes the PDF generation process.
 
-        If the process is not canceled, it generates the PDF report and emits
-        the `finished` signal upon successful completion.
+        Emits exactly one of ``success``, ``canceled`` or ``errorOccurred``,
+        once the generator has stopped. A cancel is reported only after the
+        generator has unwound - its temporary images removed and the
+        half-built file discarded - so nothing is left for the controller to
+        kill.
         """
         try:
-            if not self._is_canceled:
-                # Define progress callback
-                def progress_callback(current, total, message):
-                    if not self._is_canceled:
-                        self.progressUpdated.emit(current, total, message)
+            if self._is_canceled:
+                self.canceled.emit()
+                return
 
-                # Define cancel check
-                def cancel_check():
-                    return self._is_canceled
+            # Define progress callback
+            def progress_callback(current, total, message):
+                if not self._is_canceled:
+                    self.progressUpdated.emit(current, total, message)
 
-                error_message = self.pdf_generator.generate_report(
-                    self.output_path,
-                    progress_callback=progress_callback,
-                    cancel_check=cancel_check
-                )
-                if error_message:
-                    self.errorOccurred.emit(error_message)  # Emit error if there's an error message
-                else:
-                    self.success.emit()  # Emit success if successful
+            # Define cancel check
+            def cancel_check():
+                return self._is_canceled
+
+            error_message = self.pdf_generator.generate_report(
+                self.output_path,
+                progress_callback=progress_callback,
+                cancel_check=cancel_check
+            )
+            # generate_report returns quietly when cancelled; reporting that
+            # as success told the operator a cancelled report had been saved.
+            if self._is_canceled:
+                self.canceled.emit()
+            elif error_message:
+                self.errorOccurred.emit(error_message)  # Emit error if there's an error message
+            else:
+                self.success.emit()  # Emit success if successful
         except Exception as e:
-            self.errorOccurred.emit(str(e))  # Emit error if an exception occurs
+            if self._is_canceled:
+                LoggerService().warning(f"PDF generation for {self.output_path} failed after a cancel: {e}")
+                self.canceled.emit()
+            else:
+                self.errorOccurred.emit(str(e))  # Emit error if an exception occurs
 
     def cancel(self):
-        """Cancels the PDF generation process.
+        """Ask the PDF generation to stop.
 
-        Sets the `_is_canceled` flag to True and emits the `canceled` signal.
+        Only sets the flag: the generator checks it between images, between
+        AOIs and after every flowable of the build, and ``canceled`` is
+        emitted from :meth:`run` once it has actually stopped.
         """
         self._is_canceled = True
-        self.canceled.emit()
 
 
 class PDFExportController(TranslationMixin):
@@ -92,6 +109,8 @@ class PDFExportController(TranslationMixin):
         self.logger = logger or LoggerService()
         self.pdf_thread = None
         self.progress_dialog = None
+        # 'finished', 'cancelled' or 'error' once the current export reported
+        self._outcome = None
 
     def export_pdf(self, images, flagged_aois):
         """
@@ -118,31 +137,7 @@ class PDFExportController(TranslationMixin):
 
             # Filter images based on user preference to check if there are any images to export
             original_images = images
-            filtered_images = []
-
-            for idx, img in enumerate(images):
-                if not img.get("hidden", False):
-                    # Create a copy of the image data
-                    img_copy = img.copy()
-                    # Check if this image has flagged AOIs
-                    has_flagged_aois = idx in flagged_aois and len(flagged_aois[idx]) > 0
-
-                    if has_flagged_aois:
-                        # This image has flagged AOIs - filter to only include flagged ones
-                        flagged_indices = flagged_aois[idx]
-                        filtered_aois = [
-                            aoi for i, aoi in enumerate(img['areas_of_interest'])
-                            if i in flagged_indices
-                        ]
-                        img_copy['areas_of_interest'] = filtered_aois
-
-                        # Always include images with flagged AOIs
-                        filtered_images.append(img_copy)
-                    else:
-                        # This image has NO flagged AOIs
-                        if include_images_without_flagged_aois:
-                            # Include image with ALL its AOIs
-                            filtered_images.append(img_copy)
+            filtered_images = self._report_images(images, flagged_aois, include_images_without_flagged_aois)
 
             # Check if there are any images to export BEFORE showing file dialog
             if not filtered_images:
@@ -192,9 +187,13 @@ class PDFExportController(TranslationMixin):
             pdf_generator.all_images_for_map = original_images
             # Duplicates live outside the filtered copy; list them under their primary
             pdf_generator.duplicate_sightings = AOIDuplicateService.sightings_by_primary(original_images)
+            # Read on the GUI thread: the version, the operator's altitude
+            # override and terrain use are printed on the title page and the
+            # override positions the AOIs.
+            pdf_generator.provenance = ExportProvenance.from_viewer(self.parent)
 
-            # Count total flagged AOIs for progress dialog
-            total_aois = sum(len(img.get('areas_of_interest', [])) for img in filtered_images)
+            # Count the report's pages of work for the progress dialog
+            total_aois = PdfGeneratorService.report_steps(filtered_images)
 
             # Validate parent widget - ensure it's a valid QWidget instance
             # This prevents access violations in test environments where the parent
@@ -230,6 +229,9 @@ class PDFExportController(TranslationMixin):
                     self.pdf_thread.progressUpdated.disconnect()
                 except Exception:
                     pass  # Ignore if already disconnected
+                # A previous report may still be unwinding; dropping the last
+                # reference to a running QThread aborts the process.
+                release_when_finished(self.pdf_thread)
 
             # Create PDF generation thread
             self.pdf_thread = PdfGenerationThread(pdf_generator, file_name)
@@ -245,15 +247,18 @@ class PDFExportController(TranslationMixin):
             # Connect cancel button to thread
             self.progress_dialog.cancel_requested.connect(self.pdf_thread.cancel)
 
+            self._outcome = None
             self.pdf_thread.start()
 
             # Show the progress dialog
             self.progress_dialog.show()
             QApplication.processEvents()  # Make dialog visible immediately
 
-            # Use exec to block until finished
-            if self.progress_dialog.exec() == QDialog.Rejected:
-                self.pdf_thread.cancel()
+            # Block until the worker reports. A report that already finished
+            # during processEvents() has closed the dialog; exec() would
+            # reopen it with nothing left to close it.
+            if self._outcome is None:
+                self.progress_dialog.exec()
 
             return True
 
@@ -264,6 +269,48 @@ class PDFExportController(TranslationMixin):
             )
             return False
 
+    @staticmethod
+    def _report_images(images, flagged_aois, include_images_without_flagged_aois):
+        """The report's copies of the images, holding only what it reports.
+
+        An image with flagged AOIs keeps just those. An image without any is
+        included, when the operator asked for it, for itself: one page with
+        the image and no AOI pages. It used to keep every one of its
+        unflagged AOIs, each getting a page of its own - so asking for
+        context buried the flagged detections among hundreds of unreviewed
+        ones.
+
+        Args:
+            images (list[dict]): The viewer's images.
+            flagged_aois (dict): Image index -> flagged AOI indices.
+            include_images_without_flagged_aois (bool): The dialog option.
+
+        Returns:
+            list[dict]: Copies; the viewer's dicts are not changed.
+        """
+        report_images = []
+        for idx, img in enumerate(images):
+            if img.get("hidden", False):
+                continue
+            flagged_indices = flagged_aois.get(idx) or ()
+            reported = [
+                # Copies, stamped with their position so an AOI from results
+                # predating AOI numbers is still named as the viewer names it
+                dict(aoi, **{REPORT_POSITION: i})
+                for i, aoi in enumerate(img.get('areas_of_interest', []))
+                if i in flagged_indices
+            ]
+            if reported:
+                img_copy = img.copy()
+                img_copy['areas_of_interest'] = reported
+                report_images.append(img_copy)
+            elif include_images_without_flagged_aois:
+                img_copy = img.copy()
+                img_copy['areas_of_interest'] = []
+                img_copy[REPORT_WITHOUT_AOIS] = True
+                report_images.append(img_copy)
+        return report_images
+
     def _on_progress_updated(self, current, total, message):
         """Handles progress updates from the PDF generation thread."""
         if self.progress_dialog:
@@ -272,6 +319,7 @@ class PDFExportController(TranslationMixin):
 
     def _on_pdf_generation_finished(self):
         """Handles successful completion of PDF generation."""
+        self._outcome = 'finished'
         if self.progress_dialog:
             self.progress_dialog.accept()
         QMessageBox.information(
@@ -281,16 +329,23 @@ class PDFExportController(TranslationMixin):
         )
 
     def _on_pdf_generation_cancelled(self):
-        """Handles cancellation of PDF generation."""
-        if self.pdf_thread and self.pdf_thread.isRunning():
-            self.pdf_thread.terminate()  # Forcefully terminate the thread
-            self.pdf_thread.wait()      # Wait for the thread to terminate completely
+        """Handles cancellation of PDF generation.
+
+        The worker reports a cancel only once it has stopped, so the thread is
+        released, never terminated: ``terminate()`` killed it mid-write,
+        leaving a truncated PDF and its temporary images behind, and could
+        hang on a lock the dead thread held.
+        """
+        self._outcome = 'cancelled'
+        release_when_finished(self.pdf_thread)
         # Close the progress dialog
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()  # Close the dialog
+        self._show_toast(self.tr("PDF export cancelled"), 3000, color="#FFA726")
 
     def _on_pdf_generation_error(self, error_message):
         """Handles errors during PDF generation."""
+        self._outcome = 'error'
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()  # Close the progress dialog
         self._show_error(
@@ -298,9 +353,19 @@ class PDFExportController(TranslationMixin):
         )
 
     def _show_toast(self, text, msec=3000, color="#00C853"):
-        """Show a toast message if the parent has this method."""
+        """Show a toast on the viewer, through its status controller.
+
+        Returns:
+            bool: True if a toast was shown.
+        """
+        status_controller = getattr(self.parent, 'status_controller', None)
+        if status_controller is not None and hasattr(status_controller, 'show_toast'):
+            status_controller.show_toast(text, msec, color=color)
+            return True
         if hasattr(self.parent, '_show_toast'):
             self.parent._show_toast(text, msec, color)
+            return True
+        return False
 
     def _show_error(self, text):
         """Show an error message if the parent has this method."""

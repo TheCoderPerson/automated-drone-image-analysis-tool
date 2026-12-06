@@ -220,7 +220,7 @@ class AOINeighborService:
                 'roll_axis_azimuth': roll_axis,
                 'tilt_angle': tilt_angle,
                 'altitude': altitude,
-                'asl_altitude': image_service.get_asl_altitude('m'),
+                'asl_altitude': image_service.get_gps_altitude('m'),
                 'width': width,
                 'height': height,
                 'focal_mm': focal_mm,

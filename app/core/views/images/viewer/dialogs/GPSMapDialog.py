@@ -46,6 +46,10 @@ class GPSMapDialog(TranslationMixin, QDialog):
     # Signal emitted when the user requests the EAC calculation
     pod_calculate_requested = Signal()
 
+    # The current footprint read the DEM cache-only and missed; carries the
+    # map's FootprintPlan for the viewer's terrain prefetch.
+    footprint_terrain_wanted = Signal(object)
+
     def __init__(self, parent, gps_data, current_image_index, offline_only=False):
         """
         Initialize the GPS map dialog.
@@ -103,6 +107,7 @@ class GPSMapDialog(TranslationMixin, QDialog):
         self.map_view.gps_right_clicked.connect(self.gps_right_clicked.emit)
         self.map_view.aoi_marker_moved.connect(self.aoi_marker_moved.emit)
         self.map_view.aoi_reset_requested.connect(self.aoi_reset_requested.emit)
+        self.map_view.footprint_terrain_wanted.connect(self.footprint_terrain_wanted.emit)
 
         # Connect to tile error signals
         self.map_view.tile_loader.tile_error.connect(self.on_tile_error)
@@ -531,6 +536,18 @@ class GPSMapDialog(TranslationMixin, QDialog):
             self.map_view.set_aoi_marker(aoi_gps_data, identifier_color)
         else:
             self.map_view.clear_aoi_marker()
+
+    def refresh_terrain_projection(self):
+        """Redraw the footprints after a terrain setting changed."""
+        self.map_view.refresh_terrain_projection()
+
+    def request_missing_terrain(self):
+        """Re-announce the DEM data the current footprint is missing.
+
+        The first footprint is drawn while this dialog is being built,
+        before its owner has connected ``footprint_terrain_wanted``.
+        """
+        self.map_view.request_missing_terrain()
 
     def update_zoom_fov(self, visible_rect):
         """

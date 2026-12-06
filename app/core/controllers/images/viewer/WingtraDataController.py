@@ -21,7 +21,7 @@ The reading, matching and altitude work lives in
 import os
 from typing import List, Optional, Sequence
 
-from PySide6.QtCore import QEventLoop, QThread, Qt, Signal
+from PySide6.QtCore import QEventLoop, QObject, QThread, Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QInputDialog, QMessageBox, QProgressDialog
 )
@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (
 from core.services.LoggerService import LoggerService
 from core.services.image.FrameGeometry import GEOTAG_PITCH_KEY, GEOTAG_ROLL_KEY
 from core.services.image.WingtraDataService import (
+    AGL_CANCELLED,
+    AGL_NO_TERRAIN,
     GEOTAGS_DECLINED,
     GEOTAGS_LOADED,
     WINGTRA_AGL_KEY,
@@ -50,6 +52,7 @@ from core.services.image.WingtraDataService import (
     load_sources,
     plan_geotag_csvs,
     summarize_errors,
+    terrain_points,
 )
 from core.views.images.viewer.dialogs.WingtraDataDialog import WingtraDataDialog
 from helpers.TranslationMixin import TranslationMixin
@@ -63,39 +66,77 @@ ACTION_LOAD_ANOTHER = 'load'
 ACTION_REMOVE = 'remove'
 
 
-class AglWorker(QThread):
-    """Runs the per-image terrain lookups off the GUI thread.
+class AglTerrainWorker(QThread):
+    """Downloads the DEM beneath each geotagged frame, off the UI thread.
 
-    The terrain service is built inside :meth:`run` (by ``compute_agl``), so
-    its thread-affine PROJ state lives on this thread. Progress is reported
-    through a signal; connected to a slot of a GUI-thread object it is
-    delivered queued, so no widget is touched from this thread.
+    Only the download: the AGL arithmetic needs the geoid (the CSV altitude
+    is ellipsoidal), and geoid work on a worker thread beside the UI
+    thread's own crashed a real session (PROJ state is thread-affine; see
+    TelemetryEnrichmentService._build_terrain_service). The UI thread does
+    the arithmetic cache-only once this has filled the cache
+    (``compute_agl(..., offline_only=True)``).
+
+    Progress is a signal; connected to a slot of a UI-thread object it is
+    delivered queued, so no widget is touched from this thread. ``reached``
+    counts the points looked up before a cancel or an interruption.
     """
 
     progressed = Signal(int)
 
-    def __init__(self, rows, use_terrain, logger, terrain_service=None):
-        super().__init__()
-        self._rows = rows
-        self._use_terrain = use_terrain
+    def __init__(self, points, logger, parent=None):
+        super().__init__(parent)
+        self._points = list(points)
         self._logger = logger
-        self._terrain_service = terrain_service
         self._cancelled = False
-        self.computed = 0
+        self.reached = 0
         self.error = None
 
     def cancel(self):
+        """Stop after the lookup in progress (the operator's Cancel)."""
         self._cancelled = True
 
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled
+
     def run(self):
+        if not self._points:
+            return
+        terrain = None
         try:
-            self.computed = compute_agl(
-                self._rows, terrain_service=self._terrain_service, logger=self._logger,
-                use_terrain=self._use_terrain,
-                progress=lambda done, total: self.progressed.emit(done),
-                cancelled=lambda: self._cancelled)
-        except Exception as e:  # noqa: BLE001 - reported on the GUI thread
+            from core.services.terrain import TerrainService
+            from core.services.terrain.CacheFirstTerrain import CacheFirstTerrain
+            # Built on this thread, without the geoid (see the class doc).
+            terrain = TerrainService(enable_geoid=False)
+            reader = CacheFirstTerrain(terrain)
+            for done, (lat, lon) in enumerate(self._points):
+                if self._cancelled or self.isInterruptionRequested():
+                    return
+                reader.get_elevation(lat, lon)
+                self.reached = done + 1
+                self.progressed.emit(self.reached)
+        except Exception as e:  # noqa: BLE001 - the AGL is then computed from what is cached
             self.error = e
+            self._logger.warning(f"Wingtra AGL: downloading elevation data failed: {e}")
+        finally:
+            if terrain is not None:
+                terrain.close()
+
+
+class _AglRecomputeRelay(QObject):
+    """Brings the worker's end back to the UI thread.
+
+    The controller is not a QObject; a slot on one that lives on the UI
+    thread is what makes the cross-thread ``finished`` a queued call there.
+    """
+
+    def __init__(self, on_finished):
+        super().__init__()
+        self._on_finished = on_finished
+
+    @Slot()
+    def finished(self):
+        self._on_finished()
 
 
 class WingtraDataController(TranslationMixin):
@@ -112,6 +153,16 @@ class WingtraDataController(TranslationMixin):
         self.assignment: Optional[GeotagAssignment] = None
         self._discovered: Optional[List[WingtraCsvCandidate]] = None
 
+        # A load's own download (waited for behind a progress dialog).
+        self._load_worker: Optional[AglTerrainWorker] = None
+        # The AGL recompute after an elevation-source change: its download
+        # runs on a worker, one at a time (see recompute_agl).
+        self._agl_relay = _AglRecomputeRelay(self._on_agl_terrain_fetched)
+        self._agl_worker: Optional[AglTerrainWorker] = None
+        self._agl_worker_assignment: Optional[GeotagAssignment] = None
+        self._agl_rerun = False
+        self._agl_stopped = False
+
     # ------------------------------------------------------------------
     # state
     # ------------------------------------------------------------------
@@ -124,6 +175,14 @@ class WingtraDataController(TranslationMixin):
     @property
     def csv_paths(self) -> List[str]:
         return [source.path for source in self.sources]
+
+        # The AGL recompute after an elevation-source change: its download
+        # runs on a worker, one at a time (see recompute_agl).
+        self._agl_relay = _AglRecomputeRelay(self._on_agl_terrain_fetched)
+        self._agl_worker = None
+        self._agl_worker_data = None
+        self._agl_rerun = False
+        self._agl_stopped = False
 
     def _get_distance_unit(self) -> str:
         """Get user's preferred distance unit."""
@@ -400,34 +459,161 @@ class WingtraDataController(TranslationMixin):
             entry[GEOTAG_ROLL_KEY] = image.get(GEOTAG_ROLL_KEY)
 
     def _compute_agl_async(self, rows):
-        """Terrain lookups on a worker thread, behind a cancellable progress
-        dialog. Waits for the worker's ``finished`` signal in a local event
-        loop, so the window keeps painting and Cancel stays live."""
+        """The AGL for a load's new rows.
+
+        The terrain beneath them is downloaded on a worker thread, behind a
+        cancellable progress dialog: the window keeps painting while the
+        loop waits for the worker's ``finished`` signal. The arithmetic then
+        runs here, cache-only (:meth:`_compute_agl_cached`).
+        """
         if not rows:
             return
-        worker = AglWorker(rows, self._use_terrain(), self.logger)
-        progress = QProgressDialog(
-            self.tr("Looking up the terrain beneath {count} images...").format(count=len(rows)),
-            self.tr("Cancel"), 0, len(rows), self.parent)
-        progress.setWindowTitle(self.tr("Wingtra Geotags"))
-        progress.setWindowModality(Qt.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.setValue(0)
+        use_terrain = self._use_terrain()
+        worker = None
+        if use_terrain:
+            worker = AglTerrainWorker(terrain_points(rows), self.logger)
+            progress = QProgressDialog(
+                self.tr("Looking up the terrain beneath {count} images...").format(count=len(rows)),
+                self.tr("Cancel"), 0, len(rows), self.parent)
+            progress.setWindowTitle(self.tr("Wingtra Geotags"))
+            progress.setWindowModality(Qt.WindowModal)
+            progress.setMinimumDuration(0)
+            progress.setAutoClose(False)
+            progress.setAutoReset(False)
+            progress.setValue(0)
 
-        loop = QEventLoop()
-        worker.progressed.connect(progress.setValue)
-        progress.canceled.connect(worker.cancel)
-        worker.finished.connect(loop.quit)
+            loop = QEventLoop()
+            worker.progressed.connect(progress.setValue)
+            progress.canceled.connect(worker.cancel)
+            worker.finished.connect(loop.quit)
+            self._load_worker = worker
+            worker.start()
+            if not worker.isFinished():
+                loop.exec()
+            worker.wait()
+            self._load_worker = None
+            progress.close()
+
+        self._compute_agl_cached(rows, use_terrain)
+        if worker is not None and worker.cancelled:
+            # Rows the operator's Cancel left unlooked-up say so, rather
+            # than reading as terrain the DEM could not answer for.
+            for data in rows[worker.reached:]:
+                if data.altitude_agl is None and data.agl_issue == AGL_NO_TERRAIN:
+                    data.agl_issue = AGL_CANCELLED
+
+    def _compute_agl_cached(self, rows, use_terrain: bool) -> int:
+        """The AGL arithmetic, on the UI thread, from the DEM cache.
+
+        Here rather than on the worker because it needs the geoid, and the
+        shared terrain service whose geoid this thread owns is the one every
+        other altitude in the viewer reads. A failure costs the AGL only:
+        the headings still apply.
+        """
+        try:
+            # No terrain_service: compute_agl reads the viewer's shared one.
+            return compute_agl(rows, logger=self.logger, use_terrain=use_terrain,
+                               offline_only=True)
+        except Exception as e:  # noqa: BLE001 - the headings still apply
+            self.logger.warning(f"Wingtra geotags: AGL not computed: {e}")
+            for data in rows:
+                data.altitude_agl = None
+                data.agl_issue = AGL_NO_TERRAIN
+            return 0
+
+    # ------------------------------------------------------------------
+    # recomputing after an elevation-source change
+    # ------------------------------------------------------------------
+
+    def recompute_agl(self) -> bool:
+        """Recompute the loaded geotags' AGL from the current elevation source.
+
+        The AGL is the CSV altitude less the DEM elevation beneath each
+        frame, worked out when a CSV loads. When the operator changes the
+        elevation source in Preferences, AGLs from the old DEM would sit
+        beside GSDs and AOI positions computed from the new one; this redoes
+        them. An image the new source cannot answer for loses its AGL rather
+        than keeping the old source's.
+
+        The new source's data is downloaded on a worker thread. The current
+        AGLs stand until it lands; then they are recomputed here,
+        cache-only, and the viewer is told (``on_wingtra_agl_recomputed``)
+        so it redraws what depends on them. A change made while a download
+        runs is downloaded again when it ends.
+
+        Returns:
+            True when a recompute was started or queued; False with nothing
+            loaded.
+        """
+        if not self.is_active or self.assignment is None:
+            return False
+        self._agl_stopped = False
+        if self._agl_worker is not None:
+            self._agl_rerun = True
+            return True
+        self._start_agl_worker()
+        return True
+
+    def is_recomputing(self) -> bool:
+        """Whether an AGL recompute's download is running or queued."""
+        return self._agl_worker is not None
+
+    def stop(self):
+        """Abandon any download and wait for it to end.
+
+        For the viewer's close: Qt aborts the process if a running thread is
+        destroyed. The wait is cut short at the next frame.
+        """
+        self._agl_stopped = True
+        self._agl_rerun = False
+        for worker in (self._agl_worker, self._load_worker):
+            if worker is not None and worker.isRunning():
+                worker.cancel()
+                worker.requestInterruption()
+                worker.wait()
+
+    def _start_agl_worker(self):
+        rows = self.assignment.rows()
+        points = terrain_points(rows) if self._use_terrain() else []
+        worker = AglTerrainWorker(points, self.logger, parent=self._agl_relay)
+        worker.finished.connect(self._agl_relay.finished)
+        self._agl_worker = worker
+        self._agl_worker_assignment = self.assignment
         worker.start()
-        if not worker.isFinished():
-            loop.exec()
-        worker.wait()
-        progress.close()
-        if worker.error is not None:
-            # The headings still apply; only the AGL is lost.
-            self.logger.warning(f"Wingtra geotags: AGL not computed: {worker.error}")
+
+    def _on_agl_terrain_fetched(self):
+        worker, self._agl_worker = self._agl_worker, None
+        assignment, self._agl_worker_assignment = self._agl_worker_assignment, None
+        if worker is not None:
+            worker.deleteLater()
+        if self._agl_stopped:
+            return
+        if not self.is_active or self.assignment is None:
+            # Removed meanwhile.
+            self._agl_rerun = False
+            return
+        if self._agl_rerun or self.assignment is not assignment:
+            # The source changed again (this download may be for the old
+            # one), or a load changed the set: the CSVs it kept still carry
+            # AGLs from before the change.
+            self._agl_rerun = False
+            self._start_agl_worker()
+            return
+        self._apply_recomputed_agl()
+        notify = getattr(self.parent, 'on_wingtra_agl_recomputed', None)
+        if callable(notify):
+            notify()
+
+    def _apply_recomputed_agl(self):
+        rows = self.assignment.rows()
+        computed = self._compute_agl_cached(rows, self._use_terrain())
+        apply_assignment(self._image_dicts(), self.assignment)
+        self._sync_gps_data()
+        aoi_controller = getattr(self.parent, 'aoi_controller', None)
+        if aoi_controller is not None and hasattr(aoi_controller, 'invalidate_aoi_service_cache'):
+            aoi_controller.invalidate_aoi_service_cache()
+        self.logger.info(
+            f"Wingtra AGL recomputed for a new elevation source: {computed} of {len(rows)} images")
 
     # ------------------------------------------------------------------
     # discovery

@@ -70,6 +70,15 @@ class TerrainService:
         14: 9.5,  # ~9.5m
     }
 
+    @staticmethod
+    def configured_provider_id(settings_service) -> str:
+        """The DEM provider the operator selected (TerrainProviderId)."""
+        try:
+            return settings_service.get_setting(
+                'TerrainProviderId', DEFAULT_PROVIDER_ID) or DEFAULT_PROVIDER_ID
+        except Exception:
+            return DEFAULT_PROVIDER_ID
+
     def __init__(self, cache_dir: Optional[str] = None, enable_geoid: bool = True,
                  provider_id: Optional[str] = None, settings_service=None):
         """
@@ -98,11 +107,10 @@ class TerrainService:
         self._settings_service = settings_service
 
         if provider_id is None and settings_service is not None:
-            provider_id = settings_service.get_setting(
-                'TerrainProviderId', DEFAULT_PROVIDER_ID
-            ) or DEFAULT_PROVIDER_ID
+            provider_id = self.configured_provider_id(settings_service)
 
         # Build provider + cache (cache only relevant for tiled_web providers)
+        self.provider_id = provider_id or DEFAULT_PROVIDER_ID
         self.provider = TerrainProviderFactory.create(provider_id, settings_service)
         self.cache = self._build_cache()
 
@@ -148,14 +156,30 @@ class TerrainService:
     def set_provider(self, provider_id: str):
         """Swap the active provider at runtime."""
         # Close any datasets the previous local-geotiff provider holds open
+        self._close_provider()
+        self.provider_id = provider_id or DEFAULT_PROVIDER_ID
+        self.provider = TerrainProviderFactory.create(provider_id, self._settings_service)
+        self.cache = self._build_cache()
+        self._reset_fallback()
+
+    def _close_provider(self):
+        """Close what the active provider holds open, if it holds anything."""
         prior_close = getattr(self.provider, 'close', None)
         if callable(prior_close):
             try:
                 prior_close()
             except Exception:
                 pass
-        self.provider = TerrainProviderFactory.create(provider_id, self._settings_service)
-        self.cache = self._build_cache()
+
+    def close(self) -> None:
+        """Release what this service holds open: the local provider's
+        rasterio datasets and the online providers' HTTP sessions.
+
+        Safe while another caller still holds the instance: providers reopen
+        datasets and sessions on demand, so a lookup after ``close()`` costs
+        a reopen, not an error. Idempotent.
+        """
+        self._close_provider()
         self._reset_fallback()
 
     def _reset_fallback(self):

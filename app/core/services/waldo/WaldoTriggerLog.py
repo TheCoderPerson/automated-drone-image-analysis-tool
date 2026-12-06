@@ -62,6 +62,10 @@ TRIGGER_MIN_MATCH_FRACTION = 0.5
 # not affect the comparison; it only checks monotonicity).
 TRIGGER_MIN_CHRONOLOGY_FRACTION = 0.8
 
+# A second log claiming the leftovers of an image group (a directory that
+# merges two sorties) must match at least this many images.
+TRIGGER_MIN_SECONDARY_MATCHES = 4
+
 # How many directory levels above the images to search for candidate KMLs
 # (field layout: <root>/<flight>_Triggers.kml with images in
 # <root>/<flight>/batch<N>/).
@@ -82,6 +86,7 @@ class WaldoTriggerLogService:
 
     def __init__(self):
         self.logger = LoggerService()
+        self._parse_cache: Dict[str, List[TriggerPoint]] = {}
 
     # ------------------------------------------------------------------
     # Parsing
@@ -101,13 +106,25 @@ class WaldoTriggerLogService:
             return []
 
         points: List[TriggerPoint] = []
-        pattern = re.compile(
-            r'<Placemark>\s*<name>([^<]+)</name>.*?'
-            r'<Point>.*?<coordinates>([^<]*)',
-            re.S)
-        for m in pattern.finditer(text):
-            name = m.group(1).strip()
-            coords = m.group(2).strip().split(',')
+        # Split into one block per <Placemark> FIRST and only then look for
+        # its name and Point inside that block. A single regex spanning
+        # name..Point let a placemark without a Point (a flight-path
+        # LineString, a folder label) borrow the NEXT placemark's
+        # coordinates under its own name - and that next trigger vanished.
+        # The last block runs to EOF, so a truncated file still yields its
+        # final trigger.
+        starts = [m.start() for m in re.finditer(r'<Placemark\b', text)]
+        name_re = re.compile(r'<name>([^<]+)</name>', re.S)
+        coords_re = re.compile(r'<Point\b.*?<coordinates>([^<]*)', re.S)
+        for i, start in enumerate(starts):
+            end = starts[i + 1] if i + 1 < len(starts) else len(text)
+            block = text[start:end]
+            name_m = name_re.search(block)
+            coords_m = coords_re.search(block)
+            if name_m is None or coords_m is None:
+                continue
+            name = name_m.group(1).strip()
+            coords = coords_m.group(1).strip().split(',')
             try:
                 lon = float(coords[0])
                 lat = float(coords[1])
@@ -134,34 +151,12 @@ class WaldoTriggerLogService:
     # Discovery
     # ------------------------------------------------------------------
 
-    def discover(self, records: Sequence,
-                 extra_candidates: Optional[Sequence[str]] = None
-                 ) -> Optional[Tuple[str, List[TriggerPoint]]]:
-        """Find the trigger KML for a set of WaldoImageRecords, if any.
-
-        Searches the image directories and up to TRIGGER_SEARCH_LEVELS parent
-        levels for ``*.kml`` files, and scores each candidate by the fraction
-        of records it matches BY NAME AND GPS POSITION. Position matching is
-        essential: every flight numbers its lanes from zero, so a sibling
-        flight's log can contain the same trigger names at different places.
-
-        Args:
-            records: WaldoImageRecords with name/path/lat/lon populated.
-            extra_candidates: Additional KML paths to score after the local
-                ones (e.g. every ``*.kml`` under a results-folder scan tree).
-                Wrong-flight files are harmless here - scoring by name+GPS
-                position rejects them - so callers can pass everything found.
-
-        Returns (kml_path, triggers) for the best candidate above
-        TRIGGER_MIN_MATCH_FRACTION, or None.
-        """
-        usable = [r for r in records if r.lat is not None and r.lon is not None]
-        if not usable:
-            return None
-
+    def _candidate_paths(self, records: Sequence,
+                         extra_candidates: Optional[Sequence[str]] = None) -> List[str]:
+        """Candidate KMLs: image dirs and their parents first, then extras."""
         candidates: List[str] = []
         seen_dirs = set()
-        for rec in usable:
+        for rec in records:
             d = os.path.dirname(os.path.abspath(rec.path))
             for _ in range(TRIGGER_SEARCH_LEVELS + 1):
                 if d in seen_dirs:
@@ -178,34 +173,143 @@ class WaldoTriggerLogService:
         for path in (extra_candidates or []):
             if path and path.lower().endswith('.kml') and os.path.isfile(path):
                 candidates.append(path)
+        return list(dict.fromkeys(candidates))  # dedupe, keep order
 
-        best: Optional[Tuple[str, List[TriggerPoint]]] = None
-        best_score = 0.0
-        for kml_path in dict.fromkeys(candidates):  # dedupe, keep order
-            triggers = self.parse_triggers_kml(kml_path)
+    def _parse_cached(self, kml_path: str) -> List[TriggerPoint]:
+        if kml_path not in self._parse_cache:
+            self._parse_cache[kml_path] = self.parse_triggers_kml(kml_path)
+        return self._parse_cache[kml_path]
+
+    @classmethod
+    def matched_records(cls, records: Sequence,
+                        triggers: List[TriggerPoint]) -> List[Tuple[object, TriggerPoint, float]]:
+        """(record, trigger, distance_m) for every record the log covers.
+
+        A record is covered only when the log holds its trigger name AND the
+        trigger fired within TRIGGER_MATCH_MAX_M of the image's GPS: trigger
+        names repeat across flights, so a name alone never identifies one.
+        """
+        by_name = {t.name: t for t in triggers}
+        out = []
+        for rec in records:
+            if rec.lat is None or rec.lon is None:
+                continue
+            tname = cls.image_trigger_name(rec.name)
+            trig = by_name.get(tname) if tname else None
+            if trig is None:
+                continue
+            dist = LocationInfo.haversine_m(rec.lat, rec.lon, trig.lat, trig.lon)
+            if dist <= TRIGGER_MATCH_MAX_M:
+                out.append((rec, trig, dist))
+        return out
+
+    def _best_candidate(self, records: Sequence, candidates: Sequence[str]):
+        """Best (score, kml_path, matches) over candidates for ``records``.
+
+        Ties keep the earlier candidate (local before extra).
+        """
+        best = None
+        for kml_path in candidates:
+            triggers = self._parse_cached(kml_path)
             if not triggers:
                 continue
-            by_name = {t.name: t for t in triggers}
-            matched = 0
-            for rec in usable:
-                tname = self.image_trigger_name(rec.name)
-                trig = by_name.get(tname) if tname else None
-                if trig is None:
-                    continue
-                dist = LocationInfo.haversine_m(rec.lat, rec.lon, trig.lat, trig.lon)
-                if dist <= TRIGGER_MATCH_MAX_M:
-                    matched += 1
-            score = matched / len(usable)
-            if score > best_score:
-                best_score = score
-                best = (kml_path, triggers)
-
-        if best is None or best_score < TRIGGER_MIN_MATCH_FRACTION:
-            return None
-        self.logger.info(
-            f"WALDO trigger log: {best[0]} matched "
-            f"{best_score:.0%} of {len(usable)} images")
+            matches = self.matched_records(records, triggers)
+            score = len(matches) / len(records)
+            if best is None or score > best[0]:
+                best = (score, kml_path, matches)
         return best
+
+    def discover(self, records: Sequence,
+                 extra_candidates: Optional[Sequence[str]] = None
+                 ) -> Optional[Tuple[str, List[TriggerPoint]]]:
+        """Find the single trigger KML that best covers a set of records.
+
+        Searches the image directories and up to TRIGGER_SEARCH_LEVELS parent
+        levels for ``*.kml`` files, and scores each candidate by the fraction
+        of records it matches BY NAME AND GPS POSITION. Position matching is
+        essential: every flight numbers its lanes from zero, so a sibling
+        flight's log can contain the same trigger names at different places.
+
+        For a set that may span several sorties use ``assign``, which picks a
+        log per image group; this returns only the overall best.
+
+        Args:
+            records: WaldoImageRecords with name/path/lat/lon populated.
+            extra_candidates: Additional KML paths to score after the local
+                ones (e.g. every ``*.kml`` under a results-folder scan tree).
+                Wrong-flight files are harmless here - scoring by name+GPS
+                position rejects them - so callers can pass everything found.
+
+        Returns (kml_path, triggers) for the best candidate above
+        TRIGGER_MIN_MATCH_FRACTION, or None.
+        """
+        usable = [r for r in records if r.lat is not None and r.lon is not None]
+        if not usable:
+            return None
+        best = self._best_candidate(usable, self._candidate_paths(usable, extra_candidates))
+        if best is None or best[0] < TRIGGER_MIN_MATCH_FRACTION:
+            return None
+        score, kml_path, _matches = best
+        self.logger.info(
+            f"WALDO trigger log: {kml_path} matched "
+            f"{score:.0%} of {len(usable)} images")
+        return kml_path, self._parse_cached(kml_path)
+
+    def assign(self, records: Sequence,
+               extra_candidates: Optional[Sequence[str]] = None
+               ) -> List[Tuple[str, List[TriggerPoint], List[object]]]:
+        """Pair each image with the trigger log of the sortie it came from.
+
+        A folder tree opened in the viewer can hold several sorties, each
+        with its own ``*_Triggers.kml`` and the SAME trigger names (every
+        flight numbers its lanes from zero). Choosing one log for the whole
+        set and applying it by name gave images of the other sorties the
+        headings of unrelated triggers. Instead the records are grouped by
+        directory and each group picks its own best log; a log that covers
+        only part of a group hands the rest to the next-best log, so a
+        directory merging two sorties is handled too. Within the chosen log
+        a record is assigned only if its own trigger matches by name AND
+        position (``matched_records``); unmatched records keep their
+        timestamp-derived heading.
+
+        Returns [(kml_path, triggers, records_covered)] in discovery order.
+        """
+        usable = [r for r in records if r.lat is not None and r.lon is not None]
+        if not usable:
+            return []
+        candidates = self._candidate_paths(usable, extra_candidates)
+        if not candidates:
+            return []
+
+        groups: Dict[str, List[object]] = {}
+        for rec in usable:
+            key = os.path.normcase(os.path.dirname(os.path.abspath(rec.path)))
+            groups.setdefault(key, []).append(rec)
+
+        covered: Dict[str, List[object]] = {}
+        for key in sorted(groups):
+            remaining = list(groups[key])
+            first = True
+            while remaining:
+                best = self._best_candidate(remaining, candidates)
+                if best is None or best[0] < TRIGGER_MIN_MATCH_FRACTION:
+                    break
+                score, kml_path, matches = best
+                # A follow-up log must explain a real block of leftovers,
+                # not a coincidental handful of name+position hits.
+                if not first and len(matches) < TRIGGER_MIN_SECONDARY_MATCHES:
+                    break
+                covered.setdefault(kml_path, []).extend(rec for rec, _t, _d in matches)
+                matched_ids = {id(rec) for rec, _t, _d in matches}
+                remaining = [r for r in remaining if id(r) not in matched_ids]
+                first = False
+
+        out = []
+        for kml_path, recs in covered.items():
+            self.logger.info(
+                f"WALDO trigger log: {kml_path} covers {len(recs)} image(s)")
+            out.append((kml_path, self._parse_cached(kml_path), recs))
+        return out
 
     # ------------------------------------------------------------------
     # Heading derivation

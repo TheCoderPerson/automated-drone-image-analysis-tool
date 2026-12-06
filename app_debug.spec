@@ -1,68 +1,15 @@
-import platform
 # -*- mode: python -*-
+# ADIAT debug build: the release bundle (app.spec) with a console window,
+# named ADIAT_Debug. Build with:  python -m PyInstaller -y app_debug.spec
+#
+# It used to carry its own copy of the bundle lists, which drifted: it
+# omitted tzdata/timezonefinder (WALDO clock correction and the shadow
+# time fallback), the EGM96 geoid grid, the dynamically imported
+# algorithm modules, and still listed drones.pkl/xmp.pkl, which no longer
+# exist. Running app.spec keeps the two identical.
+import os
 
-block_cipher = None
-
-if platform.system() == 'Windows':
-    a = Analysis(['app/__main__.py'],
-                pathex=['app'],
-                binaries=[
-                    ('LICENSE','.'),
-                    ('app/external/exiftool.exe','external'),
-                    ('app/external/dji_thermal_sdk_v1.7_20241205','external/dji_thermal_sdk_v1.7_20241205'),
-                    ('app/external/autel', 'external/autel')
-                ],
-                datas=[
-                    ('resources/icons/ADIAT.ico','.'),
-                    ('app/algorithms.conf','.'),
-                    ('app/drones.pkl', '.'),
-                    ('app/xmp.pkl', '.'),
-                    ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_640.onnx', 'algorithms/models/AIPersonDetector'),
-                    ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_1024.onnx', 'algorithms/models/AIPersonDetector')
-                    ],
-
-                hiddenimports=[],
-                hookspath=None,
-                runtime_hooks=None,
-                excludes=None,
-                cipher=block_cipher)
-elif platform.system() == 'Darwin':
-    a = Analysis(['app/__main__.py'],
-                    pathex=['app'],
-                    binaries=[
-                        ('LICENSE','.')
-                    ],
-                    datas=[
-                        ('resources/icons/ADIAT.ico','.'),
-                        ('app/algorithms.conf','.'),
-                        ('app/drones.pkl', '.'),
-                        ('app/xmp.pkl', '.'),
-                        ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_640.onnx', 'algorithms/models/AIPersonDetector'),
-                        ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_1024.onnx', 'algorithms/models/AIPersonDetector')
-                        ],
-
-                    hiddenimports=[],
-                    hookspath=None,
-                    runtime_hooks=None,
-                    excludes=None,
-                    cipher=block_cipher)
-
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-
-exe = EXE(pyz,
-          a.scripts,
-          exclude_binaries=True,
-          name='ADIAT_Debug',
-          debug=False,
-          strip=False,
-          upx=True,
-          console=True,  # CHANGED: Show console window for debugging
-          icon='resources/icons/ADIAT.ico')
-
-coll = COLLECT(exe,
-               a.binaries,
-               a.zipfiles,
-               a.datas,
-               strip=False,
-               upx=True,
-               name='ADIAT_Debug')
+ADIAT_DEBUG_BUILD = True
+_release_spec = os.path.join(SPECPATH, 'app.spec')  # noqa: F821 (PyInstaller global)
+with open(_release_spec, encoding='utf-8') as _spec_file:
+    exec(compile(_spec_file.read(), _release_spec, 'exec'))

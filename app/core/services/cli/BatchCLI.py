@@ -201,6 +201,9 @@ def _build_parser():
                         help='Name for the generated Search Coordinator project.')
     parser.add_argument('--coordinator-name', default='',
                         help='Name recorded as the project creator.')
+    parser.add_argument('--skip-waldo-prepass', action='store_true',
+                        help='Do not write synthesized WALDO metadata (altitude, attitude) '
+                             'into WALDO input images before analysis.')
     return parser
 
 
@@ -387,6 +390,21 @@ def _build_analysis_config(args, notes=None):
         'options': options,
         'processing_resolution': processing_resolution,
     }
+
+
+def _run_waldo_pre_pass(input_dir, output_dir):
+    """Stamp WALDO captures before the batch reads them.
+
+    WALDO cameras record no altitude; without the pre-pass, algorithms that
+    size objects from GSD find none. The GUI runs it interactively at
+    analysis start; here only the synthesis runs (see WaldoHeadlessPrePass).
+    Never fatal: an unstamped image is still analyzed.
+    """
+    try:
+        from core.services.waldo.WaldoHeadlessPrePass import run_headless_pre_pass
+        run_headless_pre_pass(input_dir, exclude_roots=(output_dir,), message_cb=_say)
+    except Exception as e:
+        print(f"Warning: WALDO pre-pass failed for {input_dir}: {e}", file=sys.stderr, flush=True)
 
 
 def _check_option_names(algorithm, given):
@@ -578,6 +596,11 @@ def run_batch_cli(argv):
     if warning:
         _say(warning)
     _say()
+
+    # After the existing-results check, so a run that is refused leaves the
+    # input untouched: stamping rewrites the image files.
+    if not args.skip_waldo_prepass:
+        _run_waldo_pre_pass(input_dir, output_dir)
 
     # Runs synchronously in this thread; BatchAnalyzeService manages the pools.
     service.process_batches()

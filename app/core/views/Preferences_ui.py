@@ -325,6 +325,36 @@ class Ui_Preferences(object):
 
         self.verticalLayout_2.addWidget(self.terrainCacheWidget)
 
+        self.waldoDecisionsWidget = QWidget(self.mainWidget)
+        self.waldoDecisionsWidget.setObjectName(u"waldoDecisionsWidget")
+        self.horizontalLayout_waldo_decisions = QHBoxLayout(self.waldoDecisionsWidget)
+        self.horizontalLayout_waldo_decisions.setObjectName(u"horizontalLayout_waldo_decisions")
+        self.waldoDecisionsLabel = QLabel(self.waldoDecisionsWidget)
+        self.waldoDecisionsLabel.setObjectName(u"waldoDecisionsLabel")
+        self.waldoDecisionsLabel.setFont(font)
+
+        self.horizontalLayout_waldo_decisions.addWidget(self.waldoDecisionsLabel)
+
+        self.waldoDecisionsCountLabel = QLabel(self.waldoDecisionsWidget)
+        self.waldoDecisionsCountLabel.setObjectName(u"waldoDecisionsCountLabel")
+        self.waldoDecisionsCountLabel.setFont(font)
+
+        self.horizontalLayout_waldo_decisions.addWidget(self.waldoDecisionsCountLabel)
+
+        self.waldoDecisionsSpacer = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+        self.horizontalLayout_waldo_decisions.addItem(self.waldoDecisionsSpacer)
+
+        self.forgetWaldoDecisionsButton = QPushButton(self.waldoDecisionsWidget)
+        self.forgetWaldoDecisionsButton.setObjectName(u"forgetWaldoDecisionsButton")
+        self.forgetWaldoDecisionsButton.setFont(font)
+        self.forgetWaldoDecisionsButton.setAutoDefault(False)
+
+        self.horizontalLayout_waldo_decisions.addWidget(self.forgetWaldoDecisionsButton)
+
+
+        self.verticalLayout_2.addWidget(self.waldoDecisionsWidget)
+
         self.droneSensorLabelsWidget = QHBoxLayout()
         self.droneSensorLabelsWidget.setObjectName(u"droneSensorLabelsWidget")
         self.droneSensorLabelsWidget.setContentsMargins(9, 9, 9, 9)
@@ -546,6 +576,18 @@ class Ui_Preferences(object):
 "This will require re-downloading tiles when terrain elevation is used.", None))
 #endif // QT_CONFIG(tooltip)
         self.clearTerrainCacheButton.setText(QCoreApplication.translate("Preferences", u"Clear Cache", None))
+#if QT_CONFIG(tooltip)
+        self.waldoDecisionsLabel.setToolTip(QCoreApplication.translate("Preferences", u"Choices remembered for WALDO imagery: camera clock corrections\n"
+"and flight logs applied automatically, and offers you asked not to see again.", None))
+#endif // QT_CONFIG(tooltip)
+        self.waldoDecisionsLabel.setText(QCoreApplication.translate("Preferences", u"WALDO Choices:", None))
+        self.waldoDecisionsCountLabel.setText(QCoreApplication.translate("Preferences", u"None remembered", None))
+#if QT_CONFIG(tooltip)
+        self.forgetWaldoDecisionsButton.setToolTip(QCoreApplication.translate("Preferences", u"Forget every remembered WALDO choice.\n"
+"Clock corrections and flight logs already stamped on images stay; the next\n"
+"time a WALDO folder is opened, its offers are shown again.", None))
+#endif // QT_CONFIG(tooltip)
+        self.forgetWaldoDecisionsButton.setText(QCoreApplication.translate("Preferences", u"Forget WALDO Choices", None))
 #if QT_CONFIG(tooltip)
         self.droneSensorLabel.setToolTip(QCoreApplication.translate("Preferences", u"Version of the current drone sensor configuration file.\n"
 "Contains camera specifications, sensor dimensions, and focal length data for different drone models.", None))

@@ -137,6 +137,7 @@ class _GsdRecorder:
 
     altitudes = []
     pose_kwargs = staticmethod(ImageService.pose_kwargs)
+    offline_only = []
 
     def __init__(self, path, mask_path=None, calculated_bearing=None,
                  calculated_pitch=None, calculated_roll=None, **_kwargs):
@@ -144,8 +145,9 @@ class _GsdRecorder:
         self.calculated_pitch = calculated_pitch
         self.calculated_roll = calculated_roll
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True, offline_only=False):
         type(self).altitudes.append(custom_altitude_ft)
+        type(self).offline_only.append(offline_only)
         return 2.0
 
     def get_image_size(self):
@@ -172,6 +174,9 @@ class _GsdRecorder:
     def get_asl_altitude(self, unit='m'):
         return None
 
+    def get_gps_altitude(self, unit='m'):
+        return None
+
 
 class _ViewerWidget(QWidget):
     """A real widget parent, as the viewer is, carrying the real attribute."""
@@ -185,6 +190,7 @@ class _ViewerWidget(QWidget):
 
 def _fov_altitude(qtbot, monkeypatch, viewer, wingtra_agl_ft=None):
     _GsdRecorder.altitudes = []
+    _GsdRecorder.offline_only = []
     monkeypatch.setattr(gmv, 'ImageService', _GsdRecorder)
     monkeypatch.setattr(gmv, '_get_terrain_service', lambda: None)
     dialog = QWidget(viewer)                    # the map view sits in a dialog owned by the viewer
@@ -193,6 +199,9 @@ def _fov_altitude(qtbot, monkeypatch, viewer, wingtra_agl_ft=None):
                       'image_path': '/x/A.JPG', 'wingtra_agl_ft': wingtra_agl_ft}]
     view.update_fov_box(0)
     assert view.fov_box is not None
+    # It runs on the UI thread at every image change: the DEM is read
+    # cache-only, and the viewer redraws the map when the tiles land.
+    assert all(_GsdRecorder.offline_only)
     return _GsdRecorder.altitudes
 
 

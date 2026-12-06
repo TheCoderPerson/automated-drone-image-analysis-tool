@@ -169,6 +169,11 @@ class GPSMapController(QObject):
                 self.map_dialog.canopy_download_requested.connect(self.on_canopy_download_requested)
             if hasattr(self.map_dialog, 'pod_calculate_requested'):
                 self.map_dialog.pod_calculate_requested.connect(self.on_pod_calculate_requested)
+            if hasattr(self.map_dialog, 'footprint_terrain_wanted'):
+                self.map_dialog.footprint_terrain_wanted.connect(self.on_footprint_terrain_wanted)
+                # The first footprint was drawn while the dialog was built,
+                # before the connection above.
+                self.map_dialog.request_missing_terrain()
             # Connect to dialog close event to update button state
             self.map_dialog.finished.connect(self.on_map_dialog_closed)
         else:
@@ -539,7 +544,7 @@ class GPSMapController(QObject):
                 record = self._image_gps_record(path, trust_cache)
                 if record is None:
                     continue
-                gps_coords, timestamp = record
+                gps_coords, timestamp, is_waldo = record
 
                 aoi_match = aoi_by_path.get(path)
 
@@ -552,7 +557,6 @@ class GPSMapController(QObject):
                     # BearingRecoveryController before WALDO synthesised the XMP,
                     # so it's stale. Force GPSMapView's lazy lookup to read the
                     # authoritative Gimbal Yaw from the now-present XMP.
-                    is_waldo = WaldoMetadataService.is_waldo_image(path) is not None
                     cached_bearing = None if is_waldo else image.get('bearing')
                     self.gps_data.append({
                         'index': idx,
@@ -602,14 +606,17 @@ class GPSMapController(QObject):
         self.gps_data.sort(key=lambda x: x['timestamp'] if x['timestamp'] else datetime.min)
 
     def _image_gps_record(self, path, trust_cache=False):
-        """GPS position and capture time of one image, read from its EXIF once.
+        """GPS position, capture time and WALDO-ness of one image, read from its EXIF once.
 
         Args:
             path: Image file path.
             trust_cache: Use a cached record without checking the file.
 
         Returns:
-            tuple: (gps_coords, timestamp), or None when the image has no GPS.
+            tuple: (gps_coords, timestamp, is_waldo), or None when the image
+                has no GPS. ``is_waldo`` needs the EXIF camera model (a
+                0_/1_ filename alone is not a WALDO capture), so it is
+                decided from the same read and cached with the position.
         """
         cached = self._gps_exif_cache.get(path)
         if cached is not None and trust_cache:
@@ -626,7 +633,8 @@ class GPSMapController(QObject):
         gps_coords = LocationInfo.get_gps(exif_data=exif_data)
         record = None
         if gps_coords:
-            record = (gps_coords, self.get_image_timestamp_from_exif(exif_data))
+            record = (gps_coords, self.get_image_timestamp_from_exif(exif_data),
+                      WaldoMetadataService.is_waldo_capture(path, exif=exif_data) is not None)
         self._gps_exif_cache[path] = (signature, record)
         return record
 
@@ -1286,7 +1294,7 @@ class GPSMapController(QObject):
             image_service = coverage.get('image_service')
             if not image_service:
                 return
-            absolute_alt = image_service.get_asl_altitude('m')
+            absolute_alt = image_service.get_gps_altitude('m')
             if not absolute_alt:
                 return
             geoid = terrain_service.get_geoid_undulation(coverage['center_lat'], coverage['center_lon'])
@@ -1311,6 +1319,42 @@ class GPSMapController(QObject):
                 self.parent.main_image.zoomToArea(pixel_xy, scale)
         except Exception as e:
             self.logger.error(f"Error centering viewer: {e}")
+
+    def on_footprint_terrain_wanted(self, plan):
+        """Have the viewer download the DEM data the current footprint missed.
+
+        The map draws the footprint cache-only on the UI thread. The
+        viewer's terrain prefetch runs the same projection on its worker
+        with downloads allowed, and its arrival redraws the map
+        (``refresh_terrain_projection``). Nothing is downloaded in Offline
+        Only.
+
+        Args:
+            plan: The map's FootprintService.FootprintPlan.
+        """
+        prefetch = getattr(self.parent, 'terrain_prefetch', None)
+        if prefetch is None or self._is_offline_only():
+            return
+        prefetch.request_footprint(plan)
+
+    def refresh_terrain_projection(self, source_changed=False):
+        """Redraw what an open map projected through the terrain.
+
+        Called by the viewer when the operator changes the terrain
+        preference or the elevation source in Preferences. The current
+        image's footprint, the zoom box and the AOI marker are recomputed
+        under the new setting; on a source change a cached POD overlay is
+        also checked, since it was computed from the old DEM.
+
+        Args:
+            source_changed: The DEM source changed, not just the preference.
+        """
+        if not (self.map_dialog and self.map_dialog.isVisible()):
+            return
+        self.map_dialog.refresh_terrain_projection()
+        self.update_aoi_on_map()
+        if source_changed:
+            self._refresh_overlay_availability()
 
     def close_map(self):
         """Close the GPS map window if it's open."""
@@ -1418,8 +1462,11 @@ class GPSMapController(QObject):
         try:
             image_service = ImageService(image_path, '')
 
-            # Use the existing ImageService method to get average GSD
-            avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_altitude_ft)
+            # Use the existing ImageService method to get average GSD, at the
+            # altitude the viewer's terrain preference selects
+            avg_gsd = image_service.get_average_gsd(
+                custom_altitude_ft=custom_altitude_ft,
+                use_terrain=bool(getattr(self.parent, 'use_terrain_elevation', True)))
             return avg_gsd
 
         except Exception:

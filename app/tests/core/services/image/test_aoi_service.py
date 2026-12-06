@@ -369,6 +369,101 @@ def test_get_terrain_service_applies_offline_only_setting():
         aoi_module._terrain_service = original
 
 
+class TestSharedTerrainServiceFollowsTheElevationSource:
+    """Changing the DEM source in Preferences reaches the shared instance.
+
+    It used to be built once per run, so a provider or local-3DEP change
+    reached only Preferences' own copy and the viewer kept answering from
+    the old source until restart.
+    """
+
+    @pytest.fixture
+    def fresh(self, monkeypatch):
+        import core.services.image.AOIService as aoi_module
+        settings = {'TerrainProviderId': 'terrarium',
+                    'Terrain3DEPManifestPath': '', 'Terrain3DEPTilesDir': ''}
+        fake_settings = MagicMock()
+        fake_settings.get_setting.side_effect = lambda key, default=None: settings.get(key, default)
+        fake_settings.get_bool_setting.side_effect = lambda key, default=False: default
+        monkeypatch.setattr('core.services.SettingsService.SettingsService',
+                            lambda: fake_settings)
+        built = []
+
+        def build():
+            service = MagicMock(name=f'terrain{len(built)}')
+            built.append(service)
+            return service
+
+        monkeypatch.setattr('core.services.terrain.TerrainService', build)
+        monkeypatch.setattr(aoi_module, '_terrain_service', None)
+        monkeypatch.setattr(aoi_module, '_terrain_service_built_for', None)
+        return aoi_module, settings, built
+
+    def test_one_instance_while_the_source_is_unchanged(self, fresh):
+        aoi_module, _settings, built = fresh
+        first = aoi_module._get_terrain_service()
+        assert aoi_module._get_terrain_service() is first
+        assert len(built) == 1
+
+    @pytest.mark.parametrize('key, value', [
+        ('TerrainProviderId', 'usgs_3dep_local'),
+        ('Terrain3DEPManifestPath', '/data/3dep/manifest.csv'),
+        ('Terrain3DEPTilesDir', '/data/3dep/tiles'),
+    ])
+    def test_a_changed_source_builds_a_new_instance(self, fresh, key, value):
+        aoi_module, settings, built = fresh
+        first = aoi_module._get_terrain_service()
+
+        settings[key] = value
+        second = aoi_module._get_terrain_service()
+
+        assert second is not first
+        assert len(built) == 2
+        assert aoi_module._get_terrain_service() is second
+
+    def test_the_replaced_instance_is_closed(self, fresh):
+        """Its open DEM datasets and HTTP session are released then, not
+        whenever the garbage collector gets to them."""
+        aoi_module, settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+        second = aoi_module._get_terrain_service()
+        aoi_module._get_terrain_service()
+
+        first.close.assert_called_once_with()
+        second.close.assert_not_called()
+
+    def test_an_unchanged_source_closes_nothing(self, fresh):
+        aoi_module, _settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+        aoi_module._get_terrain_service()
+
+        first.close.assert_not_called()
+
+    def test_a_failed_close_still_returns_the_new_instance(self, fresh):
+        aoi_module, settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+        first.close.side_effect = OSError('dataset already gone')
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+        second = aoi_module._get_terrain_service()
+
+        assert second is not None and second is not first
+        assert aoi_module._get_terrain_service() is second
+
+    def test_an_injected_instance_is_kept(self, fresh):
+        """No record of what it was built from: trusted as it is."""
+        aoi_module, settings, built = fresh
+        injected = MagicMock()
+        aoi_module._terrain_service = injected
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+
+        assert aoi_module._get_terrain_service() is injected
+        assert built == []
+
+
 def test_get_terrain_service_info():
     """Test getting terrain service info."""
     with patch('core.services.image.AOIService._get_terrain_service') as mock_get_terrain:
@@ -705,6 +800,7 @@ def _image_service_mock():
     ms.get_gimbal_roll.return_value = 0.0
     ms.get_relative_altitude.return_value = 61.0
     ms.get_asl_altitude.return_value = 345.7
+    ms.get_gps_altitude.return_value = 345.7
     ms.get_camera_intrinsics.return_value = {
         'focal_length_mm': 12.3, 'sensor_width_mm': 17.30, 'sensor_height_mm': 13.00,
     }
@@ -785,6 +881,7 @@ def test_estimate_aoi_gps_with_deferred_service_never_decodes(sample_image_data,
         deferred.get_gimbal_roll.return_value = 0.0
         deferred.get_relative_altitude.return_value = 100.0
         deferred.get_asl_altitude.return_value = None
+        deferred.get_gps_altitude.return_value = None
         deferred.get_camera_intrinsics.return_value = {
             'focal_length_mm': 24.0, 'sensor_width_mm': 23.5, 'sensor_height_mm': 15.6}
 

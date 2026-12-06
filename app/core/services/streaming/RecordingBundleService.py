@@ -418,6 +418,8 @@ def write_results_xml(
         "kmeans_clusters": 0,
         "algorithm": manifest.get("algorithm") or _XML_ALGORITHM_FALLBACK,
         "thermal": "False",
+        # A bundle's captures are its detections; never list its subfolders.
+        "recursive": "False",
         "options": options,
     })
 
@@ -855,6 +857,7 @@ def write_gallery_export(out_dir: str, rows: Sequence[dict]) -> str:
         "kmeans_clusters": 0,
         "algorithm": "FlightViewer",
         "thermal": "False",
+        "recursive": "False",
         "options": {
             "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "source": "ADIAT Flight Viewer",

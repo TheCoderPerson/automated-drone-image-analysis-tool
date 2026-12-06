@@ -35,6 +35,8 @@ def _mock_image_service(**overrides):
     svc.get_gimbal_roll.return_value = 0.0
     svc.get_relative_altitude.return_value = 120.0
     svc.get_asl_altitude.return_value = 1500.0
+    svc.get_gps_altitude.return_value = 1500.0
+    svc.agl_is_terrain_referenced.return_value = False
     for k, v in overrides.items():
         setattr(svc, k, v)
     return svc
@@ -203,6 +205,7 @@ def test_projection_context_golden_keys(synthetic_service):
     svc.get_gimbal_roll = lambda: 0.0
     svc.get_relative_altitude = lambda unit='m': 120.0
     svc.get_asl_altitude = lambda unit: 1500.0
+    svc.get_gps_altitude = lambda unit: 1500.0
 
     disabled_terrain = MagicMock()
     disabled_terrain.enabled = False

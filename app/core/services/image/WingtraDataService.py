@@ -258,6 +258,37 @@ def resolve_altitude_ft(image: Optional[dict], override_ft: Optional[float]) -> 
     return wingtra_agl_ft(image)
 
 
+def get_terrain_service(logger=None) -> Optional[TerrainService]:
+    """The viewer's shared terrain service, or None when there is none.
+
+    The instance :func:`core.services.image.AOIService._get_terrain_service`
+    keeps, so Wingtra AGL is computed from the same elevation source as AOI
+    positions, the GPS map and the person-size reference, and follows
+    Preferences as they do: a change of DEM provider or local 3DEP tiles
+    rebuilds it, and Offline Only is applied on every fetch. A private
+    instance built on first use kept answering from whatever source was
+    configured then, so after a provider change Wingtra AGL disagreed with
+    every other altitude in the viewer.
+
+    Called once per geotags load, not per image, so a failure costs one
+    warning per load. The instance belongs to the UI thread; a worker thread
+    builds its own (see :func:`attach_geotags`).
+    """
+    # Imported on use: AOIService brings ImageService (OpenCV, pandas) with
+    # it, and nothing else in this module needs them.
+    from core.services.image.AOIService import _get_terrain_service
+    try:
+        service = _get_terrain_service()
+    except Exception as e:  # noqa: BLE001 - terrain is optional
+        (logger or LoggerService()).warning(
+            f"Could not initialize terrain service: {e}")
+        return None
+    if service is None:
+        (logger or LoggerService()).warning(
+            "Terrain service unavailable: Wingtra AGL not computed")
+    return service
+
+
 # ---------------------------------------------------------------------------
 # orientation
 # ---------------------------------------------------------------------------
@@ -807,13 +838,14 @@ def imagery_needs_geotags(image_paths: Sequence[str], sample: int = GEOTAG_GATE_
 # ---------------------------------------------------------------------------
 
 def _build_terrain_service(logger=None) -> Optional[TerrainService]:
-    """A terrain service for this call, or None when one cannot be built.
+    """A terrain service of the calling thread's own, or None when one cannot
+    be built.
 
-    Built per call, not shared: it reads the provider and the Offline Only
-    preference at construction, so a long-lived one ignores both once the
-    operator changes them; and its geoid transformer is thread-affine PROJ
-    state, so it must live on the thread that queries it. The geoid stays on
-    - the CSV altitude is ellipsoidal.
+    For :func:`attach_geotags`, which may run off the UI thread: the shared
+    service (:func:`get_terrain_service`) belongs to the UI thread, and its
+    geoid transformer is thread-affine PROJ state. Built per call, it reads
+    the provider and the Offline Only preference as they are now. The geoid
+    stays on - the CSV altitude is ellipsoidal.
     """
     try:
         return TerrainService(settings_service=SettingsService())
@@ -825,7 +857,8 @@ def _build_terrain_service(logger=None) -> Optional[TerrainService]:
 def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraImageData]],
                 terrain_service=None, logger=None, use_terrain: bool = True,
                 progress: Optional[Callable[[int, int], None]] = None,
-                cancelled: Optional[Callable[[], bool]] = None) -> int:
+                cancelled: Optional[Callable[[], bool]] = None,
+                offline_only: bool = False) -> int:
     """Fill in each row's AGL from the terrain beneath it, in place.
 
     ``AGL = h - N - DEM``: the CSV's ellipsoidal height, less the geoid
@@ -837,13 +870,19 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
 
     Args:
         image_data: Rows to annotate, as a dict or any iterable.
-        terrain_service: Injectable for tests; one is built per call otherwise.
+        terrain_service: The terrain service to read; the viewer's shared one
+            (:func:`get_terrain_service`) when None, which belongs to the UI
+            thread - any other thread passes its own.
         logger: Optional logger.
         use_terrain: The operator's "use terrain elevation" preference. When
             off, no lookups are made.
         progress: Called with ``(done, total)`` after each lookup.
         cancelled: Polled before each lookup; when it returns True the
             remaining rows are marked cancelled.
+        offline_only: Read the DEM cache-only. For the UI thread, once a
+            worker has downloaded what the frames need
+            (:func:`terrain_points`): the arithmetic still happens here,
+            because the geoid it needs is PROJ state the UI thread owns.
 
     Returns:
         int: How many rows got an AGL.
@@ -862,7 +901,7 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
         return 0
 
     logger = logger or LoggerService()
-    terrain = terrain_service if terrain_service is not None else _build_terrain_service(logger)
+    terrain = terrain_service if terrain_service is not None else get_terrain_service(logger)
     if terrain is None:
         for data in rows:
             data.agl_issue = AGL_NO_TERRAIN
@@ -876,7 +915,8 @@ def compute_agl(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraI
                 remaining.agl_issue = AGL_CANCELLED
             break
         try:
-            result = terrain.get_elevation(data.latitude, data.longitude)
+            result = (terrain.get_elevation(data.latitude, data.longitude, offline_only=True)
+                      if offline_only else terrain.get_elevation(data.latitude, data.longitude))
         except Exception as e:  # noqa: BLE001 - one failed lookup costs one image
             logger.warning(f"Wingtra AGL: terrain lookup failed for {data.image_name}: {e}")
             result = None
@@ -911,6 +951,18 @@ def summarize_agl(rows: Iterable[WingtraImageData]) -> AglSummary:
             issue = data.agl_issue or AGL_NO_TERRAIN
             summary.issues[issue] = summary.issues.get(issue, 0) + 1
     return summary
+
+
+def terrain_points(image_data: Union[Dict[str, WingtraImageData], Iterable[WingtraImageData]]
+                   ) -> List[Tuple[float, float]]:
+    """Where :func:`compute_agl` reads the DEM: beneath each frame.
+
+    Returns:
+        (lat, lon) per row, for a worker to download before the UI thread
+        computes cache-only (``compute_agl(..., offline_only=True)``).
+    """
+    rows = image_data.values() if isinstance(image_data, dict) else image_data
+    return [(data.latitude, data.longitude) for data in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -1110,9 +1162,10 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
         images: Result image dicts, updated in place.
         link: ``XmlService.get_wingtra_geotags()`` for the results (or a
             :func:`merge_geotag_links` of several), or None.
-        terrain_service: For the AGL lookups; one is built when None. Pass
-            one per thread - its geoid transformer is PROJ state, and PROJ
-            contexts are thread-affine (see TelemetryEnrichmentService).
+        terrain_service: For the AGL lookups; one is built on the calling
+            thread when None. Never the viewer's shared one from another
+            thread - its geoid transformer is PROJ state, and PROJ contexts
+            are thread-affine (see TelemetryEnrichmentService).
         logger: Optional logger.
         use_terrain: The operator's "use terrain elevation" preference.
 
@@ -1139,9 +1192,19 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
                        f"images equally well and were not applied")
 
     rows = assignment.rows()
+    if terrain_service is None and use_terrain:
+        # Built here, on the calling thread, which need not be the UI thread
+        # whose shared service compute_agl would otherwise read.
+        terrain_service = _build_terrain_service(logger)
     try:
-        computed = compute_agl(rows, terrain_service=terrain_service, logger=logger,
-                               use_terrain=use_terrain)
+        if use_terrain and terrain_service is None:
+            for data in rows:
+                data.altitude_agl = None
+                data.agl_issue = AGL_NO_TERRAIN
+            computed = 0
+        else:
+            computed = compute_agl(rows, terrain_service=terrain_service, logger=logger,
+                                   use_terrain=use_terrain)
     except Exception as e:  # noqa: BLE001 - headings must survive a terrain failure
         logger.warning(f"Wingtra geotags: AGL not computed: {e}")
         for data in rows:

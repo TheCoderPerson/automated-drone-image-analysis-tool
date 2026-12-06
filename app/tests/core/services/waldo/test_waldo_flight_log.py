@@ -279,3 +279,129 @@ def test_calibrate_full_pipeline_accepts_and_reports(tmp_path):
     assert fit.attitude_lag_s == 4.0
     assert fit.bank_max_deg > 10.0
     assert fit.log_sha256 == WaldoFlightLogService.content_hash(log)
+
+
+# --------------------------------------------------------------------------
+# #13: blank attitude cells and column order
+# --------------------------------------------------------------------------
+
+def _blank_attitude_row(t, lat, lon):
+    return f"{t:.6f},{lat:.8f},{lon:.8f},5000.0,0.0000,97.2000,,,1.0,1.5\n"
+
+
+def test_blank_bank_pitch_rows_keep_their_position_fix(tmp_path):
+    rows = [_point_row(T0, 37.0, -118.0, bank=3.0),
+            _blank_attitude_row(T0 + 1, 37.0001, -118.0),
+            _point_row(T0 + 2, 37.0002, -118.0, bank=5.0)]
+    track = WaldoFlightLogService().parse(_write_log(tmp_path / "log.csv", rows))
+    assert track is not None and len(track) == 3       # the blank row used to vanish
+    assert track.lat[1] == 37.0001
+    assert track.bank[1] is None and track.pitch[1] is None
+
+    # Attitude next to the blank second is unknown, not invented.
+    assert WaldoFlightLogService.sample_attitude(track, T0 + 0.5, 0.0).bank_deg is None
+    assert WaldoFlightLogService.sample_attitude(track, T0 + 0.0, 0.0).bank_deg == 3.0
+
+
+def test_columns_are_found_by_name(tmp_path):
+    header = "Timestamp,Latitude,Longitude,Altitude,Course,Speed,Pitch,Horizontal Error,Bank,Vertical Error\n"
+    rows = [f"{T0 + k:.6f},{37.0 + k * 1e-4:.8f},-118.00000000,5000.0,0.0,97.2,2.5,1.0,-7.25,1.5\n"
+            for k in range(3)]
+    track = WaldoFlightLogService().parse(_write_log(tmp_path / "log.csv", rows, header=header))
+    assert track is not None
+    assert track.bank == [-7.25] * 3
+    assert track.pitch == [2.5] * 3
+
+
+def test_header_without_position_columns_is_not_a_track(tmp_path):
+    header = "Timestamp,Altitude,Bank,Pitch\n"
+    rows = [f"{T0 + k:.6f},5000.0,0.0,1.0\n" for k in range(3)]
+    assert WaldoFlightLogService().parse(_write_log(tmp_path / "log.csv", rows, header=header)) is None
+
+
+def test_log_without_attitude_still_refines_the_clock(tmp_path):
+    """A phone with no attitude source exports blank Bank/Pitch throughout.
+    Every row used to be dropped and the whole log rejected as unreadable;
+    the clock refinement it can still provide was lost."""
+    rows = [_blank_attitude_row(T0 + k, _line_lat(T0 + k), -118.0) for k in range(301)]
+    log = _write_log(tmp_path / "log.csv", rows)
+    images = [(T0 + 60 + k * 5 - 17.0, _line_lat(T0 + 60 + k * 5), -118.0) for k in range(20)]
+    fit = WaldoFlightLogService().calibrate(log, images)
+    assert fit.accepted
+    assert math.isclose(fit.clock_offset_s, 17.0, abs_tol=1.0)
+    assert fit.attitude_reliable is False
+    assert (fit.bank_min_deg, fit.bank_max_deg) == (0.0, 0.0)
+
+
+# --------------------------------------------------------------------------
+# #14: each WALDO camera body keeps its own clock
+# --------------------------------------------------------------------------
+
+def _two_camera_images(track, cam0_fast_s, cam1_fast_s, cam1_count=16):
+    """Interleaved captures from both pods, each body's clock fast by its own amount."""
+    images, cameras = [], []
+    for k in range(20, 220, 12):
+        pos = WaldoFlightLogService.interpolate_position(track, T0 + k)
+        images.append((T0 + k + cam0_fast_s, pos[0], pos[1]))
+        cameras.append(0)
+    for k in range(26, 26 + 12 * cam1_count, 12):
+        pos = WaldoFlightLogService.interpolate_position(track, T0 + k)
+        images.append((T0 + k + cam1_fast_s, pos[0], pos[1]))
+        cameras.append(1)
+    return images, cameras
+
+
+def test_calibrate_fits_each_camera_clock(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=-3.0)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+    assert math.isclose(fit.offset_for(1), 3.0, abs_tol=0.2)
+    assert fit.mean_track_dist_m < 2.0
+    assert fit.matched_fraction == 1.0
+
+    # Fitted together, one offset could not serve both clocks.
+    pooled = svc.calibrate(log, images)
+    assert pooled.camera_offsets_s == {}
+    assert pooled.mean_track_dist_m > 100.0
+
+
+def test_a_camera_whose_clock_does_not_fit_is_marked_not_borrowed(tmp_path):
+    """Camera 1's clock is two hours out: its images never meet the track,
+    and the log must still serve camera 0 without shifting camera 1."""
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=7200.0)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+    assert fit.offset_for(1) is None
+    assert fit.camera_track_dist_m[1] == float('inf')
+    assert 0.4 < fit.matched_fraction < 0.6
+
+
+def test_a_camera_too_sparse_to_fit_borrows_the_fitted_clock(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=17.0, cam1_count=2)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert fit.offset_for(1) == fit.offset_for(0)
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+
+
+def test_no_camera_fitting_rejects_the_log(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    images = [(T0 + 60.0 + k, 36.5, -117.5) for k in range(0, 120, 10)]  # ~70 km away
+    fit = svc.calibrate(log, images, cameras=[k % 2 for k in range(len(images))])
+    assert fit.accepted is False
+    assert "track" in fit.reason

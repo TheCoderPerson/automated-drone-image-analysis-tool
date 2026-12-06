@@ -18,6 +18,7 @@ from core.services.export.CalTopoAPIService import CalTopoAPIService
 from core.services.export.CalTopoCredentialHelper import CalTopoCredentialHelper
 from core.services.export.CalTopoPublishers import CalTopoApiPublisher, CalTopoBrowserPublisher
 from core.services.export.AOIThumbnailService import AOIThumbnailService
+from core.services.export.ExportProvenanceService import ExportProvenance, altitude_override_ft, app_version
 from core.views.images.viewer.dialogs.CalTopoAuthDialog import CalTopoAuthDialog
 from core.views.images.viewer.dialogs.CalTopoCredentialDialog import CalTopoCredentialDialog
 from core.views.images.viewer.dialogs.CalTopoAPIMapDialog import CalTopoAPIMapDialog
@@ -31,7 +32,17 @@ from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_
 from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
+from helpers.ThreadHelper import release_when_finished
 from helpers.TranslationMixin import TranslationMixin
+
+# Returned as the error by _fetch_account_data when the operator cancelled,
+# so a cancel is never mistaken for CalTopo refusing the credentials.
+ACCOUNT_FETCH_CANCELLED = object()
+
+# Why a flagged AOI did not become a marker (stable codes; the controller
+# words them for the operator).
+UNPLACED_NO_GPS = 'no_gps'
+UNPLACED_ERROR = 'error'
 
 
 class CalTopoAccountDataThread(QThread):
@@ -65,17 +76,17 @@ class CalTopoAccountDataThread(QThread):
         Emits progress updates and signals completion or error.
         """
         try:
-            self.progressUpdated.emit(0, 100, "Connecting to CalTopo API...")
+            self.progressUpdated.emit(0, 100, self.tr("Connecting to CalTopo API..."))
             success, account_data = self.api_service.get_account_data(
                 self.team_id, self.credential_id, self.credential_secret
             )
             if success and account_data:
-                self.progressUpdated.emit(100, 100, "Account data loaded")
+                self.progressUpdated.emit(100, 100, self.tr("Account data loaded"))
                 self.finished.emit(True, account_data)
             else:
                 # Report the failure too; leaving the bar at 0% "Connecting..."
                 # made a refusal look like a stall.
-                self.progressUpdated.emit(100, 100, "CalTopo rejected the request")
+                self.progressUpdated.emit(100, 100, self.tr("CalTopo rejected the request"))
                 self.finished.emit(False, {})
         except Exception as e:
             self.errorOccurred.emit(str(e))
@@ -91,7 +102,7 @@ class CalTopoDataPreparationThread(QThread):
 
     def __init__(self, controller, images, flagged_aois, include_flagged_aois,
                  include_locations, include_images_without_flagged_aois, include_coverage_area, include_images,
-                 aoi_photo_mode='full'):
+                 aoi_photo_mode='full', flight_images=None):
         """
         Initialize the data preparation thread.
 
@@ -105,6 +116,9 @@ class CalTopoDataPreparationThread(QThread):
             include_coverage_area: Whether to include coverage area
             include_images: Whether to include images
             aoi_photo_mode: Photo(s) to attach to flagged AOI markers ('full', 'thumbnail', or 'both')
+            flight_images: Every image of the flight (see
+                CalTopoExportController._flight_image_set); coverage and
+                "all images" locations are drawn from it.
         """
         super().__init__()
         self.controller = controller
@@ -116,6 +130,7 @@ class CalTopoDataPreparationThread(QThread):
         self.include_coverage_area = include_coverage_area
         self.include_images = include_images
         self.aoi_photo_mode = aoi_photo_mode
+        self.flight_images = flight_images
         self._cancelled = False
 
     def cancel(self):
@@ -143,61 +158,16 @@ class CalTopoDataPreparationThread(QThread):
         options. Emits progress updates and signals completion or error.
         """
         try:
-            markers = []
-            polygons = []
-
-            if self.include_flagged_aois:
-                if self.is_cancelled():
-                    self.canceled.emit()
-                    return
-                self.progressUpdated.emit(0, 100, "Preparing flagged AOI markers...")
-                markers.extend(self.controller._prepare_markers(
-                    self.images, self.flagged_aois, include_images=self.include_images,
-                    aoi_photo_mode=self.aoi_photo_mode
-                ))
-
-            if self.include_locations and not self.is_cancelled():
-                self.progressUpdated.emit(33, 100, "Preparing location markers...")
-                # Filter images for locations based on flag
-                images_for_locations = []
-                for img_idx, img in enumerate(self.images):
-                    if img.get('hidden', False):
-                        continue
-                    has_flagged_aois = img_idx in self.flagged_aois and len(self.flagged_aois[img_idx]) > 0
-                    if has_flagged_aois or self.include_images_without_flagged_aois:
-                        images_for_locations.append(img)
-                markers.extend(self.controller._prepare_location_markers(
-                    images_for_locations, include_images=self.include_images
-                ))
-
-            if self.include_coverage_area and not self.is_cancelled():
-                self.progressUpdated.emit(66, 100, "Calculating coverage polygons...")
-                # Determine which images should be included for coverage
-                # Coverage should only include images that are actually being exported
-                exported_image_indices = set()
-
-                # Add images with flagged AOIs if flagged AOIs are included
-                if self.include_flagged_aois:
-                    exported_image_indices.update(self.flagged_aois.keys())
-
-                # Add images for locations if locations are included
-                if self.include_locations:
-                    for img_idx, img in enumerate(self.images):
-                        if img.get('hidden', False):
-                            continue
-                        has_flagged_aois = img_idx in self.flagged_aois and len(self.flagged_aois[img_idx]) > 0
-                        if has_flagged_aois or self.include_images_without_flagged_aois:
-                            exported_image_indices.add(img_idx)
-
-                # Filter images to only those being exported
-                images_for_coverage = [self.images[idx] for idx in exported_image_indices if idx < len(self.images)]
-                polygons.extend(self.controller._prepare_coverage_polygons(images_for_coverage))
-
-            if self.is_cancelled():
+            result = self.controller._prepare_export_data(
+                self, self.images, self.flagged_aois, self.include_flagged_aois, self.include_locations,
+                self.include_images_without_flagged_aois, self.include_coverage_area, self.include_images,
+                self.aoi_photo_mode, self.flight_images, progress_scale=(0, 33, 66))
+            if result is None or self.is_cancelled():
                 self.canceled.emit()
                 return
 
-            self.progressUpdated.emit(100, 100, "Data preparation complete")
+            markers, polygons = result
+            self.progressUpdated.emit(100, 100, self.tr("Data preparation complete"))
             self.finished.emit(markers, polygons)
 
         except Exception as e:
@@ -219,7 +189,7 @@ class CalTopoExportThread(QThread):
     def __init__(self, publisher, controller, images, flagged_aois,
                  include_flagged_aois, include_locations,
                  include_images_without_flagged_aois, include_coverage_area, include_images,
-                 aoi_photo_mode='full', markers=None, polygons=None):
+                 aoi_photo_mode='full', markers=None, polygons=None, flight_images=None):
         """
         Initialize the CalTopo export thread.
 
@@ -236,6 +206,8 @@ class CalTopoExportThread(QThread):
             aoi_photo_mode: Photo(s) to attach to flagged AOI markers ('full', 'thumbnail', or 'both')
             markers: Pre-prepared markers; prepared in-thread when None.
             polygons: Pre-prepared polygons; prepared in-thread when None.
+            flight_images: Every image of the flight, for coverage and
+                "all images" locations when preparing in-thread.
         """
         super().__init__()
         self.publisher = publisher
@@ -250,7 +222,11 @@ class CalTopoExportThread(QThread):
         self.aoi_photo_mode = aoi_photo_mode
         self.markers = markers
         self.polygons = polygons
+        self.flight_images = flight_images
         self._cancelled = False
+        # Live counts, readable after a cancel: objects already created stay
+        # on the CalTopo map, and the operator has to be told so.
+        self.objects_created = 0
 
     def cancel(self):
         """
@@ -290,61 +266,14 @@ class CalTopoExportThread(QThread):
             # there was nothing to export before being asked to log in.
             return list(self.markers or []), list(self.polygons or [])
 
-        markers = []
-        polygons = []
-
-        if self.include_flagged_aois:
-            if self.is_cancelled():
-                self.canceled.emit()
-                return None, None
-            self.progressUpdated.emit(0, 100, "Preparing flagged AOI markers...")
-            markers.extend(self.controller._prepare_markers(
-                self.images, self.flagged_aois, include_images=self.include_images,
-                aoi_photo_mode=self.aoi_photo_mode
-            ))
-
-        if self.include_locations and not self.is_cancelled():
-            self.progressUpdated.emit(20, 100, "Preparing location markers...")
-            # Filter images for locations based on flag
-            images_for_locations = []
-            for img_idx, img in enumerate(self.images):
-                if img.get('hidden', False):
-                    continue
-                has_flagged_aois = img_idx in self.flagged_aois and len(self.flagged_aois[img_idx]) > 0
-                if has_flagged_aois or self.include_images_without_flagged_aois:
-                    images_for_locations.append(img)
-            markers.extend(self.controller._prepare_location_markers(
-                images_for_locations, include_images=self.include_images
-            ))
-
-        if self.include_coverage_area and not self.is_cancelled():
-            self.progressUpdated.emit(40, 100, "Calculating coverage polygons...")
-            # Determine which images should be included for coverage
-            # Coverage should only include images that are actually being exported
-            exported_image_indices = set()
-
-            # Add images with flagged AOIs if flagged AOIs are included
-            if self.include_flagged_aois:
-                exported_image_indices.update(self.flagged_aois.keys())
-
-            # Add images for locations if locations are included
-            if self.include_locations:
-                for img_idx, img in enumerate(self.images):
-                    if img.get('hidden', False):
-                        continue
-                    has_flagged_aois = img_idx in self.flagged_aois and len(self.flagged_aois[img_idx]) > 0
-                    if has_flagged_aois or self.include_images_without_flagged_aois:
-                        exported_image_indices.add(img_idx)
-
-            # Filter images to only those being exported
-            images_for_coverage = [self.images[idx] for idx in exported_image_indices if idx < len(self.images)]
-            polygons.extend(self.controller._prepare_coverage_polygons(images_for_coverage))
-
-        if self.is_cancelled():
+        result = self.controller._prepare_export_data(
+            self, self.images, self.flagged_aois, self.include_flagged_aois, self.include_locations,
+            self.include_images_without_flagged_aois, self.include_coverage_area, self.include_images,
+            self.aoi_photo_mode, self.flight_images, progress_scale=(0, 20, 40))
+        if result is None or self.is_cancelled():
             self.canceled.emit()
             return None, None
-
-        return markers, polygons
+        return result
 
     def _publish(self, markers, polygons):
         """Create every marker and polygon, then emit a summary.
@@ -368,13 +297,15 @@ class CalTopoExportThread(QThread):
             self.progressUpdated.emit(
                 progress,
                 100,
-                f"Exporting marker {index} of {len(markers)}: {marker.get('title', 'Unknown')[:40]}..."
+                self.tr("Exporting marker {index} of {count}: {title}...").format(
+                    index=index, count=len(markers), title=marker.get('title', 'Unknown')[:40])
             )
 
             success, marker_id = self.publisher.add_marker(marker)
             if not success:
                 continue
             marker_success += 1
+            self.objects_created += 1
 
             if not marker_id:
                 continue
@@ -390,7 +321,8 @@ class CalTopoExportThread(QThread):
                 self.progressUpdated.emit(
                     progress,
                     100,
-                    f"Uploading photo {photos_total}: {os.path.basename(photo['path'])}..."
+                    self.tr("Uploading photo {number}: {name}...").format(
+                        number=photos_total, name=os.path.basename(photo['path']))
                 )
                 photo_ok, _ = self.publisher.upload_photo(
                     marker, marker_id, photo_path=photo['path'], title=photo['title']
@@ -407,12 +339,14 @@ class CalTopoExportThread(QThread):
             self.progressUpdated.emit(
                 progress,
                 100,
-                f"Exporting polygon {index} of {len(polygons)}: {polygon.get('title', 'Unknown')[:40]}..."
+                self.tr("Exporting polygon {index} of {count}: {title}...").format(
+                    index=index, count=len(polygons), title=polygon.get('title', 'Unknown')[:40])
             )
 
             success, _ = self.publisher.add_polygon(polygon)
             if success:
                 polygon_success += 1
+                self.objects_created += 1
 
         if self.is_cancelled():
             self.canceled.emit()
@@ -454,6 +388,217 @@ class CalTopoExportController(TranslationMixin):
         # photos (zoomed crops and multi-zoom composites) into a temp dir
         self.aoi_thumbnail_service = None
         self.aoi_composite_service = None
+        # Per-export state, set on the GUI thread by _begin_export and read
+        # by the preparation methods on the worker thread.
+        self._provenance = None
+        self._flight_images = None
+        self._cancel_check = None
+        # What preparation could not turn into map objects, reported to the
+        # operator with the result instead of silently dropped.
+        self._unplaced_aois = []
+        self._approximate_aois = 0
+        self._coverage_empty = False
+
+    # ------------------------------------------------------------------
+    # Per-export context
+    # ------------------------------------------------------------------
+
+    def _begin_export(self, images):
+        """Snapshot what the export needs from the viewer, on the GUI thread.
+
+        Args:
+            images (list): The image list being exported.
+        """
+        self._provenance = self._build_provenance()
+        self._flight_images = self._flight_image_set(images)
+        self._cancel_check = None
+        self._unplaced_aois = []
+        self._approximate_aois = 0
+        self._coverage_empty = False
+
+    def _build_provenance(self):
+        """Version, altitude override and terrain use for this export."""
+        return ExportProvenance(
+            version=app_version(self.parent),
+            altitude_override=altitude_override_ft(self.parent),
+            use_terrain=self._use_terrain() is not False,
+        )
+
+    def _altitude_override(self):
+        """The operator's manual AGL override in feet, or None.
+
+        Taken from the export's provenance snapshot when there is one, so a
+        long export keeps the value in force when it started; otherwise read
+        from ``viewer.altitude_controller``, the same value as
+        ``Viewer.custom_agl_altitude_ft``.
+        """
+        if self._provenance is not None:
+            return self._provenance.altitude_override_ft
+        return altitude_override_ft(self.parent)
+
+    def _provenance_lines(self):
+        """The provenance lines appended to computed objects' descriptions."""
+        provenance = self._provenance if self._provenance is not None else self._build_provenance()
+        return provenance.lines()
+
+    def _is_preparation_cancelled(self):
+        """Whether the worker preparing this export has been cancelled."""
+        check = self._cancel_check
+        return bool(check is not None and check())
+
+    def _flight_image_set(self, images):
+        """Every image of the flight, when *images* is the viewer's own list.
+
+        The results file lists only the frames that produced a detection.
+        Coverage ("what ground was photographed") and the "include images
+        without flagged AOIs" locations both mean the whole flight, which the
+        viewer holds as ``source_images``. AOI images keep their own dicts.
+
+        Args:
+            images (list): The image list being exported.
+
+        Returns:
+            list: The flight's images, or *images* when no flight set applies
+            (a combined export, or a source folder that is offline).
+        """
+        source = getattr(self.parent, 'source_images', None)
+        if not isinstance(source, (list, tuple)) or not source:
+            return list(images)
+        if images is not getattr(self.parent, 'images', None):
+            return list(images)
+        by_path = {img.get('path'): img for img in images if img.get('path')}
+        return [by_path.get(entry.get('path')) or {'path': entry.get('path'), 'name': entry.get('name')}
+                for entry in source]
+
+    @staticmethod
+    def _images_for_locations(images, flagged_aois, include_images_without_flagged_aois, flight_images=None):
+        """The images that get a location marker.
+
+        Args:
+            images (list): The exported (viewer) images; ``flagged_aois`` is
+                keyed by index into this list.
+            flagged_aois (dict): Image index -> flagged AOI indices.
+            include_images_without_flagged_aois (bool): Every image of the
+                flight, rather than only those with a flagged AOI.
+            flight_images (list, optional): The whole flight.
+
+        Returns:
+            list: Non-hidden images, in flight order.
+        """
+        if include_images_without_flagged_aois:
+            pool = flight_images if flight_images else images
+        else:
+            pool = [img for img_idx, img in enumerate(images) if flagged_aois.get(img_idx)]
+        return [img for img in pool if not img.get('hidden', False)]
+
+    @staticmethod
+    def _images_for_coverage(images, flight_images=None):
+        """The images the coverage area is computed from: the whole flight.
+
+        Coverage used to follow the marker selection, so with only flagged
+        AOIs selected the "coverage area" was the footprint of the flagged
+        frames - a few patches standing in for the area actually searched.
+        """
+        pool = flight_images if flight_images else images
+        return [img for img in pool if not img.get('hidden', False)]
+
+    def _prepare_export_data(self, worker, images, flagged_aois, include_flagged_aois, include_locations,
+                             include_images_without_flagged_aois, include_coverage_area, include_images,
+                             aoi_photo_mode='full', flight_images=None, progress_scale=(0, 33, 66)):
+        """Build the markers and polygons for an export, on *worker*'s thread.
+
+        Shared by the preparation thread (browser path) and the export thread
+        (API path), which used to carry two copies of this selection logic.
+
+        Args:
+            worker: The QThread running this; its cancel flag is honoured
+                between images and its progressUpdated signal is used.
+            progress_scale (tuple): Progress values at which the three phases
+                start.
+
+        Returns:
+            tuple or None: (markers, polygons), or None when cancelled.
+        """
+        markers = []
+        polygons = []
+        previous_check = self._cancel_check
+        self._cancel_check = worker.is_cancelled
+        try:
+            if include_flagged_aois:
+                if worker.is_cancelled():
+                    return None
+                worker.progressUpdated.emit(progress_scale[0], 100, self.tr("Preparing flagged AOI markers..."))
+                markers.extend(self._prepare_markers(
+                    images, flagged_aois, include_images=include_images, aoi_photo_mode=aoi_photo_mode))
+
+            if include_locations:
+                if worker.is_cancelled():
+                    return None
+                worker.progressUpdated.emit(progress_scale[1], 100, self.tr("Preparing location markers..."))
+                markers.extend(self._prepare_location_markers(
+                    self._images_for_locations(images, flagged_aois, include_images_without_flagged_aois,
+                                               flight_images),
+                    include_images=include_images))
+
+            if include_coverage_area:
+                if worker.is_cancelled():
+                    return None
+                worker.progressUpdated.emit(progress_scale[2], 100, self.tr("Calculating coverage polygons..."))
+                polygons.extend(self._prepare_coverage_polygons(self._images_for_coverage(images, flight_images)))
+        finally:
+            self._cancel_check = previous_check
+
+        if worker.is_cancelled():
+            return None
+        return markers, polygons
+
+    def _record_unplaced(self, image, image_name, aoi_indices, reason):
+        """Note every flagged AOI of *image* as left out of the export."""
+        aois = image.get('areas_of_interest', [])
+        for aoi_idx in sorted(aoi_indices):
+            if aoi_idx < len(aois):
+                self._unplaced_aois.append((image_name, FormatHelper.aoi_label(aois[aoi_idx], aoi_idx), reason))
+
+    # A message box listing hundreds of AOIs helps nobody; the log has them all.
+    _MAX_LISTED_OMISSIONS = 10
+
+    def _shortfall_lines(self):
+        """What preparation left out, as operator-readable paragraphs."""
+        problems = []
+        if self._unplaced_aois:
+            reasons = {
+                UNPLACED_NO_GPS: self.tr("image has no GPS position"),
+                UNPLACED_ERROR: self.tr("image could not be read"),
+            }
+            shown = [
+                self.tr("{image} - {aoi}: {reason}").format(
+                    image=image_name, aoi=aoi_label, reason=reasons.get(reason, reason))
+                for image_name, aoi_label, reason in self._unplaced_aois[:self._MAX_LISTED_OMISSIONS]
+            ]
+            text = self.tr("{count} flagged AOI(s) were NOT sent to CalTopo:").format(
+                count=len(self._unplaced_aois))
+            text += "\n" + "\n".join(shown)
+            remaining = len(self._unplaced_aois) - len(shown)
+            if remaining > 0:
+                text += "\n" + self.tr("... and {count} more (see the log).").format(count=remaining)
+            problems.append(text)
+        if self._approximate_aois:
+            problems.append(self.tr(
+                "{count} flagged AOI(s) are marked at their image's position because their own "
+                "position could not be calculated. Each one says so in its description.").format(
+                    count=self._approximate_aois))
+        if self._coverage_empty:
+            problems.append(self.tr(
+                "No coverage area could be calculated: none of the images has the position, "
+                "altitude and camera data a footprint needs."))
+        return problems
+
+    def _show_toast(self, text, color="#FFA726", msec=3000):
+        """Status-bar toast on the viewer, when there is one."""
+        status = getattr(self.parent, 'status_controller', None)
+        show = getattr(status, 'show_toast', None)
+        if callable(show):
+            show(text, msec, color=color)
 
     def export_to_caltopo(
             self,
@@ -507,6 +652,8 @@ class CalTopoExportController(TranslationMixin):
                 )
                 return False
 
+            self._begin_export(images)
+
             # Step 1: Prepare markers and polygons in a background thread
             prep_dialog = ExportProgressDialog(
                 self.parent,
@@ -519,6 +666,7 @@ class CalTopoExportController(TranslationMixin):
             markers = []
             coverage_polygons = []
             prep_error = None
+            prep_cancelled = False
 
             def on_prep_progress(current, total, message):
                 prep_dialog.update_progress(current, total, message)
@@ -536,12 +684,14 @@ class CalTopoExportController(TranslationMixin):
                 prep_dialog.reject()
 
             def on_prep_cancelled():
+                nonlocal prep_cancelled
+                prep_cancelled = True
                 prep_dialog.reject()
 
             prep_thread = CalTopoDataPreparationThread(
                 self, images, flagged_aois, include_flagged_aois,
                 include_locations, include_images_without_flagged_aois, include_coverage_area, include_images,
-                aoi_photo_mode=aoi_photo_mode
+                aoi_photo_mode=aoi_photo_mode, flight_images=self._flight_images
             )
             prep_thread.progressUpdated.connect(on_prep_progress)
             prep_thread.finished.connect(on_prep_finished)
@@ -554,7 +704,16 @@ class CalTopoExportController(TranslationMixin):
             # the worker's completion before the modal loop exists.
             prep_dialog.exec()
 
-            prep_thread.wait()
+            # The worker has reported its outcome and is returning from run();
+            # park it rather than block the window on it.
+            release_when_finished(prep_thread)
+
+            if prep_cancelled or prep_dialog.is_cancelled() is True:
+                # A cancel is not a failure: it used to fall through to "could
+                # not extract GPS coordinates", blaming the images.
+                self.logger.info("CalTopo export cancelled during data preparation")
+                self._show_toast(self.tr("CalTopo export cancelled"))
+                return False
 
             if prep_error:
                 QMessageBox.critical(
@@ -567,6 +726,8 @@ class CalTopoExportController(TranslationMixin):
                 return False
 
             if not markers and not coverage_polygons:
+                self.logger.warning(
+                    "CalTopo export: nothing to export. " + " | ".join(self._shortfall_lines()))
                 # Build appropriate error message based on what was selected
                 selected_types = []
                 if include_flagged_aois:
@@ -773,8 +934,14 @@ class CalTopoExportController(TranslationMixin):
             self.logger.info(f"CalTopo AOI photo mode: {aoi_photo_mode}")
 
         duplicate_sightings = self._duplicate_sightings(images)
+        custom_alt = self._altitude_override()
+        use_terrain = self._use_terrain()
+        provenance_lines = self._provenance_lines()
 
         for img_idx, aoi_indices in flagged_aois.items():
+            if self._is_preparation_cancelled():
+                return markers
+
             if img_idx >= len(images):
                 continue
 
@@ -799,39 +966,31 @@ class CalTopoExportController(TranslationMixin):
                 exif_data = MetaDataHelper.get_exif_data_piexif(image_path)
                 image_gps = LocationInfo.get_gps(exif_data=exif_data)
 
-                if not image_gps:
-                    continue
-
                 # Get bearing
                 # Use get_drone_orientation() for nadir shots (gimbal check below ensures nadir)
                 # For nadir shots, drone body orientation determines ground orientation, not gimbal yaw
-                bearing = image_service.get_camera_yaw()
-                if bearing is None:
-                    bearing = 0  # Default to north
-
-                # Get custom altitude if viewer has one set
-                custom_alt = None
-                if hasattr(self.parent, 'custom_agl_altitude_ft') and self.parent.custom_agl_altitude_ft and self.parent.custom_agl_altitude_ft > 0:
-                    custom_alt = self.parent.custom_agl_altitude_ft
-
-                # Get GSD (try from parent viewer first)
-                gsd_cm = None
-                if hasattr(self.parent, 'messages'):
-                    gsd_value = self.parent.messages.get('GSD (cm/px)', None)
-                    if gsd_value:
-                        try:
-                            gsd_cm = float(gsd_value.split()[0])
-                        except (ValueError, IndexError):
-                            pass
-
-                # Calculate GSD if not available (a Wingtra image's own AGL
-                # stands in when no override is set)
-                if gsd_cm is None:
-                    gsd_cm = image_service.get_average_gsd(
-                        custom_altitude_ft=resolve_altitude_ft(image, custom_alt))
-
-            except Exception:
+                bearing = image_service.get_camera_yaw() if image_gps else None
+            except Exception as e:
+                # These AOIs used to disappear without a word while the
+                # export reported success.
+                self.logger.error(
+                    f"CalTopo export: could not read {image_path or image_name} for its flagged AOIs: {e}")
+                self._record_unplaced(image, image_name, aoi_indices, UNPLACED_ERROR)
                 continue
+
+            if not image_gps:
+                self.logger.warning(
+                    f"CalTopo export: {image_name} has no GPS position; its flagged AOIs were not exported")
+                self._record_unplaced(image, image_name, aoi_indices, UNPLACED_NO_GPS)
+                continue
+
+            if bearing is None:
+                bearing = 0  # Default to north
+
+            # The operator override, else this image's Wingtra AGL - the same
+            # order the GPS map and the KML use, so every surface agrees on
+            # where an AOI is.
+            altitude_ft = resolve_altitude_ft(image, custom_alt)
 
             # Composites are the one consumer of this image's pixels (the
             # first img_array read decodes them); build the shared per-image
@@ -844,11 +1003,16 @@ class CalTopoExportController(TranslationMixin):
             # Get AOI data
             aois = image.get('areas_of_interest', [])
 
-            for aoi_idx in aoi_indices:
+            for aoi_idx in sorted(aoi_indices):
+                if self._is_preparation_cancelled():
+                    return markers
+
                 if aoi_idx >= len(aois):
                     continue
 
                 aoi = aois[aoi_idx]
+                # Its run-wide number, as the viewer shows it ("AOI #46").
+                aoi_label = FormatHelper.aoi_label(aoi, aoi_idx)
                 center = aoi.get('center', [0, 0])
                 area = aoi.get('area', 0)
 
@@ -857,6 +1021,7 @@ class CalTopoExportController(TranslationMixin):
                 aoi_lat = image_gps['latitude']
                 aoi_lon = image_gps['longitude']
                 gps_note = ""
+                estimated = False
 
                 # Try to calculate precise AOI GPS using AOIService
                 try:
@@ -864,27 +1029,22 @@ class CalTopoExportController(TranslationMixin):
                     # would decode the full frame again for every AOI.
                     aoi_service = AOIService(image, image_service=image_service)
 
-                    # Get custom altitude if viewer has one set
-                    custom_alt_ft = None
-                    if hasattr(self.parent, 'custom_agl_altitude_ft') and self.parent.custom_agl_altitude_ft and self.parent.custom_agl_altitude_ft > 0:
-                        custom_alt_ft = self.parent.custom_agl_altitude_ft
-
-                    # Get terrain preference
-                    use_terrain = self._use_terrain()
-
-                    # Calculate AOI GPS coordinates using the convenience method;
-                    # a Wingtra image's AGL stands in when no override is set,
-                    # as it does on the GPS map.
                     result = aoi_service.calculate_gps_with_custom_altitude(
-                        image, aoi, resolve_altitude_ft(image, custom_alt_ft), use_terrain)
+                        image, aoi, altitude_ft, use_terrain)
 
                     if result:
                         aoi_lat, aoi_lon = result
+                        estimated = True
                         gps_note = "Estimated AOI GPS\n"
                     else:
                         gps_note = "Image GPS (calculation failed)\n"
                 except Exception as e:
+                    self.logger.warning(
+                        f"CalTopo export: AOI position calculation failed for {aoi_label} of {image_name}: {e}")
                     gps_note = f"Image GPS (calculation error: {str(e)[:30]})\n"
+
+                if not estimated:
+                    self._approximate_aois += 1
 
                 # Get color information using AOIService
                 color_info = ""
@@ -899,7 +1059,7 @@ class CalTopoExportController(TranslationMixin):
                     pass
 
                 # Create marker for this AOI
-                marker_title = f"{image_name} - AOI {aoi_idx + 1}"
+                marker_title = f"{image_name} - {aoi_label}"
 
                 # Get user comment if available
                 user_comment = aoi.get('user_comment', '')
@@ -919,7 +1079,7 @@ class CalTopoExportController(TranslationMixin):
                 description += (
                     f"Flagged AOI from {image_name}\n"
                     f"{gps_note}"
-                    f"AOI Index: {aoi_idx + 1}\n"
+                    f"{aoi_label}\n"
                     f"Center: ({center[0]}, {center[1]})\n"
                     f"Area: {area:.0f} pixels\n"
                     f"{confidence_info}"
@@ -933,6 +1093,10 @@ class CalTopoExportController(TranslationMixin):
                 review_note = aoi.get('review_note', '')
                 if review_note:
                     description += f"Review: {review_note}\n"
+                # A CalTopo map has no document to say how its markers were
+                # made, so each computed position carries it: the ADIAT build,
+                # the altitude override (or that there was none) and terrain.
+                description += "\n" + "\n".join(provenance_lines) + "\n"
 
                 marker = {
                     'lat': aoi_lat,
@@ -972,8 +1136,13 @@ class CalTopoExportController(TranslationMixin):
             list: List of marker dictionaries with 'lat', 'lon', 'title', 'description'
         """
         markers = []
+        custom_alt = self._altitude_override()
+        version_line = self._provenance_lines()[0]
 
         for img_idx, image in enumerate(images):
+            if self._is_preparation_cancelled():
+                return markers
+
             if image.get('hidden', False):
                 continue
 
@@ -991,10 +1160,6 @@ class CalTopoExportController(TranslationMixin):
 
                 if not image_gps:
                     continue
-
-                custom_alt = None
-                if hasattr(self.parent, 'custom_agl_altitude_ft') and self.parent.custom_agl_altitude_ft and self.parent.custom_agl_altitude_ft > 0:
-                    custom_alt = self.parent.custom_agl_altitude_ft
 
                 # The reference plane travels with the value - see
                 # KMLGeneratorService for why all three cases differ.
@@ -1019,6 +1184,7 @@ class CalTopoExportController(TranslationMixin):
                     description += f"Gimbal Pitch: {gimbal_pitch:.1f}°\n"
                 if gimbal_yaw is not None:
                     description += f"Gimbal Yaw: {gimbal_yaw:.1f}°\n"
+                description += f"{version_line}\n"
 
                 marker = {
                     'lat': image_gps['latitude'],
@@ -1032,7 +1198,8 @@ class CalTopoExportController(TranslationMixin):
                 if include_images:
                     marker['image_path'] = image_path
                 markers.append(marker)
-            except Exception:
+            except Exception as e:
+                self.logger.warning(f"CalTopo export: no location marker for {image_path}: {e}")
                 continue
 
         return markers
@@ -1047,11 +1214,8 @@ class CalTopoExportController(TranslationMixin):
             list: List of polygon dictionaries with 'coordinates', 'title', 'description', 'area_sqm'
         """
         polygons = []
-
-        # Get custom altitude if viewer has one set
-        custom_alt = None
-        if hasattr(self.parent, 'custom_agl_altitude_ft') and self.parent.custom_agl_altitude_ft and self.parent.custom_agl_altitude_ft > 0:
-            custom_alt = self.parent.custom_agl_altitude_ft
+        custom_alt = self._altitude_override()
+        provenance_lines = self._provenance_lines()
 
         try:
             # Filter out hidden images - only include images that would be exported
@@ -1066,13 +1230,15 @@ class CalTopoExportController(TranslationMixin):
             coverage_service = CoverageExtentService(custom_altitude_ft=custom_alt, logger=self.logger, use_terrain=use_terrain)
 
             # Calculate coverage extents using only non-hidden images
-            coverage_data = coverage_service.calculate_coverage_extents(filtered_images)
+            coverage_data = coverage_service.calculate_coverage_extents(
+                filtered_images, cancel_check=self._is_preparation_cancelled)
 
             if not coverage_data or coverage_data.get('cancelled', False):
                 return polygons
 
             coverage_polygons = coverage_data.get('polygons', [])
             if not coverage_polygons:
+                self._coverage_empty = True
                 return polygons
 
             # Convert to CalTopo polygon format
@@ -1099,6 +1265,7 @@ class CalTopoExportController(TranslationMixin):
                     sqm=area_sqm,
                     count=len(coords)
                 )
+                description += "\n" + "\n".join(provenance_lines)
 
                 polygons.append({
                     'coordinates': coords,  # List of (lat, lon) tuples
@@ -1109,6 +1276,7 @@ class CalTopoExportController(TranslationMixin):
 
         except Exception as e:
             self.logger.error(f"Error preparing coverage polygons: {e}")
+            self._coverage_empty = True
 
         return polygons
 
@@ -1157,9 +1325,10 @@ class CalTopoExportController(TranslationMixin):
         Returns:
             str: Path to the generated composite image, or None if it could not be created
         """
+        aoi_label = FormatHelper.aoi_label(aoi, aoi_idx)
         if composite_context is None:
             self.logger.warning(
-                f"No composite source available for {image_name} - AOI {aoi_idx + 1}; "
+                f"No composite source available for {image_name} - {aoi_label}; "
                 "the plain image will be used instead"
             )
             return None
@@ -1182,10 +1351,10 @@ class CalTopoExportController(TranslationMixin):
 
             return self.aoi_thumbnail_service.save_composite(
                 composite,
-                output_name=f"{Path(image_path).stem}_AOI{aoi_idx + 1}_overview"
+                output_name=f"{Path(image_path).stem}_{FormatHelper.aoi_file_tag(aoi, aoi_idx)}_overview"
             )
         except Exception as e:
-            self.logger.error(f"Error generating composite for {image_name} - AOI {aoi_idx + 1}: {e}")
+            self.logger.error(f"Error generating composite for {image_name} - {aoi_label}: {e}")
             return None
 
     def _build_aoi_photos(self, image_path, image_name, aoi, aoi_idx, aoi_photo_mode, composite_context=None):
@@ -1209,6 +1378,10 @@ class CalTopoExportController(TranslationMixin):
         if not image_path:
             return photos
 
+        # Named and titled by the AOI's run-wide number, like its marker.
+        aoi_label = FormatHelper.aoi_label(aoi, aoi_idx)
+        aoi_tag = FormatHelper.aoi_file_tag(aoi, aoi_idx)
+
         if aoi_photo_mode in ('thumbnail', 'both'):
             try:
                 if self.aoi_thumbnail_service is None:
@@ -1217,24 +1390,24 @@ class CalTopoExportController(TranslationMixin):
                 thumbnail_path = self.aoi_thumbnail_service.generate_thumbnail(
                     image_path,
                     aoi,
-                    output_name=f"{Path(image_path).stem}_AOI{aoi_idx + 1}_closeup"
+                    output_name=f"{Path(image_path).stem}_{aoi_tag}_closeup"
                 )
                 if thumbnail_path:
                     photos.append({
                         'path': thumbnail_path,
-                        'title': f"{image_name} - AOI {aoi_idx + 1} (close-up)"
+                        'title': f"{image_name} - {aoi_label} (close-up)"
                     })
                 else:
-                    self.logger.warning(f"Could not generate AOI thumbnail for {image_name} - AOI {aoi_idx + 1}")
+                    self.logger.warning(f"Could not generate AOI thumbnail for {image_name} - {aoi_label}")
             except Exception as e:
-                self.logger.error(f"Error generating AOI thumbnail for {image_name} - AOI {aoi_idx + 1}: {e}")
+                self.logger.error(f"Error generating AOI thumbnail for {image_name} - {aoi_label}: {e}")
 
         if aoi_photo_mode in ('full', 'both'):
             composite_path = self._build_composite_photo(image_path, image_name, aoi, aoi_idx, composite_context)
             if composite_path:
                 photos.append({
                     'path': composite_path,
-                    'title': f"{image_name} - AOI {aoi_idx + 1} (overview)"
+                    'title': f"{image_name} - {aoi_label} (overview)"
                 })
             else:
                 # Fall back to the plain full image so the marker still gets a photo
@@ -1292,14 +1465,56 @@ class CalTopoExportController(TranslationMixin):
             self.aoi_composite_service.clear_cache()
             self.aoi_composite_service = None
 
-    def logout_from_caltopo(self):
-        """Log out from CalTopo by clearing session."""
-        self.caltopo_service.clear_session()
-        QMessageBox.information(
+    def sign_out_of_caltopo(self):
+        """Forget every CalTopo login ADIAT keeps on this computer.
+
+        The API credentials (identifiers and the secret in the system
+        credential store), the browser session of this run, and the login the
+        embedded CalTopo browser keeps in its profile. Asks first.
+
+        Returns:
+            bool: True when everything was removed.
+        """
+        answer = QMessageBox.question(
             self.parent,
-            self.tr("Logged Out"),
-            self.tr("Successfully logged out from CalTopo.")
+            self.tr("Sign Out of CalTopo"),
+            self.tr(
+                "This removes the CalTopo API credentials and the CalTopo browser login "
+                "saved on this computer.\n\n"
+                "The next CalTopo export will ask for the credentials, or for a login, again.\n\n"
+                "Continue?"
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
         )
+        if answer != QMessageBox.Yes:
+            return False
+
+        complete = self.credential_helper.clear_credentials()
+        self.caltopo_service.clear_session()
+        try:
+            CalTopoAuthDialog.clear_stored_login()
+        except Exception as e:
+            self.logger.error(f"Could not clear the CalTopo browser login: {e}")
+            complete = False
+
+        if complete:
+            self.logger.info("Signed out of CalTopo: API credentials and browser login removed.")
+            QMessageBox.information(
+                self.parent,
+                self.tr("Signed Out"),
+                self.tr("ADIAT no longer holds any CalTopo login on this computer.")
+            )
+        else:
+            QMessageBox.warning(
+                self.parent,
+                self.tr("Sign Out Incomplete"),
+                self.tr(
+                    "Some of the saved CalTopo login could not be removed. "
+                    "See the log for details."
+                )
+            )
+        return complete
 
     def export_to_caltopo_via_api(self, images, flagged_aois, include_flagged_aois=True,
                                   include_locations=False, include_images_without_flagged_aois=True, include_coverage_area=False, include_images=True,
@@ -1349,6 +1564,8 @@ class CalTopoExportController(TranslationMixin):
                 )
                 return False
 
+            self._begin_export(images)
+
             # Steps 1-2: obtain credentials that actually work, then load the
             # account. These are one loop on purpose: a stored secret that
             # CalTopo rejects must send the user back to the credential dialog.
@@ -1370,6 +1587,11 @@ class CalTopoExportController(TranslationMixin):
                 account_success, account_data, account_error = self._fetch_account_data(
                     team_id, credential_id, credential_secret
                 )
+                if account_error is ACCOUNT_FETCH_CANCELLED:
+                    # The operator stopped it; CalTopo said nothing about the
+                    # credentials, so do not offer to "fix" them.
+                    self.logger.info("CalTopo export cancelled while loading the account")
+                    return False
                 if account_success and account_data:
                     break
 
@@ -1382,7 +1604,8 @@ class CalTopoExportController(TranslationMixin):
                 self.parent,
                 account_data=account_data,
                 credential_helper=self.credential_helper,
-                api_service=self.caltopo_api_service
+                api_service=self.caltopo_api_service,
+                credentials=credentials
             )
             if map_dialog.exec() != CalTopoAPIMapDialog.Accepted:
                 return False
@@ -1390,6 +1613,13 @@ class CalTopoExportController(TranslationMixin):
             selected_map = map_dialog.selected_map
             if not selected_map or selected_map.get('type') != 'map':
                 return False
+
+            # "Update Credentials" in the map picker refreshes the list with
+            # the new credentials; the export must publish with the same ones
+            # (it used to go on with the credentials it started with).
+            dialog_credentials = map_dialog.get_credentials()
+            if isinstance(dialog_credentials, tuple) and len(dialog_credentials) == 3:
+                team_id, credential_id, credential_secret = dialog_credentials
 
             map_id = selected_map.get('id')
             map_team_id = selected_map.get('team_id', team_id)
@@ -1402,7 +1632,7 @@ class CalTopoExportController(TranslationMixin):
                 ),
                 images, flagged_aois, include_flagged_aois, include_locations,
                 include_images_without_flagged_aois, include_coverage_area, include_images,
-                aoi_photo_mode=aoi_photo_mode
+                aoi_photo_mode=aoi_photo_mode, flight_images=self._flight_images
             )
 
         except Exception as e:
@@ -1441,8 +1671,21 @@ class CalTopoExportController(TranslationMixin):
             return None
 
         team_id, credential_id, credential_secret = credentials
-        self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
+        if not self.credential_helper.save_credentials(team_id, credential_id, credential_secret):
+            self._warn_credentials_not_remembered()
         return credentials
+
+    def _warn_credentials_not_remembered(self):
+        """Say that the secret will be gone after a restart, and why."""
+        QMessageBox.information(
+            self.parent,
+            self.tr("Credentials Not Saved"),
+            self.tr(
+                "This computer has no system credential store ADIAT can use, so the "
+                "CalTopo credentials will be remembered only until ADIAT is closed.\n\n"
+                "ADIAT no longer writes the credential secret to its settings file."
+            )
+        )
 
     def _fetch_account_data(self, team_id, credential_id, credential_secret):
         """Load CalTopo account data on a worker thread behind a progress dialog.
@@ -1453,7 +1696,9 @@ class CalTopoExportController(TranslationMixin):
             credential_secret (str): Credential Secret.
 
         Returns:
-            tuple: (success: bool, account_data: dict or None, error: str or None)
+            tuple: (success: bool, account_data: dict or None, error), where
+            error is a message, None, or ACCOUNT_FETCH_CANCELLED when the
+            operator cancelled.
         """
         loading_dialog = ExportProgressDialog(
             self.parent,
@@ -1466,19 +1711,30 @@ class CalTopoExportController(TranslationMixin):
         account_data = None
         account_success = False
         account_error = None
+        cancelled = False
 
         def on_account_progress(current, total, message):
-            loading_dialog.update_progress(current, total, message)
+            if not cancelled:
+                loading_dialog.update_progress(current, total, message)
 
         def on_account_finished(success, data):
             nonlocal account_data, account_success
+            if cancelled:
+                return      # a late answer to a request the operator abandoned
             account_data = data
             account_success = success
             loading_dialog.accept()
 
         def on_account_error(error_message):
             nonlocal account_error
+            if cancelled:
+                return
             account_error = error_message
+            loading_dialog.reject()
+
+        def on_cancel():
+            nonlocal cancelled
+            cancelled = True
             loading_dialog.reject()
 
         # Held on self so the QThread cannot be garbage collected mid-run.
@@ -1488,9 +1744,11 @@ class CalTopoExportController(TranslationMixin):
         self._account_thread.progressUpdated.connect(on_account_progress)
         self._account_thread.finished.connect(on_account_finished)
         self._account_thread.errorOccurred.connect(on_account_error)
-        # Cancel used to be a dead button: nothing was connected to it and the
-        # dialog does not close itself.
-        loading_dialog.cancel_requested.connect(loading_dialog.reject)
+        # The request cannot be interrupted, so a cancel closes the dialog at
+        # once and abandons it. It used to wait() for the request on the GUI
+        # thread - a frozen window for as long as CalTopo took to answer -
+        # and then report the cancel as rejected credentials.
+        loading_dialog.cancel_requested.connect(on_cancel)
 
         self._account_thread.start()
         # No show()/processEvents() before exec(): pumping events here can
@@ -1498,8 +1756,12 @@ class CalTopoExportController(TranslationMixin):
         # a modal loop. ExportProgressDialog.exec() also guards against that,
         # but not creating the race is better than surviving it.
         loading_dialog.exec()
-        self._account_thread.wait()
+        # Never blocks: a finished worker is simply dropped, a running one
+        # (cancelled mid-request) is kept alive until its request returns.
+        release_when_finished(self._account_thread)
 
+        if cancelled:
+            return False, None, ACCOUNT_FETCH_CANCELLED
         return account_success, account_data, account_error
 
     def _offer_credential_retry(self, account_error, existing_credentials):
@@ -1543,7 +1805,7 @@ class CalTopoExportController(TranslationMixin):
 
     def _run_export(self, publisher, images, flagged_aois, include_flagged_aois, include_locations,
                     include_images_without_flagged_aois, include_coverage_area, include_images,
-                    aoi_photo_mode='full', markers=None, polygons=None):
+                    aoi_photo_mode='full', markers=None, polygons=None, flight_images=None):
         """Publish to CalTopo on a worker thread behind a progress dialog.
 
         Shared by both authentication modes: only the publisher differs.
@@ -1560,6 +1822,7 @@ class CalTopoExportController(TranslationMixin):
             aoi_photo_mode: Photo(s) to attach to flagged AOI markers ('full', 'thumbnail', or 'both')
             markers: Pre-prepared markers, when the caller already built them.
             polygons: Pre-prepared polygons, when the caller already built them.
+            flight_images: Every image of the flight, for in-thread preparation.
 
         Returns:
             bool: True if anything was created, False otherwise
@@ -1584,7 +1847,8 @@ class CalTopoExportController(TranslationMixin):
             include_images,
             aoi_photo_mode=aoi_photo_mode,
             markers=markers,
-            polygons=polygons
+            polygons=polygons,
+            flight_images=flight_images
         )
 
         # Store result for return value
@@ -1613,6 +1877,21 @@ class CalTopoExportController(TranslationMixin):
         def on_cancelled():
             progress_dialog.reject()
             self._export_result = False
+            created = getattr(export_thread, 'objects_created', 0)
+            created = created if isinstance(created, int) and not isinstance(created, bool) else 0
+            self.logger.info(f"CalTopo export cancelled after {created} object(s) were created")
+            if created:
+                # Those stay on the map; the operator should know to look.
+                QMessageBox.information(
+                    self.parent,
+                    self.tr("Export Cancelled"),
+                    self.tr(
+                        "The CalTopo export was cancelled. {count} item(s) had already been "
+                        "added to the map and remain there."
+                    ).format(count=created)
+                )
+            else:
+                self._show_toast(self.tr("CalTopo export cancelled"))
 
         export_thread.progressUpdated.connect(on_progress_updated)
         export_thread.finished.connect(on_finished)
@@ -1621,10 +1900,13 @@ class CalTopoExportController(TranslationMixin):
         progress_dialog.cancel_requested.connect(export_thread.cancel)
 
         export_thread.start()
+        # Esc and the title-bar close button request a cancel rather than
+        # closing the dialog, so exec() returns only once the worker has
+        # reported how it ended. It used to close silently and then wait()
+        # on the GUI thread while every remaining upload ran - a frozen
+        # window with no cancel.
         progress_dialog.exec()
-
-        if export_thread.isRunning():
-            export_thread.wait()
+        release_when_finished(export_thread)
 
         return self._export_result
 
@@ -1638,6 +1920,23 @@ class CalTopoExportController(TranslationMixin):
         total = summary.get('objects_total', 0)
         photos_uploaded = summary.get('photos_uploaded', 0)
         photos_total = summary.get('photos_total', 0)
+        shortfalls = self._shortfall_lines()
+        shortfall_note = ("\n\n" + "\n\n".join(shortfalls)) if shortfalls else ""
+        if shortfalls:
+            self.logger.warning("CalTopo export omissions: " + " | ".join(shortfalls))
+
+        if not total:
+            # Nothing was ever sent, so nothing "failed": the selection had
+            # nothing CalTopo could show. This used to read "Export Failed".
+            QMessageBox.information(
+                self.parent,
+                self.tr("Nothing to Export"),
+                self.tr(
+                    "There was nothing to send to CalTopo: none of the selected items "
+                    "could be placed on a map."
+                ) + shortfall_note
+            )
+            return
 
         if not summary.get('success'):
             QMessageBox.critical(
@@ -1646,7 +1945,7 @@ class CalTopoExportController(TranslationMixin):
                 self.tr(
                     "Nothing could be exported to CalTopo.\n\n"
                     "The reason was written to the log (adiat_logs.txt) and the console."
-                )
+                ) + shortfall_note
             )
             return
 
@@ -1655,6 +1954,17 @@ class CalTopoExportController(TranslationMixin):
             photo_note = "\n" + self.tr(
                 "Photos uploaded: {uploaded} of {total}."
             ).format(uploaded=photos_uploaded, total=photos_total)
+
+        if shortfalls:
+            QMessageBox.warning(
+                self.parent,
+                self.tr("Export Incomplete"),
+                self.tr(
+                    "Exported {created} of {total} item(s) to CalTopo, but not everything "
+                    "that was selected could be sent:"
+                ).format(created=created, total=total) + photo_note + shortfall_note
+            )
+            return
 
         if created == total and photos_uploaded == photos_total:
             QMessageBox.information(

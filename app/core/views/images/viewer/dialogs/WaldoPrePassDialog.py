@@ -9,12 +9,10 @@ panel listing processed/already-current/error counts.
 from typing import List
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar, QWidget,
-    QHBoxLayout, QPlainTextEdit
-)
+from PySide6.QtWidgets import QWidget
 
-from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
+from core.views.images.viewer.ui.WaldoPrePassDialog_ui import Ui_WaldoPrePassDialog
 
 from core.services.waldo import (
     WaldoMetadataService,
@@ -48,59 +46,34 @@ class _WaldoWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoPrePassDialog(TranslationMixin, QDialog):
-    """Modal dialog driving the WALDO pre-pass on a folder of images."""
+class WaldoPrePassDialog(WaldoWorkerDialog, Ui_WaldoPrePassDialog):
+    """Modal dialog driving the WALDO pre-pass on a folder of images.
+
+    Esc / close / Cancel request cancellation and the dialog closes once the
+    worker has exited (see WaldoWorkerDialog), so ``result_data`` always
+    describes what was actually written.
+    """
 
     def __init__(self, parent, service: WaldoMetadataService, image_paths: List[str]):
         if parent is not None and not isinstance(parent, QWidget):
             parent = None
         super().__init__(parent)
-        self.setWindowTitle(self.tr("Preparing WALDO Images"))
-        self.setModal(True)
+        self.setupUi(self)  # resources/views/images/viewer/WaldoPrePassDialog.ui
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.resize(520, 220)
 
         self._service = service
         self._image_paths = image_paths
         self._result: WaldoProcessResult = WaldoProcessResult()
-        self._worker: _WaldoWorker = _WaldoWorker(service, image_paths)
+        self._prepass_worker = _WaldoWorker(service, image_paths)
 
-        layout = QVBoxLayout(self)
+        self.progressBar.setMaximum(max(1, len(image_paths)))
+        self.summaryText.setVisible(False)
+        self.okButton.setVisible(False)
+        self.cancelButton.clicked.connect(self._on_cancel)
+        self.okButton.clicked.connect(self.accept)
 
-        self._title_label = QLabel(self.tr("Synthesising WALDO metadata..."))
-        font = self._title_label.font()
-        font.setBold(True)
-        self._title_label.setFont(font)
-        layout.addWidget(self._title_label)
-
-        self._progress = QProgressBar()
-        self._progress.setMinimum(0)
-        self._progress.setMaximum(max(1, len(image_paths)))
-        self._progress.setValue(0)
-        layout.addWidget(self._progress)
-
-        self._current_label = QLabel(self.tr("Initialising..."))
-        self._current_label.setWordWrap(True)
-        layout.addWidget(self._current_label)
-
-        self._summary = QPlainTextEdit()
-        self._summary.setReadOnly(True)
-        self._summary.setVisible(False)
-        layout.addWidget(self._summary, 1)
-
-        button_row = QHBoxLayout()
-        button_row.addStretch()
-        self._cancel_button = QPushButton(self.tr("Cancel"))
-        self._cancel_button.clicked.connect(self._on_cancel)
-        button_row.addWidget(self._cancel_button)
-        self._ok_button = QPushButton(self.tr("OK"))
-        self._ok_button.clicked.connect(self.accept)
-        self._ok_button.setVisible(False)
-        button_row.addWidget(self._ok_button)
-        layout.addLayout(button_row)
-
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_finished)
+        self._prepass_worker.progress.connect(self._on_progress)
+        self._prepass_worker.finished_with_result.connect(self._on_finished)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -110,14 +83,8 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         super().showEvent(event)
         self.activateWindow()
         self.raise_()
-        if not self._worker.isRunning():
-            self._worker.start()
-
-    def closeEvent(self, event):
-        if self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(2000)
-        super().closeEvent(event)
+        if self._worker is None:
+            self._launch_worker(self._prepass_worker)
 
     @property
     def result_data(self) -> WaldoProcessResult:
@@ -132,23 +99,23 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
         # (e.g. loading the EGM96 grid). Switch the bar to busy mode and just
         # show the phase description; otherwise tick determinate progress.
         if total == 0:
-            if self._progress.maximum() != 0 or self._progress.minimum() != 0:
-                self._progress.setRange(0, 0)
+            if self.progressBar.maximum() != 0 or self.progressBar.minimum() != 0:
+                self.progressBar.setRange(0, 0)
         else:
-            if self._progress.minimum() != 0 or self._progress.maximum() != total:
-                self._progress.setRange(0, total)
-            self._progress.setValue(current)
-        self._current_label.setText(status_text)
+            if self.progressBar.minimum() != 0 or self.progressBar.maximum() != total:
+                self.progressBar.setRange(0, total)
+            self.progressBar.setValue(current)
+        self.currentLabel.setText(status_text)
 
     def _on_finished(self, result: WaldoProcessResult):
         self._result = result
-        self._title_label.setText(
+        self.titleLabel.setText(
             self.tr("WALDO Pre-Pass Complete") if not result.cancelled
             else self.tr("WALDO Pre-Pass Cancelled")
         )
-        self._current_label.setVisible(False)
-        self._progress.setMaximum(max(1, self._progress.value()))
-        self._progress.setValue(self._progress.maximum())
+        self.currentLabel.setVisible(False)
+        self.progressBar.setMaximum(max(1, self.progressBar.value()))
+        self.progressBar.setValue(self.progressBar.maximum())
 
         lines = []
         lines.append(self.tr("Processed:        {n}").format(n=result.processed))
@@ -169,16 +136,19 @@ class WaldoPrePassDialog(TranslationMixin, QDialog):
             lines.append(self.tr("Per-image errors:"))
             for name, msg in result.errors:
                 lines.append(f"  {name}: {msg}")
-        self._summary.setPlainText("\n".join(lines))
-        self._summary.setVisible(True)
-        self._cancel_button.setVisible(False)
-        self._ok_button.setVisible(True)
-        self._ok_button.setDefault(True)
-        self._ok_button.setFocus()
+        self.summaryText.setPlainText("\n".join(lines))
+        self.summaryText.setVisible(True)
+        self.cancelButton.setVisible(False)
+        self.okButton.setVisible(True)
+        self.okButton.setDefault(True)
+        self.okButton.setFocus()
         self.adjustSize()
 
     def _on_cancel(self):
-        self._worker.cancel()
-        self._cancel_button.setEnabled(False)
-        self._cancel_button.setText(self.tr("Cancelling..."))
-        self._current_label.setText(self.tr("Cancellation requested..."))
+        self._request_cancel()
+
+    def _request_cancel(self):
+        super()._request_cancel()
+        self.cancelButton.setEnabled(False)
+        self.cancelButton.setText(self.tr("Cancelling..."))
+        self.currentLabel.setText(self.tr("Cancellation requested..."))

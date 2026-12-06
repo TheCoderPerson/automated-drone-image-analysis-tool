@@ -43,7 +43,9 @@ import hashlib
 import math
 import os
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import QCoreApplication
 
 from helpers.LocationInfo import LocationInfo
 
@@ -51,6 +53,14 @@ from core.services.LoggerService import LoggerService
 
 # First cells of row 1 that identify a ForeFlight track-log export.
 FLIGHTLOG_SNIFF_PREFIX = "Pilot,Tail Number"
+
+# Point-header column names -> track field. Columns are located by NAME:
+# exports with extra or reordered columns must not shift Bank into Pitch.
+FLIGHTLOG_COLUMNS = {
+    'timestamp': 't', 'latitude': 'lat', 'longitude': 'lon', 'altitude': 'alt',
+    'course': 'course', 'speed': 'speed', 'bank': 'bank', 'pitch': 'pitch',
+}
+FLIGHTLOG_REQUIRED_COLUMNS = ('t', 'lat', 'lon')
 
 KNOTS_TO_MPS = 0.514444
 FEET_TO_M = 0.3048
@@ -71,6 +81,12 @@ CLOCK_FIT_MAX_MEAN_DIST_M = 50.0
 # The fit subsamples large folders: this many images spread evenly is plenty
 # to lock a single scalar offset.
 CLOCK_FIT_MAX_SAMPLES = 60
+
+# Each WALDO camera body keeps its own clock, so a folder holding both is
+# fitted per camera. A camera with fewer usable images than this cannot be
+# fitted on its own (an orbit makes a short run ambiguous along the track)
+# and borrows the offset of the best-populated camera that fitted.
+CLOCK_FIT_MIN_CAMERA_IMAGES = 5
 
 # Attitude-lag fit tunables.
 LAG_SCAN_RANGE_S = 10
@@ -100,11 +116,12 @@ class FlightLogTrack:
     t: List[float] = field(default_factory=list)            # epoch seconds
     lat: List[float] = field(default_factory=list)
     lon: List[float] = field(default_factory=list)
-    alt_m: List[float] = field(default_factory=list)
+    alt_m: List[Optional[float]] = field(default_factory=list)
     course: List[Optional[float]] = field(default_factory=list)
-    speed_mps: List[float] = field(default_factory=list)
-    bank: List[float] = field(default_factory=list)
-    pitch: List[float] = field(default_factory=list)
+    speed_mps: List[Optional[float]] = field(default_factory=list)
+    # None where the log has no attitude for that second (blank cell).
+    bank: List[Optional[float]] = field(default_factory=list)
+    pitch: List[Optional[float]] = field(default_factory=list)
 
     def __len__(self):
         return len(self.t)
@@ -142,6 +159,18 @@ class FlightLogFit:
     lag_correlation: float = 0.0
     bank_min_deg: float = 0.0
     bank_max_deg: float = 0.0
+    # Per-camera clock offsets when the folder holds several WALDO cameras
+    # (each body keeps its own clock). None marks a camera whose images do
+    # not lie on this track; a camera absent from the map uses
+    # clock_offset_s. Empty for a single-camera (or camera-blind) fit.
+    camera_offsets_s: Dict[int, Optional[float]] = field(default_factory=dict)
+    camera_track_dist_m: Dict[int, float] = field(default_factory=dict)
+
+    def offset_for(self, cam_idx: Optional[int]) -> Optional[float]:
+        """Clock offset for one camera's images; None when it did not fit."""
+        if cam_idx in self.camera_offsets_s:
+            return self.camera_offsets_s[cam_idx]
+        return self.clock_offset_s
 
 
 def _bracket(times: Sequence[float], t: float) -> int:
@@ -162,6 +191,21 @@ def _bracket(times: Sequence[float], t: float) -> int:
         else:
             hi = mid
     return lo
+
+
+def _lerp_optional(a: Optional[float], b: Optional[float], f: float) -> Optional[float]:
+    """Linear interpolation that is None when the needed end is unknown.
+
+    An instant exactly on a logged second takes that second's value even
+    when its neighbour is blank.
+    """
+    if a is not None and b is not None:
+        return a + f * (b - a)
+    if a is not None and f <= 1e-9:
+        return a
+    if b is not None and f >= 1.0 - 1e-9:
+        return b
+    return None
 
 
 def _lerp_angle(a: float, b: float, f: float) -> float:
@@ -246,52 +290,85 @@ class WaldoFlightLogService:
                 h.update(chunk)
         return h.hexdigest()
 
+    @staticmethod
+    def _point_columns(header_row: List[str]) -> dict:
+        """{field: column index} from the point header (names, any case,
+        an optional "(unit)" suffix ignored)."""
+        cols = {}
+        for idx, name in enumerate(header_row):
+            key = name.split('(')[0].strip().lower()
+            fld = FLIGHTLOG_COLUMNS.get(key)
+            if fld is not None and fld not in cols:
+                cols[fld] = idx
+        return cols
+
     def parse(self, path: str) -> Optional[FlightLogTrack]:
         """Parse a ForeFlight track log; None when unusable.
 
-        Tolerates truncated tails and malformed rows (skipped). Rejects
+        Columns are found by header name. Only time, latitude and longitude
+        are required per row: a blank Bank / Pitch / Speed / Altitude cell
+        (a device without an attitude source, a dropped AHRS second) reads
+        as None for that field instead of discarding the row - which used
+        to take its GPS fix out of the clock fit too, and rejected a whole
+        attitude-less log as unreadable. Rows shorter than the header
+        (truncated tails) and malformed rows are skipped. Rejects
         non-ForeFlight files and logs with fewer than 2 usable points.
         """
         if not self.sniff(path):
             return None
         track = FlightLogTrack(path=path)
+
+        def opt(row, cols, fld):
+            idx = cols.get(fld)
+            if idx is None or idx >= len(row):
+                return None
+            text = row[idx].strip()
+            if not text:
+                return None
+            try:
+                value = float(text)
+            except ValueError:
+                return None
+            return value if math.isfinite(value) else None
+
         try:
             with open(path, 'r', encoding='utf-8-sig', errors='replace', newline='') as f:
                 reader = csv.reader(f)
-                in_points = False
+                cols = None
+                min_cells = 0
                 for row in reader:
                     if not row:
                         continue
-                    if not in_points:
+                    if cols is None:
                         # The point header marks the start of point rows;
                         # everything before it is flight summary.
                         if row[0].strip().lower() == 'timestamp':
-                            in_points = True
+                            cols = self._point_columns(row)
+                            if any(c not in cols for c in FLIGHTLOG_REQUIRED_COLUMNS):
+                                return None
+                            min_cells = max(cols.values()) + 1
                         continue
-                    if len(row) < 8:
+                    if len(row) < min_cells:
                         continue
-                    try:
-                        t = float(row[0])
-                        lat = float(row[1])
-                        lon = float(row[2])
-                        alt_ft = float(row[3])
-                        course = float(row[4])
-                        speed_kt = float(row[5])
-                        bank = float(row[6])
-                        pitch = float(row[7])
-                    except ValueError:
+                    t = opt(row, cols, 't')
+                    lat = opt(row, cols, 'lat')
+                    lon = opt(row, cols, 'lon')
+                    if t is None or lat is None or lon is None:
                         continue
                     # Strictly increasing time keeps interpolation honest.
                     if track.t and t <= track.t[-1]:
                         continue
+                    alt_ft = opt(row, cols, 'alt')
+                    course = opt(row, cols, 'course')
+                    speed_kt = opt(row, cols, 'speed')
                     track.t.append(t)
                     track.lat.append(lat)
                     track.lon.append(lon)
-                    track.alt_m.append(alt_ft * FEET_TO_M)
-                    track.course.append(course if course >= 0.0 else None)
-                    track.speed_mps.append(speed_kt * KNOTS_TO_MPS)
-                    track.bank.append(bank)
-                    track.pitch.append(pitch)
+                    track.alt_m.append(alt_ft * FEET_TO_M if alt_ft is not None else None)
+                    track.course.append(course if course is not None and course >= 0.0 else None)
+                    track.speed_mps.append(speed_kt * KNOTS_TO_MPS if speed_kt is not None else None)
+                    track.bank.append(opt(row, cols, 'bank'))
+                    track.pitch.append(opt(row, cols, 'pitch'))
         except OSError:
             return None
         if len(track) < 2:
@@ -336,8 +413,10 @@ class WaldoFlightLogService:
             if dt <= MAX_INTERP_GAP_S:
                 f = (ta - track.t[i]) / dt
                 sample.in_coverage = True
-                sample.bank_deg = track.bank[i] + f * (track.bank[i + 1] - track.bank[i])
-                sample.pitch_deg = track.pitch[i] + f * (track.pitch[i + 1] - track.pitch[i])
+                # A blank attitude second at either end leaves the value
+                # unknown (None): the caller keeps the mount constants.
+                sample.bank_deg = _lerp_optional(track.bank[i], track.bank[i + 1], f)
+                sample.pitch_deg = _lerp_optional(track.pitch[i], track.pitch[i + 1], f)
         elif i == len(track) - 1 and abs(ta - track.t[i]) < 1e-9:
             sample.in_coverage = True
             sample.bank_deg = track.bank[i]
@@ -405,12 +484,19 @@ class WaldoFlightLogService:
                 best_offset = fine
             fine += CLOCK_FINE_STEP_S
 
+        return (best_offset, best_dist, self._matched_count(track, usable, best_offset) / len(usable))
+
+    def _matched_count(self, track: FlightLogTrack,
+                       images: Sequence[Tuple[float, float, float]], offset: float) -> int:
+        """Images within CLOCK_FIT_MAX_MEAN_DIST_M of the track at capture + offset."""
         matched = 0
-        for t_img, lat, lon in usable:
-            pos = self.interpolate_position(track, t_img + best_offset)
+        for t_img, lat, lon in images:
+            if lat is None or lon is None:
+                continue
+            pos = self.interpolate_position(track, t_img + offset)
             if pos is not None and LocationInfo.haversine_m(lat, lon, pos[0], pos[1]) <= CLOCK_FIT_MAX_MEAN_DIST_M:
                 matched += 1
-        return (best_offset, best_dist, matched / len(usable))
+        return matched
 
     # ------------------------------------------------------------------
     # Attitude-lag fit
@@ -442,18 +528,25 @@ class WaldoFlightLogService:
                 pred.append(0.0)
                 logged.append(0.0)
                 continue
+            bank = _lerp_optional(track.bank[i], track.bank[i + 1],
+                                  (t - track.t[i]) / (track.t[i + 1] - track.t[i]))
+            if bank is None:
+                # No logged attitude this second: neutral, like the edges.
+                pred.append(0.0)
+                logged.append(0.0)
+                continue
             c0 = track.course[i - 1]
             c1 = track.course[i + 1]
             dt = track.t[i + 1] - track.t[i - 1]
             v = track.speed_mps[i]
-            if c0 is None or c1 is None or dt <= 0.0 or dt > 6.0 or v < LAG_MIN_SPEED_MPS:
+            if (c0 is None or c1 is None or v is None or dt <= 0.0 or dt > 6.0
+                    or v < LAG_MIN_SPEED_MPS):
                 pred.append(0.0)
             else:
                 dcourse = (c1 - c0 + 180.0) % 360.0 - 180.0
                 omega = math.radians(dcourse / dt)
                 pred.append(math.degrees(math.atan(v * omega / GRAVITY_MPS2)))
-            logged.append(track.bank[i] + (track.bank[i + 1] - track.bank[i])
-                          * ((t - track.t[i]) / (track.t[i + 1] - track.t[i])))
+            logged.append(bank)
 
         pred = _box_smooth(pred, LAG_SMOOTH_HALF_WIDTH_S)
         logged = _box_smooth(logged, LAG_SMOOTH_HALF_WIDTH_S)
@@ -478,9 +571,72 @@ class WaldoFlightLogService:
     # Full calibration
     # ------------------------------------------------------------------
 
+    def _fit_cameras(self, track: FlightLogTrack,
+                     images: Sequence[Tuple[float, float, float]],
+                     cameras: Optional[Sequence[Optional[int]]]):
+        """Clock fit per camera body.
+
+        Returns (offset, mean_dist, matched, camera_offsets, camera_dists).
+        ``offset`` is the best-populated fitted camera's (the folder's
+        headline figure). With one camera, no camera information, or no
+        camera with enough images to fit alone, the images are fitted
+        together and the per-camera maps are empty, as before #14.
+        """
+        groups: Dict[Optional[int], List[Tuple[float, float, float]]] = {}
+        if cameras is not None:
+            for im, cam in zip(images, cameras):
+                groups.setdefault(cam, []).append(im)
+
+        def usable(ims):
+            return [im for im in ims if im[1] is not None and im[2] is not None]
+
+        fittable = {cam: ims for cam, ims in groups.items()
+                    if len(usable(ims)) >= CLOCK_FIT_MIN_CAMERA_IMAGES}
+        if len(groups) < 2 or not fittable:
+            offset, mean_dist, matched = self.fit_clock_offset(track, images)
+            return offset, mean_dist, matched, {}, {}
+
+        fits = {cam: self.fit_clock_offset(track, ims) for cam, ims in fittable.items()}
+        good = {cam: f for cam, f in fits.items() if f[1] <= CLOCK_FIT_MAX_MEAN_DIST_M}
+        if not good:
+            best = min(fits, key=lambda cam: fits[cam][1])
+            offset, mean_dist, matched = fits[best]
+            return offset, mean_dist, matched, {}, {}
+
+        primary = max(good, key=lambda cam: (len(usable(groups[cam])), -fits[cam][1]))
+        camera_offsets: Dict[int, Optional[float]] = {}
+        camera_dists: Dict[int, float] = {}
+        for cam in groups:
+            if cam in good:
+                camera_offsets[cam] = good[cam][0]
+            elif cam in fittable:
+                camera_offsets[cam] = None  # enough images, and they do not fit
+            else:
+                camera_offsets[cam] = good[primary][0]  # too few to fit alone
+            if cam in fits:
+                camera_dists[cam] = fits[cam][1]
+
+        weight = sum(len(usable(groups[cam])) for cam in good)
+        mean_dist = sum(good[cam][1] * len(usable(groups[cam])) for cam in good) / weight
+        n_usable = len(usable(images))
+        matched = 0
+        for cam, ims in groups.items():
+            if camera_offsets[cam] is not None:
+                matched += self._matched_count(track, ims, camera_offsets[cam])
+        return (good[primary][0], mean_dist, matched / n_usable if n_usable else 0.0,
+                camera_offsets, camera_dists)
+
     def calibrate(self, log_path: str,
-                  images: Sequence[Tuple[float, float, float]]) -> FlightLogFit:
+                  images: Sequence[Tuple[float, float, float]],
+                  cameras: Optional[Sequence[Optional[int]]] = None) -> FlightLogFit:
         """Parse + fit a log against a folder's (capture_utc, lat, lon) images.
+
+        ``cameras`` gives each image's WALDO camera index: the two camera
+        bodies keep separate clocks, so each is fitted on its own and the
+        fit carries an offset per camera. A camera whose images do not lie
+        on the track is marked (offset None) rather than rejecting the
+        log for the other camera; the log is rejected only when no camera
+        fits.
 
         The returned fit carries acceptance and every stat the confirmation
         dialog shows. Attitude unreliability (low lag correlation) does NOT
@@ -491,23 +647,33 @@ class WaldoFlightLogService:
         track = self.parse(log_path)
         if track is None:
             return FlightLogFit(log_path=log_path, log_sha256=sha, accepted=False,
-                                reason="not a readable ForeFlight track log")
+                                reason=QCoreApplication.translate(
+                                    "WaldoFlightLogService", "not a readable ForeFlight track log"))
 
-        offset, mean_dist, matched = self.fit_clock_offset(track, images)
+        offset, mean_dist, matched, camera_offsets, camera_dists = self._fit_cameras(
+            track, images, cameras)
         if mean_dist > CLOCK_FIT_MAX_MEAN_DIST_M:
             return FlightLogFit(
                 log_path=log_path, log_sha256=sha, accepted=False,
-                reason=(f"images do not lie on this log's track "
-                        f"(best mean distance {mean_dist:.0f} m)"),
+                reason=QCoreApplication.translate(
+                    "WaldoFlightLogService",
+                    "images do not lie on this log's track (best mean distance {distance} m)").format(
+                        distance=f"{mean_dist:.0f}"),
                 clock_offset_s=offset, mean_track_dist_m=mean_dist,
                 matched_fraction=matched)
 
-        times = [im[0] + offset for im in images if im[1] is not None]
+        cams = cameras if cameras is not None else [None] * len(images)
+        times = []
+        for im, cam in zip(images, cams):
+            cam_offset = camera_offsets[cam] if cam in camera_offsets else offset
+            if im[1] is not None and cam_offset is not None:
+                times.append(im[0] + cam_offset)
         t0, t1 = min(times), max(times)
         lag, corr = self.fit_attitude_lag(track, t0, t1)
         reliable = corr >= LAG_MIN_CORRELATION
 
-        banks = [track.bank[i] for i in range(len(track)) if t0 <= track.t[i] <= t1]
+        banks = [track.bank[i] for i in range(len(track))
+                 if t0 <= track.t[i] <= t1 and track.bank[i] is not None]
         fit = FlightLogFit(
             log_path=log_path, log_sha256=sha, accepted=True,
             clock_offset_s=offset, mean_track_dist_m=mean_dist,
@@ -515,9 +681,13 @@ class WaldoFlightLogService:
             attitude_reliable=reliable, attitude_lag_s=lag if reliable else 0.0,
             lag_correlation=corr,
             bank_min_deg=min(banks) if banks else 0.0,
-            bank_max_deg=max(banks) if banks else 0.0)
+            bank_max_deg=max(banks) if banks else 0.0,
+            camera_offsets_s=camera_offsets, camera_track_dist_m=camera_dists)
+        per_camera = "".join(
+            f", cam {cam} {'unfitted' if off is None else f'{off:+.1f} s'}"
+            for cam, off in sorted(camera_offsets.items(), key=lambda kv: str(kv[0])))
         self.logger.info(
-            f"WALDO flight log {os.path.basename(log_path)}: offset {offset:+.1f} s, "
+            f"WALDO flight log {os.path.basename(log_path)}: offset {offset:+.1f} s{per_camera}, "
             f"mean track dist {mean_dist:.0f} m, matched {matched:.0%}, "
             f"attitude lag {lag:+.0f} s (corr {corr:.2f}, "
             f"{'reliable' if reliable else 'UNRELIABLE - constants kept'})")

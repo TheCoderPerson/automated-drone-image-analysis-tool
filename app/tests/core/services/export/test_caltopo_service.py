@@ -65,14 +65,44 @@ def test_get_user_maps(caltopo_service):
         assert isinstance(maps, list)
 
 
-def test_save_session(caltopo_service):
-    """Test saving session cookies."""
-    cookies_dict = {'session_id': 'test123', 'auth_token': 'token456'}
-    caltopo_service.save_session(cookies_dict)
+def _session_value(service):
+    return service.session.cookies.get('SESSION', domain='caltopo.com')
 
-    # Verify cookies were saved
-    cookies_json = caltopo_service.settings.value("session_cookies", "")
-    assert cookies_json is not None
+
+def test_save_session_never_writes_the_cookies_to_settings(caltopo_service):
+    """The session cookie is a bearer token; it used to sit in the settings
+    in plain text. It is held in memory for the export only."""
+    caltopo_service.save_session([
+        {'name': 'SESSION', 'value': 'real-session', 'domain': 'caltopo.com', 'path': '/'}])
+
+    assert _session_value(caltopo_service) == 'real-session'
+    assert caltopo_service.settings.value("session_cookies") is None
+    assert not any('real-session' in str(caltopo_service.settings.value(key))
+                   for key in caltopo_service.settings.allKeys())
+
+
+def test_cookies_an_earlier_version_stored_are_removed(isolated_qsettings):
+    isolated_qsettings.setValue("session_cookies", json.dumps(
+        [{'name': 'SESSION', 'value': 'old-session', 'domain': 'caltopo.com', 'path': '/'}]))
+    isolated_qsettings.sync()
+
+    service = CalTopoService(settings=isolated_qsettings)
+
+    assert not isolated_qsettings.contains("session_cookies")
+    assert len(service.session.cookies) == 0
+
+
+def test_clear_session_forgets_the_account(caltopo_service):
+    caltopo_service.save_session([
+        {'name': 'SESSION', 'value': 'real-session', 'domain': 'caltopo.com', 'path': '/'}])
+    caltopo_service.set_account_id('ACCT123')
+    caltopo_service.settings.setValue("session_cookies", "[]")
+
+    caltopo_service.clear_session()
+
+    assert len(caltopo_service.session.cookies) == 0
+    assert caltopo_service._account_id is None
+    assert not caltopo_service.settings.contains("session_cookies")
 
 
 def test_save_session_refuses_a_capture_without_the_session_cookie(caltopo_service):
@@ -84,14 +114,14 @@ def test_save_session_refuses_a_capture_without_the_session_cookie(caltopo_servi
     """
     good = [{'name': 'SESSION', 'value': 'real-session', 'domain': 'caltopo.com', 'path': '/'}]
     caltopo_service.save_session(good)
-    stored_before = caltopo_service.settings.value("session_cookies", "")
-    assert 'real-session' in stored_before
+    assert _session_value(caltopo_service) == 'real-session'
 
     caltopo_service.logger = MagicMock()
     caltopo_service.save_session([{'name': '_ssid', 'value': 'incidental',
                                    'domain': 'caltopo.com', 'path': '/'}])
 
-    assert caltopo_service.settings.value("session_cookies", "") == stored_before
+    assert _session_value(caltopo_service) == 'real-session'
+    assert caltopo_service.session.cookies.get('_ssid') is None
     assert caltopo_service.logger.warning.called
 
 
@@ -104,7 +134,7 @@ def test_save_session_accepts_a_capture_with_the_session_cookie(caltopo_service)
         {'name': 'SESSION', 'value': 'second', 'domain': 'caltopo.com', 'path': '/'}
     ])
 
-    assert 'second' in caltopo_service.settings.value("session_cookies", "")
+    assert _session_value(caltopo_service) == 'second'
 
 
 def test_csrf_lookup_does_not_touch_the_network(caltopo_service):

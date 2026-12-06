@@ -12,17 +12,19 @@ Two-phase modal mirroring WaldoClockCorrectionDialog:
    operator to sanity-check, then stamps per-image camera attitude and the
    refined capture time. In auto mode (remembered acceptance) the
    confirmation page is skipped and a silent re-apply runs with progress.
+
+"Not Now" only dismisses the offer until ADIAT restarts; it is never stored.
+Only "Don't Ask Again" records a standing refusal, and Preferences can
+forget either kind of remembered choice.
 """
 
 from typing import List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QProgressBar, QPlainTextEdit, QCheckBox
-)
+from PySide6.QtWidgets import QWidget
 
-from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.dialogs.WaldoWorkerDialog import WaldoWorkerDialog
+from core.views.images.viewer.ui.WaldoFlightLogDialog_ui import Ui_WaldoFlightLogDialog
 
 from core.services.waldo import WaldoMetadataService, WaldoProcessResult
 from core.services.waldo.WaldoFlightLog import (
@@ -59,8 +61,11 @@ class _CalibrateWorker(QThread):
             if cancelled:
                 self.finished_with_result.emit((None, None, [], "cancelled"))
                 return
-            images = [(r.capture_epoch, r.lat, r.lon) for r in records
+            usable = [r for r in records
                       if r.error is None and r.capture_epoch is not None and r.lat is not None]
+            images = [(r.capture_epoch, r.lat, r.lon) for r in usable]
+            # Each WALDO camera body keeps its own clock: fit them apart.
+            cameras = [r.cam_idx for r in usable]
             if not images:
                 self.finished_with_result.emit(
                     (None, None, records, self.tr("No images with resolvable GPS + capture time.")))
@@ -72,7 +77,7 @@ class _CalibrateWorker(QThread):
                     return
                 self.progress.emit(0, 0, self.tr("Calibrating {name}...").format(
                     name=log_path.rsplit('\\', 1)[-1].rsplit('/', 1)[-1]))
-                fit = self._flight_service.calibrate(log_path, images)
+                fit = self._flight_service.calibrate(log_path, images, cameras=cameras)
                 if fit.accepted:
                     track = self._flight_service.parse(log_path)
                     self.finished_with_result.emit((fit, track, records, None))
@@ -112,89 +117,43 @@ class _ApplyWorker(QThread):
         self.finished_with_result.emit(result)
 
 
-class WaldoFlightLogDialog(TranslationMixin, QDialog):
+class WaldoFlightLogDialog(WaldoWorkerDialog, Ui_WaldoFlightLogDialog):
     """Calibration + confirmation + progress dialog for the flight-log stage."""
 
     def __init__(self, parent, metadata_service: WaldoMetadataService,
                  flight_service: WaldoFlightLogService,
                  image_paths: List[str], candidate_logs: List[str],
                  auto_apply: bool = False):
-        from PySide6.QtWidgets import QWidget
         if parent is not None and not isinstance(parent, QWidget):
             parent = None
         super().__init__(parent)
-        self.setWindowTitle(self.tr("WALDO Flight Track Log"))
-        self.setModal(True)
+        self.setupUi(self)  # resources/views/images/viewer/WaldoFlightLogDialog.ui
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.resize(600, 400)
 
         self._metadata_service = metadata_service
         self._flight_service = flight_service
         self._image_paths = image_paths
         self._candidate_logs = candidate_logs
         self._auto_apply = auto_apply
-        self._worker: Optional[QThread] = None
         self._records = []
         self._track: Optional[FlightLogTrack] = None
         self._result: WaldoProcessResult = WaldoProcessResult()
 
         # Outcome flags the caller reads after exec():
         self.applied = False
-        self.declined = False
-        self.remember_choice = False
+        self.declined = False         # Not Now or Don't Ask Again
+        self.never_ask = False        # Don't Ask Again: store a standing refusal
+        self.remember_choice = False  # Apply: re-apply on later opens
         self.fit: Optional[FlightLogFit] = None
 
-        layout = QVBoxLayout(self)
-
-        self._intro_label = QLabel(self.tr(
-            "An aircraft track log can supply the true per-image camera "
-            "attitude (bank and pitch) and a GPS-accurate capture time, "
-            "making image footprints and AOI positions substantially more "
-            "accurate."))
-        self._intro_label.setWordWrap(True)
-        layout.addWidget(self._intro_label)
-
-        self._stats_label = QLabel()
-        self._stats_label.setWordWrap(True)
-        self._stats_label.setVisible(False)
-        layout.addWidget(self._stats_label)
-
-        self._remember_check = QCheckBox(self.tr("Remember my choice for this folder"))
-        self._remember_check.setChecked(True)
-        self._remember_check.setVisible(False)
-        layout.addWidget(self._remember_check)
-
-        self._progress = QProgressBar()
-        self._progress.setRange(0, 0)
-        layout.addWidget(self._progress)
-
-        self._status_label = QLabel(self.tr("Reading image metadata..."))
-        self._status_label.setWordWrap(True)
-        layout.addWidget(self._status_label)
-
-        self._summary = QPlainTextEdit()
-        self._summary.setReadOnly(True)
-        self._summary.setVisible(False)
-        layout.addWidget(self._summary, 1)
-
-        button_row = QHBoxLayout()
-        button_row.addStretch()
-        self._apply_button = QPushButton(self.tr("Apply Flight Log"))
-        self._apply_button.clicked.connect(self._on_apply)
-        self._apply_button.setVisible(False)
-        button_row.addWidget(self._apply_button)
-        self._decline_button = QPushButton(self.tr("Not Now"))
-        self._decline_button.clicked.connect(self._on_decline)
-        self._decline_button.setVisible(False)
-        button_row.addWidget(self._decline_button)
-        self._cancel_button = QPushButton(self.tr("Cancel"))
-        self._cancel_button.clicked.connect(self._on_cancel)
-        button_row.addWidget(self._cancel_button)
-        self._ok_button = QPushButton(self.tr("OK"))
-        self._ok_button.clicked.connect(self.accept)
-        self._ok_button.setVisible(False)
-        button_row.addWidget(self._ok_button)
-        layout.addLayout(button_row)
+        for hidden in (self.statsLabel, self.rememberCheck, self.summaryText,
+                       self.applyButton, self.declineButton, self.neverButton, self.okButton):
+            hidden.setVisible(False)
+        self.applyButton.clicked.connect(self._on_apply)
+        self.declineButton.clicked.connect(self._on_decline)
+        self.neverButton.clicked.connect(self._on_never_ask)
+        self.cancelButton.clicked.connect(self._on_cancel)
+        self.okButton.clicked.connect(self.accept)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -207,12 +166,6 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
         if self._worker is None:
             self._start_calibration()
 
-    def closeEvent(self, event):
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(2000)
-        super().closeEvent(event)
-
     @property
     def result_data(self) -> WaldoProcessResult:
         return self._result
@@ -222,12 +175,12 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
     # ------------------------------------------------------------------
 
     def _start_calibration(self):
-        self._worker = _CalibrateWorker(
+        worker = _CalibrateWorker(
             self._metadata_service, self._flight_service,
             self._image_paths, self._candidate_logs)
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_calibrated)
-        self._worker.start()
+        worker.progress.connect(self._on_progress)
+        worker.finished_with_result.connect(self._on_calibrated)
+        self._launch_worker(worker)
 
     def _on_calibrated(self, payload: Tuple):
         fit, track, records, fail_reason = payload
@@ -241,25 +194,21 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
                 # (file moved, folder re-tasked) must not nag on every open.
                 self.reject()
                 return
-            self._progress.setVisible(False)
-            self._status_label.setText(self.tr(
+            self.progressBar.setVisible(False)
+            self.statusLabel.setText(self.tr(
                 "The track log does not match these images: {reason}").format(
                     reason=fail_reason))
-            self._cancel_button.setVisible(False)
-            self._ok_button.setVisible(True)
+            self.cancelButton.setVisible(False)
+            self.okButton.setVisible(True)
             return
 
         if self._auto_apply:
             self._start_apply()
             return
 
-        offset = fit.clock_offset_s
-        clock_line = self.tr(
-            "Camera clock is {n:.1f} s {direction} of GPS time").format(
-                n=abs(offset), direction=self.tr("ahead") if offset < 0 else self.tr("behind"))
-        lines = [
-            self.tr("Track log: {name}").format(name=fit.log_path),
-            clock_line,
+        lines = [self.tr("Track log: {name}").format(name=fit.log_path)]
+        lines.extend(self._clock_lines(fit))
+        lines += [
             self.tr("Images sit {d:.0f} m from the flight track on average "
                     "({p:.0%} matched)").format(d=fit.mean_track_dist_m,
                                                 p=fit.matched_fraction),
@@ -277,60 +226,93 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
                 "Attitude channel is NOT reliable (correlation {c:.2f}) - "
                 "only the capture-time refinement will be stamped").format(
                     c=fit.lag_correlation))
-        self._stats_label.setText("\n".join(f"• {line}" for line in lines))
-        self._stats_label.setVisible(True)
-        self._remember_check.setVisible(True)
-        self._progress.setVisible(False)
-        self._status_label.setVisible(False)
-        self._apply_button.setVisible(True)
-        self._apply_button.setDefault(True)
-        self._decline_button.setVisible(True)
-        self._cancel_button.setVisible(False)
+        self.statsLabel.setText("\n".join(f"• {line}" for line in lines))
+        self.statsLabel.setVisible(True)
+        self.rememberCheck.setVisible(True)
+        self.progressBar.setVisible(False)
+        self.statusLabel.setVisible(False)
+        self.applyButton.setVisible(True)
+        self.applyButton.setDefault(True)
+        self.declineButton.setVisible(True)
+        self.neverButton.setVisible(True)
+        self.cancelButton.setVisible(False)
+
+    def _clock_lines(self, fit: FlightLogFit) -> List[str]:
+        """One clock line for the folder, or one per camera body when the
+        fit separated them (each WALDO camera keeps its own clock)."""
+        def direction(offset):
+            return self.tr("ahead of") if offset < 0 else self.tr("behind")
+
+        if len(fit.camera_offsets_s) < 2:
+            offset = fit.clock_offset_s
+            return [self.tr("Camera clock is {n:.1f} s {direction} GPS time").format(
+                n=abs(offset), direction=direction(offset))]
+        lines = []
+        for cam_idx in sorted(fit.camera_offsets_s, key=str):
+            offset = fit.camera_offsets_s[cam_idx]
+            camera = WaldoMetadataService.camera_label(cam_idx)
+            if offset is None:
+                lines.append(self.tr(
+                    "Images from {camera} do not lie on this track (mean distance "
+                    "{d:.0f} m): their capture time and attitude stay unrefined. "
+                    "Check that camera's clock.").format(
+                        camera=camera, d=fit.camera_track_dist_m.get(cam_idx, float('nan'))))
+            else:
+                lines.append(self.tr("Clock of {camera} is {n:.1f} s {direction} GPS time").format(
+                    camera=camera, n=abs(offset), direction=direction(offset)))
+        return lines
 
     # ------------------------------------------------------------------
     # Apply phase
     # ------------------------------------------------------------------
 
     def _on_apply(self):
-        self.remember_choice = self._remember_check.isChecked()
+        self.remember_choice = self.rememberCheck.isChecked()
         self._start_apply()
 
     def _start_apply(self):
-        for w in (self._intro_label, self._stats_label, self._remember_check,
-                  self._apply_button, self._decline_button):
+        for w in (self.introLabel, self.statsLabel, self.rememberCheck,
+                  self.applyButton, self.declineButton, self.neverButton):
             w.setVisible(False)
-        self._progress.setRange(0, max(1, len(self._records)))
-        self._progress.setValue(0)
-        self._progress.setVisible(True)
-        self._status_label.setText(self.tr("Stamping flight-log attitude..."))
-        self._status_label.setVisible(True)
-        self._cancel_button.setVisible(True)
+        self.progressBar.setRange(0, max(1, len(self._records)))
+        self.progressBar.setValue(0)
+        self.progressBar.setVisible(True)
+        self.statusLabel.setText(self.tr("Stamping flight-log attitude..."))
+        self.statusLabel.setVisible(True)
+        self.cancelButton.setVisible(True)
 
-        self._worker = _ApplyWorker(
+        worker = _ApplyWorker(
             self._metadata_service, self._records, self.fit, self._track)
-        self._worker.progress.connect(self._on_progress)
-        self._worker.finished_with_result.connect(self._on_finished)
-        self._worker.start()
+        worker.progress.connect(self._on_progress)
+        worker.finished_with_result.connect(self._on_finished)
+        self._launch_worker(worker)
 
     def _on_decline(self):
+        """Not Now: dismiss for this session only (never stored)."""
         self.declined = True
-        self.remember_choice = self._remember_check.isChecked()
+        self.reject()
+
+    def _on_never_ask(self):
+        self.declined = True
+        self.never_ask = True
         self.reject()
 
     def _on_cancel(self):
-        if self._worker is not None:
-            self._worker.cancel()
-        self._cancel_button.setEnabled(False)
-        self._cancel_button.setText(self.tr("Cancelling..."))
+        self._request_cancel()
+
+    def _request_cancel(self):
+        super()._request_cancel()
+        self.cancelButton.setEnabled(False)
+        self.cancelButton.setText(self.tr("Cancelling..."))
 
     def _on_progress(self, current: int, total: int, status_text: str):
         if total > 0:
-            if self._progress.maximum() != total:
-                self._progress.setRange(0, total)
-            self._progress.setValue(current)
-        elif self._progress.maximum() != 0:
-            self._progress.setRange(0, 0)
-        self._status_label.setText(status_text)
+            if self.progressBar.maximum() != total:
+                self.progressBar.setRange(0, total)
+            self.progressBar.setValue(current)
+        elif self.progressBar.maximum() != 0:
+            self.progressBar.setRange(0, 0)
+        self.statusLabel.setText(status_text)
 
     def _on_finished(self, result: WaldoProcessResult):
         self._result = result
@@ -339,9 +321,9 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
             # Silent re-apply: no summary page, just finish.
             self.accept()
             return
-        self._status_label.setVisible(False)
-        self._progress.setRange(0, max(1, self._progress.value() or 1))
-        self._progress.setValue(self._progress.maximum())
+        self.statusLabel.setVisible(False)
+        self.progressBar.setRange(0, max(1, self.progressBar.value() or 1))
+        self.progressBar.setValue(self.progressBar.maximum())
 
         lines = []
         lines.append(self.tr("Stamped:          {n}").format(n=result.processed))
@@ -355,9 +337,9 @@ class WaldoFlightLogDialog(TranslationMixin, QDialog):
             lines.append(self.tr("Cancelled - remaining images are unstamped."))
         for name, msg in result.errors[:20]:
             lines.append(f"  {name}: {msg}")
-        self._summary.setPlainText("\n".join(lines))
-        self._summary.setVisible(True)
-        self._cancel_button.setVisible(False)
-        self._ok_button.setVisible(True)
-        self._ok_button.setDefault(True)
-        self._ok_button.setFocus()
+        self.summaryText.setPlainText("\n".join(lines))
+        self.summaryText.setVisible(True)
+        self.cancelButton.setVisible(False)
+        self.okButton.setVisible(True)
+        self.okButton.setDefault(True)
+        self.okButton.setFocus()

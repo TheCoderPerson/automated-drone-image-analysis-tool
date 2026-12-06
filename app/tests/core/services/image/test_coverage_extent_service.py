@@ -101,6 +101,7 @@ class _FakeImageService:
         self.roll_axis_deg = roll_axis_deg
         self.compute_calls = []
         self.average_calls = []
+        self.average_use_terrain = []
 
     def get_image_size(self):
         # No img_array on purpose: a footprint needs the frame size, never its
@@ -133,8 +134,9 @@ class _FakeImageService:
     def get_effective_agl_at_pixel(self, col, row, use_terrain=True, custom_altitude_ft=None):
         return self.terrain_agl_m
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True):
         self.average_calls.append(custom_altitude_ft)
+        self.average_use_terrain.append(use_terrain)
         return self.flat_gsd_cm
 
 
@@ -225,6 +227,9 @@ def test_fov_polygon_use_terrain_false_uses_flat_gsd():
     assert corners is not None and len(corners) == 4
     assert fake.compute_calls == []
     assert len(fake.average_calls) == 1
+    # ...not even inside the flat fallback, whose average GSD would
+    # otherwise still be computed at the DEM-derived altitude.
+    assert fake.average_use_terrain == [False]
     # Footprint width reflects the flat GSD (4 cm/px * 4000 px = 160 m)
     assert _span_east_m(corners) == pytest.approx(160.0, rel=0.01)
     # Roll offset falls back to the reported AGL (100 m)
@@ -394,7 +399,7 @@ class _WingtraFakeImageService(_FakeImageService):
         super().__init__(reported_agl_m=None, pitch_deg=None, **kwargs)
         self.altitudes_used = []
 
-    def get_average_gsd(self, custom_altitude_ft=None):
+    def get_average_gsd(self, custom_altitude_ft=None, use_terrain=True):
         self.altitudes_used.append(custom_altitude_ft)
         if custom_altitude_ft is None:
             return None

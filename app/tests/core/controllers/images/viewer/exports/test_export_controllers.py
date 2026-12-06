@@ -1009,13 +1009,13 @@ def test_prepare_markers_reads_terrain_and_circle_color_from_the_viewer(
 @pytest.mark.parametrize('override_ft, expected_ft', [(None, 318.0), (250.0, 250.0)])
 def test_prepare_markers_positions_a_wingtra_aoi_with_its_agl(
         caltopo_controller, mock_viewer, aoi_source_image, override_ft, expected_ft):
-    """Wingtra imagery has no altitude of its own. Its geotags AGL sizes the
-    GSD and positions the AOI, as on the GPS map, unless the operator set an
-    override."""
+    """Wingtra imagery has no altitude of its own. Its geotags AGL positions
+    the AOI, as on the GPS map, unless the operator set an override - which
+    lives on the viewer's altitude controller."""
     import numpy as np
     module = 'core.controllers.images.viewer.exports.CalTopoExportController'
     mock_viewer.messages = {}
-    mock_viewer.custom_agl_altitude_ft = override_ft
+    mock_viewer.altitude_controller.get_effective_altitude.return_value = override_ft
     images = [{'path': aoi_source_image, 'name': 'W.jpg', 'hidden': False,
                'wingtra_agl_ft': 318.0,
                'areas_of_interest': [{'center': (400, 300), 'radius': 20}]}]
@@ -1034,5 +1034,6 @@ def test_prepare_markers_positions_a_wingtra_aoi_with_its_agl(
 
         caltopo_controller._prepare_markers(images, {0: {0}}, include_images=False)
 
-    assert image_service.get_average_gsd.call_args.kwargs['custom_altitude_ft'] == expected_ft
     assert aoi_service.calculate_gps_with_custom_altitude.call_args.args[2] == expected_ft
+    # A GSD used to be computed here for every image and then thrown away.
+    image_service.get_average_gsd.assert_not_called()

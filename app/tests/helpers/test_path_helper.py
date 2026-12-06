@@ -463,3 +463,37 @@ def test_index_uses_os_sep_paths(tmp_path):
     (tmp_path / "a.jpg").write_text("x")
     index = index_folder_by_filename(str(tmp_path))
     assert all(os.path.isabs(p) for p in index[normalize_filename_key("a.jpg")])
+
+
+# ---------------------------------------------------------------------------
+# iter_input_files - the shared "files in this flight folder"
+# ---------------------------------------------------------------------------
+
+def _tree(root, rels):
+    for rel in rels:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x")
+
+
+def test_iter_input_files_recurses_sorted_and_skips_generated_folders(tmp_path):
+    from helpers.PathHelper import iter_input_files
+    _tree(tmp_path, ["b.jpg", "a.jpg", "z/c.jpg", "m/n/d.jpg",
+                     "ADIAT_Results/x.jpg", "m/.thumbnails/t.jpg"])
+    got = [os.path.relpath(p, str(tmp_path)).replace(os.sep, '/') for p in iter_input_files(str(tmp_path))]
+    assert got == ["a.jpg", "b.jpg", "m/n/d.jpg", "z/c.jpg"]
+
+
+def test_iter_input_files_non_recursive_and_excluded_roots(tmp_path):
+    from helpers.PathHelper import iter_input_files
+    _tree(tmp_path, ["a.jpg", "sub/b.jpg", "out/c.jpg"])
+    top = [os.path.basename(p) for p in iter_input_files(str(tmp_path), recursive=False)]
+    assert top == ["a.jpg"]
+    kept = [os.path.basename(p) for p in iter_input_files(str(tmp_path), exclude_roots=[str(tmp_path / "out")])]
+    assert kept == ["a.jpg", "b.jpg"]
+
+
+def test_iter_input_files_missing_folder_yields_nothing(tmp_path):
+    from helpers.PathHelper import iter_input_files
+    assert list(iter_input_files(str(tmp_path / "absent"))) == []
+    assert list(iter_input_files("")) == []

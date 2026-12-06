@@ -141,6 +141,11 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         # needs it; the anonymous flag serves callers that name no owner.
         self._point_capture_anonymous = False
         self._point_capture_owners = weakref.WeakSet()
+        # The holds in the order they were taken, for click_is_for: the
+        # tool that took capture last has the clicks until it lets go.
+        # Entries are (weakref to the owner, or None for the anonymous
+        # hold; whether presses on movable items are its clicks too).
+        self._point_capture_order = []
         # Set when capture consumed a press, so the matching release is
         # consumed too even if capture ended in between.
         self._capture_press_consumed = False
@@ -1115,7 +1120,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         """True while at least one tool is collecting clicks."""
         return self._point_capture_anonymous or len(self._point_capture_owners) > 0
 
-    def begin_point_capture(self, owner=None):
+    def begin_point_capture(self, owner=None, over_items=True):
         """Route plain left clicks to leftMouseButtonPressed.
 
         Used by tools that need the user to click points on the image (the
@@ -1131,17 +1136,29 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         A double click places the next point instead of resetting the zoom.
 
+        Clicks still go out on leftMouseButtonPressed, to every listener;
+        a tool collecting them checks :meth:`click_is_for` so that, with two
+        tools capturing at once, each click is acted on by one of them.
+
         Args:
             owner: The tool asking for clicks. Each owner holds capture
                 independently, so two tools open together do not release
                 each other's; it is held weakly, so a tool that is destroyed
                 without calling end_point_capture cannot strand the viewer
                 in capture mode. None shares one anonymous hold.
+            over_items: Whether a press on a movable scene item (a person
+                tool handle) is this owner's click too. True for the shadow
+                trace, which starts at the person's feet where the anchor
+                handle sits; False for Measure, which must not take a press
+                the operator meant to grab a handle with.
         """
         if owner is None:
             self._point_capture_anonymous = True
         else:
             self._point_capture_owners.add(owner)
+        self._forget_capture_hold(owner)
+        key = None if owner is None else weakref.ref(owner)
+        self._point_capture_order.append((key, bool(over_items)))
 
     def end_point_capture(self, owner=None):
         """Release ``owner``'s hold; normal left-click behaviour returns once
@@ -1151,6 +1168,59 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             self._point_capture_anonymous = False
         else:
             self._point_capture_owners.discard(owner)
+        self._forget_capture_hold(owner)
+
+    def _forget_capture_hold(self, owner):
+        """Drop ``owner``'s entry (and any whose owner has been destroyed)
+        from the capture order."""
+        kept = []
+        for key, over_items in self._point_capture_order:
+            if key is None:
+                if owner is not None:
+                    kept.append((key, over_items))
+                continue
+            held = key()
+            if held is not None and held is not owner:
+                kept.append((key, over_items))
+        self._point_capture_order = kept
+
+    def _capture_foreground(self):
+        """``(owner, over_items)`` of the hold taken last that is still held,
+        or None when no tool holds capture. ``owner`` is None for the
+        anonymous hold."""
+        for key, over_items in reversed(self._point_capture_order):
+            if key is None:
+                if self._point_capture_anonymous:
+                    return None, over_items
+                continue
+            owner = key()
+            if owner is not None and owner in self._point_capture_owners:
+                return owner, over_items
+        return None
+
+    def click_is_for(self, owner):
+        """Whether a click reported now on leftMouseButtonPressed is ``owner``'s.
+
+        With the Measure tool open while the person tool traced a shadow,
+        both were capturing and both acted on every click: each trace click
+        also planted a measurement point. The tool that took capture last
+        has the clicks until it lets go; the other ignores them. With no
+        capture held, or only the anonymous hold, every listener's.
+
+        Args:
+            owner: The tool asking - the object it passed to
+                begin_point_capture.
+        """
+        foreground = self._capture_foreground()
+        return foreground is None or foreground[0] is None or foreground[0] is owner
+
+    def _capture_claims_items(self):
+        """Whether the tool holding capture takes presses on movable scene
+        items as its clicks. False when no tool holds capture."""
+        if not self._point_capture_active:
+            return False
+        foreground = self._capture_foreground()
+        return True if foreground is None else foreground[1]
 
     def _capture_takes_press(self, ev):
         """Whether point capture should consume this press as a click.
@@ -1167,7 +1237,21 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             return False  # drag pans; a stationary click is emitted on release
         if self._host_creating_aoi():
             return False  # the press draws the AOI the operator armed
+        if not self._capture_claims_items() and self._press_is_on_movable_item(ev):
+            return False  # the press grabs the handle (see _press_grabs_item)
         return True
+
+    def _press_grabs_item(self, ev):
+        """Whether a left press under point capture should drag a scene item.
+
+        True when the tool holding capture leaves presses on movable items to
+        the item (Measure) and the press is on one: the operator is grabbing
+        a person tool handle, which must move rather than become a point.
+        """
+        return (ev.button() == Qt.LeftButton and self._point_capture_active
+                and not (self._space_held and self.canPan)
+                and not self._capture_claims_items()
+                and self._press_is_on_movable_item(ev))
 
     def _host_creating_aoi(self):
         """True while the host window has AOI creation armed.
@@ -1252,6 +1336,13 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             ev.accept()
             return
 
+        # ------------- a handle grabbed while a tool that leaves handles
+        # alone is capturing: drag it, in either scheme, before the region
+        # zoom or pan the left button would otherwise start.
+        if self._press_grabs_item(ev):
+            super().mousePressEvent(ev)
+            return
+
         # Check if we're in AOI creation mode (via parent window)
         if (hasattr(self.window, 'aoi_creation_mode') and
             self.window.aoi_creation_mode and
@@ -1324,15 +1415,14 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         if (self.panButton and ev.button() == self.panButton and self.canPan):
             # Standard scheme pans with the LEFT button, which is also how
             # movable scene items (person-tool handles) are dragged. A press
-            # on such an item belongs to the item, not to the pan - unless a
-            # tool is collecting clicks, which outranks every other use of
-            # the left button: the click must land as a point even when a
-            # handle happens to sit under it.
-            if self._control_scheme == 'standard' and not self._point_capture_active:
-                item = self.itemAt(ev.position().toPoint())
-                if item is not None and (item.flags() & QGraphicsItem.ItemIsMovable):
-                    super().mousePressEvent(ev)
-                    return
+            # on such an item belongs to the item, not to the pan - unless
+            # the tool collecting clicks claims those presses too (the shadow
+            # trace, which starts on the anchor handle). A tool that leaves
+            # them to the item (Measure) was already handled above.
+            if (self._control_scheme == 'standard' and not self._capture_claims_items()
+                    and self._press_is_on_movable_item(ev)):
+                super().mousePressEvent(ev)
+                return
             self._panStartPixel = ev.position().toPoint()
             self._panLastPixel = ev.position().toPoint()
             self._panStartRect = QRectF(self.zoomStack[-1]) if self.zoomStack else None
@@ -1355,7 +1445,11 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         scenePos = self.mapToScene(ev.position().toPoint())
         if ev.button() == Qt.LeftButton:
-            if not self._is_destroyed:
+            # A press on a movable scene item starts a drag of that item; it
+            # is not a click on the image. Reached when a tool has switched
+            # zoom and pan off (Measure), where reporting it as a click made
+            # grabbing a person-tool handle also start a measurement.
+            if not self._is_destroyed and not self._press_is_on_movable_item(ev):
                 self.leftMouseButtonPressed.emit(scenePos.x(), scenePos.y(), self)
         elif ev.button() == Qt.MiddleButton:
             if not self._is_destroyed:
@@ -1365,6 +1459,15 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
                 self.rightMouseButtonPressed.emit(scenePos.x(), scenePos.y())
 
         super().mousePressEvent(ev)
+
+    def _press_is_on_movable_item(self, ev):
+        """Whether a mouse press landed on a draggable scene item.
+
+        Such a press belongs to the item (the person-tool handles): it must
+        neither start a pan nor be reported to click consumers.
+        """
+        item = self.itemAt(ev.position().toPoint())
+        return item is not None and bool(item.flags() & QGraphicsItem.ItemIsMovable)
 
     # ----------------------- mouseReleaseEvent -------------------------- #
     def mouseReleaseEvent(self, ev):

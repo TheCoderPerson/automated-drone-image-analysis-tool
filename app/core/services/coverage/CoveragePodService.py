@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
@@ -95,8 +96,8 @@ class CoveragePodService:
         # Camera elevation is anchored to one mission-wide takeoff elevation, so
         # it has to be resolved (and validated) before any frame is projected.
         if progress_callback:
-            progress_callback(0, total + _FINALIZE_TICKS,
-                              "Resolving flight altitude datum...")
+            progress_callback(0, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Resolving flight altitude datum..."))
         anchor, anchor_reason = self._resolve_altitude_anchor(images)
         if anchor is not None:
             self.logger.info(
@@ -109,8 +110,8 @@ class CoveragePodService:
                 return self._cancelled_result(processed, skipped)
             if progress_callback:
                 name = image.get('name', f"Image {idx + 1}")
-                progress_callback(idx, total + _FINALIZE_TICKS,
-                                  f"Calculating EAC for {name}...")
+                progress_callback(idx, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                    "CoveragePodService", "Calculating EAC for {name}...").format(name=name))
 
             name = image.get('name', str(idx))
             if image.get('hidden', False):
@@ -134,14 +135,17 @@ class CoveragePodService:
                     accumulator = MissionAccumulator(cell_size_3857, self.params, self.logger)
 
                 agl_override = self._agl_is_override(image)
-                reported_agl = fg.agl_m     # height above takeoff, or an override
+                # WALDO stamps a DEM-referenced AGL: already height above the
+                # ground below, so like an override it must not be anchored.
+                agl_terrain = bool(getattr(fg, 'agl_terrain_referenced', False))
+                reported_agl = fg.agl_m     # height above takeoff, or a true AGL
 
                 # ``compute_frame_spec`` sizes the frame grid from fg.agl_m, so it
                 # needs the TRUE height above the ground below - sizing from the
                 # height above takeoff truncates the real footprint. A cache-backed
                 # point lookup gets that right on the first sample; without one the
                 # re-sample below is the safety net.
-                if anchor is not None and not agl_override:
+                if anchor is not None and not agl_override and not agl_terrain:
                     nadir_pt = self._point_elevation(fg.lat, fg.lon)
                     if nadir_pt is not None:
                         fg.agl_m = max(anchor + reported_agl - nadir_pt, _MIN_AGL_M)
@@ -155,7 +159,8 @@ class CoveragePodService:
                 spec, dem_sample, dem, nadir_elev = payload
 
                 cam_z, alt_source = self._resolve_cam_elev(
-                    nadir_elev, reported_agl, agl_override, anchor)
+                    nadir_elev, reported_agl, agl_override, anchor,
+                    agl_is_terrain=agl_terrain)
                 alt_sources[alt_source] = alt_sources.get(alt_source, 0) + 1
 
                 effective_agl = cam_z - nadir_elev
@@ -246,15 +251,15 @@ class CoveragePodService:
             return self._empty_result(processed, skipped)
 
         if progress_callback:
-            progress_callback(total, total + _FINALIZE_TICKS,
-                              "Combining looks across angles...")
+            progress_callback(total, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Combining looks across angles..."))
         pod, look_count, limiting, frame_index, transform = accumulator.finalize()
         if cancel_check and cancel_check():
             return self._cancelled_result(processed, skipped)
 
         if progress_callback:
-            progress_callback(total + 1, total + _FINALIZE_TICKS,
-                              "Finding coverage gaps...")
+            progress_callback(total + 1, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Finding coverage gaps..."))
         hull = self._flight_hull(cam_points)
         gaps = compute_gap_polygons(pod, look_count, transform, hull,
                                     self.params.gap_threshold)
@@ -278,7 +283,8 @@ class CoveragePodService:
             self.logger.info(
                 f"EAC: {anchored}/{processed} frame(s) used takeoff-anchored camera "
                 f"elevation; {nadir_frames} fell back to DEM(nadir)+reported AGL, "
-                f"{alt_sources.get('agl_override', 0)} used an explicit AGL override.")
+                f"{alt_sources.get('agl_override', 0)} used an explicit AGL override, "
+                f"{alt_sources.get('agl_terrain', 0)} carried a terrain-referenced AGL.")
         elif nadir_frames:
             self.logger.warning(
                 f"EAC: no validated takeoff elevation ({anchor_reason}) - all "
@@ -355,7 +361,8 @@ class CoveragePodService:
         wingtra = image.get('wingtra_agl_ft')
         return wingtra is not None and wingtra > 0
 
-    def _resolve_cam_elev(self, nadir_elev, reported_agl, agl_is_override, anchor):
+    def _resolve_cam_elev(self, nadir_elev, reported_agl, agl_is_override, anchor,
+                          agl_is_terrain=False):
         """``(camera orthometric elevation, source key)`` for one frame.
 
         The reported "AGL" (``drone-dji:RelativeAltitude``) is height above the
@@ -366,7 +373,9 @@ class CoveragePodService:
         ground as searched that was not). Resolution order:
 
         1. ``agl_override`` - the user or flight log asserted a true AGL, so it
-           is honoured against the ground directly below.
+           is honoured against the ground directly below. ``agl_terrain`` is
+           the same arithmetic for an image whose own AGL is already
+           terrain-referenced (WALDO pre-pass).
         2. ``anchor`` - ``takeoff_elevation + reported AGL``, with the takeoff
            elevation resolved once per mission (``_resolve_altitude_anchor``).
            This is what the reported altitude actually means, so it stays correct
@@ -376,6 +385,8 @@ class CoveragePodService:
         """
         if agl_is_override:
             return nadir_elev + reported_agl, 'agl_override'
+        if agl_is_terrain:
+            return nadir_elev + reported_agl, 'agl_terrain'
         if anchor is not None:
             cam_z = anchor + reported_agl
             # A frame resolving at or under the terrain means the anchor or the

@@ -1139,3 +1139,23 @@ def test_a_decline_stores_no_paths(tmp_path):
     service.set_wingtra_geotags([], "declined")
 
     assert service.get_wingtra_geotags() == {'csv_path': '', 'csv_paths': [], 'status': 'declined'}
+
+
+@pytest.mark.parametrize('written, expected', [
+    ("True", True),
+    ("False", False),
+    (None, None),     # results written before the attribute existed
+])
+def test_recursive_setting_round_trip(tmp_path, written, expected):
+    """The viewer lists source captures the way the analysis collected them,
+    so whether it searched subfolders survives a save/reload; an absent
+    value stays distinguishable from False."""
+    service = XmlService()
+    settings = {'input_dir': str(tmp_path)}
+    if written is not None:
+        settings['recursive'] = written
+    service.add_settings_to_xml(**settings)
+    path = str(tmp_path / "ADIAT_Data.xml")
+    service.save_xml_file(path)
+    loaded, _ = XmlService(path).get_settings()
+    assert loaded['recursive'] is expected
