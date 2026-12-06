@@ -265,3 +265,69 @@ def test_aoi_circles_fall_back_to_the_default_thickness_when_unset():
     controller._apply_augmentations(service, {'areas_of_interest': []}, '')
 
     service.circle_areas_of_interest.assert_called_once_with((255, 0, 0), [], thickness=2)
+
+
+# --------------------------------------------------------------------------- #
+#  The AOI selection belongs to the image it was made on                       #
+# --------------------------------------------------------------------------- #
+
+def _viewer_with_two_images():
+    """A stand-in viewer whose image files do not exist: load_image stops
+    right after the image switch, which is the part under test."""
+    parent = MagicMock()
+    parent.main_image._is_destroyed = False
+    parent.images = [
+        {'path': '/no/such/a.jpg', 'name': 'a.jpg', 'areas_of_interest': [{}, {}, {}], 'hidden': False},
+        {'path': '/no/such/b.jpg', 'name': 'b.jpg', 'areas_of_interest': [{}, {}, {}], 'hidden': False},
+    ]
+    parent.current_image = 0
+    return parent
+
+
+def test_switching_images_clears_the_aoi_selection():
+    parent = _viewer_with_two_images()
+    controller = ImageLoadController(parent)
+    controller.load_image()
+    parent.aoi_controller.clear_selection.reset_mock()
+
+    parent.current_image = 1
+    controller.load_image()
+
+    parent.aoi_controller.clear_selection.assert_called_once()
+
+
+def test_reloading_the_same_image_keeps_the_aoi_selection():
+    """Deleting or creating an AOI, or changing the altitude override,
+    reloads the image on screen; the selection is still about that image."""
+    parent = _viewer_with_two_images()
+    controller = ImageLoadController(parent)
+    controller.load_image()
+    parent.aoi_controller.clear_selection.reset_mock()
+
+    controller.load_image()
+
+    parent.aoi_controller.clear_selection.assert_not_called()
+
+
+def test_flag_key_after_an_image_change_flags_nothing():
+    """Regression, end to end over the real controllers: select the 3rd AOI,
+    go to the next image, press F. The 3rd AOI of the new image was flagged
+    and saved although nothing on screen showed it as selected."""
+    from unittest.mock import patch
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        parent = _viewer_with_two_images()
+        parent.gallery_mode = False
+        parent.aoi_controller = AOIController(parent)
+    loader = ImageLoadController(parent)
+    loader.load_image()
+    parent.aoi_controller.select_aoi(2, 2)
+    assert parent.aoi_controller.selected_aoi_index == 2
+
+    parent.current_image = 1
+    loader.load_image()
+    parent.aoi_controller.toggle_aoi_flag()
+
+    assert parent.aoi_controller.selected_aoi_index == -1
+    assert parent.aoi_controller.flagged_aois == {}
+    parent.save_results.assert_not_called()

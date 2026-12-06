@@ -369,8 +369,9 @@ class AOIController(TranslationMixin):
         if hasattr(self.parent, 'gps_map_controller') and self.parent.gps_map_controller:
             self.parent.gps_map_controller.update_aoi_on_map()
 
-        # Sync selection to gallery (if it exists)
-        if hasattr(self.parent, 'gallery_controller'):
+        # Sync selection to gallery (if it exists). A deselect has no tile to
+        # find, and looking for one walks the whole gallery model.
+        if aoi_index >= 0 and hasattr(self.parent, 'gallery_controller'):
             # Only sync if actually in gallery mode to avoid unnecessary work
             if hasattr(self.parent, 'gallery_mode') and self.parent.gallery_mode:
                 self.parent.gallery_controller.sync_selection_from_aoi_controller(
@@ -385,6 +386,16 @@ class AOIController(TranslationMixin):
                 overlay.show_for_aoi(selected[0])
             else:
                 overlay.clear()
+
+    def clear_selection(self):
+        """Deselect the current AOI, if any.
+
+        Called by the image load pipeline when the image on screen changes:
+        the selection is an index into the previous image's AOI list and
+        means nothing on another image.
+        """
+        if self.selected_aoi_index >= 0:
+            self.select_aoi(-1, -1)
 
     def find_aoi_by_number(self, number):
         """Resolve a run-wide AOI number to its (image_index, aoi_index).

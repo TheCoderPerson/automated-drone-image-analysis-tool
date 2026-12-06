@@ -995,6 +995,61 @@ def test_deselect_ends_the_open_interval(controller):
 
 
 # ---------------------------------------------------------------------------
+# The selection belongs to one image: clear_selection drops it
+# ---------------------------------------------------------------------------
+
+def test_clear_selection_deselects_through_the_single_selection_path(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi(), _aoi()]}]
+    controller.parent.current_image = 0
+    controller.parent.gallery_mode = False
+    controller.select_aoi(1, 1)
+    log = MagicMock()
+    controller.parent.interaction_log = log
+    controller.parent.aoi_overlay_controller.reset_mock()
+
+    controller.clear_selection()
+
+    assert controller.selected_aoi_index == -1
+    assert controller.get_selected_aoi() is None
+    log.end_current_interval.assert_called_once()
+    controller.parent.aoi_overlay_controller.clear.assert_called_once()
+
+
+def test_clear_selection_without_a_selection_does_nothing(controller):
+    log = MagicMock()
+    controller.parent.interaction_log = log
+
+    controller.clear_selection()
+
+    log.end_current_interval.assert_not_called()
+    controller.parent.gps_map_controller.update_aoi_on_map.assert_not_called()
+
+
+def test_flag_key_does_nothing_once_the_selection_is_cleared(bulk_controller):
+    """F after an image change used to flag the AOI that happened to sit at
+    the previous image's selected index."""
+    bulk_controller.select_aoi(1, 1)
+    bulk_controller.clear_selection()
+
+    bulk_controller.toggle_aoi_flag()
+
+    assert bulk_controller.flagged_aois == {}
+    bulk_controller.parent.save_results.assert_not_called()
+
+
+def test_a_deselect_does_not_search_the_gallery_for_a_tile(controller):
+    controller.parent.images = [{"areas_of_interest": [_aoi()]}]
+    controller.parent.current_image = 0
+    controller.parent.gallery_mode = True
+    controller.select_aoi(0, 0)
+    controller.parent.gallery_controller.reset_mock()
+
+    controller.clear_selection()
+
+    controller.parent.gallery_controller.sync_selection_from_aoi_controller.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
 # Duplicate marking (an AOI is flagged, a duplicate, or neither)
 # ---------------------------------------------------------------------------
 

@@ -37,6 +37,10 @@ class ImageLoadController(TranslationMixin):
         """
         self.parent = parent_viewer
         self.logger = LoggerService()
+        # The image the viewer was last switched to. load_image is the one
+        # place the image on screen changes, so it is also where state that
+        # belongs to the image being left (the AOI selection) is dropped.
+        self._current_image_ref = None
 
     def load_image(self):
         """Load the image at the current index along with areas of interest and GPS data."""
@@ -64,6 +68,14 @@ class ImageLoadController(TranslationMixin):
                 interaction_log.end_current_interval(REASON_IMAGE_CHANGE)
 
             image = self.parent.images[self.parent.current_image]
+
+            # The AOI selection is an index into the AOI list of the image
+            # being left. Carried over, F / D / Z acted on whichever AOI sits
+            # at that index on the new image - one that nothing on screen
+            # showed as selected. Reloading the same image keeps it.
+            if image is not self._current_image_ref:
+                self._current_image_ref = image
+                self.parent.aoi_controller.clear_selection()
 
             # A freshly loaded image invalidates the previous image's
             # selected-AOI overlay; the gallery re-shows it after zooming.
