@@ -222,17 +222,36 @@ class MetaDataHelper:
         return metadata
 
     @staticmethod
+    def empty_exif():
+        """The EXIF of an image that carries none, in the shape piexif returns."""
+        return {"0th": {}, "Exif": {}, "GPS": {}, "Interop": {}, "1st": {}, "thumbnail": None}
+
+    @staticmethod
     def get_exif_data_piexif(file_path):
         """
         Extracts EXIF metadata using piexif.
+
+        piexif reads JPEG, TIFF and WebP. ADIAT also analyzes PNG and BMP
+        images, which piexif rejects outright with InvalidImageDataError.
+        Such an image is not broken, it simply has no EXIF this reader can
+        use, so it is reported as an image without EXIF. Raising here made
+        every consumer that builds an ImageService fail on it: a folder of
+        PNGs analyzed without complaint and then showed "Error Loading
+        Image" for every image in the results viewer.
+
+        A file that cannot be opened at all still raises.
 
         Args:
             file_path (str): Image path.
 
         Returns:
-            dict: EXIF tag data.
+            dict: EXIF tag data; empty IFDs when the format carries no EXIF
+                piexif can read.
         """
-        return piexif.load(file_path)
+        try:
+            return piexif.load(file_path)
+        except piexif.InvalidImageDataError:
+            return MetaDataHelper.empty_exif()
 
     @staticmethod
     def set_tags_exiftool(file_path, tags):
@@ -303,7 +322,7 @@ class MetaDataHelper:
         try:
             return piexif.load(file_path)
         except Exception:
-            return {"0th": {}, "Exif": {}, "GPS": {}, "Interop": {}, "1st": {}, "thumbnail": None}
+            return MetaDataHelper.empty_exif()
 
     @staticmethod
     def _save_exif(file_path, exif_dict):

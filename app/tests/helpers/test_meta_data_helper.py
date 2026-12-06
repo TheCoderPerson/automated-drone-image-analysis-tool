@@ -474,3 +474,44 @@ def test_metadata_edit_does_not_touch_the_image_data(tmp_path):
         assert [list(t) for t in after.quantization.values()] == before_tables
         # Byte-identical, not merely similar - two edits later.
         assert after.convert('RGB').tobytes() == before_pixels
+
+
+# --------------------------------------------------------------------------- #
+#  Images piexif cannot read. ADIAT analyzes PNG and BMP as well as JPEG and  #
+#  TIFF; piexif rejects those outright. That is "no EXIF", not an error: the  #
+#  raise used to fail every image of a PNG result set in the viewer.          #
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize('extension', ['.png', '.bmp'])
+def test_get_exif_data_of_a_format_without_exif_is_empty_not_an_error(tmp_path, extension):
+    image_path = str(tmp_path / f'IMG_0001{extension}')
+    Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(image_path)
+
+    exif = MetaDataHelper.get_exif_data_piexif(image_path)
+
+    assert exif == {"0th": {}, "Exif": {}, "GPS": {}, "Interop": {}, "1st": {}, "thumbnail": None}
+    assert MetaDataHelper.get_drone_make(exif) is None
+
+
+def test_get_exif_data_still_reads_a_jpeg(tmp_path):
+    image_path = str(tmp_path / 'IMG_0001.jpg')
+    exif_bytes = piexif.dump({"0th": {piexif.ImageIFD.Make: b"DJI"}, "GPS": {piexif.GPSIFD.GPSAltitude: (1234, 10)}})
+    Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(image_path, exif=exif_bytes)
+
+    exif = MetaDataHelper.get_exif_data_piexif(image_path)
+
+    assert exif["0th"][piexif.ImageIFD.Make] == b"DJI"
+    assert exif["GPS"][piexif.GPSIFD.GPSAltitude] == (1234, 10)
+
+
+def test_get_exif_data_of_a_missing_file_still_raises(tmp_path):
+    """Only "this format carries no EXIF" is absorbed, not "there is no file"."""
+    with pytest.raises(OSError):
+        MetaDataHelper.get_exif_data_piexif(str(tmp_path / 'gone.png'))
+
+
+def test_each_empty_exif_is_its_own_dictionary():
+    first = MetaDataHelper.empty_exif()
+    first["GPS"]["touched"] = True
+
+    assert MetaDataHelper.empty_exif()["GPS"] == {}

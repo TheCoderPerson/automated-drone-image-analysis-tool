@@ -1308,3 +1308,44 @@ def test_load_rgb_array_raises_on_an_undecodable_file(tmp_path):
     path.write_bytes(b"not an image")
     with pytest.raises(ValueError):
         ImageService.load_rgb_array(str(path))
+
+
+# --------------------------------------------------------------------------- #
+#  Non-JPEG sources. A PNG analyzes fine; building the viewer's ImageService  #
+#  for it used to raise from the EXIF read, so every image of a PNG result    #
+#  set came up as "Error Loading Image".                                      #
+# --------------------------------------------------------------------------- #
+
+def _write_image(path, array):
+    import cv2
+    assert cv2.imwrite(str(path), array)
+    return str(path)
+
+
+@pytest.mark.parametrize('extension', ['.png', '.bmp'])
+def test_image_service_opens_an_image_that_carries_no_exif(tmp_path, extension):
+    bgr = np.zeros((20, 30, 3), dtype=np.uint8)
+    bgr[:, :] = (10, 20, 200)
+    image_path = _write_image(tmp_path / f'IMG_0001{extension}', bgr)
+
+    service = ImageService(image_path, '')
+
+    assert service.img_array.shape == (20, 30, 3)
+    assert tuple(service.img_array[0, 0]) == (200, 20, 10), "RGB, as for any other source"
+    assert service.exif_data["GPS"] == {}
+    assert service.drone_make is None
+    assert service.get_image_size() == (30, 20)
+
+
+def test_png_with_an_alpha_channel_or_in_grayscale_decodes_to_rgb(tmp_path):
+    bgra = np.zeros((20, 30, 4), dtype=np.uint8)
+    bgra[:, :] = (10, 20, 200, 128)
+    gray = np.full((20, 30), 77, dtype=np.uint8)
+
+    with_alpha = ImageService(_write_image(tmp_path / 'alpha.png', bgra), '')
+    grayscale = ImageService(_write_image(tmp_path / 'gray.png', gray), '')
+
+    assert with_alpha.img_array.shape == (20, 30, 3)
+    assert tuple(with_alpha.img_array[0, 0]) == (200, 20, 10)
+    assert grayscale.img_array.shape == (20, 30, 3)
+    assert tuple(grayscale.img_array[0, 0]) == (77, 77, 77)
