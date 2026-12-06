@@ -1044,10 +1044,19 @@ class ImageService:
                 # for the whole flight, carried per-frame by the barometer.
                 # Datum-free, so neither the geoid nor EXIF GPSAltitude's
                 # unknown reference enters the arithmetic.
-                from core.services.image.AltitudeAnchorService import (
-                    mission_anchor_elevation)
-                anchor_elev = mission_anchor_elevation(
-                    offline_only=offline_only, image_path=self.path)
+                #
+                # Only for the image's own takeoff-relative altitude. A custom
+                # altitude - the operator's, or a Wingtra geotag AGL passed
+                # the same way - is height above the ground being flown over
+                # (CLAUDE.md 2.11); takeoff + that is not the camera's
+                # elevation, so it takes the per-frame chains below, as it
+                # does in AOINeighborService and POD.
+                anchor_elev = None
+                if not (custom_altitude_ft and custom_altitude_ft > 0):
+                    from core.services.image.AltitudeAnchorService import (
+                        mission_anchor_elevation)
+                    anchor_elev = mission_anchor_elevation(
+                        offline_only=offline_only, image_path=self.path)
                 drone_terrain = terrain_service.get_elevation(
                     drone_lat, drone_lon, offline_only=offline_only)
                 if drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:

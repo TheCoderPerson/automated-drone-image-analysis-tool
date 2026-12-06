@@ -195,13 +195,20 @@ class AOIService:
             # a Wingtra geotags CSV (Wingtra imagery has no RelativeAltitude of
             # its own), else the image's metadata - the one rule every surface
             # shares (WingtraDataService.resolve_altitude_ft).
+            #
+            # Only the metadata altitude is takeoff-relative (ATO). The other
+            # two are height above the ground being flown over (CLAUDE.md
+            # 2.11), so the mission anchor (camera = takeoff + ATO) must not
+            # be added to them - doing so placed the camera at takeoff +
+            # override and moved the AOI by the takeoff-to-frame relief, while
+            # the inverse (AOINeighborService) and POD treated the same
+            # override as a true AGL.
             altitude_is_ato = True
             if agl_override_m and agl_override_m > 0:
                 reported_agl = agl_override_m
+                altitude_is_ato = False
             elif wingtra_agl_ft(image) is not None:
                 reported_agl = wingtra_agl_ft(image) / 3.28084
-                # Terrain-referenced, not takeoff-relative: the mission anchor
-                # (anchor + ATO) must not be applied to it.
                 altitude_is_ato = False
             else:
                 # Use ImageService method to get relative altitude (AGL) in meters
@@ -675,8 +682,9 @@ class AOIService:
             absolute_alt: GPS altitude (ellipsoidal) if available
             precomputed_geoid: Pre-computed geoid undulation if available
             altitude_is_ato: False when ``reported_agl`` is already referenced
-                to the terrain (a Wingtra geotag AGL); the takeoff anchor only
-                applies to a takeoff-relative altitude.
+                to the terrain (the operator's override or a Wingtra geotag
+                AGL); the takeoff anchor only applies to a takeoff-relative
+                altitude.
         """
         current_lat = initial_lat
         current_lon = initial_lon

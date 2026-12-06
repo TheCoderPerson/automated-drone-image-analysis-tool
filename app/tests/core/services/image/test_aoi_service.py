@@ -854,3 +854,15 @@ def test_metadata_altitude_still_used_without_a_geotag():
 
     assert anchor_calls, "takeoff-relative metadata altitude consults the anchor"
     assert abs(result.effective_agl_m - 61.0) < 6.0
+
+
+def test_the_operators_override_is_not_anchored_to_the_takeoff_point():
+    """The override is height above the ground flown over (CLAUDE.md 2.11).
+    Adding the takeoff anchor to it as if it were ATO moved the AOI by the
+    takeoff-to-frame relief, while the inverse (AOINeighborService) and POD
+    treated the same number as a true AGL."""
+    result, anchor_calls = _run_wingtra_estimate({}, anchor=250.0,
+                                                 custom_altitude_ft=150.0 * 3.28084)
+
+    assert anchor_calls == []
+    assert result.effective_agl_m == pytest.approx(150.0, abs=0.5)
