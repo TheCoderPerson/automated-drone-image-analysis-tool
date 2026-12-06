@@ -779,6 +779,36 @@ def test_zoom_fov_terrain_lookup_is_offline_only(app, monkeypatch):
     assert all(flag is True for flag in calls)
 
 
+def test_terrain_refresh_redraws_the_current_footprint_and_zoom_box(app, monkeypatch):
+    """A terrain setting changed under the open map: both boxes are
+    recomputed now, not when the image or the view next changes."""
+    view = GPSMapView()
+    view.gps_data = [{'latitude': 38.0, 'longitude': -121.0, 'image_path': 'a.jpg'}]
+    view.current_image_index = 0
+    view._last_visible_rect = QRectF(10.0, 10.0, 100.0, 100.0)
+    drawn = []
+    monkeypatch.setattr(view, 'update_fov_box', lambda index: drawn.append(('fov', index)))
+    monkeypatch.setattr(view, 'update_zoom_fov_box', lambda rect: drawn.append(('zoom', rect)))
+
+    view.refresh_terrain_projection()
+
+    # The footprint first: the zoom box is drawn from the footprint's cache.
+    assert drawn == [('fov', 0), ('zoom', QRectF(10.0, 10.0, 100.0, 100.0))]
+
+
+def test_terrain_refresh_with_nothing_drawn_draws_nothing(app, monkeypatch):
+    view = GPSMapView()
+    view.current_image_index = -1
+    view._last_visible_rect = None
+    drawn = []
+    monkeypatch.setattr(view, 'update_fov_box', lambda index: drawn.append(index))
+    monkeypatch.setattr(view, 'update_zoom_fov_box', lambda rect: drawn.append(rect))
+
+    view.refresh_terrain_projection()
+
+    assert drawn == []
+
+
 def test_thermal_histogram_chart_can_show_aoi_only(app):
     """Chart should track AOI-only display state."""
     chart = ThermalHistogramChart()

@@ -421,6 +421,37 @@ class TestSharedTerrainServiceFollowsTheElevationSource:
         assert len(built) == 2
         assert aoi_module._get_terrain_service() is second
 
+    def test_the_replaced_instance_is_closed(self, fresh):
+        """Its open DEM datasets and HTTP session are released then, not
+        whenever the garbage collector gets to them."""
+        aoi_module, settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+        second = aoi_module._get_terrain_service()
+        aoi_module._get_terrain_service()
+
+        first.close.assert_called_once_with()
+        second.close.assert_not_called()
+
+    def test_an_unchanged_source_closes_nothing(self, fresh):
+        aoi_module, _settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+        aoi_module._get_terrain_service()
+
+        first.close.assert_not_called()
+
+    def test_a_failed_close_still_returns_the_new_instance(self, fresh):
+        aoi_module, settings, _built = fresh
+        first = aoi_module._get_terrain_service()
+        first.close.side_effect = OSError('dataset already gone')
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+        second = aoi_module._get_terrain_service()
+
+        assert second is not None and second is not first
+        assert aoi_module._get_terrain_service() is second
+
     def test_an_injected_instance_is_kept(self, fresh):
         """No record of what it was built from: trusted as it is."""
         aoi_module, settings, built = fresh

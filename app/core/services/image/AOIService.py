@@ -28,8 +28,12 @@ TERRAIN_SOURCE_SETTINGS = ('TerrainProviderId', 'Terrain3DEPManifestPath', 'Terr
 _terrain_service_built_for = None
 
 
-def _terrain_source_config(settings):
-    """The current values of TERRAIN_SOURCE_SETTINGS, as a comparable tuple."""
+def terrain_source_config(settings):
+    """The current values of TERRAIN_SOURCE_SETTINGS, as a comparable tuple.
+
+    Shared by the terrain singleton below and by the viewer, which compares
+    it to decide whether Preferences changed the elevation source under it.
+    """
     return tuple(str(settings.get_setting(key, '') or '') for key in TERRAIN_SOURCE_SETTINGS)
 
 
@@ -46,7 +50,10 @@ def _get_terrain_service():
     * the elevation source (provider, local 3DEP manifest and tiles): when it
       no longer matches what the instance was built from, a new instance is
       built. Replaced rather than mutated, so a caller part-way through a
-      lookup keeps the instance it holds.
+      lookup keeps the instance it holds. The replaced instance is closed -
+      its open DEM datasets and HTTP session would otherwise stay open until
+      garbage collection - which is safe for such a caller too: a closed
+      TerrainService reopens what it needs on its next lookup.
     """
     global _terrain_service, _terrain_service_built_for
     settings = None
@@ -54,16 +61,19 @@ def _get_terrain_service():
     try:
         from core.services.SettingsService import SettingsService
         settings = SettingsService()
-        source_config = _terrain_source_config(settings)
+        source_config = terrain_source_config(settings)
     except Exception:
         # Settings unavailable: keep whatever instance exists.
         pass
 
     built_for = _terrain_service_built_for
+    replaced = None
     if (_terrain_service is not None and source_config is not None
             and built_for is not None and built_for[0] is _terrain_service
             and built_for[1] != source_config):
+        replaced = _terrain_service
         _terrain_service = None
+        _terrain_service_built_for = None
 
     if _terrain_service is None:
         try:
@@ -74,6 +84,13 @@ def _get_terrain_service():
         except Exception:
             # Terrain service not available
             pass
+    if replaced is not None:
+        close = getattr(replaced, 'close', None)
+        if callable(close):
+            try:
+                close()
+            except Exception as e:
+                LoggerService().warning(f"Closing the replaced terrain service failed: {e}")
     if _terrain_service is not None and settings is not None:
         try:
             _terrain_service.offline_only = settings.get_bool_setting(

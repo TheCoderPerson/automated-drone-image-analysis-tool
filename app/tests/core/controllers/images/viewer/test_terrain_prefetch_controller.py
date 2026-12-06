@@ -1,0 +1,164 @@
+"""TerrainPrefetchController: the network half of the viewer's readouts.
+
+The altitude and GSD readouts read the DEM cache-only on the UI thread at
+every image load. This controller downloads what they missed on a worker
+thread and says so. What matters:
+
+* the download happens on the worker, with a terrain service built there
+  and without the geoid (PROJ state is thread-affine);
+* arrival is announced only when something was downloaded, with the image
+  it was for, so the viewer can ignore an image already left behind;
+* navigation cannot queue a download per image passed: latest wins;
+* a failure is logged, never raised into the viewer;
+* closing waits for the running download (Qt aborts the process if a
+  running thread is deleted with its parent).
+"""
+
+import threading
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from core.controllers.images.viewer.image.TerrainPrefetchController import (
+    TerrainPrefetchController,
+)
+
+
+class _Terrain:
+    built = []
+
+    def __init__(self, enable_geoid=True):
+        self.enable_geoid = enable_geoid
+        self.thread = threading.get_ident()
+        self.closed = False
+        type(self).built.append(self)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fetches(monkeypatch):
+    """Stub the download: records (path, terrain) and answers per path."""
+    _Terrain.built = []
+    monkeypatch.setattr('core.services.terrain.TerrainService', _Terrain)
+    calls = []
+    answers = {}
+    gates = {}
+
+    def fetch(service, terrain):
+        calls.append((service.path, terrain))
+        gate = gates.get(service.path)
+        if gate is not None:
+            gate.wait(5)
+        answer = answers.get(service.path, True)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(
+        'core.services.image.ImageService.ImageService.fetch_working_altitude_terrain', fetch)
+    return SimpleNamespace(calls=calls, answers=answers, gates=gates)
+
+
+def _image(path):
+    # The shape piexif.load returns for an image with no tags of interest:
+    # the worker builds a real ImageService from it.
+    exif_data = {'0th': {}, 'Exif': {}, 'GPS': {}, 'Interop': {}, '1st': {}, 'thumbnail': None}
+    return SimpleNamespace(path=path, exif_data=exif_data, xmp_data={})
+
+
+@pytest.fixture
+def controller(qtbot):
+    controller = TerrainPrefetchController(logger=MagicMock())
+    yield controller
+    controller.stop()
+
+
+def _arrivals(controller):
+    arrived = []
+    controller.terrain_fetched.connect(arrived.append)
+    return arrived
+
+
+def _settle(qtbot, controller):
+    qtbot.waitUntil(lambda: not controller.is_busy(), timeout=5000)
+
+
+def test_a_download_is_announced_with_its_image(controller, fetches, qtbot):
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert arrived == ['a.jpg']
+
+
+def test_nothing_downloaded_announces_nothing(controller, fetches, qtbot):
+    """Everything was already cached: the readouts are right as they are."""
+    fetches.answers['a.jpg'] = False
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert arrived == []
+
+
+def test_the_download_runs_off_the_ui_thread_without_the_geoid(controller, fetches, qtbot):
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    (terrain,) = _Terrain.built
+    assert terrain.thread != threading.get_ident()
+    assert terrain.enable_geoid is False
+    assert terrain.closed
+    assert fetches.calls[0][1] is terrain
+
+
+def test_navigation_queues_only_the_latest_image(controller, fetches, qtbot):
+    """Holding the arrow key must not queue a download per image passed."""
+    fetches.gates['a.jpg'] = gate = threading.Event()
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))        # starts, and blocks
+    controller.request(_image('b.jpg'))        # waits...
+    controller.request(_image('c.jpg'))        # ...replaced
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert [path for path, _terrain in fetches.calls] == ['a.jpg', 'c.jpg']
+    assert arrived == ['a.jpg', 'c.jpg']
+
+
+def test_a_failed_download_is_logged_not_raised(controller, fetches, qtbot):
+    fetches.answers['a.jpg'] = OSError('connection reset')
+    arrived = _arrivals(controller)
+
+    controller.request(_image('a.jpg'))
+    _settle(qtbot, controller)
+
+    assert arrived == []
+    assert 'connection reset' in controller.logger.warning.call_args.args[0]
+    assert _Terrain.built[0].closed
+
+
+def test_stop_drops_the_waiting_request_and_waits_for_the_running_one(
+        controller, fetches, qtbot):
+    fetches.gates['a.jpg'] = gate = threading.Event()
+    controller.request(_image('a.jpg'))
+    controller.request(_image('b.jpg'))
+    worker = controller._worker
+
+    threading.Timer(0.2, gate.set).start()
+    controller.stop()
+
+    assert not worker.isRunning()
+    _settle(qtbot, controller)
+    assert [path for path, _terrain in fetches.calls] == ['a.jpg']
+
+
+def test_stop_with_nothing_running_is_safe(controller):
+    controller.stop()
+    assert not controller.is_busy()

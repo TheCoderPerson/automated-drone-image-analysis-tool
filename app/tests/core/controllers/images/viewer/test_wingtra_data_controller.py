@@ -113,6 +113,73 @@ def test_clearing_removes_everything_it_injected(controller):
 
 
 # ---------------------------------------------------------------------------
+# recomputing the AGL after the elevation source changed
+# ---------------------------------------------------------------------------
+
+class _ElevationBySource:
+    """A terrain service answering a fixed elevation, or no terrain at all."""
+
+    def __init__(self, elevation_m):
+        self.elevation_m = elevation_m
+
+    def get_elevation(self, lat, lon):
+        if self.elevation_m is None:
+            return SimpleNamespace(elevation_m=None, geoid_undulation_m=None, source='flat')
+        return SimpleNamespace(elevation_m=self.elevation_m, geoid_undulation_m=None,
+                               source='terrain')
+
+
+def _loaded(controller, monkeypatch, elevation_m):
+    """Load two geotags rows at 350 m against a DEM answering elevation_m."""
+    terrain = _ElevationBySource(elevation_m)
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: terrain)
+    controller.parent.gps_map_controller = SimpleNamespace(
+        gps_data=[{'index': 0}, {'index': 1}])
+    controller.image_data = {name: _data(name=name) for name in ("IMG_0001.JPG", "IMG_0002.JPG")}
+    controller.is_active = True
+    controller.recompute_agl()
+    return terrain
+
+
+def test_a_new_source_recomputes_the_injected_agl(controller, monkeypatch):
+    terrain = _loaded(controller, monkeypatch, elevation_m=100.0)
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+
+    terrain.elevation_m = 150.0
+    assert controller.recompute_agl() is True
+
+    for image in controller.parent.images:
+        assert image['wingtra_agl_ft'] == pytest.approx(200.0 * 3.28084)
+    assert controller.parent.gps_map_controller.gps_data[0]['wingtra_agl_ft'] == (
+        pytest.approx(200.0 * 3.28084))
+    assert controller.get_altitude_agl_ft("IMG_0001.JPG") == pytest.approx(200.0 * 3.28084)
+
+
+def test_a_source_with_no_answer_drops_the_old_agl(controller, monkeypatch):
+    """The old source's AGL must not survive beside the new source's GSDs."""
+    terrain = _loaded(controller, monkeypatch, elevation_m=100.0)
+
+    terrain.elevation_m = None
+    controller.recompute_agl()
+
+    for image in controller.parent.images:
+        assert 'wingtra_agl_ft' not in image
+        assert 'bearing' in image          # the CSV's heading still applies
+    assert 'wingtra_agl_ft' not in controller.parent.gps_map_controller.gps_data[0]
+    assert controller.get_altitude_agl_ft("IMG_0001.JPG") is None
+
+
+def test_nothing_loaded_means_nothing_to_recompute(controller, monkeypatch):
+    looked_up = []
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: looked_up.append(True))
+
+    assert controller.recompute_agl() is False
+    assert looked_up == []
+
+
+# ---------------------------------------------------------------------------
 # the accessors ImageService calls into
 # ---------------------------------------------------------------------------
 

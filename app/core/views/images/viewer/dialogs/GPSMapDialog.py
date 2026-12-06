@@ -521,6 +521,10 @@ class GPSMapDialog(TranslationMixin, QDialog):
         else:
             self.map_view.clear_aoi_marker()
 
+    def refresh_terrain_projection(self):
+        """Redraw the footprints after a terrain setting changed."""
+        self.map_view.refresh_terrain_projection()
+
     def update_zoom_fov(self, visible_rect):
         """
         Update the zoom FOV box on the map.

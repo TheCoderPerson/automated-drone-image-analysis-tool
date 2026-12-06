@@ -456,18 +456,33 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         # fetch (AOIService._get_terrain_service compares the source settings).
         self.parent.settings_service.set_setting('TerrainProviderId', provider_id)
         self._refresh_terrain_provider_visibility()
+        self._push_terrain_source()
 
     def _update_terrain_3dep_manifest(self):
         self.parent.settings_service.set_setting(
             'Terrain3DEPManifestPath', self.terrain3DEPManifestEdit.text().strip()
         )
         self._refresh_terrain_provider_visibility()
+        self._push_terrain_source()
 
     def _update_terrain_3dep_tiles(self):
         self.parent.settings_service.set_setting(
             'Terrain3DEPTilesDir', self.terrain3DEPTilesEdit.text().strip()
         )
         self._refresh_terrain_provider_visibility()
+        self._push_terrain_source()
+
+    def _push_terrain_source(self):
+        """Tell an open viewer the elevation source may have changed.
+
+        The viewer compares the source settings itself, so a field that
+        loses focus unchanged costs nothing; a real change recomputes what
+        it derived from the old DEM (Wingtra AGL, flight anchors, readouts,
+        the person overlay and the GPS map).
+        """
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_terrain_source_preference'):
+            viewer.apply_terrain_source_preference()
 
     def _browse_terrain_3dep_manifest(self):
         start_dir = self.terrain3DEPManifestEdit.text() or os.path.expanduser("~")
@@ -597,6 +612,9 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             pidx = self.terrainProviderComboBox.findData(provider_id) if provider_id else -1
             if pidx >= 0:
                 self.terrainProviderComboBox.setCurrentIndex(pidx)
+            # setText fires no editingFinished, so a download registered under
+            # an unchanged provider would otherwise not reach an open viewer.
+            self._push_terrain_source()
 
     def _update_terrain_elevation(self, checked: bool):
         """Persist whether terrain elevation is used, and push it to an open viewer.

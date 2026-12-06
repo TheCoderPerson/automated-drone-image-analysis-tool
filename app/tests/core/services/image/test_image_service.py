@@ -1164,6 +1164,200 @@ class TestPerPixelAglHonoursOfflineOnly:
         assert online == pytest.approx(49.7, abs=0.2)
 
 
+class TestTerrainResultsFollowANewSource:
+    """The open image's DEM-derived values are cached for its lifetime.
+
+    When Preferences changes the elevation source under it, the viewer
+    calls ``invalidate_terrain_results``; until then the cached projection
+    context (and the terrain service inside it) kept answering from the old
+    DEM, so the person tool and per-pixel GSD disagreed with every newly
+    computed AOI position.
+    """
+
+    @pytest.fixture
+    def projected(self, image_service, monkeypatch):
+        """An image whose terrain service is the Nth one built: the ground
+        under the aircraft is 300 m from the first DEM, 320 m from the next."""
+        built = []
+
+        class _Terrain:
+            enabled = True
+
+            def __init__(self):
+                self.ground_m = 300.0 + 20.0 * len(built)
+                built.append(self)
+
+            def get_elevation(self, lat, lon, offline_only=False):
+                return SimpleNamespace(source='terrain', elevation_m=self.ground_m)
+
+            def get_geoid_undulation(self, lat, lon, offline_only=False):
+                return None
+
+        monkeypatch.setattr('core.services.terrain.TerrainService', _Terrain)
+        monkeypatch.setattr(
+            'core.services.image.AltitudeAnchorService.mission_anchor_elevation',
+            lambda offline_only=True, image_path=None: None)
+        geometry = SimpleNamespace(
+            lat=30.6535, lon=-97.9536, agl_m=46.0, asl_alt_m=None,
+            focal_mm=8.8, sensor_mm=(13.2, 8.8), pitch_deg=-90.0, yaw_deg=0.0,
+            roll_deg=0.0)
+        image_service.get_frame_geometry = lambda custom_altitude_ft=None: geometry
+        image_service.get_image_size = lambda: (4000, 3000)
+        return image_service, built
+
+    def test_the_cached_context_outlives_a_source_change_until_invalidated(self, projected):
+        service, built = projected
+        first = service._get_projection_context()
+        assert service._get_projection_context() is first
+        assert first['drone_terrain_elev_m'] == 300.0
+
+        service.invalidate_terrain_results()
+        second = service._get_projection_context()
+
+        assert second is not first
+        assert second['terrain_service'] is built[1]
+        assert second['drone_terrain_elev_m'] == 320.0
+
+    def test_per_pixel_agls_are_dropped_too(self, projected):
+        service, _built = projected
+        service._effective_agl_cache = {(250, 187, None, False): 46.0}
+
+        service.invalidate_terrain_results()
+
+        assert service._effective_agl_cache == {}
+
+    def test_the_terrain_free_frame_geometry_is_kept(self, image_service):
+        image_service._frame_geometry_cache = {(None, None): 'geometry'}
+
+        image_service.invalidate_terrain_results()
+
+        assert image_service._frame_geometry_cache == {(None, None): 'geometry'}
+
+
+class TestFetchingTheWorkingAltitudeTerrain:
+    """The network half of the cache-only load-time readouts.
+
+    The viewer reads the working altitude cache-only on the UI thread; a
+    worker calls ``fetch_working_altitude_terrain`` with its own terrain
+    service so the next cache-only read answers. It must sample where the
+    readouts sample, download only what the cache lacks, and say whether
+    anything new arrived - the viewer redraws only then.
+    """
+
+    class _Terrain:
+        """Answers 'terrain' cache-only for ``cached`` points, online for
+        every point unless ``offline``; records each lookup."""
+
+        def __init__(self, cached=(), offline=False):
+            self.cached = set(cached)
+            self.offline = offline
+            self.lookups = []
+
+        def get_elevation(self, lat, lon, offline_only=False):
+            point = (round(lat, 7), round(lon, 7))
+            self.lookups.append((point, offline_only))
+            if point in self.cached or (not offline_only and not self.offline):
+                self.cached.add(point)
+                return SimpleNamespace(source='terrain', elevation_m=300.0)
+            return SimpleNamespace(source='none', elevation_m=None)
+
+    @pytest.fixture
+    def oblique(self, image_service):
+        """A frame looking 45 degrees down to the north from 46 m."""
+        geometry = SimpleNamespace(
+            lat=30.6535, lon=-97.9536, agl_m=46.0, asl_alt_m=None,
+            focal_mm=8.8, sensor_mm=(13.2, 8.8), pitch_deg=-45.0, yaw_deg=0.0,
+            roll_deg=0.0)
+        image_service.get_frame_geometry = lambda custom_altitude_ft=None: geometry
+        image_service.get_image_size = lambda: (4000, 3000)
+        return image_service
+
+    @staticmethod
+    def _sampled(terrain):
+        points = []
+        for point, _offline_only in terrain.lookups:
+            if point not in points:
+                points.append(point)
+        return points
+
+    def test_missing_data_is_downloaded_and_reported(self, oblique):
+        terrain = self._Terrain()
+
+        assert oblique.fetch_working_altitude_terrain(terrain) is True
+
+        # Each point is tried from the cache first, then downloaded.
+        assert [offline for _point, offline in terrain.lookups[:2]] == [True, False]
+        assert terrain.cached == set(self._sampled(terrain))
+
+    def test_it_samples_beneath_the_aircraft_where_the_camera_points_and_the_corners(self, oblique):
+        terrain = self._Terrain()
+
+        oblique.fetch_working_altitude_terrain(terrain)
+
+        points = self._sampled(terrain)
+        assert len(points) == 6
+        drone, centre = points[0], points[1]
+        assert drone == (30.6535, -97.9536)
+        # 46 m up at 45 degrees: the optical axis meets the ground ~46 m north.
+        north_m = (centre[0] - drone[0]) * 111_320.0
+        assert north_m == pytest.approx(46.0, abs=2.0)
+        assert centre[1] == pytest.approx(drone[1], abs=1e-6)
+
+    def test_a_fully_cached_frame_downloads_nothing(self, oblique):
+        warm = self._Terrain()
+        oblique.fetch_working_altitude_terrain(warm)
+        terrain = self._Terrain(cached=warm.cached)
+
+        assert oblique.fetch_working_altitude_terrain(terrain) is False
+        assert all(offline for _point, offline in terrain.lookups)
+
+    def test_only_the_uncached_points_are_downloaded(self, oblique):
+        warm = self._Terrain()
+        oblique.fetch_working_altitude_terrain(warm)
+        drone, centre = self._sampled(warm)[:2]
+        terrain = self._Terrain(cached={drone, centre})
+
+        assert oblique.fetch_working_altitude_terrain(terrain) is True
+
+        downloaded = [point for point, offline in terrain.lookups if not offline]
+        assert drone not in downloaded and centre not in downloaded
+        assert len(downloaded) == 4
+
+    def test_a_failed_download_reports_nothing_new(self, oblique):
+        """Offline, or no DEM covers the area: the readouts would not change."""
+        assert oblique.fetch_working_altitude_terrain(self._Terrain(offline=True)) is False
+
+    def test_no_frame_geometry_samples_nothing(self, image_service):
+        image_service.get_frame_geometry = lambda custom_altitude_ft=None: None
+        terrain = self._Terrain()
+
+        assert image_service.fetch_working_altitude_terrain(terrain) is False
+        assert terrain.lookups == []
+
+    def test_without_a_projection_the_ground_beneath_the_aircraft_is_still_fetched(
+            self, oblique, monkeypatch):
+        def no_projection(*args, **kwargs):
+            raise ValueError('no intrinsics')
+
+        monkeypatch.setattr(
+            'core.services.image.AOIService.AOIService._calculate_ground_position',
+            staticmethod(no_projection))
+        terrain = self._Terrain()
+
+        assert oblique.fetch_working_altitude_terrain(terrain) is True
+        assert self._sampled(terrain) == [(30.6535, -97.9536)]
+
+    def test_rays_above_the_horizon_are_skipped(self, oblique, monkeypatch):
+        monkeypatch.setattr(
+            'core.services.image.AOIService.AOIService._calculate_ground_position',
+            staticmethod(lambda *args, **kwargs: None))
+        terrain = self._Terrain()
+
+        oblique.fetch_working_altitude_terrain(terrain)
+
+        assert self._sampled(terrain) == [(30.6535, -97.9536)]
+
+
 class TestAnchoredAglResolution:
     """With a mission anchor, altitude is takeoff + ATO - no datum, no
     cross-check. The DJI_0064 case: the per-frame absolute chain read

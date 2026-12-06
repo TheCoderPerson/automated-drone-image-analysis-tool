@@ -1105,6 +1105,25 @@ class GPSMapController(QObject):
         except Exception as e:
             self.logger.error(f"Error centering viewer: {e}")
 
+    def refresh_terrain_projection(self, source_changed=False):
+        """Redraw what an open map projected through the terrain.
+
+        Called by the viewer when the operator changes the terrain
+        preference or the elevation source in Preferences. The current
+        image's footprint, the zoom box and the AOI marker are recomputed
+        under the new setting; on a source change a cached POD overlay is
+        also checked, since it was computed from the old DEM.
+
+        Args:
+            source_changed: The DEM source changed, not just the preference.
+        """
+        if not (self.map_dialog and self.map_dialog.isVisible()):
+            return
+        self.map_dialog.refresh_terrain_projection()
+        self.update_aoi_on_map()
+        if source_changed:
+            self._refresh_overlay_availability()
+
     def close_map(self):
         """Close the GPS map window if it's open."""
         if self.map_dialog:

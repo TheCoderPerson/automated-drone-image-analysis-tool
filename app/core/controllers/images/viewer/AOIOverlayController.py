@@ -264,6 +264,8 @@ class AOIOverlayController(QObject):
         It is read straight from the loaded image's ImageService rather than
         the status message dict, because that dict is only populated near
         the end of an image load -- after the gallery has zoomed to the AOI.
+        Cache-only, like the scale bar: it runs on the UI thread during the
+        load, and the viewer refreshes it when missing elevation data lands.
         """
         service = getattr(self.parent, 'current_image_service', None)
         if service is None:
@@ -272,6 +274,7 @@ class AOIOverlayController(QObject):
             return service.get_average_gsd(
                 custom_altitude_ft=self._custom_altitude_ft(),
                 use_terrain=bool(getattr(self.parent, 'use_terrain_elevation', True)),
+                offline_only=True,
             )
         except Exception:
             return None

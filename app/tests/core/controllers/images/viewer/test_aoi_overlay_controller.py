@@ -124,9 +124,10 @@ def test_current_gsd_cm_uses_average_gsd_with_altitude(overlay_controller):
     overlay_controller.parent.current_image_service.get_average_gsd.return_value = 2.5
 
     assert overlay_controller._current_gsd_cm() == 2.5
-    # The user-corrected altitude is forwarded, exactly as the Measure tool does.
+    # The user-corrected altitude is forwarded, exactly as the Measure tool
+    # does. Cache-only: the ruler is drawn on the UI thread during a load.
     overlay_controller.parent.current_image_service.get_average_gsd.assert_called_with(
-        custom_altitude_ft=180.0, use_terrain=True
+        custom_altitude_ft=180.0, use_terrain=True, offline_only=True
     )
 
 

@@ -815,12 +815,13 @@ class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog)
         self._apply_pending_image()
 
     def apply_terrain_preference(self, image_service, agl_override_m=None):
-        """Rebuild the camera and DEM state after the terrain preference changed.
+        """Rebuild the camera and DEM state after a terrain setting changed.
 
-        Called by the Viewer when Preferences toggles terrain while the tool
-        is open. The preference selects the camera altitude (the working
-        AGL, or the reported ATO) and whether the DEM is consulted at all,
-        so both are resolved again. It is the same image, so unlike
+        Called by the Viewer when Preferences toggles terrain, or changes the
+        elevation source, while the tool is open. The preference selects the
+        camera altitude (the working AGL, or the reported ATO) and whether
+        the DEM is consulted at all, and the source decides what the DEM
+        answers, so both are resolved again. It is the same image, so unlike
         :meth:`update_for_image` the operator's work is kept: the person
         stays where it was put and a traced time of day still applies.
         """

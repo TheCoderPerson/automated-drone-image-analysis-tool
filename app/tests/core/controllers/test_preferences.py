@@ -320,3 +320,66 @@ def test_terrain_cache_controls_survive_an_unavailable_service(preferences, monk
         'core.services.image.AOIService._get_terrain_service', broken)
 
     assert preferences._get_terrain_service() is None
+
+
+# ---------------------------------------------------------------------------
+# A new elevation source reaches an open viewer
+# ---------------------------------------------------------------------------
+
+def _source_edit(preferences, name):
+    """Drive one of the three DEM-source controls the way the operator does."""
+    if name == 'provider':
+        combo = preferences.terrainProviderComboBox
+        combo.setCurrentIndex((combo.currentIndex() + 1) % combo.count())
+    elif name == 'manifest':
+        preferences.terrain3DEPManifestEdit.setText('/data/3dep/manifest.csv')
+        preferences.terrain3DEPManifestEdit.editingFinished.emit()
+    else:
+        preferences.terrain3DEPTilesEdit.setText('/data/3dep/tiles')
+        preferences.terrain3DEPTilesEdit.editingFinished.emit()
+
+
+@pytest.mark.parametrize('name', ['provider', 'manifest', 'tiles'])
+def test_a_source_change_is_pushed_to_the_open_viewer(preferences, name):
+    """Wingtra AGL, flight anchors, readouts and the map were computed from
+    the old DEM and used to keep it until the results were reopened."""
+    preferences.parent.viewer = MagicMock()
+
+    _source_edit(preferences, name)
+
+    preferences.parent.viewer.apply_terrain_source_preference.assert_called_once_with()
+
+
+@pytest.mark.parametrize('name', ['provider', 'manifest', 'tiles'])
+def test_a_source_change_without_a_viewer_is_only_saved(preferences, name):
+    del preferences.parent.viewer
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    _source_edit(preferences, name)
+
+    assert preferences.parent.settings_service.set_setting.called
+
+
+def test_a_registered_download_is_pushed_to_the_open_viewer(preferences, monkeypatch):
+    """The tile fetch writes the new 3DEP paths into settings and the fields
+    by setText, which fires no editingFinished."""
+    fetched = []
+
+    class _Fetch:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run_fetch(self, **kwargs):
+            fetched.append(kwargs)
+
+    monkeypatch.setattr(
+        'core.controllers.images.viewer.exports.TileFetchController.TileFetchController', _Fetch)
+    preferences.parent.viewer = MagicMock()
+    preferences.parent.viewer.source_images = None
+    preferences.parent.viewer.images = []
+    preferences.parent.viewer.xml_path = None
+
+    preferences._open_tile_fetch_dialog()
+
+    assert fetched
+    preferences.parent.viewer.apply_terrain_source_preference.assert_called_once_with()

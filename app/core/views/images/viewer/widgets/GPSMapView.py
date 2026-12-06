@@ -1718,6 +1718,21 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         except Exception:  # noqa: BLE001
             return 'Feet'
 
+    def refresh_terrain_projection(self):
+        """Redraw the footprints projected through the terrain.
+
+        The current image's FOV box and the zoom box are projected with the
+        viewer's terrain preference and DEM when they are drawn, and kept
+        until the image or the view changes. When either setting changes
+        under an open map they are recomputed now: otherwise the map shows a
+        footprint from the old setting beside AOI positions computed under
+        the new one.
+        """
+        if 0 <= self.current_image_index < len(self.gps_data):
+            self.update_fov_box(self.current_image_index)
+        if self._last_visible_rect is not None:
+            self.update_zoom_fov_box(self._last_visible_rect)
+
     def update_fov_box(self, image_index):
         """
         Update the Field of View box for the current image.
@@ -1780,8 +1795,13 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # Get GSD - use per-image AGL (e.g. Wingtra) if available, else custom
             if wingtra_agl_ft is not None:
                 custom_alt = wingtra_agl_ft
+            # Every DEM read in this footprint is cache-only, like the zoom
+            # box's: it runs on the UI thread on every image change. The
+            # viewer fetches the image's tiles in the background and redraws
+            # the map when they land (refresh_terrain_projection).
             gsd_cm = image_service.get_average_gsd(
-                custom_altitude_ft=custom_alt, use_terrain=self._use_terrain_enabled())
+                custom_altitude_ft=custom_alt, use_terrain=self._use_terrain_enabled(),
+                offline_only=True)
             if gsd_cm is None or gsd_cm <= 0:
                 return
 
@@ -1842,9 +1862,11 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # AOIService special case: unreliable low RelativeAltitude
             if (reported_agl < 10 and absolute_alt and absolute_alt > 50
                     and terrain_service and terrain_service.enabled):
-                geoid_undulation = terrain_service.get_geoid_undulation(image_lat, image_lon)
+                geoid_undulation = terrain_service.get_geoid_undulation(
+                    image_lat, image_lon, offline_only=True)
                 drone_ortho = absolute_alt - (geoid_undulation or 0)
-                drone_terrain = terrain_service.get_elevation(image_lat, image_lon)
+                drone_terrain = terrain_service.get_elevation(
+                    image_lat, image_lon, offline_only=True)
                 if drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:
                     terrain_based_agl = drone_ortho - drone_terrain.elevation_m
                     if terrain_based_agl > 5:
@@ -1854,7 +1876,8 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             # Compute drone absolute elevation for per-corner terrain refinement
             if absolute_alt is not None and terrain_service and terrain_service.enabled:
                 if geoid_undulation is None:
-                    geoid_undulation = terrain_service.get_geoid_undulation(image_lat, image_lon)
+                    geoid_undulation = terrain_service.get_geoid_undulation(
+                        image_lat, image_lon, offline_only=True)
                 drone_absolute_elev = absolute_alt - (geoid_undulation or 0)
 
             if effective_agl <= 0:
@@ -1907,7 +1930,8 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                         try:
                             cur_lat, cur_lon = pt_lat, pt_lon
                             for _iteration in range(3):
-                                pt_terrain = terrain_service.get_elevation(cur_lat, cur_lon)
+                                pt_terrain = terrain_service.get_elevation(
+                                    cur_lat, cur_lon, offline_only=True)
                                 if pt_terrain.source != 'terrain' or pt_terrain.elevation_m is None:
                                     break
                                 if pt_terrain.resolution_m:

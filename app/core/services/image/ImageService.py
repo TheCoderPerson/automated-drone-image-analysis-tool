@@ -955,6 +955,73 @@ class ImageService:
         cache[cache_key] = fg
         return fg
 
+    def fetch_working_altitude_terrain(self, terrain_service):
+        """Download the elevation data the working altitude samples, if missing.
+
+        The viewer reads the working altitude cache-only on the UI thread,
+        because a tile download there freezes navigation; on a first visit
+        to an area it therefore shows the reported altitude. This is the
+        network half, for a worker thread: the DEM is sampled where
+        :meth:`get_working_altitude_m` samples it - beneath the aircraft and
+        where the camera points - and at the frame's corners, which the GPS
+        map's footprint reaches, so a cache-only read afterwards answers.
+
+        Args:
+            terrain_service: The calling thread's own TerrainService, built
+                on that thread with the geoid off. PROJ state is
+                thread-affine (see TelemetryEnrichmentService's
+                ``_build_terrain_service``), and only the DEM is needed here.
+
+        Returns:
+            bool: True when data was downloaded that a cache-only read did
+            not have, i.e. the readouts would now come out differently.
+        """
+        fg = self.get_frame_geometry()
+        if fg is None:
+            return False
+        points = [(fg.lat, fg.lon)]
+        try:
+            width, height = self.get_image_size()
+            # Lazy import to dodge circular reference between AOIService/ImageService.
+            from core.services.image.AOIService import AOIService
+            roll_axis = self.get_roll_axis_azimuth() if fg.roll_deg else None
+            # Centre first: it is what the readouts sample.
+            for u, v in ((width / 2.0, height / 2.0), (0, 0), (width, 0),
+                         (width, height), (0, height)):
+                ground = AOIService._calculate_ground_position(
+                    fg.lat, fg.lon, u, v, width / 2.0, height / 2.0,
+                    width, height, fg.focal_mm, fg.sensor_mm[0], fg.sensor_mm[1],
+                    fg.agl_m, fg.pitch_deg, fg.yaw_deg, fg.roll_deg,
+                    roll_axis_azimuth_deg=roll_axis,
+                )
+                # None: a ray above the horizon, which meets no ground.
+                if ground is not None:
+                    points.append(ground)
+        except Exception as e:
+            LoggerService().debug(
+                f"Terrain prefetch: no camera ground points for {self.path}: {e}")
+
+        fetched = False
+        for lat, lon in points:
+            if terrain_service.get_elevation(lat, lon, offline_only=True).source == 'terrain':
+                continue
+            if terrain_service.get_elevation(lat, lon).source == 'terrain':
+                fetched = True
+        return fetched
+
+    def invalidate_terrain_results(self):
+        """Forget the DEM-derived values cached on this instance.
+
+        The projection context (which holds a terrain service and the
+        elevation beneath the aircraft) and the per-pixel AGLs are kept for
+        the life of the image, which is right while the elevation source is
+        fixed. When Preferences changes the source under an open image they
+        would go on answering from the old DEM; after this the next query
+        uses the new one. The frame geometry is terrain-free and is kept.
+        """
+        self._projection_context_cache = {}
+        self._effective_agl_cache = {}
+
     def _get_projection_context(self, custom_altitude_ft=None, offline_only=False):
         """Collect drone pose, intrinsics and per-image terrain data needed for
         per-pixel projection. Caches the result on the instance so repeated

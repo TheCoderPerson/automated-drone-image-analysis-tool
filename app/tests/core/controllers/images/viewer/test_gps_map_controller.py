@@ -82,6 +82,51 @@ def _controller_with_open_dialog():
     return controller, dialog
 
 
+# ---------------------------------------------------------------------------
+# A terrain setting changed under the open map (pushed by the viewer)
+# ---------------------------------------------------------------------------
+
+def test_terrain_refresh_redraws_footprints_and_marker():
+    controller, dialog = _controller_with_open_dialog()
+    controller.update_aoi_on_map = MagicMock()
+    controller._refresh_overlay_availability = MagicMock()
+
+    controller.refresh_terrain_projection()
+
+    dialog.refresh_terrain_projection.assert_called_once_with()
+    controller.update_aoi_on_map.assert_called_once_with()
+    # The preference alone does not change what a POD result was computed from.
+    controller._refresh_overlay_availability.assert_not_called()
+
+
+def test_a_new_elevation_source_also_checks_the_pod_overlay():
+    """A cached POD result from the old DEM is dropped by the staleness
+    check, which used to run only when the map was reopened."""
+    controller, dialog = _controller_with_open_dialog()
+    controller.update_aoi_on_map = MagicMock()
+    controller._refresh_overlay_availability = MagicMock()
+
+    controller.refresh_terrain_projection(source_changed=True)
+
+    dialog.refresh_terrain_projection.assert_called_once_with()
+    controller._refresh_overlay_availability.assert_called_once_with()
+
+
+@pytest.mark.parametrize('dialog_state', ['closed', 'hidden'])
+def test_terrain_refresh_is_a_no_op_without_an_open_map(dialog_state):
+    controller, dialog = _controller_with_open_dialog()
+    if dialog_state == 'closed':
+        controller.map_dialog = None
+    else:
+        dialog.isVisible.return_value = False
+    controller.update_aoi_on_map = MagicMock()
+
+    controller.refresh_terrain_projection(source_changed=True)
+
+    dialog.refresh_terrain_projection.assert_not_called()
+    controller.update_aoi_on_map.assert_not_called()
+
+
 def test_update_zoom_fov_leading_edge_draws_immediately():
     controller, dialog = _controller_with_open_dialog()
 

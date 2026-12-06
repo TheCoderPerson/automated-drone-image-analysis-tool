@@ -231,7 +231,8 @@ def test_the_scale_bar_gsd_uses_a_wingtra_agl(qtbot):
 
     controller._update_overlay(svc)
 
-    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=318.0, use_terrain=True)
+    svc.get_average_gsd.assert_called_once_with(
+        custom_altitude_ft=318.0, use_terrain=True, offline_only=True)
 
 
 def _augmentation_parent(thickness_setting):
@@ -293,7 +294,8 @@ def test_readouts_use_the_dem_when_terrain_is_on(monkeypatch):
 
     controller._update_altitude_and_gsd_displays(svc)
 
-    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=None, use_terrain=True)
+    svc.get_average_gsd.assert_called_once_with(
+        custom_altitude_ft=None, use_terrain=True, offline_only=True)
     assert svc.get_altitude_readings.call_args.kwargs['use_terrain'] is True
     assert parent.messages['Estimated Average GSD'] == '3.2cm/px'
 
@@ -306,7 +308,8 @@ def test_readouts_ignore_the_dem_when_terrain_is_off(monkeypatch):
 
     controller._update_altitude_and_gsd_displays(svc)
 
-    svc.get_average_gsd.assert_called_once_with(custom_altitude_ft=None, use_terrain=False)
+    svc.get_average_gsd.assert_called_once_with(
+        custom_altitude_ft=None, use_terrain=False, offline_only=True)
     assert svc.get_altitude_readings.call_args.kwargs['use_terrain'] is False
 
 
@@ -318,16 +321,20 @@ def test_scale_bar_gsd_follows_the_terrain_preference(monkeypatch):
     assert svc.get_average_gsd.call_args.kwargs['use_terrain'] is False
 
 
-def test_gsd_is_computed_before_the_cache_only_altitude_readout(monkeypatch):
-    """The GSD may fetch the DEM tile under the image centre; the altitude
-    readout reads that same point from the cache only. In this order a
-    first visit to an area shows its AGL at once instead of on revisit."""
+def test_the_load_time_readouts_never_reach_the_network(monkeypatch):
+    """They run on the UI thread at every image load; the GSD read used to
+    be allowed to download the DEM tile under the image, stalling
+    navigation for as long as the network took. The tile is fetched off
+    the UI thread instead (TerrainPrefetchController)."""
     controller, parent, svc = _readout_controller(True, monkeypatch)
+    parent.current_image_service = svc
 
-    controller._update_altitude_and_gsd_displays(svc)
+    controller.refresh_altitude_readouts()   # readouts + scale bar
 
-    names = [name for name, _args, _kwargs in svc.method_calls]
-    assert names.index('get_average_gsd') < names.index('get_altitude_readings')
+    assert svc.get_average_gsd.call_count == 2
+    assert all(c.kwargs['offline_only'] is True for c in svc.get_average_gsd.call_args_list)
+    # get_altitude_readings is cache-only by default (offline_only=True).
+    assert 'offline_only' not in svc.get_altitude_readings.call_args.kwargs
 
 
 def test_refresh_altitude_readouts_recomputes_the_image_on_screen(monkeypatch):
@@ -351,3 +358,57 @@ def test_refresh_altitude_readouts_without_an_image_does_nothing(monkeypatch):
 
     parent._update_scale_bar.assert_not_called()
     parent._update_person_overlay_button_enabled.assert_not_called()
+
+
+# --------------------------------------------------------------------------- #
+#  What the cache-only readouts missed is fetched off the UI thread           #
+# --------------------------------------------------------------------------- #
+
+def _prefetch_controller(use_terrain=True, override_ft=None, offline_only=False):
+    controller, parent = _controller()
+    parent.use_terrain_elevation = use_terrain
+    parent.altitude_controller.get_effective_altitude_for_current_image.return_value = override_ft
+    parent.settings_service.get_bool_setting.side_effect = (
+        lambda key, default=False: offline_only if key == 'OfflineOnly' else default)
+    return controller, parent
+
+
+def test_a_loaded_image_asks_for_its_terrain():
+    controller, parent = _prefetch_controller()
+    service = _image_service()
+
+    controller._request_terrain(service)
+
+    parent.terrain_prefetch.request.assert_called_once_with(service)
+
+
+def test_no_terrain_is_fetched_with_terrain_switched_off():
+    controller, parent = _prefetch_controller(use_terrain=False)
+
+    controller._request_terrain(_image_service())
+
+    parent.terrain_prefetch.request.assert_not_called()
+
+
+def test_no_terrain_is_fetched_under_an_operator_altitude():
+    """The override (or a Wingtra AGL) replaces the DEM AGL outright."""
+    controller, parent = _prefetch_controller(override_ft=250.0)
+
+    controller._request_terrain(_image_service())
+
+    parent.terrain_prefetch.request.assert_not_called()
+
+
+def test_nothing_is_downloaded_in_offline_only_mode():
+    controller, parent = _prefetch_controller(offline_only=True)
+
+    controller._request_terrain(_image_service())
+
+    parent.terrain_prefetch.request.assert_not_called()
+
+
+def test_a_viewer_without_a_prefetcher_is_left_alone():
+    controller, parent = _prefetch_controller()
+    parent.terrain_prefetch = None
+
+    controller._request_terrain(_image_service())   # must not raise

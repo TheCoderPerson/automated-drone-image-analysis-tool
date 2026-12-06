@@ -299,6 +299,87 @@ def test_no_terrain_service_at_all_is_not_an_error(monkeypatch):
     assert data["A.JPG"].altitude_agl is None
 
 
+class TestTheViewersTerrainServiceIsUsed:
+    """Without an injected service, Wingtra AGL comes from the viewer's
+    shared terrain service, so it follows the operator's DEM source.
+
+    It used to come from a private instance built on first use, which kept
+    answering from that source after Preferences changed it: Wingtra AGL
+    then disagreed with every other altitude in the viewer.
+    """
+
+    @pytest.fixture
+    def shared(self, monkeypatch):
+        """The real AOIService singleton over fake settings and a fake
+        TerrainService whose Nth instance reports 100 * (N + 1) m."""
+        from unittest.mock import MagicMock
+        import core.services.image.AOIService as aoi_module
+
+        settings = {'TerrainProviderId': 'terrarium',
+                    'Terrain3DEPManifestPath': '', 'Terrain3DEPTilesDir': ''}
+        fake_settings = MagicMock()
+        fake_settings.get_setting.side_effect = (
+            lambda key, default=None: settings.get(key, default))
+        fake_settings.get_bool_setting.side_effect = lambda key, default=False: default
+        monkeypatch.setattr('core.services.SettingsService.SettingsService',
+                            lambda: fake_settings)
+        built = []
+
+        def build():
+            service = _Terrain(elevation_m=100.0 * (len(built) + 1))
+            built.append(service)
+            return service
+
+        monkeypatch.setattr('core.services.terrain.TerrainService', build)
+        monkeypatch.setattr(aoi_module, '_terrain_service', None)
+        monkeypatch.setattr(aoi_module, '_terrain_service_built_for', None)
+        return settings, built
+
+    def test_it_is_the_shared_instance(self, shared):
+        import core.services.image.AOIService as aoi_module
+        from core.services.image.WingtraDataService import get_terrain_service
+
+        assert get_terrain_service() is aoi_module._get_terrain_service()
+
+    def test_a_change_of_elevation_source_reaches_wingtra_agl(self, shared):
+        settings, built = shared
+        data = _parsed("A.JPG")
+        data["A.JPG"].altitude_asl = 350.0
+
+        compute_agl(data)
+        assert data["A.JPG"].altitude_agl == pytest.approx(250.0)
+
+        settings['TerrainProviderId'] = 'usgs_3dep_local'
+        compute_agl(data)
+
+        assert len(built) == 2
+        assert data["A.JPG"].altitude_agl == pytest.approx(150.0)
+        assert built[1].queries == [(30.0, -97.0)]
+
+    def test_no_shared_service_is_reported_once_per_load(self, monkeypatch):
+        from unittest.mock import MagicMock
+        import core.services.image.AOIService as aoi_module
+        monkeypatch.setattr(aoi_module, '_get_terrain_service', lambda: None)
+        logger = MagicMock()
+        data = _parsed("A.JPG", "B.JPG")
+
+        assert compute_agl(data, logger=logger) == 0
+        assert logger.warning.call_count == 1
+
+    def test_a_failing_shared_service_is_not_an_error(self, monkeypatch):
+        from unittest.mock import MagicMock
+        import core.services.image.AOIService as aoi_module
+
+        def broken():
+            raise RuntimeError("DEM cache unreadable")
+
+        monkeypatch.setattr(aoi_module, '_get_terrain_service', broken)
+        logger = MagicMock()
+
+        assert compute_agl(_parsed("A.JPG"), logger=logger) == 0
+        assert "DEM cache unreadable" in logger.warning.call_args.args[0]
+
+
 def test_every_image_is_queried_once():
     data = _parsed("A.JPG", "B.JPG", "C.JPG")
     terrain = _Terrain()

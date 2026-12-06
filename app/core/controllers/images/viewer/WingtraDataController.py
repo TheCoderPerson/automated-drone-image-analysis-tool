@@ -409,6 +409,45 @@ class WingtraDataController(TranslationMixin):
                     if agl is not None:
                         entry['wingtra_agl_ft'] = agl
 
+    def recompute_agl(self) -> bool:
+        """Recompute the loaded geotags' AGL from the current elevation source.
+
+        The AGL is the CSV altitude less the DEM elevation beneath each
+        frame, worked out when the CSV loads. When the operator changes the
+        elevation source in Preferences, AGLs from the old DEM would sit
+        beside GSDs and AOI positions computed from the new one; this redoes
+        them. An image the new source cannot answer for loses its AGL rather
+        than keeping the old source's.
+
+        Returns:
+            True when loaded data was recomputed; False with nothing loaded.
+        """
+        if not self.is_active or not self.image_data:
+            return False
+        for data in self.image_data.values():
+            data.altitude_agl = None
+
+        app = QApplication.instance()
+        if app is not None:
+            app.setOverrideCursor(Qt.WaitCursor)
+        try:
+            computed = compute_agl(self.image_data, logger=self.logger)
+        finally:
+            if app is not None:
+                app.restoreOverrideCursor()
+
+        for image in self._image_dicts():
+            if image.get('name', '') in self.image_data:
+                image.pop('wingtra_agl_ft', None)
+        if hasattr(self.parent, 'gps_map_controller'):
+            for entry in self.parent.gps_map_controller.gps_data:
+                entry.pop('wingtra_agl_ft', None)
+        self._inject_into_image_dicts(self.image_data)
+        self.logger.info(
+            f"Wingtra AGL recomputed for a new elevation source: "
+            f"{computed} of {len(self.image_data)} images")
+        return True
+
     # Override getters for ImageService integration
     def get_wingtra_data(self, image_name: str) -> Optional[WingtraImageData]:
         """Get Wingtra data for a specific image."""
