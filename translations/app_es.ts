@@ -327,22 +327,22 @@ permisivo</translation>
         <translation>Ordenación por temperatura no disponible (no existen datos térmicos)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2121"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2119"/>
         <source>Cannot Delete AOI</source>
         <translation>No se puede eliminar el AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2123"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2121"/>
         <source>Only manually created AOIs can be deleted. Algorithm-detected AOIs cannot be deleted.</source>
         <translation>Solo se pueden eliminar los AOI creados manualmente. Los AOI detectados por el algoritmo no se pueden eliminar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2132"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2130"/>
         <source>Delete AOI</source>
         <translation>Eliminar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2134"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2132"/>
         <source>Are you sure you want to delete this AOI? This action cannot be undone.</source>
         <translation>¿Está seguro de que desea eliminar este AOI? Esta acción no se puede deshacer.</translation>
     </message>
@@ -1194,15 +1194,15 @@ Flag the AOI you want in the report first (F), then press D on each other sighti
 <context>
     <name>AOIUIComponent</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="252"/>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="356"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="253"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="357"/>
         <source>AOI Information
 Right-click to copy data to clipboard</source>
         <translation>Información del AOI
 Clic derecho para copiar los datos al portapapeles</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="257"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="258"/>
         <source>
 
 Score Type: {type}
@@ -1213,33 +1213,33 @@ Tipo de puntaje: {type}
 Puntaje bruto: {score} ({method})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="274"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="275"/>
         <source>Duplicate of AOI #{number}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="330"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="331"/>
         <source>Confidence Score: {score:.1f}%</source>
         <translation>Puntaje de confianza: {score:.1f}%</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="394"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="395"/>
         <source>Duplicate of AOI #{number} (reported with it)
 Click to remove the duplicate mark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="399"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="400"/>
         <source>Unflag AOI</source>
         <translation>Desmarcar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="402"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="403"/>
         <source>Flag AOI</source>
         <translation>Marcar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="422"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="423"/>
         <source>Comment:
 {comment}
 
@@ -1250,7 +1250,7 @@ Click to edit comment</source>
 Haga clic para editar el comentario</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="429"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="430"/>
         <source>No comment yet.
 Click to add a comment for this AOI.
 
@@ -1263,7 +1263,7 @@ Use los comentarios para anotar detalles importantes, observaciones
 o acciones necesarias para esta detección.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="447"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="448"/>
         <source>Calculate and show GPS location for this AOI</source>
         <translation>Calcular y mostrar la ubicación GPS de este AOI</translation>
     </message>
@@ -6577,17 +6577,17 @@ El mapa seguirá funcionando con los mosaicos en caché donde estén disponibles
 <context>
     <name>GeneralSettingsPage</name>
     <message>
-        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="121"/>
+        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="123"/>
         <source>Select AOI Highlight Color</source>
         <translation>Seleccionar color de resaltado del AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="159"/>
+        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="161"/>
         <source>Benchmark Complete</source>
         <translation>Evaluación completada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="160"/>
+        <location filename="../app/core/controllers/images/guidePages/GeneralSettingsPage.py" line="162"/>
         <source>Detected {count} CPU core(s).
 
 Recommended number of processes: {recommended}
@@ -8624,12 +8624,12 @@ li.checked::marker { content: &quot;\2612&quot;; }
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="440"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="458"/>
         <source>Pixels of interest cannot be shown for this image: its detection mask file is missing or cannot be read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="627"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="645"/>
         <source>Error Loading Image</source>
         <translation>Error al cargar la imagen</translation>
     </message>
@@ -9864,7 +9864,7 @@ El Visor de resultados ofrece:
 Úselo para revisar, verificar y exportar los resultados del análisis.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1896"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1889"/>
         <location filename="../resources/views/images/MainWindow.ui" line="1018"/>
         <source> View Results</source>
         <translation> Ver resultados</translation>
@@ -10119,12 +10119,12 @@ Haga preguntas, reporte problemas y sugiera nuevas funciones.</translation>
         <translation>Canal de YouTube</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="86"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="87"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Herramienta automatizada de análisis de imágenes de dron v{version} - Patrocinado por TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="291"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="292"/>
         <source>Select the detection algorithm for your image analysis task:
 
 HSV COLOR RANGE: Detects brightly colored objects (clothing, vehicles, tents)
@@ -10201,250 +10201,250 @@ DETECTOR DE PERSONAS CON IA: Modelo de aprendizaje profundo para detección prec
   • Limitación: Solo detecta personas, procesamiento más lento</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="387"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="375"/>
         <source>Select AOI Highlight Color</source>
         <translation>Seleccionar color de resaltado del AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="401"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="419"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="389"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="407"/>
         <source>Select Directory</source>
         <translation>Seleccionar directorio</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="436"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="424"/>
         <source>Select a Reference Image</source>
         <translation>Seleccionar una imagen de referencia</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="438"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="426"/>
         <source>Images (*.png *.jpg)</source>
         <translation>Imágenes (*.png *.jpg)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="507"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="539"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="495"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="527"/>
         <source>Value Adjusted</source>
         <translation>Valor ajustado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="509"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="497"/>
         <source>Maximum area has been adjusted to {value} pixels to maintain valid range.
 (Minimum area must be less than maximum area)</source>
         <translation>El área máxima se ha ajustado a {value} píxeles para mantener un rango válido.
 (El área mínima debe ser menor que el área máxima)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="541"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="529"/>
         <source>Minimum area has been adjusted to {value} pixels to maintain valid range.
 (Maximum area must be greater than minimum area)</source>
         <translation>El área mínima se ha ajustado a {value} píxeles para mantener un rango válido.
 (El área máxima debe ser mayor que el área mínima)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="655"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="643"/>
         <source>Please set the input and output directories.</source>
         <translation>Establezca los directorios de entrada y salida.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="662"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="650"/>
         <source>--- Starting image processing ---</source>
         <translation>--- Iniciando procesamiento de imágenes ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="901"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="894"/>
         <source>Could not parse XML file. Check file paths in &quot;{file_name}&quot;</source>
         <translation>No se pudo analizar el archivo XML. Compruebe las rutas de archivo en &quot;{file_name}&quot;</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="924"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="917"/>
         <source>Area of Interest Limit ({limit}) exceeded. Continue?</source>
         <translation>Se ha superado el límite de áreas de interés ({limit}). ¿Continuar?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="927"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="920"/>
         <source>Area of Interest Limit Exceeded</source>
         <translation>Límite de áreas de interés superado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="979"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="972"/>
         <source>--- Image Processing Completed ---</source>
         <translation>--- Procesamiento de imágenes completado ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="980"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="973"/>
         <source>Image processing complete</source>
         <translation>Procesamiento de imágenes completado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="983"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="976"/>
         <source>{count} images with areas of interest identified</source>
         <translation>{count} imágenes con áreas de interés identificadas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="989"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="982"/>
         <source>No areas of interest identified</source>
         <translation>No se identificaron áreas de interés</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1073"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1708"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1731"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1761"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1777"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1793"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1809"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1066"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1701"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1724"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1754"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1770"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1786"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1802"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1093"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1086"/>
         <source>Open Recent Results</source>
         <translation>Abrir resultados recientes</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1137"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1130"/>
         <source>(no results opened yet)</source>
         <translation>(aún no se ha abierto ningún resultado)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1153"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1146"/>
         <source>This results file no longer exists:
 {path}</source>
         <translation>Este archivo de resultados ya no existe:
 {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1163"/>
         <source>Select File</source>
         <translation>Seleccionar archivo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1170"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1163"/>
         <source>XML Files (*.xml);;All Files (*)</source>
         <translation>Archivos XML (*.xml);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1191"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
         <source>Select Results Folder</source>
         <translation>Seleccionar carpeta de resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1232"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1225"/>
         <source>Failed to scan folder: {error}</source>
         <translation>Error al escanear la carpeta: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1254"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1247"/>
         <source>No Results Found</source>
         <translation>No se encontraron resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1255"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1248"/>
         <source>No ADIAT_DATA.XML files were found in the selected folder.</source>
         <translation>No se encontraron archivos ADIAT_DATA.XML en la carpeta seleccionada.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1274"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1267"/>
         <source>Failed to display results: {error}</source>
         <translation>Error al mostrar los resultados: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1285"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1278"/>
         <source>Scan failed: {error}</source>
         <translation>Error en el escaneo: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1332"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1325"/>
         <source>Failed to open viewer: {error}</source>
         <translation>Error al abrir el visor: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1357"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1350"/>
         <source>Failed to export combined results: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1375"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1368"/>
         <source>Failed to load settings: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1404"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1397"/>
         <source>The selected file is not a valid XML file: {path}</source>
         <translation>El archivo seleccionado no es un archivo XML válido: {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1654"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1647"/>
         <source>Error Loading Results</source>
         <translation>Error al cargar los resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1655"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1648"/>
         <source>Failed to load results file:
 {error}</source>
         <translation>Error al cargar el archivo de resultados:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1709"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1702"/>
         <source>Failed to open Streaming Detector:
 {error}</source>
         <translation>Error al abrir el Detector de transmisión:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1732"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1725"/>
         <source>Failed to open Flight Viewer:
 {error}</source>
         <translation>No se pudo abrir el visor de vuelo:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1762"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1755"/>
         <source>Failed to open Search Coordinator:
 {error}</source>
         <translation>Error al abrir el Coordinador de búsqueda:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1778"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1771"/>
         <source>Failed to open Help documentation:
 {error}</source>
         <translation>Error al abrir la documentación de Ayuda:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1794"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1787"/>
         <source>Failed to open Community Help:
 {error}</source>
         <translation>Error al abrir la Ayuda de la comunidad:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1810"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1803"/>
         <source>Failed to open YouTube Channel:
 {error}</source>
         <translation>Error al abrir el canal de YouTube:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1890"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1883"/>
         <source> Open Search Coordinator</source>
         <translation> Abrir Coordinador de búsqueda</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1892"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1885"/>
         <source>Open the Search Coordinator to review every batch in this run.</source>
         <translation>Abra el Coordinador de búsqueda para revisar todos los lotes de esta ejecución.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1898"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1891"/>
         <source>Open the Results Viewer to review detection results.</source>
         <translation>Abra el Visor de resultados para revisar los resultados de las detecciones.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1985"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1978"/>
         <source>Invalid Value</source>
         <translation>Valor no válido</translation>
     </message>
@@ -11593,6 +11593,66 @@ Choose the specific flight/sortie folder rather than a folder containing several
     </message>
 </context>
 <context>
+    <name>PixelHighlightDialog</name>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PixelHighlightDialog.py" line="100"/>
+        <source>Select Pixel Highlight Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PixelHighlightDialog.py" line="125"/>
+        <source>Using the color this analysis was run with. Click to choose a different color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PixelHighlightDialog.py" line="128"/>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="43"/>
+        <source>Choose the color that pixels of interest are highlighted in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="20"/>
+        <source>Pixel Highlight</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="28"/>
+        <source>Color:</source>
+        <translation type="unfinished">Color:</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="53"/>
+        <source>Go back to the color this analysis was run with.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="56"/>
+        <source>Use Analysis Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="78"/>
+        <source>Opacity:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="87"/>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="109"/>
+        <source>How strongly the highlight covers the photo. 100% is solid; lower values let the photo show through.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="115"/>
+        <source>%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PixelHighlightDialog.ui" line="135"/>
+        <source>These are your viewing preferences. They apply to every result you open and are not saved in the result file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>PlaybackControlBar</name>
     <message>
         <location filename="../app/core/views/streaming/components/PlaybackControlBar.py" line="58"/>
@@ -11731,18 +11791,67 @@ Also applies to images exported with AOIs drawn on them.</source>
     </message>
     <message>
         <location filename="../resources/views/Preferences.ui" line="259"/>
+        <source>Color that pixels of interest are highlighted in when Show Pixels of Interest is on in the results viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="262"/>
+        <source>Pixel Highlight Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="274"/>
+        <source>Choose the color that pixels of interest are highlighted in.
+• Default: the color each analysis was run with
+This is a viewing preference: it applies to every result you open and is not saved in the result file.
+Also in the results viewer: right-click the Show Pixels of Interest button.
+Also applies to images exported with pixels of interest highlighted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="293"/>
+        <source>Go back to highlighting in the color each analysis was run with.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="296"/>
+        <source>Use Analysis Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="314"/>
+        <source>How strongly the highlight covers the photo when Show Pixels of Interest is on in the results viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="317"/>
+        <source>Pixel Highlight Opacity(%):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="329"/>
+        <source>Set how strongly the highlight covers the photo.
+• Range: 10 to 100 percent
+• Default: 70 percent
+100 percent paints the pixels of interest solid; lower values let the photo show through.
+Also in the results viewer: right-click the Show Pixels of Interest button.
+Also applies to images exported with pixels of interest highlighted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="364"/>
         <source>Format for displaying geographic coordinates throughout the application.
 Affects how GPS locations are shown in the viewer and exports.</source>
         <translation>Formato para mostrar coordenadas geográficas en toda la aplicación.
 Afecta cómo se muestran las ubicaciones GPS en el visor y las exportaciones.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="263"/>
+        <location filename="../resources/views/Preferences.ui" line="368"/>
         <source>Coordinate System:</source>
         <translation>Sistema de coordenadas:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="275"/>
+        <location filename="../resources/views/Preferences.ui" line="380"/>
         <source>Select the geographic coordinate display format:
 • Lat/Long - Decimal Degrees: 34.123456, -118.987654 (most common, easy to use)
 • Lat/Long - Degrees, Minutes, Seconds: 34° 7&apos; 24.4416&quot; N, 118° 59&apos; 15.5424&quot; W (traditional navigation)
@@ -11755,51 +11864,51 @@ This setting affects coordinate display in the viewer, exports, and overlays.</s
 Esta configuración afecta la visualización de coordenadas en el visor, exportaciones y superposiciones.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="283"/>
+        <location filename="../resources/views/Preferences.ui" line="388"/>
         <source>Lat/Long - Decimal Degrees</source>
         <translation>Lat/Lon - Grados decimales</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="288"/>
+        <location filename="../resources/views/Preferences.ui" line="393"/>
         <source>Lat/Long - Degrees, Minutes, Seconds</source>
         <translation>Lat/Lon - Grados, minutos, segundos</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="293"/>
+        <location filename="../resources/views/Preferences.ui" line="398"/>
         <source>UTM</source>
         <translation>UTM</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="312"/>
+        <location filename="../resources/views/Preferences.ui" line="417"/>
         <source>Mouse controls for the results-viewer image display.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="315"/>
+        <location filename="../resources/views/Preferences.ui" line="420"/>
         <source>Image Viewer Controls:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="327"/>
+        <location filename="../resources/views/Preferences.ui" line="432"/>
         <source>ADIAT classic: left-drag draws a zoom box, right-drag pans.
 Standard: left-drag pans, Shift+left-drag draws a zoom box, right-click opens a menu.
 The mouse wheel zooms and middle-click toggles the magnifier in both schemes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="347"/>
+        <location filename="../resources/views/Preferences.ui" line="452"/>
         <source>Unit for displaying temperature measurements from thermal imagery.
 Used when analyzing thermal images from thermal cameras.</source>
         <translation>Unidad para mostrar medidas de temperatura de imágenes térmicas.
 Usada al analizar imágenes térmicas de cámaras térmicas.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="351"/>
+        <location filename="../resources/views/Preferences.ui" line="456"/>
         <source>Temperature Unit:</source>
         <translation>Unidad de temperatura:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="363"/>
+        <location filename="../resources/views/Preferences.ui" line="468"/>
         <source>Select the temperature unit for thermal image analysis:
 • Fahrenheit (°F): Imperial temperature scale (US standard)
   - Water freezes at 32°F, boils at 212°F
@@ -11814,29 +11923,29 @@ Applies to thermal camera data display and analysis results.</source>
 Se aplica a la visualización de datos de cámara térmica y a los resultados del análisis.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="372"/>
+        <location filename="../resources/views/Preferences.ui" line="477"/>
         <source>Fahrenheit</source>
         <translation>Fahrenheit</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="377"/>
+        <location filename="../resources/views/Preferences.ui" line="482"/>
         <source>Celsius</source>
         <translation>Celsius</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="396"/>
+        <location filename="../resources/views/Preferences.ui" line="501"/>
         <source>Unit for displaying distance and altitude measurements.
 Used for drone altitude, object distances, and spatial calculations.</source>
         <translation>Unidad para mostrar medidas de distancia y altitud.
 Usada para la altitud del dron, distancias de objetos y cálculos espaciales.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="400"/>
+        <location filename="../resources/views/Preferences.ui" line="505"/>
         <source>Distance Unit:</source>
         <translation>Unidad de distancia:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="412"/>
+        <location filename="../resources/views/Preferences.ui" line="517"/>
         <source>Select the distance unit for measurements:
 • Meters (m): Metric distance unit (international standard)
   - 1 meter = 3.281 feet
@@ -11855,41 +11964,41 @@ Applies to altitude displays, GSD calculations, and distance measurements.</sour
 Se aplica a la visualización de altitud, cálculos de GSD y mediciones de distancia.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="423"/>
+        <location filename="../resources/views/Preferences.ui" line="528"/>
         <source>Meters</source>
         <translation>Metros</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="428"/>
+        <location filename="../resources/views/Preferences.ui" line="533"/>
         <source>Feet</source>
         <translation>Pies</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="447"/>
+        <location filename="../resources/views/Preferences.ui" line="552"/>
         <source>Toggle Offline Only mode.
 When enabled, the app skips any network calls (map tiles, CalTopo exports) and works with cached data only.</source>
         <translation>Alternar el modo Solo sin conexión.
 Cuando está habilitado, la aplicación omite cualquier llamada de red (mosaicos de mapa, exportaciones a CalTopo) y funciona solo con datos en caché.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="451"/>
+        <location filename="../resources/views/Preferences.ui" line="556"/>
         <source>Offline Only Mode:</source>
         <translation>Modo solo sin conexión:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="463"/>
+        <location filename="../resources/views/Preferences.ui" line="568"/>
         <source>Disable online functionality (tile downloads, CalTopo integration) and work entirely offline.</source>
         <translation>Desactivar la funcionalidad en línea (descargas de mosaicos, integración con CalTopo) y trabajar totalmente sin conexión.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="466"/>
-        <location filename="../resources/views/Preferences.ui" line="507"/>
-        <location filename="../resources/views/Preferences.ui" line="548"/>
+        <location filename="../resources/views/Preferences.ui" line="571"/>
+        <location filename="../resources/views/Preferences.ui" line="612"/>
+        <location filename="../resources/views/Preferences.ui" line="653"/>
         <source>Enable</source>
         <translation>Habilitar</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="484"/>
+        <location filename="../resources/views/Preferences.ui" line="589"/>
         <source>Use terrain elevation data (DEM/DTM/DSM) for more accurate AOI GPS coordinate calculations.
 When enabled, uses online or local elevation data to account for terrain variations.
 When disabled, assumes flat terrain at takeoff altitude.</source>
@@ -11898,7 +12007,7 @@ Cuando está habilitado, usa datos de elevación en línea o locales para tener 
 Cuando está deshabilitado, asume terreno plano a la altitud de despegue.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="501"/>
+        <location filename="../resources/views/Preferences.ui" line="606"/>
         <source>Enable terrain-corrected AOI positioning using DEM/DTM/DSM elevation data.
 • When enabled: Downloads and caches elevation tiles for accurate positioning
 • When disabled: Uses flat terrain assumption (faster, works offline)
@@ -11909,18 +12018,18 @@ Terrain data is cached locally and works offline after first download.</source>
 Los datos de terreno se almacenan en caché localmente y funcionan sin conexión tras la primera descarga.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="525"/>
+        <location filename="../resources/views/Preferences.ui" line="630"/>
         <source>Keep elevation data for the search area on hand, for whichever elevation source is selected above.
 Downloads run while an analysis is working, when a results viewer opens and before an export - whichever comes first - so the data is already local by the time AOI coordinates are calculated.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="529"/>
+        <location filename="../resources/views/Preferences.ui" line="634"/>
         <source>Auto-Download Elevation Data:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="541"/>
+        <location filename="../resources/views/Preferences.ui" line="646"/>
         <source>Fetch elevation data for the area the images cover, before it is needed.
 • AWS Terrain Tiles (the default source): a few tiles, well under a megabyte
 • USGS 3DEP: about 4 MB per square kilometre, United States only
@@ -11929,75 +12038,75 @@ Downloads run while an analysis is working, when a results viewer opens and befo
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="489"/>
+        <location filename="../resources/views/Preferences.ui" line="594"/>
         <source>Use Terrain Elevation:</source>
         <translation>Usar elevación del terreno:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="560"/>
+        <location filename="../resources/views/Preferences.ui" line="665"/>
         <source>Size limit (MB):</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="572"/>
+        <location filename="../resources/views/Preferences.ui" line="677"/>
         <source>An automatic download larger than this is skipped and noted in the message pane, so an unexpectedly large search area never consumes a field connection unannounced.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="615"/>
+        <location filename="../resources/views/Preferences.ui" line="720"/>
         <source>Manage the terrain elevation data cache.
 Terrain tiles are downloaded and stored locally for offline use.</source>
         <translation>Administrar la caché de datos de elevación del terreno.
 Los mosaicos de terreno se descargan y almacenan localmente para uso sin conexión.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="619"/>
+        <location filename="../resources/views/Preferences.ui" line="724"/>
         <source>Terrain Cache:</source>
         <translation>Caché de terreno:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="631"/>
+        <location filename="../resources/views/Preferences.ui" line="736"/>
         <source>0 tiles (0 MB)</source>
         <translation>0 mosaicos (0 MB)</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="656"/>
+        <location filename="../resources/views/Preferences.ui" line="761"/>
         <source>Clear all cached terrain elevation tiles.
 This will require re-downloading tiles when terrain elevation is used.</source>
         <translation>Borrar todos los mosaicos de elevación del terreno almacenados en caché.
 Esto requerirá volver a descargar los mosaicos cuando se use la elevación del terreno.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="660"/>
+        <location filename="../resources/views/Preferences.ui" line="765"/>
         <source>Clear Cache</source>
         <translation>Borrar caché</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="692"/>
+        <location filename="../resources/views/Preferences.ui" line="797"/>
         <source>Version of the current drone sensor configuration file.
 Contains camera specifications, sensor dimensions, and focal length data for different drone models.</source>
         <translation>Versión del archivo de configuración del sensor del dron actual.
 Contiene especificaciones de cámara, dimensiones del sensor y datos de distancia focal para diferentes modelos de dron.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="696"/>
+        <location filename="../resources/views/Preferences.ui" line="801"/>
         <source>Drone Sensor File Version:</source>
         <translation>Versión del archivo de sensor del dron:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="721"/>
+        <location filename="../resources/views/Preferences.ui" line="826"/>
         <source>Currently loaded drone sensor file version number.
 The sensor file defines camera parameters for accurate GSD and AOI calculations.</source>
         <translation>Número de versión del archivo de sensor de dron cargado actualmente.
 El archivo de sensor define los parámetros de cámara para cálculos precisos de GSD y AOI.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="725"/>
+        <location filename="../resources/views/Preferences.ui" line="830"/>
         <source>TextLabel</source>
         <translation>TextLabel</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="753"/>
+        <location filename="../resources/views/Preferences.ui" line="858"/>
         <source>Replace the current drone sensor configuration file.
 Allows updating to a newer version or custom sensor specifications.
 Required file format: JSON with drone models, sensors, focal lengths, and dimensions.
@@ -12016,203 +12125,213 @@ Formato de archivo requerido: JSON con modelos de dron, sensores, distancias foc
 Haga una copia de seguridad del archivo existente antes de reemplazarlo.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="763"/>
+        <location filename="../resources/views/Preferences.ui" line="868"/>
         <source>Replace</source>
         <translation>Reemplazar</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="784"/>
+        <location filename="../resources/views/Preferences.ui" line="889"/>
         <source>Close the Preferences window.
 All changes are saved automatically when modified.</source>
         <translation>Cerrar la ventana de Preferencias.
 Todos los cambios se guardan automáticamente al modificarse.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="73"/>
+        <location filename="../app/core/controllers/Preferences.py" line="81"/>
         <source>Language:</source>
         <translation>Idioma:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="105"/>
+        <location filename="../app/core/controllers/Preferences.py" line="113"/>
         <source>AWS Terrain Tiles (online, ~30 m) is always available as the baseline; local USGS 3DEP adds 1 m detail where downloaded.</source>
         <translation>AWS Terrain Tiles (en línea, ~30 m) siempre está disponible como base; el USGS 3DEP local añade detalle de 1 m donde se haya descargado.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="113"/>
+        <location filename="../app/core/controllers/Preferences.py" line="121"/>
         <source>Elevation Source:</source>
         <translation>Fuente de elevación:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="123"/>
-        <location filename="../app/core/controllers/Preferences.py" line="208"/>
+        <location filename="../app/core/controllers/Preferences.py" line="131"/>
+        <location filename="../app/core/controllers/Preferences.py" line="216"/>
         <source>Manifest CSV:</source>
         <translation>CSV de manifiesto:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="125"/>
+        <location filename="../app/core/controllers/Preferences.py" line="133"/>
         <source>Path to dem_manifest.csv</source>
         <translation>Ruta a dem_manifest.csv</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="126"/>
-        <location filename="../app/core/controllers/Preferences.py" line="137"/>
-        <location filename="../app/core/controllers/Preferences.py" line="211"/>
-        <location filename="../app/core/controllers/Preferences.py" line="221"/>
+        <location filename="../app/core/controllers/Preferences.py" line="134"/>
+        <location filename="../app/core/controllers/Preferences.py" line="145"/>
+        <location filename="../app/core/controllers/Preferences.py" line="219"/>
+        <location filename="../app/core/controllers/Preferences.py" line="229"/>
         <source>Browse...</source>
         <translation>Examinar...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="134"/>
-        <location filename="../app/core/controllers/Preferences.py" line="218"/>
+        <location filename="../app/core/controllers/Preferences.py" line="142"/>
+        <location filename="../app/core/controllers/Preferences.py" line="226"/>
         <source>Tiles directory:</source>
         <translation>Directorio de teselas:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="136"/>
-        <location filename="../app/core/controllers/Preferences.py" line="220"/>
+        <location filename="../app/core/controllers/Preferences.py" line="144"/>
+        <location filename="../app/core/controllers/Preferences.py" line="228"/>
         <source>Folder containing the GeoTIFF tiles</source>
         <translation>Carpeta que contiene las teselas GeoTIFF</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="146"/>
-        <location filename="../app/core/controllers/Preferences.py" line="433"/>
+        <location filename="../app/core/controllers/Preferences.py" line="154"/>
+        <location filename="../app/core/controllers/Preferences.py" line="497"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP está inactivo hasta que se establezcan ambas rutas; se usa la base de AWS Terrain Tiles. Use Descargar teselas… o Examinar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="178"/>
+        <location filename="../app/core/controllers/Preferences.py" line="186"/>
         <source>Terrain</source>
         <translation>Terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="195"/>
+        <location filename="../app/core/controllers/Preferences.py" line="203"/>
         <source>Canopy Data Source</source>
         <translation>Fuente de datos de dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="199"/>
+        <location filename="../app/core/controllers/Preferences.py" line="207"/>
         <source>Source:</source>
         <translation>Fuente:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="210"/>
+        <location filename="../app/core/controllers/Preferences.py" line="218"/>
         <source>Path to the canopy manifest CSV</source>
         <translation>Ruta al CSV de manifiesto del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="230"/>
-        <location filename="../app/core/controllers/Preferences.py" line="513"/>
+        <location filename="../app/core/controllers/Preferences.py" line="238"/>
+        <location filename="../app/core/controllers/Preferences.py" line="577"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>El dosel está deshabilitado hasta que ambas rutas estén configuradas — use Descargar teselas… o Examinar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="240"/>
+        <location filename="../app/core/controllers/Preferences.py" line="248"/>
         <source>Download tiles...</source>
         <translation>Descargar teselas...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="241"/>
+        <location filename="../app/core/controllers/Preferences.py" line="249"/>
         <source>Download DEM and/or canopy tiles for an area of interest and register them here. Note: the canopy download uses Meta/WRI data and registers it as the canopy source.</source>
         <translation>Descargar teselas de MDE y/o dosel para un área de interés y registrarlas aquí. Nota: la descarga de dosel usa datos de Meta/WRI y los registra como fuente de dosel.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="269"/>
+        <location filename="../app/core/controllers/Preferences.py" line="279"/>
         <source>ADIAT classic (drag = box zoom, right-drag = pan)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="271"/>
+        <location filename="../app/core/controllers/Preferences.py" line="281"/>
         <source>Standard (drag = pan, Shift+drag = box zoom)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="336"/>
-        <location filename="../app/core/controllers/Preferences.py" line="707"/>
+        <location filename="../app/core/controllers/Preferences.py" line="346"/>
+        <location filename="../app/core/controllers/Preferences.py" line="771"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="439"/>
+        <location filename="../app/core/controllers/Preferences.py" line="412"/>
+        <source>Analysis Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="426"/>
+        <source>Select Pixel Highlight Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="503"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>Los archivos 3DEP registrados ya no existen en el disco; se usa la base de AWS Terrain Tiles. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="479"/>
+        <location filename="../app/core/controllers/Preferences.py" line="543"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="481"/>
         <location filename="../app/core/controllers/Preferences.py" line="545"/>
+        <location filename="../app/core/controllers/Preferences.py" line="609"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>Archivos CSV (*.csv);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="491"/>
+        <location filename="../app/core/controllers/Preferences.py" line="555"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Seleccionar directorio de teselas 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="519"/>
+        <location filename="../app/core/controllers/Preferences.py" line="583"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>Los archivos de dosel registrados ya no existen en el disco; el dosel está desactivado. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="544"/>
+        <location filename="../app/core/controllers/Preferences.py" line="608"/>
         <source>Select canopy manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="553"/>
+        <location filename="../app/core/controllers/Preferences.py" line="617"/>
         <source>Select canopy tiles directory</source>
         <translation>Seleccionar directorio de teselas del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="564"/>
+        <location filename="../app/core/controllers/Preferences.py" line="628"/>
         <source>Download Tiles</source>
         <translation>Descargar teselas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="565"/>
+        <location filename="../app/core/controllers/Preferences.py" line="629"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>El descargador de teselas no está disponible:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="638"/>
+        <location filename="../app/core/controllers/Preferences.py" line="702"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} mosaicos ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="630"/>
+        <location filename="../app/core/controllers/Preferences.py" line="694"/>
         <source>Not available</source>
         <translation>No disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="647"/>
+        <location filename="../app/core/controllers/Preferences.py" line="711"/>
         <source>N/A (local tiles)</source>
         <translation>N/D (teselas locales)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="650"/>
-        <location filename="../app/core/controllers/Preferences.py" line="658"/>
-        <location filename="../app/core/controllers/Preferences.py" line="686"/>
+        <location filename="../app/core/controllers/Preferences.py" line="714"/>
+        <location filename="../app/core/controllers/Preferences.py" line="722"/>
+        <location filename="../app/core/controllers/Preferences.py" line="750"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="659"/>
+        <location filename="../app/core/controllers/Preferences.py" line="723"/>
         <source>Terrain service not available.</source>
         <translation>Servicio de terreno no disponible.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="665"/>
+        <location filename="../app/core/controllers/Preferences.py" line="729"/>
         <source>Clear Terrain Cache</source>
         <translation>Borrar caché de terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="666"/>
+        <location filename="../app/core/controllers/Preferences.py" line="730"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -12221,37 +12340,37 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Esto requerirá volver a descargar los mosaicos cuando se use la elevación del terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="680"/>
+        <location filename="../app/core/controllers/Preferences.py" line="744"/>
         <source>Cache Cleared</source>
         <translation>Caché borrada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="681"/>
+        <location filename="../app/core/controllers/Preferences.py" line="745"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>Se borraron {count} mosaicos de terreno en caché.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="687"/>
+        <location filename="../app/core/controllers/Preferences.py" line="751"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Error al borrar la caché: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="694"/>
+        <location filename="../app/core/controllers/Preferences.py" line="758"/>
         <source>Select a Drone Sensor File</source>
         <translation>Seleccionar un archivo de sensor de dron</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="696"/>
+        <location filename="../app/core/controllers/Preferences.py" line="760"/>
         <source>CSV Files (*.csv)</source>
         <translation>Archivos CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="722"/>
+        <location filename="../app/core/controllers/Preferences.py" line="786"/>
         <source>Restart Required</source>
         <translation>Reinicio necesario</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="723"/>
+        <location filename="../app/core/controllers/Preferences.py" line="787"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Reinicie la aplicación para que los cambios de idioma surtan efecto.</translation>
     </message>
@@ -17543,13 +17662,13 @@ Cuando está deshabilitada, muestra la imagen original sin procesar.
 Úselo para comparar la imagen original con los resultados de detección.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="554"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="560"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="205"/>
         <source>Show Overlay</source>
         <translation>Mostrar superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1422"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1432"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -17567,7 +17686,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>Mostrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1443"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1461"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Abrir histograma</translation>
@@ -17615,7 +17734,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2269"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2321"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Referencia de tamaño de persona (Ctrl+P)</translation>
@@ -17819,32 +17938,32 @@ La ordenación ayuda a priorizar la revisión de objetos más grandes o más cer
         <translation>Abrir</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="149"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="150"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Herramienta automatizada de análisis de imágenes de dron v{version} - Patrocinado por TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="162"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="163"/>
         <source>Reading result file...</source>
         <translation>Leyendo archivo de resultados...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="191"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="192"/>
         <source>Checking image dimensions ({n} images)...</source>
         <translation>Comprobando dimensiones de imagen ({n} imágenes)...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="201"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="202"/>
         <source>Validating image paths...</source>
         <translation>Validando rutas de imagen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="208"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="209"/>
         <source>Load Results Failed</source>
         <translation>Error al cargar los resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="209"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="210"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -17853,60 +17972,60 @@ The viewer will now close.</source>
 El visor se cerrará ahora.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="217"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="218"/>
         <source>Scanning source folder for full flight...</source>
         <translation>Escaneando carpeta de origen para el vuelo completo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="233"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="234"/>
         <source>Initialising controllers...</source>
         <translation>Inicializando controladores...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="244"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1718"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="245"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1766"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Omitir ocultas ({count}) </translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="276"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="278"/>
         <source>Loading detection results from {n} images...</source>
         <translation>Cargando resultados de detección de {n} imágenes...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="327"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="329"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Metadatos e información de la imagen.
 Haga clic en las coordenadas GPS para copiar, compartir o abrir en aplicaciones de mapas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="368"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="370"/>
         <source>Loading first image...</source>
         <translation>Cargando primera imagen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="383"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="385"/>
         <source>Preparing thumbnails...</source>
         <translation>Preparando miniaturas...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="776"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="782"/>
         <source>No Dataset</source>
         <translation>Sin conjunto de datos</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="777"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="783"/>
         <source>No dataset is currently loaded.</source>
         <translation>Actualmente no hay ningún conjunto de datos cargado.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="784"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="790"/>
         <source>Generate Cache</source>
         <translation>Generar caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="785"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="791"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -17919,39 +18038,39 @@ Esto puede tardar varios minutos según el tamaño del conjunto de datos.
 ¿Continuar?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="799"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="805"/>
         <source>Initializing cache generation...</source>
         <translation>Inicializando generación de caché...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="800"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="806"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="805"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="811"/>
         <source>Generating Cache</source>
         <translation>Generando caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="842"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="848"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="843"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="849"/>
         <source>Failed to start cache generation:
 {error}</source>
         <translation>Error al iniciar la generación de caché:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="861"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="867"/>
         <source>Cache Generated</source>
         <translation>Caché generada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="862"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="868"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -17964,12 +18083,12 @@ Se procesaron {images} imágenes con {aois} AOI.
 El visor cargará ahora miniaturas y colores mucho más rápido.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="894"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="900"/>
         <source>Cache Generation Error</source>
         <translation>Error de generación de caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="895"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="901"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -17978,12 +18097,12 @@ El visor cargará ahora miniaturas y colores mucho más rápido.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1090"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1100"/>
         <source>AOI Not Visible</source>
         <translation>AOI no visible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1091"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1101"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -17992,12 +18111,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Para seleccionar este AOI, borre o ajuste sus filtros.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1301"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1311"/>
         <source>Update Image Dimensions</source>
         <translation>Actualizar dimensiones de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1302"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1312"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -18006,61 +18125,66 @@ Would you like to read dimensions from the image files and update the results fi
 ¿Desea leer las dimensiones desde los archivos de imagen y actualizar el archivo de resultados?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1342"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1352"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Leyendo dimensiones de imagen ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1434"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1446"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostrar píxeles de interés (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1449"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1448"/>
+        <source>Right-click to set the highlight color and opacity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1467"/>
         <source>Toggle AOI Circles</source>
         <translation>Alternar círculos de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1456"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1474"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostrar/ocultar regla de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1904"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1956"/>
         <source>Missing Dependency</source>
         <translation>Dependencia faltante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1905"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1957"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>El módulo qimage2ndarray es necesario para la función de escalado.
 Instálelo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1915"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1967"/>
         <source>Upscale Error</source>
         <translation>Error de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1916"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1968"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Se produjo un error al abrir el diálogo de escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2273"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2325"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>La referencia de tamaño de persona no está disponible: esta imagen no tiene GSD</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2386"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2438"/>
         <source>Unknown Reviewer</source>
         <translation>Revisor desconocido</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2449"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2501"/>
         <source>Loading gallery...</source>
         <translation>Cargando galería...</translation>
     </message>
@@ -18541,32 +18665,32 @@ Ensure image filenames in the CSV match exactly.</source>
 <context>
     <name>ZipExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="153"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="161"/>
         <source>Save Zip File</source>
         <translation>Guardar archivo Zip</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="155"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="163"/>
         <source>Zip files (*.zip)</source>
         <translation>Archivos Zip (*.zip)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="191"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="199"/>
         <source>No images to export</source>
         <translation>No hay imágenes para exportar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="573"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="588"/>
         <source>ZIP file created</source>
         <translation>Archivo ZIP creado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="579"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="594"/>
         <source>Failed to generate Zip file: {error}</source>
         <translation>Error al generar el archivo Zip: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="600"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="615"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
