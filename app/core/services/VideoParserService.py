@@ -1,17 +1,27 @@
 import os
-import shutil
 from bisect import bisect_left
 from pathlib import Path
-import re
 import cv2
 import math
-import pandas as pd
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from PySide6.QtCore import QObject, Signal, Slot
 
 from core.services.LoggerService import LoggerService
-from helpers.MetaDataHelper import MetaDataHelper, DRONE_DJI_NS
+from core.services.telemetry import (
+    SOURCE_EMBEDDED,
+    SOURCE_EXPLICIT_FILE,
+    SOURCE_SIDECAR,
+    load_telemetry_for_video,
+    parse_dji_srt,
+    parse_wall_clock,
+    read_flight_log_rows,
+)
+from helpers.MetaDataHelper import (
+    MetaDataHelper,
+    DRONE_DJI_NS,
+    XMP_ALTITUDE_TYPE_TERRAIN,
+)
 from helpers.VideoFileHelper import detect_thumbnail_track, get_video_creation_time, remux_to_main_track, is_ffmpeg_available, _FFMPEG_USER_MSG
 
 
@@ -37,20 +47,6 @@ class VideoParserService(QObject):
     # Signals to send info back to the GUI
     sig_msg = Signal(str)
     sig_done = Signal(int, int)
-
-    # One "[key: value]" group of a DJI subtitle payload may hold more than one
-    # pair. Firmware from the Mavic 3 era on writes altitude as a single group:
-    #
-    #     [rel_alt: 561.745 abs_alt: 4563.571]
-    #
-    # Splitting a group on its first colon reads that value as
-    # "561.745 abs_alt" and drops the second number; worse, those files carry
-    # no "altitude" key at all, so every extracted frame was stamped with
-    # altitude 0 while the real height sat unread in the file. Matching pairs
-    # *inside* each group reads the newer layout and the older one-pair-per-
-    # group layout alike.
-    _SRT_FIELD = re.compile(r'(\w+)\s*:\s*([^\s\]]+)')
-    _SRT_GROUP = re.compile(r'(?<=\[).+?(?=\])')
 
     def __init__(self, id, video, metadata_path, output, interval):
         """Initialize the VideoParserService with parameters for video processing.
@@ -112,17 +108,17 @@ class VideoParserService(QObject):
             est_capture = math.floor(duration / self.interval) + 1
             self.sig_msg.emit(f"Video length: {duration} seconds. Estimated {est_capture} images will be captured.")
 
-            # Parse metadata file if provided
-            srt_list = []
+            # Resolve telemetry. SRT handling (explicit file, sidecar, or a
+            # track embedded in the MP4) goes through the shared resolver;
+            # the Skydio CSV flight-log path stays here.
+            telemetry_track = None
             csv_entries = []
             video_start_utc = None
             metadata_format = self._detect_metadata_format(self.metadata_path)
 
-            if metadata_format == 'srt':
-                srt_list = self._parse_srt_file(self.metadata_path)
-                if srt_list is None:
-                    return
-            elif metadata_format == 'csv':
+            if metadata_format != 'csv':
+                telemetry_track = self._resolve_telemetry()
+            if metadata_format == 'csv':
                 result = self._parse_csv_flight_log(self.metadata_path, self.video_path)
                 if result is None:
                     return
@@ -132,8 +128,8 @@ class VideoParserService(QObject):
                     self.sig_msg.emit("Ensure the video file has creation_time metadata (ffprobe required).")
                     self.sig_done.emit(self.__id, 0)
                     return
-            else:
-                self.sig_msg.emit("Metadata File Not Provided")
+            elif telemetry_track is None:
+                self.sig_msg.emit("No location data found for this video")
 
             # A frame has no capture time of its own, and without one nothing
             # downstream can put the images in flight order (the GPS map traces
@@ -146,7 +142,7 @@ class VideoParserService(QObject):
             # drone local time and the container's is UTC, so where the SRT
             # supplies times a frame that falls in a gap between its entries is
             # left without one rather than stamped hours off its neighbours.
-            srt_has_times = any(entry.get("timestamp") for entry in srt_list)
+            srt_has_times = telemetry_track is not None and telemetry_track.has_wall_clock
             video_start = None if srt_has_times else (
                 video_start_utc or get_video_creation_time(self.video_path, self.logger)
             )
@@ -189,24 +185,49 @@ class VideoParserService(QObject):
 
                 gps = None
                 capture_time = None
+                # The height the frame is stamped with, and the plane it is
+                # measured from. Never merged: see _stamp_relative_altitude.
+                height_above_ground = None
+                height_is_terrain = False
 
-                relative_altitude = None
-
-                if metadata_format == 'srt':
-                    # Get the actual timestamp after reading the frame
+                if telemetry_track is not None:
+                    # Use the capture position actually reached, not the
+                    # requested marker — seeking lands on the nearest keyframe.
                     ms = cap.get(cv2.CAP_PROP_POS_MSEC)
-                    video_time = datetime(1900, 1, 1) + timedelta(milliseconds=ms)
-                    item = next((item for item in srt_list if item["start"] <= video_time <= item["end"]), None)
-                    if item:
-                        capture_time = item.get("timestamp")
-                        relative_altitude = item.get("relative_altitude")
-                        if item["latitude"] and item["longitude"]:
-                            gps = (item["latitude"], item["longitude"], item["altitude"])
+                    point = telemetry_track.point_at(ms / 1000.0)
+                    if point is not None:
+                        # The cue's own wall clock where the SRT carried one;
+                        # otherwise the video-start fallback below dates it.
+                        capture_time = point.captured_at
+                        height_above_ground, height_is_terrain = (
+                            self._height_above_ground(point.altitude_ato_m,
+                                                      point.altitude_agl_terrain_m)
+                        )
+                        if point.latitude is not None and point.longitude is not None:
+                            # EXIF GPSAltitude is an *absolute* height, so
+                            # only MSL can fill it. None leaves the tag off
+                            # the frame; see _stamp_relative_altitude.
+                            gps = (point.latitude, point.longitude,
+                                   point.altitude_msl_m)
                 elif metadata_format == 'csv':
                     frame_utc = video_start_utc + timedelta(seconds=time_marker)
                     entry = self._find_closest_csv_entry(csv_entries, frame_utc)
-                    if entry and entry['latitude'] and entry['longitude']:
-                        gps = (entry['latitude'], entry['longitude'], entry['altitude_m'])
+                    # `is not None`, not truthiness: a coordinate of exactly
+                    # 0.0 is a real position (the prime meridian and the
+                    # equator), and testing it for truth silently drops the
+                    # geotag.
+                    if (entry and entry['latitude'] is not None
+                            and entry['longitude'] is not None):
+                        # 'altitude_m' is MSL or nothing - a log row can
+                        # carry a position and a blank altitude cell, and
+                        # the relative columns are not absolute heights.
+                        gps = (entry['latitude'], entry['longitude'],
+                               entry.get('altitude_m'))
+                        height_above_ground, height_is_terrain = (
+                            self._height_above_ground(
+                                entry.get('altitude_ato_m'),
+                                entry.get('altitude_agl_terrain_m'))
+                        )
 
                 if capture_time is None and video_start is not None:
                     capture_time = video_start + timedelta(seconds=time_marker)
@@ -216,9 +237,11 @@ class VideoParserService(QObject):
                     MetaDataHelper.add_gps_data(
                         output_file, gps[0], gps[1], gps[2],
                         timestamp=capture_time,
-                        make=DRONE_MAKE_DJI if relative_altitude is not None else None
+                        make=DRONE_MAKE_DJI if height_above_ground is not None else None
                     )
-                    self._stamp_relative_altitude(output_file, relative_altitude, gps[2])
+                    self._stamp_relative_altitude(
+                        output_file, height_above_ground, gps[2],
+                        terrain_referenced=height_is_terrain)
                 elif capture_time is not None:
                     MetaDataHelper.add_capture_time(output_file, capture_time)
 
@@ -264,8 +287,47 @@ class VideoParserService(QObject):
             return 'csv'
         return None
 
+    def _resolve_telemetry(self):
+        """Find location data for this video and report which source won.
+
+        Precedence (see :mod:`core.services.telemetry.TelemetrySourceResolver`):
+        an explicitly chosen ``.SRT`` → a sidecar next to the video → a
+        subtitle track embedded in the MP4. The last route is what lets a
+        card-pull of just the ``.MP4`` keep its GPS.
+
+        Returns:
+            A :class:`~core.services.telemetry.TelemetryTrack.TelemetryTrack`,
+            or None when the video has no usable location data.
+        """
+        try:
+            resolution = load_telemetry_for_video(
+                self.video_path, self.metadata_path, logger=self.logger
+            )
+        except Exception as e:
+            self.logger.error(f"Telemetry resolution failed: {e}")
+            self.sig_msg.emit(f"Error reading location data: {str(e)}")
+            return None
+
+        if not resolution.found:
+            if resolution.source == SOURCE_EXPLICIT_FILE:
+                self.sig_msg.emit(f"Warning: {resolution.detail}")
+            return None
+
+        if resolution.source == SOURCE_EMBEDDED:
+            self.sig_msg.emit(f"Using location data embedded in the video ({resolution.detail})")
+        elif resolution.source == SOURCE_SIDECAR:
+            self.sig_msg.emit(f"Using location data from {os.path.basename(resolution.path)}")
+        else:
+            self.sig_msg.emit(f"Parsing SRT File ({resolution.detail})")
+        return resolution.track
+
     def _parse_srt_file(self, srt_path):
         """Parse a DJI SRT subtitle file for GPS metadata.
+
+        Retained for backward compatibility with existing callers/tests.
+        Delegates to :func:`core.services.telemetry.parse_dji_srt` and
+        re-renders its samples in this method's historical dict shape
+        (``datetime`` values anchored to 1900-01-01).
 
         Args:
             srt_path: Path to the SRT file.
@@ -275,93 +337,108 @@ class VideoParserService(QObject):
             or None on parse failure.
         """
         self.sig_msg.emit("Parsing SRT File")
-        srt_list = []
         try:
-            srt_data = Path(srt_path).read_text()
-            srt_entries = re.split("(?:\r?\n){2,}", srt_data)
-            for entry in srt_entries:
-                data = re.split("(?:\r?\n)", entry)
-                if len(data) >= 5:
-                    times = re.split(r"\s.*\s", data[1])
-                    start_time = datetime.strptime(times[0], '%H:%M:%S,%f')
-                    end_time = datetime.strptime(times[1], '%H:%M:%S,%f')
-
-                    uav_dict = self._parse_srt_fields(data[4])
-                    srt_list.append({
-                        "start": start_time,
-                        "end": end_time,
-                        # Wall-clock capture time of this entry (drone local
-                        # time), as opposed to start/end which are offsets into
-                        # the video used for matching.
-                        "timestamp": self._parse_srt_timestamp(data[3]),
-                        "latitude": self._srt_float(uav_dict, 'latitude', default=None),
-                        # 'longtitude' is a misspelling seen in some SRT files.
-                        "longitude": self._srt_float(uav_dict, 'longitude', 'longtitude', default=None),
-                        # Height above sea level: 'abs_alt' on newer firmware,
-                        # 'altitude' on older files.
-                        "altitude": self._srt_float(uav_dict, 'abs_alt', 'altitude'),
-                        # Height above the takeoff point, when the file has it.
-                        "relative_altitude": self._srt_float(uav_dict, 'rel_alt', default=None),
-                    })
+            srt_data = Path(srt_path).read_text(encoding="utf-8-sig", errors="replace")
+            epoch = datetime(1900, 1, 1)
+            srt_list = []
+            for sample in parse_dji_srt(srt_data):
+                # 'altitude' is the absolute one. It used to fall back to
+                # rel_alt, which put a takeoff-relative figure under a
+                # sea-level name.
+                altitude = sample.altitude_msl_m
+                srt_list.append({
+                    "start": epoch + timedelta(seconds=sample.start_seconds),
+                    "end": epoch + timedelta(seconds=sample.end_seconds),
+                    # Wall-clock capture time of this entry (drone local
+                    # time), as opposed to start/end which are offsets into
+                    # the video used for matching.
+                    "timestamp": sample.captured_at,
+                    "latitude": sample.latitude,
+                    "longitude": sample.longitude,
+                    "altitude": altitude if altitude is not None else 0,
+                    # Height above the takeoff point, when the file has it.
+                    "relative_altitude": sample.altitude_ato_m,
+                })
             return srt_list
         except Exception as e:
             self.sig_msg.emit(f"Error parsing SRT file: {str(e)}")
             return None
 
-    def _stamp_relative_altitude(self, output_file, relative_alt_m, absolute_alt_m):
-        """Record height above takeoff on a frame, the way ADIAT reads it.
+    @staticmethod
+    def _height_above_ground(ato_m, agl_terrain_m):
+        """Pick the height to stamp, and say which plane it is.
 
-        ADIAT reads AGL from ``drone-dji:RelativeAltitude`` - the drone-dji
-        namespace is its house schema for flight telemetry, not a claim about
-        the airframe (WaldoMetadataService writes the same fields onto Canon
-        imagery). EXIF has no relative-altitude tag, so without this the height
-        parsed out of the SRT has nowhere to live and every AGL-based
-        calculation downstream falls back or fails.
+        A terrain AGL wins where the source resolved one: it is the number
+        clearance and image scale actually depend on, and ADIAT can record
+        which of the two it got. ATO stands in otherwise, which is every
+        DJI video.
+
+        Returns:
+            tuple: ``(height_m, terrain_referenced)``. ``height_m`` is None
+            when the source reported neither.
+        """
+        if agl_terrain_m is not None:
+            return agl_terrain_m, True
+        return ato_m, False
+
+    def _stamp_relative_altitude(self, output_file, relative_alt_m,
+                                 absolute_alt_m, terrain_referenced=False):
+        """Record a frame's height above the ground, the way ADIAT reads it.
+
+        ADIAT reads height above ground from ``drone-dji:RelativeAltitude``
+        - the drone-dji namespace is its house schema for flight telemetry,
+        not a claim about the airframe (WaldoMetadataService writes the same
+        fields onto Canon imagery). EXIF has no relative-altitude tag, so
+        without this the height parsed out of the SRT has nowhere to live
+        and every AGL-based calculation downstream falls back or fails.
+
+        That tag carries **either** of two quantities, so which one must be
+        recorded alongside it. ``drone-dji:AltitudeType`` = ``terrain``
+        marks a genuine terrain-referenced AGL, and its absence means
+        takeoff-relative - the same contract
+        :class:`~core.services.waldo.WaldoMetadataService.WaldoMetadataService` writes and
+        :meth:`~core.services.image.ImageService.ImageService.get_altitude_reference` reads back.
+
+        ``AbsoluteAltitude`` is written **only** when a sea-level figure
+        actually exists. Writing the relative reading there instead - which
+        this did whenever the aircraft reported no ``abs_alt`` - claims the
+        aircraft flew at 15 m above sea level, and makes
+        ``median(GPSAltitude - ATO)``, the barometric datum test in
+        :class:`~core.services.image.AltitudeAnchorService.AltitudeAnchorService`, collapse to a flawlessly consistent zero. A missing
+        tag is read as missing; a wrong one is read as data.
 
         Args:
             output_file: The extracted frame.
-            relative_alt_m: Height above the takeoff point, in metres.
-            absolute_alt_m: Height above sea level, in metres.
+            relative_alt_m: Height above the ground, in metres.
+            absolute_alt_m: Height above sea level in metres, or None when
+                the source reported no absolute altitude.
+            terrain_referenced: True when ``relative_alt_m`` is measured
+                from the terrain beneath the aircraft rather than from the
+                takeoff point.
         """
         if relative_alt_m is None:
             return
+        fields = [(DRONE_DJI_NS, "RelativeAltitude", f"{relative_alt_m:+.4f}")]
+        if terrain_referenced:
+            fields.append(
+                (DRONE_DJI_NS, "AltitudeType", XMP_ALTITUDE_TYPE_TERRAIN))
+        if absolute_alt_m is not None:
+            fields.append(
+                (DRONE_DJI_NS, "AbsoluteAltitude", f"{absolute_alt_m:+.4f}"))
         try:
-            MetaDataHelper.add_xmp_fields(output_file, [
-                (DRONE_DJI_NS, "RelativeAltitude", f"{relative_alt_m:+.4f}"),
-                (DRONE_DJI_NS, "AbsoluteAltitude", f"{absolute_alt_m:+.4f}"),
-            ])
+            MetaDataHelper.add_xmp_fields(output_file, fields)
         except Exception as e:
             # A frame with no XMP is still a usable frame; do not lose it.
             self.logger.warning(f"Could not write altitude XMP to {output_file}: {e}")
 
-    @classmethod
-    def _parse_srt_fields(cls, payload):
-        """Collect the telemetry key/value pairs in one subtitle payload line.
-
-        Args:
-            payload: The bracketed telemetry line of an SRT entry.
-
-        Returns:
-            dict: Every 'key: value' pair found inside the brackets, as strings.
-        """
-        fields = {}
-        for group in cls._SRT_GROUP.findall(payload):
-            fields.update(cls._SRT_FIELD.findall(group))
-        return fields
-
-    # Wall-clock line of an SRT entry. DJI has written it several ways:
-    # "2026-08-15 12:09:26.002", "2019-08-01 10:23:12,123,456" (comma-grouped
-    # sub-seconds), and plain seconds. Anything unrecognised falls back to the
-    # leading "YYYY-MM-DD HH:MM:SS", which every variant so far starts with.
-    _SRT_TIMESTAMP_FORMATS = (
-        '%Y-%m-%d %H:%M:%S.%f',
-        '%Y-%m-%d %H:%M:%S,%f',
-        '%Y-%m-%d %H:%M:%S',
-    )
-
-    @classmethod
-    def _parse_srt_timestamp(cls, text):
+    @staticmethod
+    def _parse_srt_timestamp(text):
         """Absolute capture time from an SRT entry's date line.
+
+        Delegates to :func:`core.services.telemetry.parse_wall_clock`, which
+        owns the format handling (sub-second variants, DJI's comma-grouped
+        "10:23:12,123,456", and a whole-second fallback). Kept as a method
+        because it is part of this class's tested surface.
 
         Args:
             text: The date line of the entry.
@@ -369,40 +446,16 @@ class VideoParserService(QObject):
         Returns:
             datetime: The capture time, or None if the line does not hold one.
         """
-        text = (text or '').strip()
-        for time_format in cls._SRT_TIMESTAMP_FORMATS:
-            try:
-                return datetime.strptime(text, time_format)
-            except ValueError:
-                continue
-        try:
-            return datetime.strptime(text[:19], '%Y-%m-%d %H:%M:%S')
-        except ValueError:
-            return None
-
-    @staticmethod
-    def _srt_float(fields, *names, default=0.0):
-        """Read the first of *names* present in *fields* as a float.
-
-        Args:
-            fields: Parsed SRT key/value pairs.
-            *names: Candidate keys, most specific first.
-            default: Returned when no candidate is present or parseable, so a
-                single malformed value cannot abandon the whole file.
-
-        Returns:
-            float: The parsed value, or default.
-        """
-        for name in names:
-            if name in fields:
-                try:
-                    return float(fields[name])
-                except (TypeError, ValueError):
-                    continue
-        return default
+        return parse_wall_clock(text)
 
     def _parse_csv_flight_log(self, csv_path, video_path):
-        """Parse a Skydio CSV flight log for GPS metadata.
+        """Parse a CSV flight log (Skydio and similar) for GPS metadata.
+
+        Reading and normalizing the CSV is delegated to
+        :func:`core.services.telemetry.read_flight_log_rows`, which is the
+        same code path the streaming window uses for an operator-selected
+        metadata file. This method keeps the historical return shape so
+        the frame loop and its callers are unchanged.
 
         Args:
             csv_path: Path to the CSV flight log.
@@ -414,29 +467,17 @@ class VideoParserService(QObject):
         """
         self.sig_msg.emit("Parsing CSV flight log...")
         try:
-            df = pd.read_csv(csv_path)
-
-            # Validate required columns
-            required_cols = ['Datetime (UTC)', 'Latitude', 'Longitude', 'GPS Altitude (ft MSL)']
-            missing = [col for col in required_cols if col not in df.columns]
-            if missing:
-                self.sig_msg.emit(f"Error: CSV missing required columns: {', '.join(missing)}")
+            result = read_flight_log_rows(csv_path)
+            if result.missing_columns:
+                self.sig_msg.emit(
+                    f"Error: CSV missing required columns: {', '.join(result.missing_columns)}"
+                )
+                return None
+            if result.error:
+                self.sig_msg.emit(f"Error parsing CSV flight log: {result.error}")
                 return None
 
-            # Parse timestamps and convert altitude from feet to meters
-            df['utc_time'] = pd.to_datetime(df['Datetime (UTC)'], utc=True)
-            df['altitude_m'] = df['GPS Altitude (ft MSL)'] * 0.3048
-            df = df.sort_values('utc_time').reset_index(drop=True)
-
-            csv_entries = []
-            for _, row in df.iterrows():
-                csv_entries.append({
-                    'utc_time': row['utc_time'].to_pydatetime(),
-                    'latitude': row['Latitude'],
-                    'longitude': row['Longitude'],
-                    'altitude_m': row['altitude_m']
-                })
-
+            csv_entries = result.rows
             self.sig_msg.emit(f"Loaded {len(csv_entries)} GPS entries from CSV")
 
             # Get video start time from MP4 container metadata

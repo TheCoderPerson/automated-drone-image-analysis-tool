@@ -130,11 +130,15 @@ if platform.system() == 'Windows':
                     ('app/algorithms.conf','.'),
                     ('app/drones.csv', '.'),
                     ('app/xmp.csv', '.'),
+                    ('app/video.csv', '.'),
                     ('app/colors.pkl', '.'),
                     ('colors.csv', '.'),
                     # Bundled EGM96 geoid grid (global) for offline ellipsoidal<->orthometric
                     # height conversion; PROJ streams it online otherwise.
                     ('app/resources/geoid/us_nga_egm96_15.tif', 'resources/geoid'),
+                    # Vendored Leaflet for the map widget. Bundled so the map
+                    # never depends on a CDN round-trip at runtime.
+                    ('resources/vendor/leaflet', 'resources/vendor/leaflet'),
                     # AI Person Detector models
                     ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_640.onnx', 'algorithms/models/AIPersonDetector'),
                     ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_1024.onnx', 'algorithms/models/AIPersonDetector')
@@ -148,19 +152,28 @@ elif platform.system() == 'Darwin':
     a = Analysis(['app/__main__.py'],
                     pathex=['app'],
                     binaries=[
-                        ('LICENSE','.')
+                        ('LICENSE','.'),
+                        # ExifTool reads the thermal images' metadata. Before building, copy the
+                        # exiftool script and its lib folder from Image-ExifTool-*.tar.gz
+                        # (exiftool.org) into app/external; the script finds lib beside itself.
+                        ('app/external/exiftool', 'external')
                     ],
                     datas=[
+                        ('app/external/lib', 'external/lib'),
                         ('resources/icons/ADIAT.ico','.'),
                         ('app/algorithms.conf','.'),
                         ('app/drones.csv', '.'),
                         ('app/xmp.csv', '.'),
+                        ('app/video.csv', '.'),
                         # Color lists used by ColorListService (expects under app/)
                         ('app/colors.pkl', 'app'),
                         ('colors.csv', 'app'),
                         # Bundled EGM96 geoid grid (global) for offline ellipsoidal<->orthometric
                         # height conversion; PROJ streams it online otherwise.
                         ('app/resources/geoid/us_nga_egm96_15.tif', 'resources/geoid'),
+                    # Vendored Leaflet for the map widget. Bundled so the map
+                    # never depends on a CDN round-trip at runtime.
+                    ('resources/vendor/leaflet', 'resources/vendor/leaflet'),
                         # AI Person Detector models
                         ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_640.onnx', 'algorithms/models/AIPersonDetector'),
                         ('app/algorithms/models/AIPersonDetector/ai_person_model_V3_1024.onnx', 'algorithms/models/AIPersonDetector')

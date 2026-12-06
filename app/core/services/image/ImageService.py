@@ -14,9 +14,68 @@ from PIL import Image
 from core.services.GSDService import GSDService
 
 from core.services.LoggerService import LoggerService
-from helpers.MetaDataHelper import MetaDataHelper
+from dataclasses import dataclass
+from types import SimpleNamespace
+from typing import Optional
+
+from helpers.FormatHelper import FormatHelper
+from helpers.MetaDataHelper import MetaDataHelper, XMP_ALTITUDE_TYPE_TERRAIN
 from helpers.PickleHelper import PickleHelper
 from helpers.LocationInfo import LocationInfo
+
+# Line weight, in image pixels, of the AOI circles drawn by
+# circle_areas_of_interest. Stored as a user preference under this key; the
+# default is the weight the circles have always been drawn at.
+AOI_CIRCLE_THICKNESS_SETTING = 'AOICircleThickness'
+DEFAULT_AOI_CIRCLE_THICKNESS = 2
+MIN_AOI_CIRCLE_THICKNESS = 1
+MAX_AOI_CIRCLE_THICKNESS = 50
+
+
+def normalize_aoi_circle_thickness(value):
+    """Coerce a stored AOI circle thickness to a drawable int within bounds.
+
+    QSettings returns strings on some platforms, and a missing or corrupt
+    value must fall back to the default rather than break image display.
+    """
+    try:
+        thickness = int(float(value))
+    except (TypeError, ValueError):
+        return DEFAULT_AOI_CIRCLE_THICKNESS
+    return max(MIN_AOI_CIRCLE_THICKNESS, min(MAX_AOI_CIRCLE_THICKNESS, thickness))
+
+
+def get_aoi_circle_thickness(settings_service):
+    """Return the operator's AOI circle thickness preference, or the default."""
+    if settings_service is None:
+        return DEFAULT_AOI_CIRCLE_THICKNESS
+    return normalize_aoi_circle_thickness(
+        settings_service.get_setting(AOI_CIRCLE_THICKNESS_SETTING, DEFAULT_AOI_CIRCLE_THICKNESS))
+
+
+@dataclass
+class AltitudeReadings:
+    """An image's altitude, the plane it is measured from, and its AGL.
+
+    ``value`` is what the image's own metadata carries - ATO for DJI
+    imagery, a terrain-referenced AGL for WALDO-prepassed imagery, an
+    operator override where one is set. ``terrain_agl`` is the DEM-derived
+    height above the ground beneath the camera, present only when it is a
+    *different* number from ``value`` and the DEM could supply it.
+    """
+
+    value: Optional[float] = None
+    reference: str = FormatHelper.ALTITUDE_REFERENCE_TAKEOFF
+    unit: str = 'm'
+    terrain_agl: Optional[float] = None
+
+    @property
+    def has_value(self) -> bool:
+        return isinstance(self.value, (int, float))
+
+    @property
+    def has_terrain_agl(self) -> bool:
+        return isinstance(self.terrain_agl, (int, float))
 
 
 class ImageService:
@@ -60,9 +119,19 @@ class ImageService:
 
     def _load_img_array(self):
         """Read and decode the image from disk as an RGB array."""
-        img = cv2.imdecode(np.fromfile(self.path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+        return ImageService.load_rgb_array(self.path)
+
+    @staticmethod
+    def load_rgb_array(path):
+        """Read and decode an image as an RGB array: pixels only, no metadata read.
+
+        The same decode as img_array, for callers that need the pixels in the
+        coordinate space AOIs were recorded in without paying for an EXIF/XMP
+        read (the XMP read launches ExifTool).
+        """
+        img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
         if img is None:
-            raise ValueError(f"Could not load image: {self.path}")
+            raise ValueError(f"Could not load image: {path}")
         return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
     @property
@@ -75,6 +144,28 @@ class ImageService:
     @img_array.setter
     def img_array(self, value):
         self._img_array = value
+
+    @property
+    def pixels_loaded(self):
+        """True once pixel data is in memory (never for a deferred service until img_array is read)."""
+        return self._img_array is not None
+
+    def get_image_size(self):
+        """(width, height) in pixels, without decoding pixels that are not loaded yet.
+
+        A deferred service answers from the file header (PIL reads only the
+        header on open). That matches the decoded array because neither PIL's
+        size nor cv2.IMREAD_UNCHANGED applies EXIF orientation. Falls back to
+        decoding when the header cannot be read.
+        """
+        if self._img_array is None:
+            try:
+                with Image.open(self.path) as img:
+                    return img.size
+            except Exception:
+                pass
+        height, width = self.img_array.shape[:2]
+        return width, height
 
     def get_relative_altitude(self, distance_unit='m'):
         """
@@ -100,8 +191,162 @@ class ImageService:
                 return None
         return None
 
+    def get_altitude_reference(self):
+        """Return the plane :meth:`get_relative_altitude` is measured from.
+
+        ``drone-dji:RelativeAltitude`` carries two different quantities.
+        DJI writes height above the **takeoff point** (ATO) - the value
+        does not change when the terrain beneath the aircraft rises. ADIAT's
+        WALDO pre-pass computes a genuine terrain-referenced **AGL** and
+        writes it into the same tag, marking it with
+        ``drone-dji:AltitudeType``.
+
+        Only the exact marker counts. An absent tag - every DJI image ever
+        shot - means takeoff-relative, which is also the safe assumption
+        for any value ADIAT did not write.
+
+        This is for labelling and diagnostics only: no GSD, AOI
+        geolocation or coverage calculation branches on it. Making one do
+        so would move numeric output and belongs in its own change.
+
+        Returns:
+            str: ``FormatHelper.ALTITUDE_REFERENCE_TERRAIN`` or
+            ``FormatHelper.ALTITUDE_REFERENCE_TAKEOFF``.
+        """
+        if self.xmp_data is None or self.drone_make is None:
+            return FormatHelper.ALTITUDE_REFERENCE_TAKEOFF
+
+        altitude_type = MetaDataHelper.get_drone_xmp_attribute(
+            'Altitude Type', self.drone_make, self.xmp_data
+        )
+        if (isinstance(altitude_type, str)
+                and altitude_type.strip().lower() == XMP_ALTITUDE_TYPE_TERRAIN):
+            return FormatHelper.ALTITUDE_REFERENCE_TERRAIN
+        return FormatHelper.ALTITUDE_REFERENCE_TAKEOFF
+
+    def get_altitude_readings(self, distance_unit='m', use_terrain=True,
+                              custom_altitude_ft=None, offline_only=True,
+                              terrain_agl_ft=None):
+        """Every altitude reference that applies to this image, resolved once.
+
+        The single place that decides *which* planes an image has, so no
+        display or export surface repeats the reasoning:
+
+        * an operator override is height above the ground being flown over,
+          so it stands alone as AGL;
+        * a terrain-referenced AGL supplied from outside the image - a
+          Wingtra geotags CSV, whose imagery carries no RelativeAltitude -
+          stands alone as AGL too, labelled as terrain-referenced rather
+          than operator-entered;
+        * WALDO-prepassed imagery already carries a terrain-referenced AGL
+          in ``RelativeAltitude``, so it stands alone too;
+        * DJI imagery carries ATO, and the DEM is asked for the matching
+          AGL - the number that describes clearance and image scale - which
+          is None when the DEM cannot answer for this position.
+
+        Args:
+            distance_unit (str): ``'ft'`` or ``'m'``; applies to both values.
+            use_terrain (bool): Honor the DEM.
+            custom_altitude_ft (float, optional): Operator override, in feet.
+            offline_only (bool): Passed to :meth:`get_terrain_agl`; default
+                True keeps a display read off the network.
+            terrain_agl_ft (float, optional): Terrain-referenced AGL for this
+                image from an external source, in feet. Yields to an operator
+                override.
+
+        Returns:
+            AltitudeReadings: ``value``/``reference`` from the image's own
+            metadata, plus ``terrain_agl`` when a second plane exists.
+        """
+        if custom_altitude_ft is not None and custom_altitude_ft > 0:
+            value = (custom_altitude_ft if distance_unit == 'ft'
+                     else custom_altitude_ft / 3.28084)
+            return AltitudeReadings(
+                value=round(value, 2),
+                reference=FormatHelper.ALTITUDE_REFERENCE_MANUAL,
+                unit=distance_unit,
+            )
+
+        if terrain_agl_ft is not None and terrain_agl_ft > 0:
+            value = (terrain_agl_ft if distance_unit == 'ft'
+                     else terrain_agl_ft / 3.28084)
+            return AltitudeReadings(
+                value=round(value, 2),
+                reference=FormatHelper.ALTITUDE_REFERENCE_TERRAIN,
+                unit=distance_unit,
+            )
+
+        reference = self.get_altitude_reference()
+        readings = AltitudeReadings(
+            value=self.get_relative_altitude(distance_unit),
+            reference=reference,
+            unit=distance_unit,
+        )
+        if reference == FormatHelper.ALTITUDE_REFERENCE_TAKEOFF:
+            readings.terrain_agl = self.get_terrain_agl(
+                distance_unit, use_terrain=use_terrain,
+                custom_altitude_ft=custom_altitude_ft,
+                offline_only=offline_only,
+            )
+        return readings
+
+    def get_terrain_agl(self, distance_unit='m', use_terrain=True,
+                        custom_altitude_ft=None, offline_only=True):
+        """Height above the terrain beneath the camera, from the DEM.
+
+        The companion to :meth:`get_relative_altitude`: that one reports
+        the reference plane the image's own metadata carries (ATO for DJI
+        imagery), this one reports height above the ground actually being
+        flown over. Over flat terrain they agree; over relief they diverge
+        by the whole terrain change, and the AGL is the figure that
+        describes clearance and image scale.
+
+        No new arithmetic: this is the same effective-AGL iteration the GSD
+        and AOI-geolocation paths run, evaluated at the image centre - the
+        ground directly below the camera.
+
+        Args:
+            distance_unit (str): ``'ft'`` or ``'m'``.
+            use_terrain (bool): Honor the DEM. False returns None.
+            custom_altitude_ft (float, optional): Operator override.
+            offline_only (bool): Default True - a *display* read must never
+                block on a tile fetch, so it uses cached elevation only and
+                returns None until the tile is local. Acquisition stocks the
+                area in the background; callers doing real work (GSD, AOI
+                positioning) pass False and accept the wait.
+
+        Returns:
+            float or None: AGL in the requested unit, or None when the DEM
+            cannot answer for this position.
+        """
+        METERS_TO_FEET = 3.28084
+        if not use_terrain:
+            return None
+        try:
+            width, height = self.get_image_size()
+            agl_m = self.get_effective_agl_at_pixel(
+                width / 2.0, height / 2.0, use_terrain=True,
+                custom_altitude_ft=custom_altitude_ft,
+                offline_only=offline_only,
+            )
+        except Exception as e:
+            # Display-only: an unavailable DEM is not an error worth
+            # interrupting anything for.
+            LoggerService().debug(f"Terrain AGL unavailable for {self.path}: {e}")
+            return None
+        if agl_m is None:
+            return None
+        return round(agl_m * METERS_TO_FEET, 2) if distance_unit == 'ft' else agl_m
+
     def get_asl_altitude(self, distance_unit):
         """Retrieve the drone's altitude above sea level from EXIF data.
+
+        WALDO imagery (waldo:ProcessorVersion stamped) prefers the
+        pre-pass's drone-dji:AbsoluteAltitude: the synthesis computed a
+        true orthometric ASL there (GPS ellipsoidal minus geoid
+        undulation), while the raw EXIF GPSAltitude on these cameras is
+        WGS84-ellipsoidal - tens of meters off as "sea level". Non-WALDO
+        behaviour is unchanged.
 
         Args:
             distance_unit (str): Unit to return altitude in ("ft" or "m").
@@ -110,6 +355,17 @@ class ImageService:
             float or None: Altitude in the requested unit, or None if unavailable.
         """
         METERS_TO_FEET = 3.28084
+
+        if self.get_waldo_processor_version() is not None and self.xmp_data is not None:
+            for key in ('drone-dji:AbsoluteAltitude', 'AbsoluteAltitude',
+                        'XMP-drone-dji:AbsoluteAltitude'):
+                value = self.xmp_data.get(key)
+                if value is not None:
+                    try:
+                        asl_m = float(value)
+                        return round(asl_m * METERS_TO_FEET, 2) if distance_unit == 'ft' else asl_m
+                    except (TypeError, ValueError):
+                        break
 
         if self.exif_data is None:
             return None
@@ -411,7 +667,96 @@ class ImageService:
         hfov = 2 * math.atan(sensor_w / (2 * focal_length))
         return math.degrees(hfov)
 
-    def get_gsd_service(self, custom_altitude_ft=None):
+    def get_working_altitude_m(self, use_terrain=True, custom_altitude_ft=None,
+                               offline_only=False, frame_size=None):
+        """The altitude image geometry should be computed with, in metres.
+
+        The single place this decision is made, so GSD, ground distances and
+        anything else scaling with height agree on the plane:
+
+        * an operator override wins outright - it is entered as height above
+          the ground being flown over, which is what the geometry wants, and
+          it is set precisely when the metadata cannot be trusted;
+        * otherwise the DEM-derived AGL, height above the ground actually
+          being photographed;
+        * otherwise the image's own takeoff-relative figure, which is what
+          every ADIAT release before this one used everywhere.
+
+        Args:
+            use_terrain (bool): Honor the DEM. False forces the ATO path,
+                which is what ``UseTerrainElevation`` and the effective-AGL
+                iteration itself both need.
+            custom_altitude_ft (float, optional): Operator override, feet.
+            offline_only (bool): Use cached elevation only. A caller that
+                must not block passes True and accepts ATO until terrain
+                acquisition has stocked the area.
+            frame_size (tuple, optional): (width, height) of the full-resolution
+                frame, used to locate the centre pixel instead of
+                ``img_array``. Analysis workers hold a downscaled array, whose
+                centre would project the wrong ground point, and must not
+                decode the full frame a second time just to learn its size.
+
+        Returns:
+            float or None: Altitude in metres, or None when the image has
+            none at all.
+        """
+        if custom_altitude_ft is not None and custom_altitude_ft > 0:
+            return custom_altitude_ft / 3.28084
+
+        reported = self.get_relative_altitude()
+        if not use_terrain:
+            return reported
+
+        base = self._build_gsd_service()
+        if base is None:
+            # No intrinsics, so nothing can be projected: the DEM cannot be
+            # consulted and the reported figure is all there is.
+            return reported
+        try:
+            if frame_size is not None:
+                width, height = frame_size
+            else:
+                width, height = self.get_image_size()
+            # The iteration projects with `base`, an ATO-altitude service, so
+            # it cannot re-enter this method. Sampled where the camera is
+            # pointed - the same value the altitude readout shows.
+            effective_agl_m = self._effective_agl_at_pixel(
+                int(width // 2), int(height // 2), base,
+                offline_only=offline_only,
+            )
+        except Exception as e:
+            LoggerService().debug(
+                f"Working altitude: terrain AGL unavailable for {self.path}: {e}")
+            return reported
+        if effective_agl_m is None or effective_agl_m <= 0:
+            return reported
+        return effective_agl_m
+
+    def get_gsd_service(self, custom_altitude_ft=None, use_terrain=True,
+                        offline_only=False, frame_size=None):
+        """Return a GSDService for this image, at the best altitude available.
+
+        Ground sample distance scales with height above the ground being
+        photographed, so the altitude comes from
+        :meth:`get_working_altitude_m` - the DEM-derived AGL where terrain
+        data can answer, the takeoff-relative figure where it cannot.
+
+        Args:
+            custom_altitude_ft (float, optional): Operator override, feet.
+            use_terrain (bool): Honor the DEM.
+            offline_only (bool): Use cached elevation only.
+            frame_size (tuple, optional): Full-resolution (width, height); see
+                :meth:`get_working_altitude_m`.
+
+        Returns:
+            GSDService or None: None when intrinsics or altitude are missing.
+        """
+        altitude_m = self.get_working_altitude_m(
+            use_terrain=use_terrain, custom_altitude_ft=custom_altitude_ft,
+            offline_only=offline_only, frame_size=frame_size)
+        return self._build_gsd_service(altitude_m=altitude_m)
+
+    def _build_gsd_service(self, custom_altitude_ft=None, altitude_m=None):
         """
         Build a GSDService configured for this image.
 
@@ -442,8 +787,13 @@ class ImageService:
             return None
         focal_length = focal_length[0] / focal_length[1]
 
-        # Use custom altitude if provided, otherwise get from XMP
-        if custom_altitude_ft is not None and custom_altitude_ft > 0:
+        # An explicit altitude - the plane resolved by
+        # get_working_altitude_m - wins, then the operator override, then the
+        # image's own takeoff-relative figure. Callers that need the
+        # uncorrected projection (the effective-AGL iteration) pass neither.
+        if altitude_m is not None and altitude_m > 0:
+            altitude_meters = altitude_m
+        elif custom_altitude_ft is not None and custom_altitude_ft > 0:
             altitude_meters = custom_altitude_ft / 3.28084
         else:
             altitude_meters = self.get_relative_altitude()
@@ -537,7 +887,8 @@ class ImageService:
 
         return gsd_service.compute_gsd(irow, icol, altitude_override=effective_agl_m)
 
-    def get_effective_agl_at_pixel(self, col, row, use_terrain=True, custom_altitude_ft=None):
+    def get_effective_agl_at_pixel(self, col, row, use_terrain=True, custom_altitude_ft=None,
+                                   offline_only=False):
         """Public accessor for the DEM-corrected effective AGL at a pixel.
 
         Args:
@@ -554,11 +905,14 @@ class ImageService:
         """
         if not use_terrain:
             return None
-        gsd_service = self.get_gsd_service(custom_altitude_ft=custom_altitude_ft)
+        # The ATO-altitude projection: this is what the AGL is being solved
+        # for, so it must not itself be built from an AGL.
+        gsd_service = self._build_gsd_service(custom_altitude_ft)
         if gsd_service is None:
             return None
         return self._effective_agl_at_pixel(
-            int(round(col)), int(round(row)), gsd_service, custom_altitude_ft=custom_altitude_ft
+            int(round(col)), int(round(row)), gsd_service,
+            custom_altitude_ft=custom_altitude_ft, offline_only=offline_only
         )
 
     # ---------------- terrain helpers ----------------
@@ -591,7 +945,7 @@ class ImageService:
         cache[cache_key] = fg
         return fg
 
-    def _get_projection_context(self, custom_altitude_ft=None):
+    def _get_projection_context(self, custom_altitude_ft=None, offline_only=False):
         """Collect drone pose, intrinsics and per-image terrain data needed for
         per-pixel projection. Caches the result on the instance so repeated
         per-pixel queries (e.g. dragging the person-reference overlay) don't
@@ -604,24 +958,21 @@ class ImageService:
             dict or None: projection context, or None if any required data is
             missing.
         """
-        cache_key = ('proj_ctx', custom_altitude_ft)
+        cache_key = ('proj_ctx', custom_altitude_ft, bool(offline_only))
         cached = getattr(self, '_projection_context_cache', {}).get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            # Preserve the historical guard: this path requires the pixel array
-            # (per-pixel projection callers always have it loaded).
-            if self.img_array is None:
-                return None
-
             fg = self.get_frame_geometry(custom_altitude_ft=custom_altitude_ft)
             if fg is None:
                 return None
 
             drone_lat = fg.lat
             drone_lon = fg.lon
-            img_h, img_w = self.img_array.shape[:2]
+            # Size only: get_image_size answers from the header when pixels are
+            # not loaded, where reading img_array would decode the full frame.
+            img_w, img_h = self.get_image_size()
             reported_agl = fg.agl_m
             absolute_alt = fg.asl_alt_m
 
@@ -635,16 +986,34 @@ class ImageService:
             drone_terrain_elev_m = None
             geoid_undulation_m = None
             drone_absolute_elev_m = None
+            altitude_anchored = False
 
             if terrain_service is not None and getattr(terrain_service, 'enabled', False):
-                geoid_undulation_m = terrain_service.get_geoid_undulation(drone_lat, drone_lon)
-                drone_terrain = terrain_service.get_elevation(drone_lat, drone_lon)
+                # The mission anchor first: takeoff elevation resolved once
+                # for the whole flight, carried per-frame by the barometer.
+                # Datum-free, so neither the geoid nor EXIF GPSAltitude's
+                # unknown reference enters the arithmetic.
+                from core.services.image.AltitudeAnchorService import (
+                    mission_anchor_elevation)
+                anchor_elev = mission_anchor_elevation(
+                    offline_only=offline_only, image_path=self.path)
+                drone_terrain = terrain_service.get_elevation(
+                    drone_lat, drone_lon, offline_only=offline_only)
                 if drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:
                     drone_terrain_elev_m = drone_terrain.elevation_m
-                if absolute_alt is not None and geoid_undulation_m is not None:
-                    drone_absolute_elev_m = absolute_alt - geoid_undulation_m
-                elif drone_terrain_elev_m is not None:
-                    drone_absolute_elev_m = drone_terrain_elev_m + reported_agl
+                if anchor_elev is not None:
+                    drone_absolute_elev_m = anchor_elev + reported_agl
+                    altitude_anchored = True
+                else:
+                    # Fallback: the per-frame chains. GPSAltitude's datum is
+                    # per-airframe unknown, which is why this is only ever a
+                    # cross-checked fallback, never the primary.
+                    geoid_undulation_m = terrain_service.get_geoid_undulation(
+                        drone_lat, drone_lon, offline_only=offline_only)
+                    if absolute_alt is not None and geoid_undulation_m is not None:
+                        drone_absolute_elev_m = absolute_alt - geoid_undulation_m
+                    elif drone_terrain_elev_m is not None:
+                        drone_absolute_elev_m = drone_terrain_elev_m + reported_agl
 
             ctx = {
                 'drone_lat': drone_lat,
@@ -663,6 +1032,8 @@ class ImageService:
                 'reported_agl': reported_agl,
                 'drone_terrain_elev_m': drone_terrain_elev_m,
                 'drone_absolute_elev_m': drone_absolute_elev_m,
+                'geoid_undulation_m': geoid_undulation_m,
+                'altitude_anchored': altitude_anchored,
                 'terrain_service': terrain_service,
             }
             if not hasattr(self, '_projection_context_cache'):
@@ -672,14 +1043,27 @@ class ImageService:
         except Exception:
             return None
 
-    def _effective_agl_at_pixel(self, col, row, gsd_service, custom_altitude_ft=None):
+    @staticmethod
+    def _agl_selection_context():
+        """A stand-in ``self`` for ``AOIService._select_effective_agl``.
+
+        That method reads nothing off the instance but ``.logger``, and
+        sharing the real selection matters more than the awkward call - a
+        second implementation here is exactly how the AOI path and everything
+        else drifted onto different altitudes.
+        """
+        return SimpleNamespace(logger=LoggerService())
+
+    def _effective_agl_at_pixel(self, col, row, gsd_service, custom_altitude_ft=None,
+                                offline_only=False):
         """Iteratively refine the effective AGL at a pixel using DEM data.
 
         Mirrors the algorithm used by AOIService for AOI positioning. Returns
         the effective AGL in meters when terrain data is available, otherwise
         None (caller should fall back to the flat-ground GSD).
         """
-        ctx = self._get_projection_context(custom_altitude_ft=custom_altitude_ft)
+        ctx = self._get_projection_context(custom_altitude_ft=custom_altitude_ft,
+                                           offline_only=offline_only)
         if ctx is None:
             return None
         terrain_service = ctx['terrain_service']
@@ -702,7 +1086,7 @@ class ImageService:
         # Quantize the pixel to a small grid (every 8 pixels) so we hit the
         # cache even when the user is dragging continuously without committing
         # to a stale value for big jumps.
-        ck = (col >> 3, row >> 3, custom_altitude_ft)
+        ck = (col >> 3, row >> 3, custom_altitude_ft, bool(offline_only))
         if ck in cache:
             return cache[ck]
 
@@ -727,12 +1111,37 @@ class ImageService:
                 return None
 
             terrain_elev = terrain_result.elevation_m
-            if drone_absolute_elev is not None:
+
+            # Absolute-elevation estimate: precise when the altitude datum
+            # matches the DEM's. Terrain-relief estimate: immune to the datum
+            # entirely, because a constant offset cancels in the difference of
+            # two DEM samples.
+            #
+            # Trusting the first without checking it against the second is how
+            # a measured frame near Georgetown TX read 254 ft AGL where the
+            # true figure was ~165 ft (ATO 150.9 ft over ground 11-15 ft below
+            # the takeoff point). The 89 ft gap is the local geoid undulation:
+            # this aircraft's EXIF GPSAltitude is already orthometric, so
+            # applying the ellipsoid correction to it adds ~27 m to every
+            # image in the dataset.
+            if ctx.get('altitude_anchored') and drone_absolute_elev is not None:
+                # Anchored: camera elevation is takeoff + ATO, datum-free by
+                # construction. No cross-check - the nadir-relief estimate
+                # differs from this by the real takeoff-to-nadir relief, and
+                # rejecting the anchor over real relief is the trap the
+                # per-frame check falls into from the other side.
                 effective_agl = max(1.0, drone_absolute_elev - terrain_elev)
-            elif drone_terrain_elev is not None:
-                effective_agl = max(1.0, reported_agl + (drone_terrain_elev - terrain_elev))
             else:
-                effective_agl = reported_agl
+                agl_abs = (drone_absolute_elev - terrain_elev
+                           if drone_absolute_elev is not None else None)
+                agl_rel = (reported_agl + (drone_terrain_elev - terrain_elev)
+                           if drone_terrain_elev is not None else None)
+                effective_agl = max(1.0, AOIService._select_effective_agl(
+                    self._agl_selection_context(), agl_abs, agl_rel, reported_agl,
+                    ctx.get('geoid_undulation_m'),
+                    SimpleNamespace(elevation_m=drone_terrain_elev),
+                    terrain_elev,
+                ))
 
             new_pos = AOIService._calculate_ground_position(
                 ctx['drone_lat'], ctx['drone_lon'], col, row,
@@ -922,17 +1331,37 @@ class ImageService:
         yaw = float(yaw)
         return 360 + yaw if yaw < 0 else yaw
 
-    def circle_areas_of_interest(self, identifier_color, areas_of_interest):
+    def circle_areas_of_interest(self, identifier_color, areas_of_interest,
+                                 thickness=DEFAULT_AOI_CIRCLE_THICKNESS):
         """
-        Augments the image with contour outlines or circles for areas of interest.
+        Augments the image with circles for areas of interest.
+
+        Args:
+            identifier_color: RGB tuple for the circles.
+            areas_of_interest: AOI dicts with 'center' and 'radius'.
+            thickness: Line weight in image pixels.
 
         Returns:
-            (augmented_image: np.ndarray, areas_of_interest: list[dict])
+            np.ndarray: RGB copy of img_array with the circles drawn.
         """
         image_copy = self.img_array.copy()
 
-        # Expect identifier_color as RGB; OpenCV uses BGR
-        bgr = (int(identifier_color[2]), int(identifier_color[1]), int(identifier_color[0]))
+        # img_array is RGB (see _load_img_array), and cv2 drawing functions
+        # write the colour tuple straight into the array's channel order, so
+        # the RGB identifier colour is used as-is. Swapping it to BGR here
+        # turns a red identifier blue on screen while leaving the default
+        # green untouched, which is how this regressed unnoticed before.
+        # The PDF and CalTopo composites are different: they convert the
+        # image to BGR first and swap the colour to match.
+        color = (int(identifier_color[0]), int(identifier_color[1]), int(identifier_color[2]))
+
+        thickness = normalize_aoi_circle_thickness(thickness)
+        # cv2 widens a stroke inward as much as outward. Pushing a heavier
+        # stroke out by (thickness + 1) // 2 keeps it from painting any pixel
+        # inside the radius that the default stroke leaves visible, while still
+        # overlapping it, so the circle grows away from the detection. Checked
+        # exhaustively against cv2 for radii 0-100 and every allowed thickness.
+        radius_offset = 0 if thickness <= DEFAULT_AOI_CIRCLE_THICKNESS else (thickness + 1) // 2
 
         for aoi in areas_of_interest or []:
             # Get center and radius for circle drawing
@@ -940,7 +1369,7 @@ class ImageService:
             r = int(aoi.get("radius", 0))
             center = (int(cx), int(cy))
 
-            cv2.circle(image_copy, center, r, bgr, thickness=2)
+            cv2.circle(image_copy, center, r + radius_offset, color, thickness=thickness)
 
             # Add confidence label if available
             # Turning off for now

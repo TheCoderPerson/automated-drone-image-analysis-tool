@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                                QSplitter, QGroupBox, QTextEdit, QStatusBar, QLabel)
 from PySide6.QtCore import QCoreApplication, Qt
 
+from core.views.components.CollapsibleSection import CollapsibleSection
 from core.views.components.SteadyScrollArea import SteadyScrollArea
 
 
@@ -79,17 +80,28 @@ class Ui_StreamViewerWindow:
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(10)
         
-        # Stream controls group
-        self.streamControlGroup = QGroupBox("Stream Controls")
+        # Stream controls group. Collapsible: it matters during setup and
+        # mostly just takes room once a source is running.
+        self.streamControlGroup = CollapsibleSection("Stream Controls")
         self.streamControlGroup.setObjectName("streamControlGroup")
-        streamControlLayout = QVBoxLayout(self.streamControlGroup)
 
         # Stream control placeholder
         self.streamControlPlaceholder = QWidget()
         self.streamControlPlaceholder.setObjectName("streamControlPlaceholder")
-        streamControlLayout.addWidget(self.streamControlPlaceholder)
+        self.streamControlGroup.addWidget(self.streamControlPlaceholder)
 
         right_layout.addWidget(self.streamControlGroup)
+
+        # Map. Lives here rather than under the video because the left pane
+        # is wide and short — a map there ends up a useless letterbox strip.
+        # Collapsible for the operators who do not want it at all.
+        self.mapGroup = CollapsibleSection("Map")
+        self.mapGroup.setObjectName("mapGroup")
+        self.mapPlaceholder = QWidget()
+        self.mapPlaceholder.setObjectName("mapPlaceholder")
+        self.mapPlaceholder.setMinimumHeight(280)
+        self.mapGroup.addWidget(self.mapPlaceholder)
+        right_layout.addWidget(self.mapGroup)
 
         # Algorithm controls placeholder (will be replaced with loaded algorithm)
         self.algorithmControlGroup = QGroupBox("Algorithm Controls")
@@ -142,11 +154,18 @@ class Ui_StreamViewerWindow:
     
     def retranslateUi(self, StreamViewerWindow):
         """Set UI text/translations."""
-        _translate = QCoreApplication.translate
-        StreamViewerWindow.setWindowTitle(_translate("StreamViewerWindow", "ADIAT - Real-Time Stream Detection"))
-        self.videoLabel.setText(_translate("StreamViewerWindow", "Video Stream"))
-        self.streamControlGroup.setTitle(_translate("StreamViewerWindow", "Stream Controls"))
-        self.algorithmControlGroup.setTitle(_translate("StreamViewerWindow", "Algorithm Controls"))
-        self.recordingGroup.setTitle(_translate("StreamViewerWindow", "Recording"))
-        self.infoPanel.setPlaceholderText(_translate("StreamViewerWindow", "Stream information and logs will appear here..."))
+        # QCoreApplication.translate spelled out at every call site, not
+        # bound to a local alias. pyside6-lupdate matches the call
+        # syntactically, so an alias makes every string here invisible to
+        # extraction - which is how this window's own title and its four
+        # group headings ended up with no catalog entry in any language
+        # while the file looked correct. Generated *_ui.py files write it
+        # out in full for the same reason; match them.
+        StreamViewerWindow.setWindowTitle(QCoreApplication.translate("StreamViewerWindow", "ADIAT - Real-Time Stream Detection"))
+        self.videoLabel.setText(QCoreApplication.translate("StreamViewerWindow", "Video Stream"))
+        self.streamControlGroup.setTitle(QCoreApplication.translate("StreamViewerWindow", "Stream Controls"))
+        self.mapGroup.setTitle(QCoreApplication.translate("StreamViewerWindow", "Map"))
+        self.algorithmControlGroup.setTitle(QCoreApplication.translate("StreamViewerWindow", "Algorithm Controls"))
+        self.recordingGroup.setTitle(QCoreApplication.translate("StreamViewerWindow", "Recording"))
+        self.infoPanel.setPlaceholderText(QCoreApplication.translate("StreamViewerWindow", "Stream information and logs will appear here..."))
 

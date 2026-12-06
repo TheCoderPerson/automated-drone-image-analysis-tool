@@ -1,12 +1,13 @@
 # Set environment variable to avoid numpy._core issues - MUST be first
 import traceback
+from helpers.GeoDataEnvHelper import sanitize_geo_data_env
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from multiprocessing import freeze_support
 from helpers.PickleHelper import PickleHelper
 from helpers.TranslationHelper import install_translator
 from helpers.ThemeHelper import apply_theme
-from core.services.LoggerService import LoggerService
+from core.services.LoggerService import LoggerService, fatal_excepthook, install_qt_message_handler
 from core.services.SettingsService import SettingsService
 from core.controllers.streaming.StreamingGuide import StreamingGuide
 from core.controllers.streaming.StreamViewerWindow import StreamViewerWindow
@@ -20,8 +21,15 @@ import sys
 import os
 os.environ['NUMPY_EXPERIMENTAL_DTYPE_API'] = '0'
 
+# Clear PROJ/GDAL data env vars left by other GIS installs (VTP, old QGIS)
+# that point at data our rasterio/pyproj wheels cannot read - a PROJ4-era
+# PROJ_LIB otherwise breaks every DEM CRS lookup ("Cannot find proj.db").
+# Runs before any rasterio/pyproj use (both import lazily in this codebase);
+# logged in the __main__ block below once logging policy is applied.
+_removed_geo_env_vars = sanitize_geo_data_env()
 
-version = '2.1.4'
+
+version = '2.2.0 Alpha 5'
 
 
 def update_app_version(app_version):
@@ -172,6 +180,15 @@ def check_and_update_pickle_files(app_version):
         # Ensure xmp.csv exists
         if PickleHelper.get_xmp_mapping() is None:
             PickleHelper.copy_pickle('xmp.csv')
+
+        # Ensure video.csv (the video/telemetry data dictionary) exists.
+        # Deliberately copy-if-missing only, like xmp.csv: updates are handled
+        # by PickleHelper._refresh_if_bundle_newer, which re-copies when the
+        # bundled file's own '# version:' header advances. Copying on an
+        # app-version bump instead would overwrite an operator's edits to the
+        # table even when the shipped file had not changed.
+        if PickleHelper.get_video_telemetry_info() is None:
+            PickleHelper.copy_pickle('video.csv')
 
     except Exception as e:
         logger.error(f"Error checking/updating data files: {e}")
@@ -395,29 +412,8 @@ if __name__ == "__main__":
     # benign COM exceptions like RPC_E_WRONGTHREAD 0x8001010d from Qt internals)
     if sys.stderr is not None and sys.platform != 'win32':
         faulthandler.enable()
-    # Install a global exception hook that exits the app on any uncaught error
-
-    def _fatal_excepthook(exctype, value, tb):
-        """Handle uncaught exceptions by printing traceback and exiting cleanly.
-
-        Args:
-            exctype: The exception class.
-            value: The exception instance.
-            tb: The traceback object.
-        """
-        # Print full traceback to stderr for debugging
-        traceback.print_exception(exctype, value, tb)
-        # Try to stop a running Qt event loop cleanly
-        try:
-            inst = QApplication.instance()
-            if inst is not None:
-                inst.quit()
-        except Exception:
-            pass
-        # Ensure process terminates with non-zero status so it doesn't hang
-        os._exit(1)
-
-    sys.excepthook = _fatal_excepthook
+    # Any uncaught error is logged, then exits the app.
+    sys.excepthook = fatal_excepthook
 
     freeze_support()
 
@@ -428,6 +424,17 @@ if __name__ == "__main__":
     # LoggerService.resolve_log_level. (LoggerService also applies this by
     # default, so any earlier log line is already at the right level.)
     LoggerService.set_level()
+    # Qt reports some fatal errors (e.g. a QThread destroyed while running)
+    # only through its message handler, then aborts; record them.
+    install_qt_message_handler()
+
+    # Report any PROJ/GDAL variables the sanitizer cleared at import time
+    # (deferred to here so the message respects the logging policy above).
+    for _var, _path in _removed_geo_env_vars:
+        LoggerService().warning(
+            f"Ignoring {_var}={_path}: no usable PROJ/GDAL data there "
+            f"(likely another GIS install); using the bundled data instead."
+        )
 
     # Headless subcommands (or "ADIAT.exe <subcommand> ..." in the packaged
     # build). Falls through to the normal GUI startup when none is given:

@@ -112,6 +112,29 @@ class Ui_Preferences(object):
 
         self.verticalLayout_2.addWidget(self.radiuisWidget)
 
+        self.circleThicknessWidget = QWidget(self.mainWidget)
+        self.circleThicknessWidget.setObjectName(u"circleThicknessWidget")
+        self.horizontalLayout_circleThickness = QHBoxLayout(self.circleThicknessWidget)
+        self.horizontalLayout_circleThickness.setObjectName(u"horizontalLayout_circleThickness")
+        self.AOICircleThicknessLabel = QLabel(self.circleThicknessWidget)
+        self.AOICircleThicknessLabel.setObjectName(u"AOICircleThicknessLabel")
+        self.AOICircleThicknessLabel.setFont(font)
+
+        self.horizontalLayout_circleThickness.addWidget(self.AOICircleThicknessLabel)
+
+        self.AOICircleThicknessSpinBox = QSpinBox(self.circleThicknessWidget)
+        self.AOICircleThicknessSpinBox.setObjectName(u"AOICircleThicknessSpinBox")
+        self.AOICircleThicknessSpinBox.setFont(font)
+        self.AOICircleThicknessSpinBox.setKeyboardTracking(False)
+        self.AOICircleThicknessSpinBox.setMinimum(1)
+        self.AOICircleThicknessSpinBox.setMaximum(50)
+        self.AOICircleThicknessSpinBox.setValue(2)
+
+        self.horizontalLayout_circleThickness.addWidget(self.AOICircleThicknessSpinBox)
+
+
+        self.verticalLayout_2.addWidget(self.circleThicknessWidget)
+
         self.positionFormatWidget = QWidget(self.mainWidget)
         self.positionFormatWidget.setObjectName(u"positionFormatWidget")
         self.horizontalLayout_4 = QHBoxLayout(self.positionFormatWidget)
@@ -133,6 +156,25 @@ class Ui_Preferences(object):
 
 
         self.verticalLayout_2.addWidget(self.positionFormatWidget)
+
+        self.controlSchemeWidget = QWidget(self.mainWidget)
+        self.controlSchemeWidget.setObjectName(u"controlSchemeWidget")
+        self.horizontalLayoutControlScheme = QHBoxLayout(self.controlSchemeWidget)
+        self.horizontalLayoutControlScheme.setObjectName(u"horizontalLayoutControlScheme")
+        self.controlSchemeLabel = QLabel(self.controlSchemeWidget)
+        self.controlSchemeLabel.setObjectName(u"controlSchemeLabel")
+        self.controlSchemeLabel.setFont(font)
+
+        self.horizontalLayoutControlScheme.addWidget(self.controlSchemeLabel)
+
+        self.controlSchemeComboBox = QComboBox(self.controlSchemeWidget)
+        self.controlSchemeComboBox.setObjectName(u"controlSchemeComboBox")
+        self.controlSchemeComboBox.setFont(font)
+
+        self.horizontalLayoutControlScheme.addWidget(self.controlSchemeComboBox)
+
+
+        self.verticalLayout_2.addWidget(self.controlSchemeWidget)
 
         self.TemperatureWidget = QWidget(self.mainWidget)
         self.TemperatureWidget.setObjectName(u"TemperatureWidget")
@@ -213,6 +255,45 @@ class Ui_Preferences(object):
 
 
         self.verticalLayout_2.addWidget(self.terrainWidget)
+
+        self.autoAcquireTerrainWidget = QWidget(self.mainWidget)
+        self.autoAcquireTerrainWidget.setObjectName(u"autoAcquireTerrainWidget")
+        self.horizontalLayout_autoAcquireTerrain = QHBoxLayout(self.autoAcquireTerrainWidget)
+        self.horizontalLayout_autoAcquireTerrain.setObjectName(u"horizontalLayout_autoAcquireTerrain")
+        self.autoAcquireTerrainLabel = QLabel(self.autoAcquireTerrainWidget)
+        self.autoAcquireTerrainLabel.setObjectName(u"autoAcquireTerrainLabel")
+        self.autoAcquireTerrainLabel.setFont(font)
+
+        self.horizontalLayout_autoAcquireTerrain.addWidget(self.autoAcquireTerrainLabel)
+
+        self.autoAcquireTerrainCheckBox = QCheckBox(self.autoAcquireTerrainWidget)
+        self.autoAcquireTerrainCheckBox.setObjectName(u"autoAcquireTerrainCheckBox")
+        self.autoAcquireTerrainCheckBox.setFont(font)
+
+        self.horizontalLayout_autoAcquireTerrain.addWidget(self.autoAcquireTerrainCheckBox)
+
+        self.autoAcquireTerrainLimitLabel = QLabel(self.autoAcquireTerrainWidget)
+        self.autoAcquireTerrainLimitLabel.setObjectName(u"autoAcquireTerrainLimitLabel")
+        self.autoAcquireTerrainLimitLabel.setFont(font)
+
+        self.horizontalLayout_autoAcquireTerrain.addWidget(self.autoAcquireTerrainLimitLabel)
+
+        self.autoAcquireTerrainLimitSpinBox = QSpinBox(self.autoAcquireTerrainWidget)
+        self.autoAcquireTerrainLimitSpinBox.setObjectName(u"autoAcquireTerrainLimitSpinBox")
+        self.autoAcquireTerrainLimitSpinBox.setFont(font)
+        self.autoAcquireTerrainLimitSpinBox.setMinimum(10)
+        self.autoAcquireTerrainLimitSpinBox.setMaximum(10000)
+        self.autoAcquireTerrainLimitSpinBox.setSingleStep(50)
+        self.autoAcquireTerrainLimitSpinBox.setValue(250)
+
+        self.horizontalLayout_autoAcquireTerrain.addWidget(self.autoAcquireTerrainLimitSpinBox)
+
+        self.autoAcquireTerrainSpacer = QSpacerItem(20, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+        self.horizontalLayout_autoAcquireTerrain.addItem(self.autoAcquireTerrainSpacer)
+
+
+        self.verticalLayout_2.addWidget(self.autoAcquireTerrainWidget)
 
         self.terrainCacheWidget = QWidget(self.mainWidget)
         self.terrainCacheWidget.setObjectName(u"terrainCacheWidget")
@@ -345,6 +426,18 @@ class Ui_Preferences(object):
 "Use to consolidate clustered detections into single objects.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
+        self.AOICircleThicknessLabel.setToolTip(QCoreApplication.translate("Preferences", u"Line weight of the circles drawn around areas of interest in the results viewer.", None))
+#endif // QT_CONFIG(tooltip)
+        self.AOICircleThicknessLabel.setText(QCoreApplication.translate("Preferences", u"Area of Interest Circle Thickness(px):", None))
+#if QT_CONFIG(tooltip)
+        self.AOICircleThicknessSpinBox.setToolTip(QCoreApplication.translate("Preferences", u"Set the line weight of the AOI circles, in image pixels.\n"
+"\u2022 Range: 1 to 50 pixels\n"
+"\u2022 Default: 2 pixels\n"
+"Heavier circles are easier to spot when the whole image is in view.\n"
+"The circle grows outward, so it does not cover more of the detection.\n"
+"Also applies to images exported with AOIs drawn on them.", None))
+#endif // QT_CONFIG(tooltip)
+#if QT_CONFIG(tooltip)
         self.positionFormatLabel.setToolTip(QCoreApplication.translate("Preferences", u"Format for displaying geographic coordinates throughout the application.\n"
 "Affects how GPS locations are shown in the viewer and exports.", None))
 #endif // QT_CONFIG(tooltip)
@@ -359,6 +452,15 @@ class Ui_Preferences(object):
 "\u2022 Lat/Long - Degrees, Minutes, Seconds: 34\u00b0 7' 24.4416\" N, 118\u00b0 59' 15.5424\" W (traditional navigation)\n"
 "\u2022 UTM: Universal Transverse Mercator grid system with zone, easting, northing (military, surveying)\n"
 "This setting affects coordinate display in the viewer, exports, and overlays.", None))
+#endif // QT_CONFIG(tooltip)
+#if QT_CONFIG(tooltip)
+        self.controlSchemeLabel.setToolTip(QCoreApplication.translate("Preferences", u"Mouse controls for the results-viewer image display.", None))
+#endif // QT_CONFIG(tooltip)
+        self.controlSchemeLabel.setText(QCoreApplication.translate("Preferences", u"Image Viewer Controls:", None))
+#if QT_CONFIG(tooltip)
+        self.controlSchemeComboBox.setToolTip(QCoreApplication.translate("Preferences", u"ADIAT classic: left-drag draws a zoom box, right-drag pans.\n"
+"Standard: left-drag pans, Shift+left-drag draws a zoom box, right-click opens a menu.\n"
+"The mouse wheel zooms and middle-click toggles the magnifier in both schemes.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
         self.temperatureLabel.setToolTip(QCoreApplication.translate("Preferences", u"Unit for displaying temperature measurements from thermal imagery.\n"
@@ -416,6 +518,23 @@ class Ui_Preferences(object):
 "Terrain data is cached locally and works offline after first download.", None))
 #endif // QT_CONFIG(tooltip)
         self.terrainElevationCheckBox.setText(QCoreApplication.translate("Preferences", u"Enable", None))
+#if QT_CONFIG(tooltip)
+        self.autoAcquireTerrainLabel.setToolTip(QCoreApplication.translate("Preferences", u"Keep elevation data for the search area on hand, for whichever elevation source is selected above.\n"
+"Downloads run while an analysis is working, when a results viewer opens and before an export - whichever comes first - so the data is already local by the time AOI coordinates are calculated.", None))
+#endif // QT_CONFIG(tooltip)
+        self.autoAcquireTerrainLabel.setText(QCoreApplication.translate("Preferences", u"Auto-Download Elevation Data:", None))
+#if QT_CONFIG(tooltip)
+        self.autoAcquireTerrainCheckBox.setToolTip(QCoreApplication.translate("Preferences", u"Fetch elevation data for the area the images cover, before it is needed.\n"
+"\u2022 AWS Terrain Tiles (the default source): a few tiles, well under a megabyte\n"
+"\u2022 USGS 3DEP: about 4 MB per square kilometre, United States only\n"
+"\u2022 Skipped, with a note, above the size limit, in Offline Only mode, with no connectivity, or when the area is already covered\n"
+"\u2022 Never required: Download Coverage Data in Preferences and on the GPS Map still does it on demand, including for offline import", None))
+#endif // QT_CONFIG(tooltip)
+        self.autoAcquireTerrainCheckBox.setText(QCoreApplication.translate("Preferences", u"Enable", None))
+        self.autoAcquireTerrainLimitLabel.setText(QCoreApplication.translate("Preferences", u"Size limit (MB):", None))
+#if QT_CONFIG(tooltip)
+        self.autoAcquireTerrainLimitSpinBox.setToolTip(QCoreApplication.translate("Preferences", u"An automatic download larger than this is skipped and noted in the message pane, so an unexpectedly large search area never consumes a field connection unannounced.", None))
+#endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
         self.terrainCacheLabel.setToolTip(QCoreApplication.translate("Preferences", u"Manage the terrain elevation data cache.\n"
 "Terrain tiles are downloaded and stored locally for offline use.", None))

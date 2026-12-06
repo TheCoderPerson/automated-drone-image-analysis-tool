@@ -5,6 +5,8 @@ ColorHistogramService - Histogram and mask utilities for color imagery.
 import cv2
 import numpy as np
 
+from helpers.AOIPixelHelper import circle_box, in_bounds_coordinates
+
 
 class ColorHistogramService:
     """Business logic for color histogram visualization across multiple color spaces."""
@@ -161,12 +163,9 @@ class ColorHistogramService:
         for aoi in areas_of_interest or []:
             pixels = aoi.get('detected_pixels') or []
             if pixels:
-                for pixel in pixels:
-                    if not isinstance(pixel, (list, tuple)) or len(pixel) < 2:
-                        continue
-                    x, y = int(pixel[0]), int(pixel[1])
-                    if 0 <= x < width and 0 <= y < height:
-                        aoi_mask[y, x] = True
+                xs, ys = in_bounds_coordinates(pixels, aoi_mask.shape)
+                if xs is not None:
+                    aoi_mask[ys, xs] = True
                 continue
 
             contour_mask = self._rasterize_contour(aoi.get('contour'), height, width)
@@ -179,11 +178,9 @@ class ColorHistogramService:
             if not center or radius <= 0:
                 continue
 
-            cx, cy = int(center[0]), int(center[1])
-            for y in range(max(0, cy - radius), min(height, cy + radius + 1)):
-                for x in range(max(0, cx - radius), min(width, cx + radius + 1)):
-                    if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2:
-                        aoi_mask[y, x] = True
+            box = circle_box(center, radius, aoi_mask.shape)
+            if box is not None:
+                aoi_mask[box.y_slice, box.x_slice] |= box.inside
 
         if not np.any(aoi_mask):
             return np.asarray([], dtype=np.float32)

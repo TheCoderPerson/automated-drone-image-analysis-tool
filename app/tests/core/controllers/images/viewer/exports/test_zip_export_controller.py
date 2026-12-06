@@ -277,3 +277,329 @@ def test_show_toast_no_handler_doesnt_crash():
     parent = MagicMock(spec=[])
     controller = ZipExportController(parent)
     controller._show_toast("hi")  # should not raise
+
+
+# ---------------------------------------------------------------------------
+# Results-only export mode (XML + masks, no images)
+# ---------------------------------------------------------------------------
+def test_thread_results_only_calls_the_results_stager():
+    controller = MagicMock()
+    images = [{"path": "a.jpg"}, {"path": "b.jpg"}]
+    thread = ZipExportThread(controller, images, "results_only", "/out.zip")
+    successes = []
+    thread.success.connect(lambda: successes.append(True))
+
+    with patch("core.controllers.images.viewer.exports.ZipExportController.ZipBundleService"):
+        thread.run()
+
+    assert successes == [True]
+    controller._export_results_only.assert_called_once()
+    assert [c.args[0] for c in controller._export_aoi_thumbnails.call_args_list] == images
+    controller._export_native_prepare.assert_not_called()
+    controller._export_augmented_one.assert_not_called()
+
+
+def test_export_zip_results_only_hands_every_image_to_the_thread():
+    """Results-only carries the whole run, hidden images included, so every
+    AOI's close-up travels with the XML."""
+    controller = ZipExportController(_parent())
+    images = [{"path": "a.jpg", "hidden": False}, {"path": "b.jpg", "hidden": True}]
+
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.QFileDialog"
+    ) as MockFile, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ExportProgressDialog"
+    ) as MockProgressDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportThread"
+    ) as MockThread:
+        MockDialog.return_value.exec.return_value = QDialog.Accepted
+        MockDialog.return_value.get_export_mode.return_value = "results_only"
+        MockDialog.return_value.should_include_images_without_flagged_aois.return_value = False
+        MockFile.getSaveFileName.return_value = ("/out.zip", "*.zip")
+        MockProgressDialog.return_value.exec.return_value = QDialog.Accepted
+
+        controller.export_zip(images)
+
+    assert MockThread.call_args.args[1] == images
+
+
+def test_aoi_thumbnails_decode_the_image_when_no_array_is_given(tmp_path):
+    """Results-only has no decoded image to hand over, so the helper reads the
+    pixels itself; images without AOIs or without a file are skipped."""
+    import cv2
+    import numpy as np
+
+    controller = ZipExportController(_parent())
+    src_path = str(tmp_path / "DJI_0007.tif")
+    cv2.imwrite(src_path, np.zeros((200, 200, 3), dtype=np.uint8))
+    staging = tmp_path / "staging"
+
+    controller._export_aoi_thumbnails(
+        {"path": src_path, "areas_of_interest": [{"center": (100, 100), "radius": 10, "number": 3}]},
+        str(staging))
+    controller._export_aoi_thumbnails({"path": src_path, "areas_of_interest": []}, str(staging))
+    controller._export_aoi_thumbnails(
+        {"path": str(tmp_path / "gone.tif"), "areas_of_interest": [{"center": (1, 1), "radius": 1}]},
+        str(staging))
+
+    assert os.listdir(staging / "aoi_thumbnails") == ["DJI_0007_AOI3.jpg"]
+
+
+def _results_xml(images):
+    """A minimal real results XML: (path, mask_path_attr) per image."""
+    blocks = []
+    for path, mask in images:
+        mask_attr = ' mask_path="' + mask + '"' if mask else ''
+        blocks.append('<image path="' + path + '"' + mask_attr + ' hidden="False"/>')
+    return ('<data><settings input_dir="in" output_dir="out" algorithm="X">'
+            '<options/></settings><images>' + "".join(blocks) + '</images></data>')
+
+
+def test_export_results_only_stages_xml_and_masks(tmp_path):
+    # A real results layout: XML beside two mask TIFFs, one referenced twice.
+    results_dir = tmp_path / "ADIAT_Results"
+    results_dir.mkdir()
+    (results_dir / "a_mask.tif").write_text("mask-a")
+    (results_dir / "b_mask.tif").write_text("mask-b")
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(_results_xml([
+        ("C:/orig/1.jpg", "a_mask.tif"),
+        ("C:/orig/2.jpg", "a_mask.tif"),      # duplicate reference
+        ("C:/orig/3.jpg", "b_mask.tif"),
+        ("C:/orig/4.jpg", "gone_mask.tif"),   # missing on disk
+        ("C:/orig/5.jpg", ""),
+    ]))
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = None
+    controller = ZipExportController(parent)
+
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    controller._export_results_only(str(staging))
+
+    staged = staging / "ADIAT_Results"
+    assert (staged / "a_mask.tif").read_text() == "mask-a"
+    assert (staged / "b_mask.tif").read_text() == "mask-b"
+    assert not (staged / "gone_mask.tif").exists()
+    # In-tree references keep their relative names in the staged XML; the
+    # missing mask is disclosed instead of silently dropped.
+    from core.services.XmlService import XmlService
+    staged_imgs = XmlService(str(staged / "ADIAT_Data.xml")).get_images()
+    masks = [img['xml'].get('mask_path') for img in staged_imgs]
+    assert masks[:3] == ["a_mask.tif", "a_mask.tif", "b_mask.tif"]
+    missing_note = (staged / "MISSING_MASKS.txt").read_text()
+    assert "gone_mask.tif" in missing_note
+    # Nothing else travels: no images/ tree, original XML untouched.
+    assert not (staging / "images").exists()
+    assert 'mask_path="a_mask.tif"' in xml_path.read_text()
+
+
+def test_export_results_only_without_xml_raises(tmp_path):
+    parent = _parent()
+    parent.xml_path = str(tmp_path / "missing.xml")
+    controller = ZipExportController(parent)
+
+    with pytest.raises(FileNotFoundError):
+        controller._export_results_only(str(tmp_path))
+
+
+# ---------------------------------------------------------------------------
+# PR #149 review regression (B5): external masks must travel INSIDE the
+# archive and never write outside staging.
+# ---------------------------------------------------------------------------
+
+def _tree_files(root):
+    out = []
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            out.append(os.path.join(base, name))
+    return out
+
+
+def test_b5_external_masks_travel_inside_the_archive(tmp_path):
+    """An XML relinked to masks OUTSIDE its results folder (path recovery
+    legitimately persists such absolute paths) must still produce a complete,
+    self-contained bundle: masks staged under the archive, references
+    rewritten, and nothing written outside the staging tree."""
+    import zipfile
+
+    source = tmp_path / "source"
+    results_dir = source / "review" / "ADIAT_Results"
+    results_dir.mkdir(parents=True)
+    shared = source / "shared_masks"
+    shared.mkdir()
+    (shared / "a.tif").write_text("external-a")
+    other = source / "other_masks"
+    other.mkdir()
+    (other / "a.tif").write_text("external-a2")     # same basename, elsewhere
+    (results_dir / "local.tif").write_text("local")
+
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(_results_xml([
+        ("C:/orig/1.jpg", str(shared / "a.tif").replace("\\", "/")),
+        ("C:/orig/2.jpg", str(other / "a.tif").replace("\\", "/")),
+        ("C:/orig/3.jpg", "local.tif"),
+    ]))
+    original_xml_text = xml_path.read_text()
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    before_outside = set(_tree_files(source))
+    controller._export_results_only(str(staging))
+
+    # Nothing was written outside the staging tree, and the original XML
+    # is byte-identical.
+    assert set(_tree_files(source)) == before_outside
+    assert xml_path.read_text() == original_xml_text
+
+    # Zip the staging tree, extract elsewhere, and resolve every staged
+    # mask reference against the extracted XML's location.
+    zip_path = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        for f in _tree_files(staging):
+            zf.write(f, os.path.relpath(f, staging))
+    extract = tmp_path / "extracted"
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(extract)
+
+    from core.services.XmlService import XmlService
+    staged_xml = extract / "ADIAT_Results" / "ADIAT_Data.xml"
+    contents = set()
+    for img in XmlService(str(staged_xml)).get_images():
+        mask = img.get('mask_path', '')
+        assert mask, "every reference survived"
+        assert os.path.exists(mask), f"unresolvable staged mask: {mask}"
+        resolved = os.path.realpath(mask)
+        assert resolved.startswith(
+            os.path.realpath(str(extract)) + os.sep), "mask escaped the bundle"
+        with open(mask, encoding="utf-8") as fh:
+            contents.add(fh.read())
+    # Both same-basename externals AND the local mask arrived intact.
+    assert contents == {"external-a", "external-a2", "local"}
+    assert not (extract / "ADIAT_Results" / "MISSING_MASKS.txt").exists()
+
+
+def test_b5_other_drive_mask_is_contained(tmp_path, monkeypatch):
+    """A mask on another Windows drive (relpath raises ValueError) lands under
+    external_masks/ instead of escaping the staging tree."""
+    results_dir = tmp_path / "ADIAT_Results"
+    results_dir.mkdir()
+    mask = tmp_path / "z_drive_mask.tif"
+    mask.write_text("z-drive")
+    xml_path = results_dir / "ADIAT_Data.xml"
+    xml_path.write_text(_results_xml([
+        ("C:/orig/1.jpg", str(mask).replace("\\", "/"))]))
+
+    real_relpath = os.path.relpath
+
+    def cross_drive_relpath(path, start=os.curdir):
+        if os.path.normcase(str(mask)) in os.path.normcase(str(path)):
+            raise ValueError("path is on mount 'Z:', start on mount 'C:'")
+        return real_relpath(path, start)
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    controller = ZipExportController(parent)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    monkeypatch.setattr(
+        "core.controllers.images.viewer.exports.ZipExportController.os.path.relpath",
+        cross_drive_relpath)
+    controller._export_results_only(str(staging))
+
+    staged = staging / "ADIAT_Results"
+    assert (staged / "external_masks" / "z_drive_mask.tif").read_text() == "z-drive"
+    from core.services.XmlService import XmlService
+    imgs = XmlService(str(staged / "ADIAT_Data.xml")).get_images()
+    assert imgs[0]['xml'].get('mask_path') == "external_masks/z_drive_mask.tif"
+
+
+# ---------------------------------------------------------------------------
+# Augmented export: AOI circle colour and thickness
+# ---------------------------------------------------------------------------
+
+def test_export_zip_snapshots_circle_thickness_before_starting_the_thread():
+    """The render thread must not read QSettings, so export_zip captures the
+    preference on the GUI thread."""
+    parent = _parent()
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: '8' if key == 'AOICircleThickness' else default)
+    controller = ZipExportController(parent)
+    images = [{"path": "a.jpg", "hidden": False, "areas_of_interest": []}]
+
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.QFileDialog"
+    ) as MockFile, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ExportProgressDialog"
+    ) as MockProgressDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportThread"
+    ):
+        MockDialog.return_value.exec.return_value = QDialog.Accepted
+        MockDialog.return_value.get_export_mode.return_value = "augmented"
+        MockDialog.return_value.should_include_images_without_flagged_aois.return_value = True
+        MockFile.getSaveFileName.return_value = ("/out.zip", "*.zip")
+        MockProgressDialog.return_value.exec.return_value = QDialog.Accepted
+
+        controller.export_zip(images)
+
+    assert controller._aoi_circle_thickness == 8
+
+
+def test_augmented_export_draws_circles_in_the_identifier_colour_and_weight():
+    """The exported JPEG must carry the operator's colour (red, not blue) at
+    the chosen weight."""
+    import cv2
+    import numpy as np
+
+    controller = ZipExportController(_parent())  # identifier_color is red
+    controller._aoi_circle_thickness = 8
+    aoi = {"center": (50, 50), "radius": 20}
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src_path = os.path.join(tmp_dir, "src.tif")  # lossless, and piexif-readable
+        cv2.imwrite(src_path, np.zeros((100, 100, 3), dtype=np.uint8))
+        staging = os.path.join(tmp_dir, "staging")
+
+        with patch("core.controllers.images.viewer.exports.ZipExportController.MetaDataHelper"):
+            controller._export_augmented_one({"path": src_path, "areas_of_interest": [aoi]}, staging)
+
+        exported = cv2.imread(os.path.join(staging, "images", "src.jpg"))  # BGR
+
+    # 23 px above centre: inside the 8 px band, clear of its JPEG-softened edges.
+    blue, green, red = (int(c) for c in exported[27, 50])
+    assert red > 200
+    assert blue < 60 and green < 60
+    # 25 px above centre: outside a default 2 px circle, inside the heavy one.
+    assert int(exported[25, 50][2]) > 200
+
+
+def test_augmented_export_writes_a_named_close_up_per_aoi():
+    """Each AOI gets a loose JPEG in aoi_thumbnails/, named by its run-wide
+    number (the #N the viewer shows), or its position when it has none."""
+    import cv2
+    import numpy as np
+
+    controller = ZipExportController(_parent())
+    aois = [{"center": (50, 50), "radius": 10, "number": 42}, {"center": (150, 150), "radius": 10}]
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src_path = os.path.join(tmp_dir, "DJI_0001.tif")
+        cv2.imwrite(src_path, np.zeros((200, 200, 3), dtype=np.uint8))
+        staging = os.path.join(tmp_dir, "staging")
+
+        with patch("core.controllers.images.viewer.exports.ZipExportController.MetaDataHelper"):
+            controller._export_augmented_one({"path": src_path, "areas_of_interest": aois}, staging)
+
+        written = sorted(os.listdir(os.path.join(staging, "aoi_thumbnails")))
+
+    assert written == ["DJI_0001_AOI2.jpg", "DJI_0001_AOI42.jpg"]

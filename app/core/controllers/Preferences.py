@@ -8,10 +8,14 @@ from PySide6.QtWidgets import (
 from core.views.Preferences_ui import Ui_Preferences
 from core.services.LoggerService import LoggerService
 from core.services.SettingsService import SettingsService
+from core.services.image.ImageService import AOI_CIRCLE_THICKNESS_SETTING, get_aoi_circle_thickness
 from core.services.terrain import (
     TerrainProviderFactory,
     PROVIDER_USGS_3DEP_LOCAL,
     DEFAULT_PROVIDER_ID,
+    DEFAULT_MAX_MB,
+    SETTING_ENABLED,
+    SETTING_MAX_MB,
 )
 from core.services.terrain.CanopyServiceFactory import (
     CanopyServiceFactory,
@@ -251,10 +255,24 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         if index >= 0:
             self.languageComboBox.setCurrentIndex(index)
 
-        self.maxAOIsSpinBox.setValue(self.parent.settings_service.get_setting('MaxAOIs'))
+        # Same QSettings string return on Linux as MainWindow._startButton_clicked.
+        self.maxAOIsSpinBox.setValue(int(self.parent.settings_service.get_setting('MaxAOIs', 100)))
         self.themeComboBox.setCurrentText(self.parent.settings_service.get_setting('Theme'))
-        self.AOIRadiusSpinBox.setValue(self.parent.settings_service.get_setting('AOIRadius'))
+        self.AOIRadiusSpinBox.setValue(int(self.parent.settings_service.get_setting('AOIRadius', 15)))
+        self.AOICircleThicknessSpinBox.setValue(get_aoi_circle_thickness(self.parent.settings_service))
         self.positionFormatComboBox.setCurrentText(self.parent.settings_service.get_setting('PositionFormat'))
+
+        # Image viewer control scheme. Items are populated in code with stable
+        # itemData IDs so persistence never depends on translated labels.
+        if self.controlSchemeComboBox.count() == 0:
+            self.controlSchemeComboBox.addItem(
+                self.tr("ADIAT classic (drag = box zoom, right-drag = pan)"), 'classic')
+            self.controlSchemeComboBox.addItem(
+                self.tr("Standard (drag = pan, Shift+drag = box zoom)"), 'standard')
+        scheme = self.parent.settings_service.get_setting('ViewerControlScheme', 'classic') or 'classic'
+        scheme_idx = self.controlSchemeComboBox.findData(scheme)
+        if scheme_idx >= 0:
+            self.controlSchemeComboBox.setCurrentIndex(scheme_idx)
         self.temperatureComboBox.setCurrentText(self.parent.settings_service.get_setting('TemperatureUnit'))
         # Load distance unit with default of 'Feet' if not set
         # Also handle legacy 'ft'/'m' values and convert to 'Feet'/'Meters'
@@ -274,6 +292,24 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         terrain_enabled = self.parent.settings_service.get_bool_setting('UseTerrainElevation', True)
         if hasattr(self, 'terrainElevationCheckBox'):
             self.terrainElevationCheckBox.setChecked(terrain_enabled)
+
+        # Automatic acquisition for whichever elevation source is selected.
+        # On by default: the online source has always downloaded tiles on
+        # demand, so fetching the working area up front is the same data
+        # sooner, not a new category of behaviour. The size limit below is
+        # what keeps a large area from surprising a field connection, and
+        # "Use Terrain Elevation" / "Offline Only" both switch it off.
+        if hasattr(self, 'autoAcquireTerrainCheckBox'):
+            self.autoAcquireTerrainCheckBox.setChecked(
+                self.parent.settings_service.get_bool_setting(SETTING_ENABLED, True)
+            )
+        if hasattr(self, 'autoAcquireTerrainLimitSpinBox'):
+            try:
+                limit = int(float(self.parent.settings_service.get_setting(
+                    SETTING_MAX_MB, DEFAULT_MAX_MB) or DEFAULT_MAX_MB))
+            except (TypeError, ValueError):
+                limit = int(DEFAULT_MAX_MB)
+            self.autoAcquireTerrainLimitSpinBox.setValue(limit)
 
         # Terrain provider selection + 3DEP paths
         provider_id = self.parent.settings_service.get_setting('TerrainProviderId', DEFAULT_PROVIDER_ID) or DEFAULT_PROVIDER_ID
@@ -308,8 +344,10 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.languageComboBox.currentIndexChanged.connect(self._update_language)
         self.maxAOIsSpinBox.valueChanged.connect(self._update_max_aois)
         self.AOIRadiusSpinBox.valueChanged.connect(self._update_aoi_radius)
+        self.AOICircleThicknessSpinBox.valueChanged.connect(self._update_aoi_circle_thickness)
         self.themeComboBox.currentTextChanged.connect(self._update_theme)
         self.positionFormatComboBox.currentTextChanged.connect(self._update_position_format)
+        self.controlSchemeComboBox.currentIndexChanged.connect(self._update_viewer_control_scheme)
         self.temperatureComboBox.currentTextChanged.connect(self._update_temperature_unit)
         self.distanceComboBox.currentTextChanged.connect(self._update_distance_unit)
         if hasattr(self, 'offlineOnlyCheckBox'):
@@ -339,6 +377,15 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         """Updates the area of interest radius setting based on the spinbox value."""
         self.parent.settings_service.set_setting('AOIRadius', self.AOIRadiusSpinBox.value())
 
+    def _update_aoi_circle_thickness(self):
+        """Persist the AOI circle thickness and push it to an open viewer."""
+        self.parent.settings_service.set_setting(
+            AOI_CIRCLE_THICKNESS_SETTING, self.AOICircleThicknessSpinBox.value())
+        # Live apply: a viewer open right now redraws its circles immediately.
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_aoi_circle_thickness'):
+            viewer.apply_aoi_circle_thickness()
+
     def _update_theme(self):
         """Updates the theme setting based on the selected combobox value and applies it."""
         theme = self.themeComboBox.currentText()
@@ -348,6 +395,15 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
     def _update_position_format(self):
         """Updates the position format setting based on the selected combobox value."""
         self.parent.settings_service.set_setting('PositionFormat', self.positionFormatComboBox.currentText())
+
+    def _update_viewer_control_scheme(self):
+        """Persist the image-viewer control scheme and push it to an open viewer."""
+        scheme = self.controlSchemeComboBox.currentData() or 'classic'
+        self.parent.settings_service.set_setting('ViewerControlScheme', scheme)
+        # Live apply: a viewer open right now swaps controls immediately.
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_control_scheme'):
+            viewer.apply_control_scheme()
 
     def _update_temperature_unit(self):
         """Updates the temperature unit setting based on the selected combobox value."""
@@ -390,6 +446,13 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
     def _update_terrain_provider(self):
         """Persist the active terrain provider id and refresh dependent UI."""
         provider_id = self.terrainProviderComboBox.currentData() or DEFAULT_PROVIDER_ID
+        if hasattr(self, 'autoAcquireTerrainCheckBox'):
+            self.parent.settings_service.set_setting(
+                SETTING_ENABLED, self.autoAcquireTerrainCheckBox.isChecked())
+        if hasattr(self, 'autoAcquireTerrainLimitSpinBox'):
+            self.parent.settings_service.set_setting(
+                SETTING_MAX_MB, self.autoAcquireTerrainLimitSpinBox.value())
+
         self.parent.settings_service.set_setting('TerrainProviderId', provider_id)
         self._refresh_terrain_provider_visibility()
         # Force terrain service to rebuild on next access so the new provider is used.

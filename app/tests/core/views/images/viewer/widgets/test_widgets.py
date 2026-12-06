@@ -866,3 +866,299 @@ def test_reset_zoom_without_listener_still_fits(app, qtbot):
     assert viewer.zoomStack == []
     visible = viewer.mapToScene(viewer.viewport().rect()).boundingRect()
     assert visible.width() >= viewer.sceneRect().width() * 0.95
+
+
+# ---------------------------------------------------------------------------
+# Map tile zoom limits (satellite detail; field report: sat imagery stopped
+# sharpening at z18 while the Align Image view reached z20)
+# ---------------------------------------------------------------------------
+
+def test_tile_loader_max_zoom_per_source(app):
+    loader = MapTileLoader()
+    assert loader.max_zoom() == loader.MAX_ZOOM_MAP  # default source is 'map'
+    loader.set_tile_source('satellite')
+    assert loader.max_zoom() == loader.MAX_ZOOM_SATELLITE
+    assert loader.MAX_ZOOM_SATELLITE == 20  # matches AlignImageView
+    assert loader.MAX_ZOOM_MAP == 19
+
+
+def test_zoom_for_bounds_caps_at_source_max(app):
+    loader = MapTileLoader()
+    # Tiny bounds on a big viewport -> huge computed zoom, must clamp.
+    args = (37.0440, 37.0441, -117.6320, -117.6319, 2000, 2000)
+    loader.set_tile_source('satellite')
+    assert loader.calculate_zoom_for_bounds(*args) == loader.MAX_ZOOM_SATELLITE
+    loader.set_tile_source('map')
+    assert loader.calculate_zoom_for_bounds(*args) == loader.MAX_ZOOM_MAP
+
+
+def test_view_zoom_step_honors_source_max(app):
+    view = GPSMapView()
+    view.tile_loader.set_tile_source('satellite')
+    view.zoom_scale = 2.0  # over the 1.5 step-in threshold
+    view.current_zoom = 19
+    view._check_tile_zoom_level()
+    assert view.current_zoom == 20
+    view.zoom_scale = 2.0  # _change_tile_zoom_level rescales the view
+    view._check_tile_zoom_level()
+    assert view.current_zoom == 20  # capped
+
+
+def test_switching_to_street_map_steps_down_from_z20(app):
+    view = GPSMapView()
+    view.tile_loader.set_tile_source('satellite')
+    view.current_zoom = 20
+    view.set_tile_source('map')
+    assert view.current_zoom == view.tile_loader.MAX_ZOOM_MAP
+
+
+# ---------------------------------------------------------------------------
+# Map tile ancestor fallback (missing / "no imagery" tiles keep showing the
+# last good zoom level's imagery instead of gray or placeholder tiles)
+# ---------------------------------------------------------------------------
+
+def _uniform_tile(color):
+    """A 256x256 single-color tile pixmap."""
+    pixmap = QPixmap(256, 256)
+    pixmap.fill(color)
+    return pixmap
+
+
+def _checker_tile(colors=None):
+    """A 256x256 tile with a 32px checkerboard - clearly real imagery."""
+    from PySide6.QtGui import QPainter, QColor
+    colors = colors or [QColor(30, 90, 30), QColor(200, 180, 120),
+                        QColor(60, 60, 160), QColor(240, 240, 240)]
+    pixmap = QPixmap(256, 256)
+    painter = QPainter(pixmap)
+    for row in range(8):
+        for col in range(8):
+            painter.fillRect(col * 32, row * 32, 32, 32,
+                             colors[(row + col) % len(colors)])
+    painter.end()
+    return pixmap
+
+
+def _quadrant_tile():
+    """A 256x256 tile with four distinct solid quadrants (TL/TR/BL/BR)."""
+    from PySide6.QtGui import QPainter, QColor
+    pixmap = QPixmap(256, 256)
+    painter = QPainter(pixmap)
+    painter.fillRect(0, 0, 128, 128, QColor(255, 0, 0))       # TL
+    painter.fillRect(128, 0, 128, 128, QColor(0, 255, 0))     # TR
+    painter.fillRect(0, 128, 128, 128, QColor(0, 0, 255))     # BL
+    painter.fillRect(128, 128, 128, 128, QColor(255, 255, 0))  # BR
+    painter.end()
+    return pixmap
+
+
+@pytest.fixture
+def fallback_loader(app, tmp_path):
+    """A MapTileLoader with an isolated cache dir and captured emissions."""
+    loader = MapTileLoader()
+    loader.cache_dir = tmp_path
+    loader.set_tile_source('satellite')
+    emitted = []
+    loader.tile_loaded.connect(lambda x, y, z, pm: emitted.append((x, y, z, pm)))
+    return loader, emitted, tmp_path
+
+
+def _cache(loader_dir, source, zoom, x, y, pixmap):
+    pixmap.save(str(loader_dir / f"{source}_{zoom}_{x}_{y}.png"))
+
+
+def test_placeholder_detection(app):
+    from PySide6.QtGui import QColor, QPainter
+    loader = MapTileLoader()
+    assert loader._looks_unavailable(_uniform_tile(QColor(230, 230, 230)))
+    # A placeholder with a little text is still near-uniform.
+    texty = _uniform_tile(QColor(255, 255, 255))
+    painter = QPainter(texty)
+    painter.setPen(QColor(140, 140, 140))
+    painter.drawText(60, 128, "Map data not yet available")
+    painter.end()
+    assert loader._looks_unavailable(texty)
+    # Real imagery is not.
+    assert not loader._looks_unavailable(_checker_tile())
+
+
+def test_crop_from_ancestor_picks_the_right_quadrant(app):
+    from PySide6.QtGui import qGray
+    loader = MapTileLoader()
+    parent = _quadrant_tile()
+    # Child tile at odd x, even y sits in the parent's top-right quadrant.
+    crop = loader._crop_from_ancestor(parent, 5, 4, 1)
+    assert crop.width() == 256 and crop.height() == 256
+    image = crop.toImage()
+    for px, py in ((10, 10), (128, 128), (245, 245)):
+        pixel = image.pixelColor(px, py)
+        assert pixel.green() > 200 and pixel.red() < 60, \
+            f"expected TR-quadrant green at {px},{py}, got {pixel.name()}"
+
+
+def test_cached_placeholder_replaced_by_parent_crop(fallback_loader):
+    from PySide6.QtGui import QColor
+    loader, emitted, cache = fallback_loader
+    _cache(cache, 'satellite', 20, 10, 10, _uniform_tile(QColor(235, 235, 235)))
+    _cache(cache, 'satellite', 19, 5, 5, _checker_tile())
+    loader.load_tile(10, 10, 20)
+    assert len(emitted) == 1
+    x, y, z, pixmap = emitted[0]
+    assert (x, y, z) == (10, 10, 20)
+    # The emitted tile is the upscaled checkerboard, not the placeholder.
+    assert not loader._looks_unavailable(pixmap)
+
+
+def test_offline_missing_tile_uses_cached_ancestor(fallback_loader):
+    loader, emitted, cache = fallback_loader
+    loader.set_offline_only(True)
+    # Grandparent (dz=2) is the nearest cached ancestor.
+    _cache(cache, 'satellite', 18, 2, 2, _checker_tile())
+    loader.load_tile(10, 10, 20)
+    assert len(emitted) == 1
+    assert not loader._looks_unavailable(emitted[0][3])
+
+
+def test_offline_with_no_ancestor_emits_gray(fallback_loader):
+    loader, emitted, cache = fallback_loader
+    loader.set_offline_only(True)
+    loader.load_tile(10, 10, 20)
+    assert len(emitted) == 1
+    pixel = emitted[0][3].toImage().pixelColor(5, 5)
+    assert (pixel.red(), pixel.green(), pixel.blue()) == (200, 200, 200)
+
+
+def test_waiters_resolve_from_freshly_cached_ancestor(fallback_loader):
+    """A queued descendant is served once its ancestor download lands."""
+    loader, emitted, cache = fallback_loader
+    loader.fallback_waiters[(5, 5, 19, 'satellite')] = [(10, 10, 20)]
+    _cache(cache, 'satellite', 19, 5, 5, _checker_tile())
+    loader._serve_fallback_waiters(5, 5, 19)
+    assert len(emitted) == 1
+    assert emitted[0][:3] == (10, 10, 20)
+    assert not loader._looks_unavailable(emitted[0][3])
+    assert loader.fallback_waiters == {}
+
+
+def test_waiters_climb_past_placeholder_ancestor(fallback_loader):
+    """When the awaited parent is itself a placeholder, the walk continues
+    to the grandparent instead of surfacing the placeholder."""
+    from PySide6.QtGui import QColor
+    loader, emitted, cache = fallback_loader
+    loader.set_offline_only(True)  # keep the walk from scheduling downloads
+    loader.fallback_waiters[(5, 5, 19, 'satellite')] = [(10, 10, 20)]
+    _cache(cache, 'satellite', 19, 5, 5, _uniform_tile(QColor(240, 240, 240)))
+    _cache(cache, 'satellite', 18, 2, 2, _checker_tile())
+    loader._serve_fallback_waiters(5, 5, 19)
+    assert len(emitted) == 1
+    assert not loader._looks_unavailable(emitted[0][3])
+
+
+# ---------------------------------------------------------------------------
+# Draggable AOI marker (drag to correct the AOI's GPS position)
+# ---------------------------------------------------------------------------
+
+def _view_with_marker(app):
+    view = GPSMapView()
+    view.current_zoom = 15
+    aoi_data = {'latitude': 37.0, 'longitude': -117.0, 'image_name': 'x.jpg',
+                'center_pixels': (10, 10), 'pixel_area': 100.0,
+                'aoi_index': 0, 'image_index': 0}
+    view.set_aoi_marker(aoi_data, [255, 255, 0])
+    return view
+
+
+def test_aoi_marker_drag_emits_moved_signal(app):
+    view = _view_with_marker(app)
+    moved = []
+    view.aoi_marker_moved.connect(lambda lat, lon: moved.append((lat, lon)))
+
+    press_pos = view.mapFromScene(view.aoi_marker.pos())
+    target_pos = press_pos + type(press_pos)(60, -40)
+
+    view.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, press_pos.x(), press_pos.y(),
+        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton))
+    view.mouseMoveEvent(_mouse_event(
+        QEvent.Type.MouseMove, target_pos.x(), target_pos.y(),
+        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton))
+    view.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, target_pos.x(), target_pos.y(),
+        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton))
+
+    assert len(moved) == 1
+    expected_scene = view.mapToScene(target_pos)
+    expected = view.scene_to_lat_lon(expected_scene.x(), expected_scene.y())
+    assert moved[0][0] == pytest.approx(expected[0], abs=1e-9)
+    assert moved[0][1] == pytest.approx(expected[1], abs=1e-9)
+
+    # Declining the move puts the marker back at the stored GPS position.
+    view.reset_aoi_marker_position()
+    restored = view.aoi_marker.pos()
+    original = view.lat_lon_to_scene(37.0, -117.0)
+    assert restored.x() == pytest.approx(original.x(), abs=1e-6)
+    assert restored.y() == pytest.approx(original.y(), abs=1e-6)
+
+
+def test_aoi_marker_stationary_press_opens_popup(app):
+    view = _view_with_marker(app)
+    view.show_aoi_popup = MagicMock()
+    moved = []
+    view.aoi_marker_moved.connect(lambda lat, lon: moved.append((lat, lon)))
+
+    press_pos = view.mapFromScene(view.aoi_marker.pos())
+    view.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, press_pos.x(), press_pos.y(),
+        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton))
+    view.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, press_pos.x(), press_pos.y(),
+        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton))
+
+    view.show_aoi_popup.assert_called_once()
+    assert moved == []
+
+
+# ---------------------------------------------------------------------------
+# Point capture (shadow trace): plain left clicks must reach the click signal
+# on the MAIN image, where the left button normally starts a region zoom
+# ---------------------------------------------------------------------------
+
+def test_left_click_signal_blocked_by_region_zoom_without_capture(app, qtbot):
+    """Documents the default: region zoom consumes the press, no signal."""
+    viewer = _viewer_with_image(qtbot)
+    viewer.window.aoi_creation_mode = False  # MagicMock attrs default truthy
+    clicks = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, 50, 40, Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, 50, 40, Qt.LeftButton, Qt.NoButton))
+
+    assert clicks == []
+
+
+def test_point_capture_routes_left_clicks_to_signal(app, qtbot):
+    viewer = _viewer_with_image(qtbot)
+    viewer.window.aoi_creation_mode = False
+    clicks = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+
+    viewer.begin_point_capture()
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, 50, 40, Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, 50, 40, Qt.LeftButton, Qt.NoButton))
+
+    assert len(clicks) == 1
+    assert getattr(viewer, '_isZooming', False) is False
+    assert viewer.zoomStack == []  # the swallowed release must not zoom
+
+    # Ending capture hands the left button back to region zoom.
+    viewer.end_point_capture()
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, 60, 50, Qt.LeftButton, Qt.LeftButton))
+    assert len(clicks) == 1
+    assert getattr(viewer, '_isZooming', False) is True
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, 60, 50, Qt.LeftButton, Qt.NoButton))

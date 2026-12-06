@@ -9,6 +9,7 @@ color detection applications. Designed for <250ms latency processing.
 from core.services.LoggerService import LoggerService
 from helpers.VideoFileHelper import detect_thumbnail_track, remux_to_main_track, is_ffmpeg_available, _FFMPEG_USER_MSG
 from PySide6.QtCore import QObject, QThread, Signal
+from helpers.ThreadHelper import retire_running_thread
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional, Tuple, Callable, Dict, Any
@@ -29,11 +30,63 @@ class StreamType(Enum):
     HLS = "hls"
     FILE = "file"
     HDMI_CAPTURE = "hdmi_capture"
+    # Live WebRTC feed published by ADIAT Flight (mobile). Not handled by
+    # RTMPStreamService/OpenCV; StreamCoordinator routes it to
+    # core.services.streaming.FlightStreamService.FlightStreamManager.
     WEBRTC = "webrtc"
 
 
 DEFAULT_SAFETY_FPS_LIMIT = 30
 MAX_REASONABLE_FPS_LIMIT = 60
+
+# Canonical, non-localized source labels. These are the values persisted in
+# settings (``StreamingSourceType``), carried in wizard data, and stored as
+# combo ``itemData`` — never the translated display text (CLAUDE.md §2.8).
+SOURCE_TYPE_FILE = "File"
+SOURCE_TYPE_HDMI = "HDMI Capture"
+SOURCE_TYPE_RTMP = "RTMP Stream"
+SOURCE_TYPE_ADIAT_FLIGHT = "ADIAT Flight"
+
+# Single source of truth for label -> StreamType. Keys are compared
+# case-insensitively; the short aliases keep older persisted values and
+# direct callers working.
+SOURCE_LABEL_TO_STREAM_TYPE = {
+    SOURCE_TYPE_FILE.lower(): StreamType.FILE,
+    SOURCE_TYPE_HDMI.lower(): StreamType.HDMI_CAPTURE,
+    SOURCE_TYPE_RTMP.lower(): StreamType.RTMP,
+    SOURCE_TYPE_ADIAT_FLIGHT.lower(): StreamType.WEBRTC,
+    "rtmp": StreamType.RTMP,
+    "hls": StreamType.HLS,
+    "webrtc": StreamType.WEBRTC,
+}
+
+
+def stream_type_from_source_label(
+    label,
+    default: StreamType = StreamType.FILE,
+) -> StreamType:
+    """Resolve a canonical source label (or StreamType) to a :class:`StreamType`.
+
+    Accepts a :class:`StreamType` unchanged so call sites can pass either
+    shape. Unknown labels fall back to ``default`` rather than raising —
+    the UI always offers a valid choice, and a stale persisted value
+    should degrade to File rather than break the window.
+    """
+    if isinstance(label, StreamType):
+        return label
+    if not isinstance(label, str):
+        return default
+    return SOURCE_LABEL_TO_STREAM_TYPE.get(label.strip().lower(), default)
+
+
+def is_live_source(stream_type: Optional[StreamType]) -> bool:
+    """True for sources that arrive in real time (no seeking / timeline)."""
+    return stream_type in (
+        StreamType.HDMI_CAPTURE,
+        StreamType.RTMP,
+        StreamType.HLS,
+        StreamType.WEBRTC,
+    )
 
 
 @dataclass
@@ -426,10 +479,15 @@ class RTMPStreamService(QThread):
 
                     # Try each backend until one works
                     for backend_id, backend_name in backends_to_try:
+                        # Debug trail for ADIAT_LOG_LEVEL=DEBUG: a capture device
+                        # that hangs inside a native call leaves its last step
+                        # as the final line in the log.
+                        self.logger.debug(f"HDMI device {device_index}: opening with {backend_name} ({backend_id})")
                         self._cap = cv2.VideoCapture(device_index, backend_id)
                         if self._cap is not None and self._cap.isOpened():
-                            # self.logger.info(f"HDMI: Connected using {backend_name} backend")
+                            self.logger.debug(f"HDMI device {device_index}: opened with {backend_name}")
                             break
+                        self.logger.debug(f"HDMI device {device_index}: {backend_name} could not open it")
                         if self._cap is not None:
                             self._cap.release()
                             self._cap = None
@@ -468,6 +526,7 @@ class RTMPStreamService(QThread):
                 # Try to set preferred resolution, but accept device defaults if it fails
                 # Some devices don't support resolution changes
                 target_width, target_height = 1280, 720
+                self.logger.debug(f"HDMI device: requesting {target_width}x{target_height}")
                 self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
                 self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
 
@@ -480,6 +539,7 @@ class RTMPStreamService(QThread):
                 # self.logger.info(f"Capture device configured: {actual_width}x{actual_height}")
 
             # Test frame read
+            self.logger.debug(f"Reading first frame from {self.config.stream_type.value} source")
             ret, frame = self._cap.read()
             if not ret or frame is None:
                 self.logger.error("Failed to read initial frame")
@@ -627,25 +687,25 @@ class RTMPStreamService(QThread):
                     ):
                         continue
 
+                    # A file with no frames left has simply ended. Say so
+                    # immediately and quietly rather than spending the
+                    # transient-error budget (and five warnings) to find out.
+                    if self._is_file and self._is_at_end_of_file():
+                        self._pause_at_end_of_file()
+                        consecutive_errors = 0
+                        continue
+
                     consecutive_errors += 1
                     if consecutive_errors >= max_consecutive_errors:
                         if self._is_file:
-                            # End of video file - pause at end instead of disconnecting.
-                            # Give up on any pending post-seek read so we do not spin,
-                            # and report the seek failure so the UI stops waiting.
-                            failed_seek_id = None
-                            with self._playback_lock:
-                                self._is_playing = False
-                                if self._awaiting_seek_frame:
-                                    failed_seek_id = self._active_seek_id
-                                self._awaiting_seek_frame = False
-                                last_frame = max(0, self._total_frames - 1)
-                                self._cap.set(cv2.CAP_PROP_POS_FRAMES, last_frame)
-                                self._current_frame_pos = last_frame
-                            self.videoPositionChanged.emit(self._total_duration, self._total_duration)
-                            self.streamStatsChanged.emit({'is_playing': False})
-                            if failed_seek_id is not None:
-                                self.seekCompleted.emit(failed_seek_id, -1, False)
+                            # Frames were expected but never arrived - a damaged
+                            # or truncated file. Same landing as a clean end so
+                            # the operator keeps the frames that did decode.
+                            self.logger.warning(
+                                "Video stopped decoding before its reported end; "
+                                "pausing at the last good frame"
+                            )
+                            self._pause_at_end_of_file()
                             consecutive_errors = 0
                             continue
                         else:
@@ -826,6 +886,40 @@ class RTMPStreamService(QThread):
                     'is_playing': self._is_playing,
                     'capture_dropped_frames': self._capture_dropped_frames,
                 })
+
+    def _is_at_end_of_file(self) -> bool:
+        """True when the file has no frames left to read.
+
+        Uses the container's reported frame count, which some containers
+        get wrong - so an unknown or zero count returns False and lets the
+        retry path decide. Being one frame short of the count still counts
+        as the end: the position has already advanced past the last frame
+        that decoded.
+        """
+        if self._total_frames <= 0:
+            return False
+        return self._current_frame_pos >= self._total_frames - 1
+
+    def _pause_at_end_of_file(self) -> None:
+        """Land on the last frame, paused, and tell the UI playback ended.
+
+        Deliberately not a disconnect: the operator has just watched a
+        recording to its end and will usually want to scrub back into it,
+        which needs the capture still open.
+        """
+        failed_seek_id = None
+        with self._playback_lock:
+            self._is_playing = False
+            if self._awaiting_seek_frame:
+                failed_seek_id = self._active_seek_id
+            self._awaiting_seek_frame = False
+            last_frame = max(0, self._total_frames - 1)
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, last_frame)
+            self._current_frame_pos = last_frame
+        self.videoPositionChanged.emit(self._total_duration, self._total_duration)
+        self.streamStatsChanged.emit({'is_playing': False})
+        if failed_seek_id is not None:
+            self.seekCompleted.emit(failed_seek_id, -1, False)
 
     def _drop_stale_live_frames(self, max_grabs: int = 2):
         """Drop stale frames from live capture buffers to reduce display lag."""
@@ -1205,7 +1299,7 @@ class StreamManager(QObject):
             if service_stopped:
                 self._service.deleteLater()
             else:
-                self._service.finished.connect(self._service.deleteLater)
+                retire_running_thread(self._service)
             self._service = None
 
             # Additional delay to ensure capture device is fully released by OS

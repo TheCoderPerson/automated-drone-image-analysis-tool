@@ -9,6 +9,10 @@ from core.services.cache.BackfillCacheService import BackfillCacheService
 from core.services.SettingsService import SettingsService
 from core.services.thermal.ThermalParserService import ThermalParserService
 from core.services.image.ImageService import ImageService
+from core.services.terrain.TerrainAcquisitionService import (
+    TRIGGER_EXPORT,
+    TRIGGER_VIEWER_OPEN,
+)
 from core.services.XmlService import XmlService
 from core.services.LoggerService import LoggerService
 from helpers import BuildInfo
@@ -16,6 +20,13 @@ from core.controllers.images.viewer.GPSMapController import GPSMapController
 from core.controllers.images.viewer.TeamPlanningController import TeamPlanningController
 from core.controllers.images.viewer.status.StatusController import StatusController
 from core.controllers.images.viewer.CoordinateController import CoordinateController
+from core.controllers.images.viewer.ImageContextMenuController import ImageContextMenuController
+from core.services.AOIInteractionLogService import (
+    AOIInteractionLogService,
+    LOG_FILENAME as AOI_LOG_FILENAME,
+    REASON_MODE_TOGGLE,
+    REASON_WINDOW_UNFOCUSED,
+)
 from core.controllers.images.viewer.bearing.BearingRecoveryController import BearingRecoveryController
 from core.controllers.images.viewer.path.PathValidationController import PathValidationController
 from core.controllers.images.viewer.thumbnails.ThumbnailController import ThumbnailController
@@ -94,7 +105,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
     and interaction logic for navigating and analyzing drone images.
     """
 
-    def __init__(self, xml_path, position_format, temperature_unit, distance_unit, show_hidden, theme):
+    def __init__(self, xml_path, position_format, temperature_unit, distance_unit, show_hidden, theme,
+                 recovery_session=None):
         """Initializes the ADIAT Image Viewer.
 
         Args:
@@ -104,6 +116,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             distance_unit (str): The unit in which distance values will be displayed.
             show_hidden (bool): Whether or not to show hidden images by default.
             theme (str): The current active theme.
+            recovery_session (RecoverySession): Session-scoped folder candidates
+                from a results-folder scan, consumed by PathValidationController
+                to relink missing images without re-prompting. None outside a
+                scan (behavior unchanged).
         """
         super().__init__()
         self.settings_service = SettingsService()
@@ -146,6 +162,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self._loading_dialog.set_status(self.tr("Reading result file..."))
 
         self.xml_path = xml_path
+        # Read by PathValidationController via self.parent during the
+        # validate/relink pass below.
+        self.recovery_session = recovery_session
         self.xml_service = XmlService(xml_path)
         self.images = self.xml_service.get_images()
         # Backfill persistent run-wide AOI numbers on legacy result files so
@@ -158,6 +177,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Settings parsed early so the WALDO pre-pass and source-folder enumeration
         # can both see settings['input_dir'] (the original capture folder).
         self.settings, _ = self.xml_service.get_settings()
+
+        # Per-run review-activity log (sidecar JSONL beside the results XML).
+        # AOI numbers are guaranteed by ensure_aoi_numbers above.
+        review_meta = self.xml_service.get_review_metadata()
+        self.interaction_log = AOIInteractionLogService(
+            os.path.join(os.path.dirname(xml_path), AOI_LOG_FILENAME))
+        self.interaction_log.start_session(
+            review_id=(review_meta or {}).get('review_id'),
+            reviewer_name=self.settings_service.get_setting('ReviewerName', None))
 
         self._loading_dialog.set_status(
             self.tr("Checking image dimensions ({n} images)...").format(n=len(self.images))
@@ -264,6 +292,19 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
         # Terrain elevation preference for AOI positioning
         self.use_terrain_elevation = self.settings_service.get_bool_setting('UseTerrainElevation', True)
+
+        # Opening a viewer is the second standardized acquisition trigger:
+        # the operator is about to work AOIs whose coordinates come out of
+        # the DEM, and tiles fetched now are tiles not fetched during the
+        # first AOI click. The service decides whether anything is needed.
+        self._terrain_acquisition = None
+        self._ensure_terrain_data(trigger=TRIGGER_VIEWER_OPEN)
+
+        # Register this mission with the altitude-anchor service: AOI
+        # geolocation, GSD and the altitude readout all resolve altitudes
+        # against the takeoff elevation estimated once from these images.
+        from core.services.image.AltitudeAnchorService import set_mission_images
+        set_mission_images(self.images)
         self.skipHidden.setChecked(not self.show_hidden)
         self.skipHidden.clicked.connect(self._skip_hidden_clicked)
 
@@ -356,6 +397,42 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self._loading_dialog = None
         self.showMaximized()
 
+        # First-load view defaults: reviewers work the results as a gallery
+        # with the biggest detections first. Deferred one event-loop turn -
+        # entering gallery mode needs the just-shown window's real geometry.
+        QTimer.singleShot(0, self._apply_first_load_view_defaults)
+
+    def _apply_first_load_view_defaults(self):
+        """Open the results in gallery mode, sorted by pixel area (largest
+        first). Runs once, right after the viewer first becomes visible;
+        the user can switch mode and sort freely afterwards."""
+        try:
+            if hasattr(self, 'aoiSortComboBox'):
+                idx = self.aoiSortComboBox.findData('area_desc')
+                if idx >= 0:
+                    # Fires the combo's change handler, so the sidebar and
+                    # gallery sorts stay in lockstep exactly as on a manual
+                    # selection.
+                    self.aoiSortComboBox.setCurrentIndex(idx)
+            if (self.images and not self.gallery_mode
+                    and hasattr(self, 'galleryModeButton')):
+                # Simulate a real click so all mode-toggle signals fire.
+                self.galleryModeButton.click()
+        except Exception as e:
+            self.logger.error(f"First-load view defaults failed: {e}")
+
+        # Offered once the viewer is on screen, so the question appears over
+        # the results it applies to.
+        self._offer_wingtra_geotags()
+
+    def _offer_wingtra_geotags(self):
+        """Load, or offer, the Wingtra geotags CSV for these results. A
+        failure here must not take the viewer down with it."""
+        try:
+            self.wingtra_controller.auto_load_on_open()
+        except Exception as e:
+            self.logger.error(f"Wingtra geotags auto-load failed for {self.xml_path}: {e}")
+
     def _initial_fit_image(self):
         if self.main_image is not None and not self.main_image._is_destroyed:
             # Ensure the widget is properly sized before resetting zoom
@@ -364,13 +441,30 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             if hasattr(self, 'overlay'):
                 self.overlay._place_overlay()
 
+    def changeEvent(self, event):
+        """Window deactivation ends the current AOI dwell interval.
+
+        Time spent with the viewer in the background is not review time; the
+        interval ends here rather than pausing (no resume bookkeeping).
+        """
+        if (event.type() == QEvent.ActivationChange and not self.isActiveWindow()
+                and hasattr(self, 'interaction_log')):
+            self.interaction_log.end_current_interval(REASON_WINDOW_UNFOCUSED)
+        super().changeEvent(event)
+
     def closeEvent(self, event):
-        """Event triggered on window close; quits all thumbnail threads."""
+        """Event triggered on window close; quits all thumbnail threads and terrain downloads."""
+        if hasattr(self, 'interaction_log'):
+            self.interaction_log.end_session()
         for thread, loader in self._threads:
             if thread.isRunning():
                 thread.requestInterruption()  # Optional: politely request interruption
                 thread.quit()
                 thread.wait()  # Wait until the thread has terminated
+        # Qt aborts the process if it deletes a running thread along with this window.
+        from core.controllers.images.TerrainAcquisitionController import (
+            TerrainAcquisitionController)
+        TerrainAcquisitionController.stop_all(self)
 
         # Clean up magnifying glass controller
         if hasattr(self, 'magnifying_glass'):
@@ -654,6 +748,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
     def _on_gallery_mode_clicked(self):
         """Handle Gallery Mode button click - update styling and toggle gallery mode."""
+        # A mode switch ends the current dwell interval; the next selection
+        # is recorded under the new mode.
+        if hasattr(self, 'interaction_log'):
+            self.interaction_log.end_current_interval(REASON_MODE_TOGGLE)
         # Gallery and grid review are mutually exclusive single-surface modes
         if hasattr(self, 'grid_review_controller'):
             self.grid_review_controller.deactivate()
@@ -906,7 +1004,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # similarity (Shift+Z) and align (A) shortcuts each start a worker
         # thread and a modal progress dialog. Navigation and toggles below are
         # cheap and idempotent, so only the expensive shortcuts are filtered.
-        if e.isAutoRepeat() and e.key() in (Qt.Key_Z, Qt.Key_A, Qt.Key_E, Qt.Key_W, Qt.Key_M):
+        # D (mark duplicate) also starts a worker and opens a picker.
+        if e.isAutoRepeat() and e.key() in (Qt.Key_Z, Qt.Key_A, Qt.Key_E, Qt.Key_W, Qt.Key_M, Qt.Key_D):
             return
 
         if e.key() == Qt.Key_Right:
@@ -950,6 +1049,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         if e.key() == Qt.Key_C and e.modifiers() == Qt.NoModifier:
             # Enter AOI creation mode with 'C' key (no modifier)
             self._enter_aoi_creation_mode()
+        if e.key() == Qt.Key_C and e.modifiers() == Qt.ShiftModifier:
+            # Shift+C: show GPS coordinates of the pixel under the cursor
+            if self.last_mouse_pos.x() >= 0 and self.last_mouse_pos.y() >= 0:
+                self.coordinate_controller.show_cursor_coordinates(
+                    self.last_mouse_pos.x(), self.last_mouse_pos.y()
+                )
         if e.key() == Qt.Key_R and e.modifiers() == Qt.NoModifier:
             # Show north-oriented image with 'R' key
             self.coordinate_controller.show_north_oriented_image()
@@ -1042,6 +1147,21 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                         )
                 else:
                     self.similarity_controller.find_similar_for_selected()
+        if e.key() == Qt.Key_D and e.modifiers() == Qt.NoModifier:
+            # Mark the selected AOI as a duplicate of another AOI with 'D'
+            # (pressing it on a duplicate removes the mark). Gallery mode reads
+            # the selection from the gallery model, as Shift+Z does.
+            if hasattr(self, 'similarity_controller'):
+                if (hasattr(self, 'gallery_mode') and self.gallery_mode and
+                        hasattr(self, 'gallery_controller') and self.gallery_controller):
+                    gallery_selection = self._resolve_gallery_selected_aoi()
+                    if gallery_selection:
+                        image_idx, aoi_idx = gallery_selection
+                        self.similarity_controller.mark_duplicate_for_selected(
+                            image_idx=image_idx, aoi_idx=aoi_idx
+                        )
+                else:
+                    self.similarity_controller.mark_duplicate_for_selected()
         if e.key() == Qt.Key_W and e.modifiers() == Qt.ShiftModifier:
             # Load Wingtra CSV flight log with 'Shift+W' key
             self.wingtra_controller.prompt_and_load_csv()
@@ -1270,6 +1390,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.nextImageButton.clicked.connect(self._nextImageButton_clicked)
 
             self.aoiSortComboBox.currentTextChanged.connect(self.aoi_controller.on_sort_combo_changed)
+            self.aoiSortComboBox.activated.connect(self.aoi_controller.on_sort_combo_activated)
             self.filterButton.clicked.connect(self.aoi_controller.open_filter_dialog)
 
             # Set the buttons in the AOI controller
@@ -1353,6 +1474,31 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.gps_map_open = False
             self.rotate_image_open = False
 
+    def apply_control_scheme(self):
+        """Re-read the ViewerControlScheme setting and apply it to the viewer.
+
+        Pushed by the Preferences dialog when the user changes the scheme
+        while this viewer is open, so the swap takes effect immediately.
+        """
+        if getattr(self, 'main_image', None) is not None:
+            self.main_image.set_control_scheme(
+                self.settings_service.get_setting('ViewerControlScheme', 'classic'))
+
+    def apply_aoi_circle_thickness(self):
+        """Redraw the current image with the AOICircleThickness setting.
+
+        Pushed by the Preferences dialog when the user changes the thickness
+        while this viewer is open, so the new weight shows immediately. The
+        drawing reads the setting itself, so applying it is a redraw from the
+        cached image. A closed viewer is only hidden (MainWindow keeps it), so
+        it is skipped rather than re-rendered on every spinbox step.
+        """
+        if not self.isVisible():
+            return
+        if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
+            return
+        self.image_load_controller.refresh_image_preserving_view_from_cache()
+
     def _load_initial_image(self):
         """Loads the initial image and its areas of interest."""
         try:
@@ -1373,6 +1519,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.main_image.aspectRatioMode = Qt.KeepAspectRatio
             self.main_image.canZoom = True
             self.main_image.canPan = True
+            self.main_image.set_control_scheme(
+                self.settings_service.get_setting('ViewerControlScheme', 'classic'))
 
             # Replace the QHBoxLayout with a QSplitter for draggable divider
             self._setup_splitter_layout()
@@ -1391,6 +1539,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             # Selected-AOI on-image decoration (number badge + real-world ruler)
             self.aoi_overlay_controller = AOIOverlayController(self)
+
+            # Right-click (without drag) context menu, both control schemes
+            self.image_context_menu_controller = ImageContextMenuController(self)
+            self.main_image.contextMenuRequested.connect(
+                self.image_context_menu_controller.show_menu)
 
             # Connect signals
             self.main_image.zoomChanged.connect(self._update_scale_bar)
@@ -1803,8 +1956,32 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.aoiJumpLine.setText("")
         self.aoi_controller.go_to_aoi_number(number)
 
+    def _ensure_terrain_data(self, trigger):
+        """Stock elevation data for these images, without waiting for it.
+
+        Called on viewer open and before an export - the second and third
+        of the app's standardized acquisition triggers. Repeat calls for an
+        area already attempted are no-ops inside the service, so hitting
+        this from several places is free.
+
+        Args:
+            trigger (str): A ``TRIGGER_*`` constant, for the log line.
+        """
+        try:
+            from core.controllers.images.TerrainAcquisitionController import (
+                TerrainAcquisitionController)
+            controller = TerrainAcquisitionController(
+                parent=self, settings_service=self.settings_service,
+                logger=self.logger)
+            if controller.ensure(images=self.images, trigger=trigger):
+                self._terrain_acquisition = controller
+        except Exception as e:
+            # An enhancement to AOI accuracy must never break the viewer.
+            self.logger.warning(f"Could not start terrain acquisition: {e}")
+
     def _kmlButton_clicked(self):
         """Handles clicks on the Map Export button to show unified export options."""
+        self._ensure_terrain_data(trigger=TRIGGER_EXPORT)
         if hasattr(self, 'unified_map_export'):
             self.unified_map_export.show_export_dialog()
 
@@ -1827,6 +2004,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
     def _pdfButton_clicked(self):
         """Handles clicks on the Generate PDF button."""
+        self._ensure_terrain_data(trigger=TRIGGER_EXPORT)
         if hasattr(self, 'pdf_export'):
             self.pdf_export.export_pdf(self.images, self.aoi_controller.flagged_aois)
 
@@ -2036,7 +2214,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         custom_alt = None
         if hasattr(self, 'altitude_controller'):
             try:
-                custom_alt = self.altitude_controller.get_effective_altitude()
+                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
             except Exception:
                 custom_alt = None
         try:
@@ -2059,7 +2237,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         custom_alt = None
         if hasattr(self, 'altitude_controller'):
             try:
-                custom_alt = self.altitude_controller.get_effective_altitude()
+                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
             except Exception:
                 custom_alt = None
 
@@ -2094,14 +2272,30 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.personOverlayButton.setToolTip(
                 self.tr("Person Size Reference is unavailable: no GSD for this image")
             )
-        # If the dialog is open, rebuild it for the current image.
-        if self.person_reference_dialog is not None and self.person_reference_dialog.isVisible():
-            image_service, image_path = self._current_person_reference_inputs()
-            if image_service is not None and image_path:
-                self.person_reference_dialog.update_for_image(
-                    image_service, image_path,
-                    agl_override_m=self._person_reference_agl_override(),
-                )
+
+    def _refresh_person_reference_dialog(self):
+        """Rebuild the open person overlay for the image now displayed.
+
+        Called as the load pipeline's final step, after the pending view
+        zoom, because the person is anchored on the view centre: run before
+        the zoom and it lands at the pre-zoom centre and the legibility
+        auto-zoom fights the navigation's own framing.
+
+        This is the event the dialog used to wait 300 ms for. The wait was
+        written when the zoom arrived through a transient ``viewChanged``
+        handler with no completion signal; ``load_image_with_zoom`` replaced
+        that with an explicit request/consume handoff, so the ordering can
+        now simply be correct.
+        """
+        dialog = self.person_reference_dialog
+        if dialog is None or not dialog.isVisible():
+            return
+        image_service, image_path = self._current_person_reference_inputs()
+        if image_service is not None and image_path:
+            dialog.update_for_image(
+                image_service, image_path,
+                agl_override_m=self._person_reference_agl_override(),
+            )
 
     def _current_person_reference_inputs(self):
         """Return (ImageService, image_path) for the current image, or (None, None)."""

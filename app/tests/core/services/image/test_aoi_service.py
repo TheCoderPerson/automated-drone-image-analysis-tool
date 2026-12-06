@@ -100,6 +100,31 @@ def test_estimate_aoi_gps(sample_image_data, sample_aoi):
             assert hasattr(result, 'elevation_source')
 
 
+def test_estimate_aoi_gps_prefers_user_corrected_position(sample_image_data, sample_aoi):
+    """A user-corrected position (dragged marker) overrides every estimate
+    without touching metadata, terrain, or the image itself."""
+    with patch('core.services.image.AOIService.ImageService'):
+        service = AOIService(sample_image_data)
+        aoi = dict(sample_aoi, user_latitude=36.123456, user_longitude=-118.654321)
+        result = service.estimate_aoi_gps(sample_image_data, aoi)
+        assert result is not None
+        assert result.latitude == pytest.approx(36.123456)
+        assert result.longitude == pytest.approx(-118.654321)
+        assert result.elevation_source == 'user'
+
+
+def test_estimate_aoi_gps_ignores_malformed_user_position(sample_image_data, sample_aoi):
+    """A malformed override falls through to the normal estimate path."""
+    with patch('core.services.image.AOIService.ImageService'), \
+            patch('helpers.MetaDataHelper.MetaDataHelper.get_exif_data_piexif') as mock_exif, \
+            patch('helpers.LocationInfo.LocationInfo.get_gps') as mock_gps:
+        mock_exif.return_value = {}
+        mock_gps.return_value = None  # normal path bails out with None
+        service = AOIService(sample_image_data)
+        aoi = dict(sample_aoi, user_latitude='not-a-number', user_longitude='nope')
+        assert service.estimate_aoi_gps(sample_image_data, aoi) is None
+
+
 def test_get_aoi_representative_color(sample_image_data, sample_aoi):
     """Test getting representative color for an AOI."""
     test_img = np.zeros((200, 200, 3), dtype=np.uint8)
@@ -180,6 +205,21 @@ def test_calculate_gps_with_custom_altitude(sample_image_data, sample_aoi):
 
         # Returns tuple (lat, lon) for backward compatibility
         assert result is None or (isinstance(result, tuple) and len(result) == 2)
+
+
+def test_estimate_pixel_gps_routes_through_the_aoi_path(sample_image_data):
+    """Cursor GPS resolves through the same code path as AOI geolocation."""
+    with patch('core.services.image.AOIService.ImageService'):
+        service = AOIService(sample_image_data)
+
+    with patch.object(service, 'calculate_gps_with_metadata',
+                      return_value='sentinel') as mock_calc:
+        result = service.estimate_pixel_gps(
+            sample_image_data, 123.6, 45.2, custom_altitude_ft=250, use_terrain=False)
+
+    assert result == 'sentinel'
+    mock_calc.assert_called_once_with(
+        sample_image_data, {'center': (124, 45)}, 250, False)
 
 
 def test_estimate_aoi_gps_with_terrain_disabled(sample_image_data, sample_aoi):
@@ -712,3 +752,44 @@ def test_terrain_agl_equals_reported_on_flat_terrain():
     assert res is not None
     # reported 61, RTK-implied 66; both within a few metres of reported on flat ground
     assert abs(res.effective_agl_m - 61.0) < 6.0
+
+
+def test_bare_aoi_service_opens_its_image_without_pixels(tmp_path):
+    """Built without an ImageService, AOIService must not decode the frame up front.
+
+    Most callers want an AOI's position - metadata and the frame size - and a
+    48 MP decode for that cost ~175 ms per call. The colour path still gets
+    pixels: they load on first use.
+    """
+    path = str(tmp_path / "frame.jpg")
+    cv2.imwrite(path, np.full((60, 80, 3), (0, 0, 255), dtype=np.uint8))
+    service = AOIService({'path': path, 'mask_path': ''})
+
+    assert service.image_service.pixels_loaded is False
+    assert service.get_aoi_representative_color({'center': (40, 30), 'radius': 5}) is not None
+    assert service.image_service.pixels_loaded is True
+
+
+def test_estimate_aoi_gps_with_deferred_service_never_decodes(sample_image_data, sample_aoi):
+    """A metadata-only ImageService answers the image size from the header."""
+    from unittest.mock import PropertyMock
+    with patch('helpers.MetaDataHelper.MetaDataHelper.get_exif_data_piexif', return_value={}), \
+            patch('helpers.LocationInfo.LocationInfo.get_gps',
+                  return_value={'latitude': 37.7749, 'longitude': -122.4194}):
+        deferred = MagicMock()
+        deferred.pixels_loaded = False
+        deferred.get_image_size.return_value = (200, 200)
+        type(deferred).img_array = PropertyMock(side_effect=AssertionError("decoded the image"))
+        deferred.get_camera_yaw.return_value = 0.0
+        deferred.get_camera_pitch.return_value = -90.0
+        deferred.get_gimbal_roll.return_value = 0.0
+        deferred.get_relative_altitude.return_value = 100.0
+        deferred.get_asl_altitude.return_value = None
+        deferred.get_camera_intrinsics.return_value = {
+            'focal_length_mm': 24.0, 'sensor_width_mm': 23.5, 'sensor_height_mm': 15.6}
+
+        service = AOIService(sample_image_data, image_service=deferred)
+        result = service.estimate_aoi_gps(sample_image_data, sample_aoi, use_terrain=False)
+
+        assert result is not None
+        deferred.get_image_size.assert_called_once()

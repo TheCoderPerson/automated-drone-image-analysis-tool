@@ -108,6 +108,19 @@ class Ui_StreamingGuide(object):
 
         self.horizontalLayout_streamButtons.addWidget(self.rtmpButton)
 
+        self.flightButton = QToolButton(self.streamTypeButtonWidget)
+        self.flightButton.setObjectName(u"flightButton")
+        self.flightButton.setMinimumSize(QSize(150, 150))
+        self.flightButton.setMaximumSize(QSize(180, 180))
+        self.flightButton.setFont(font1)
+        self.flightButton.setStyleSheet(u"QToolButton { border: 3px solid palette(mid); border-radius: 12px; padding: 10px; }\n"
+"QToolButton:checked { border-color: #4CAF50; background-color: #1b2d44; }")
+        self.flightButton.setIconSize(QSize(72, 72))
+        self.flightButton.setCheckable(True)
+        self.flightButton.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+
+        self.horizontalLayout_streamButtons.addWidget(self.flightButton)
+
         self.streamButtonsRightSpacer = QSpacerItem(20, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         self.horizontalLayout_streamButtons.addItem(self.streamButtonsRightSpacer)
@@ -137,6 +150,13 @@ class Ui_StreamingGuide(object):
         self.labelRtmpDescription.setWordWrap(True)
 
         self.verticalLayout_streamSelection.addWidget(self.labelRtmpDescription)
+
+        self.labelFlightDescription = QLabel(self.pageSource)
+        self.labelFlightDescription.setObjectName(u"labelFlightDescription")
+        self.labelFlightDescription.setFont(font2)
+        self.labelFlightDescription.setWordWrap(True)
+
+        self.verticalLayout_streamSelection.addWidget(self.labelFlightDescription)
 
         self.verticalSpacer_source = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
@@ -196,23 +216,45 @@ class Ui_StreamingGuide(object):
 
         self.gridLayout_connection.addLayout(self.horizontalLayout_url, 0, 1, 1, 1)
 
+        self.labelMetadataFile = QLabel(self.pageConnection)
+        self.labelMetadataFile.setObjectName(u"labelMetadataFile")
+        self.labelMetadataFile.setFont(font1)
+
+        self.gridLayout_connection.addWidget(self.labelMetadataFile, 1, 0, 1, 1)
+
+        self.horizontalLayout_metadata = QHBoxLayout()
+        self.horizontalLayout_metadata.setObjectName(u"horizontalLayout_metadata")
+        self.metadataFileLineEdit = QLineEdit(self.pageConnection)
+        self.metadataFileLineEdit.setObjectName(u"metadataFileLineEdit")
+
+        self.horizontalLayout_metadata.addWidget(self.metadataFileLineEdit)
+
+        self.metadataBrowseButton = QPushButton(self.pageConnection)
+        self.metadataBrowseButton.setObjectName(u"metadataBrowseButton")
+        self.metadataBrowseButton.setFont(font2)
+
+        self.horizontalLayout_metadata.addWidget(self.metadataBrowseButton)
+
+
+        self.gridLayout_connection.addLayout(self.horizontalLayout_metadata, 1, 1, 1, 1)
+
         self.labelAutoConnect = QLabel(self.pageConnection)
         self.labelAutoConnect.setObjectName(u"labelAutoConnect")
         self.labelAutoConnect.setFont(font1)
 
-        self.gridLayout_connection.addWidget(self.labelAutoConnect, 2, 0, 1, 1)
+        self.gridLayout_connection.addWidget(self.labelAutoConnect, 3, 0, 1, 1)
 
         self.autoConnectCheckBox = QCheckBox(self.pageConnection)
         self.autoConnectCheckBox.setObjectName(u"autoConnectCheckBox")
         self.autoConnectCheckBox.setFont(font2)
 
-        self.gridLayout_connection.addWidget(self.autoConnectCheckBox, 2, 1, 1, 1)
+        self.gridLayout_connection.addWidget(self.autoConnectCheckBox, 3, 1, 1, 1)
 
         self.labelHdmiDevices = QLabel(self.pageConnection)
         self.labelHdmiDevices.setObjectName(u"labelHdmiDevices")
         self.labelHdmiDevices.setFont(font1)
 
-        self.gridLayout_connection.addWidget(self.labelHdmiDevices, 1, 0, 1, 1)
+        self.gridLayout_connection.addWidget(self.labelHdmiDevices, 2, 0, 1, 1)
 
         self.horizontalLayout_hdmiDevices = QHBoxLayout()
         self.horizontalLayout_hdmiDevices.setObjectName(u"horizontalLayout_hdmiDevices")
@@ -229,27 +271,27 @@ class Ui_StreamingGuide(object):
         self.horizontalLayout_hdmiDevices.addWidget(self.scanDevicesButton)
 
 
-        self.gridLayout_connection.addLayout(self.horizontalLayout_hdmiDevices, 1, 1, 1, 1)
+        self.gridLayout_connection.addLayout(self.horizontalLayout_hdmiDevices, 2, 1, 1, 1)
 
         self.verticalSpacer_resolution = QSpacerItem(20, 20, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
-        self.gridLayout_connection.addItem(self.verticalSpacer_resolution, 3, 0, 1, 1)
+        self.gridLayout_connection.addItem(self.verticalSpacer_resolution, 4, 0, 1, 1)
 
         self.verticalSpacer_resolution2 = QSpacerItem(20, 20, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
-        self.gridLayout_connection.addItem(self.verticalSpacer_resolution2, 3, 1, 1, 1)
+        self.gridLayout_connection.addItem(self.verticalSpacer_resolution2, 4, 1, 1, 1)
 
         self.labelProcessingResolution = QLabel(self.pageConnection)
         self.labelProcessingResolution.setObjectName(u"labelProcessingResolution")
         self.labelProcessingResolution.setFont(font1)
 
-        self.gridLayout_connection.addWidget(self.labelProcessingResolution, 4, 0, 1, 1)
+        self.gridLayout_connection.addWidget(self.labelProcessingResolution, 5, 0, 1, 1)
 
         self.resolutionSliderWidget = QWidget(self.pageConnection)
         self.resolutionSliderWidget.setObjectName(u"resolutionSliderWidget")
         self.resolutionSliderWidget.setMinimumSize(QSize(400, 60))
 
-        self.gridLayout_connection.addWidget(self.resolutionSliderWidget, 4, 1, 1, 1)
+        self.gridLayout_connection.addWidget(self.resolutionSliderWidget, 5, 1, 1, 1)
 
 
         self.verticalLayout_connection.addLayout(self.gridLayout_connection)
@@ -307,6 +349,16 @@ class Ui_StreamingGuide(object):
 
         self.verticalLayout_altitude.addWidget(self.labelAltitude)
 
+        self.labelAltitudeHint = QLabel(self.widgetAltitude)
+        self.labelAltitudeHint.setObjectName(u"labelAltitudeHint")
+        font3 = QFont()
+        font3.setPointSize(9)
+        font3.setItalic(True)
+        self.labelAltitudeHint.setFont(font3)
+        self.labelAltitudeHint.setWordWrap(True)
+
+        self.verticalLayout_altitude.addWidget(self.labelAltitudeHint)
+
         self.horizontalLayout_altitude = QHBoxLayout()
         self.horizontalLayout_altitude.setObjectName(u"horizontalLayout_altitude")
         self.altitudeSlider = QSlider(self.widgetAltitude)
@@ -352,10 +404,10 @@ class Ui_StreamingGuide(object):
         self.verticalLayout_gsd.setObjectName(u"verticalLayout_gsd")
         self.labelGSDTitle = QLabel(self.gsdWidget)
         self.labelGSDTitle.setObjectName(u"labelGSDTitle")
-        font3 = QFont()
-        font3.setPointSize(12)
-        font3.setBold(True)
-        self.labelGSDTitle.setFont(font3)
+        font4 = QFont()
+        font4.setPointSize(12)
+        font4.setBold(True)
+        self.labelGSDTitle.setFont(font4)
 
         self.verticalLayout_gsd.addWidget(self.labelGSDTitle)
 
@@ -455,9 +507,9 @@ class Ui_StreamingGuide(object):
         self.verticalLayout_algorithmDecision.setObjectName(u"verticalLayout_algorithmDecision")
         self.labelCurrentQuestion = QLabel(self.algorithmWidget)
         self.labelCurrentQuestion.setObjectName(u"labelCurrentQuestion")
-        font4 = QFont()
-        font4.setPointSize(14)
-        self.labelCurrentQuestion.setFont(font4)
+        font5 = QFont()
+        font5.setPointSize(14)
+        self.labelCurrentQuestion.setFont(font5)
         self.labelCurrentQuestion.setAlignment(Qt.AlignCenter)
 
         self.verticalLayout_algorithmDecision.addWidget(self.labelCurrentQuestion)
@@ -496,10 +548,10 @@ class Ui_StreamingGuide(object):
 
         self.labelAlgorithmResult = QLabel(self.algorithmWidget)
         self.labelAlgorithmResult.setObjectName(u"labelAlgorithmResult")
-        font5 = QFont()
-        font5.setPointSize(14)
-        font5.setBold(True)
-        self.labelAlgorithmResult.setFont(font5)
+        font6 = QFont()
+        font6.setPointSize(14)
+        font6.setBold(True)
+        self.labelAlgorithmResult.setFont(font6)
         self.labelAlgorithmResult.setVisible(False)
         self.labelAlgorithmResult.setAlignment(Qt.AlignCenter)
 
@@ -577,9 +629,9 @@ class Ui_StreamingGuide(object):
 
         self.skipGuideCheckBox = QCheckBox(self.buttonWidget)
         self.skipGuideCheckBox.setObjectName(u"skipGuideCheckBox")
-        font6 = QFont()
-        font6.setPointSize(10)
-        self.skipGuideCheckBox.setFont(font6)
+        font7 = QFont()
+        font7.setPointSize(10)
+        self.skipGuideCheckBox.setFont(font7)
 
         self.horizontalLayout_buttons.addWidget(self.skipGuideCheckBox)
 
@@ -626,14 +678,40 @@ class Ui_StreamingGuide(object):
         self.rtmpButton.setToolTip(QCoreApplication.translate("StreamingGuide", u"Network stream via RTMP URL", None))
 #endif // QT_CONFIG(tooltip)
         self.rtmpButton.setText(QCoreApplication.translate("StreamingGuide", u"RTMP", None))
+#if QT_CONFIG(tooltip)
+        self.flightButton.setToolTip(QCoreApplication.translate("StreamingGuide", u"Live feed from the ADIAT Flight app (enter pairing code)", None))
+#endif // QT_CONFIG(tooltip)
+        self.flightButton.setText(QCoreApplication.translate("StreamingGuide", u"ADIAT Flight", None))
         self.labelFileDescription.setText(QCoreApplication.translate("StreamingGuide", u"File: Use local video files (MP4, MOV, etc.) with timeline controls.", None))
         self.labelHdmiDescription.setText(QCoreApplication.translate("StreamingGuide", u"HDMI: Connect to a live HDMI capture device.", None))
         self.labelRtmpDescription.setText(QCoreApplication.translate("StreamingGuide", u"RTMP: Connect to a live network stream (rtmp://server:port/app/key).", None))
+        self.labelFlightDescription.setText(QCoreApplication.translate("StreamingGuide", u"ADIAT Flight: Pair with the ADIAT Flight app using the 6-character code it displays.", None))
         self.labelPageConnectionTitle.setText(QCoreApplication.translate("StreamingGuide", u"Connection Details", None))
         self.labelConnectionInstructions.setText(QCoreApplication.translate("StreamingGuide", u"Provide the path or URL for your selected stream type. You can optionally auto-connect when the guide is finished.", None))
         self.labelStreamUrl.setText(QCoreApplication.translate("StreamingGuide", u"Stream URL/Path:", None))
         self.streamUrlLineEdit.setPlaceholderText(QCoreApplication.translate("StreamingGuide", u"Click Browse to select a file or enter a URL...", None))
         self.browseButton.setText(QCoreApplication.translate("StreamingGuide", u"Browse...", None))
+#if QT_CONFIG(tooltip)
+        self.labelMetadataFile.setToolTip(QCoreApplication.translate("StreamingGuide", u"Optional. ADIAT already finds location data on its own, from:\n"
+"\u2022 an .SRT file sitting next to the video\n"
+"\u2022 telemetry embedded in the video (newer DJI aircraft)\n"
+"\n"
+"Choose a file here only to override that, or to supply location data the video does not have. Supports DJI .SRT and .CSV flight logs (Skydio and similar).", None))
+#endif // QT_CONFIG(tooltip)
+        self.labelMetadataFile.setText(QCoreApplication.translate("StreamingGuide", u"Location Data (optional):", None))
+#if QT_CONFIG(tooltip)
+        self.metadataFileLineEdit.setToolTip(QCoreApplication.translate("StreamingGuide", u"Optional. ADIAT already finds location data on its own, from:\n"
+"\u2022 an .SRT file sitting next to the video\n"
+"\u2022 telemetry embedded in the video (newer DJI aircraft)\n"
+"\n"
+"Choose a file here only to override that, or to supply location data the video does not have. Supports DJI .SRT and .CSV flight logs (Skydio and similar).", None))
+#endif // QT_CONFIG(tooltip)
+        self.metadataFileLineEdit.setPlaceholderText(QCoreApplication.translate("StreamingGuide", u"Optional - usually detected automatically", None))
+#if QT_CONFIG(tooltip)
+        self.metadataBrowseButton.setToolTip(QCoreApplication.translate("StreamingGuide", u"Browse for an SRT or CSV file with the flight's location data.\n"
+"Not needed for most videos, which already carry it.", None))
+#endif // QT_CONFIG(tooltip)
+        self.metadataBrowseButton.setText(QCoreApplication.translate("StreamingGuide", u"Browse...", None))
         self.labelAutoConnect.setText(QCoreApplication.translate("StreamingGuide", u"Auto Connect:", None))
         self.autoConnectCheckBox.setText(QCoreApplication.translate("StreamingGuide", u"Connect as soon as the guide finishes", None))
         self.labelHdmiDevices.setText(QCoreApplication.translate("StreamingGuide", u"Capture Devices:", None))
@@ -642,6 +720,7 @@ class Ui_StreamingGuide(object):
         self.labelPageCaptureTitle.setText(QCoreApplication.translate("StreamingGuide", u"Video Capture Information", None))
         self.labelDrone.setText(QCoreApplication.translate("StreamingGuide", u"What drone/camera was used to capture the video?", None))
         self.labelAltitude.setText(QCoreApplication.translate("StreamingGuide", u"At what above ground level (AGL) altitude was the drone flying?", None))
+        self.labelAltitudeHint.setText(QCoreApplication.translate("StreamingGuide", u"Height above the ground being flown over - what the image scale depends on. Over flat terrain this equals the drone's above-takeoff (ATO) reading. Any value detected from a video log is that ATO reading, so check it if the terrain rises or falls.", None))
         self.altitudeUnitComboBox.setItemText(0, QCoreApplication.translate("StreamingGuide", u"ft", None))
         self.altitudeUnitComboBox.setItemText(1, QCoreApplication.translate("StreamingGuide", u"m", None))
 

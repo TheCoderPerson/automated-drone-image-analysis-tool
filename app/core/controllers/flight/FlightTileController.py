@@ -15,17 +15,25 @@ variant lives in this module docstring per CLAUDE.md §2.2.1.
 
 from __future__ import annotations
 
+import os
 from typing import Optional
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QSettings, Signal
 
 from core.controllers.flight.DetectionThumbCropper import DetectionThumbCropper
 from core.services.LoggerService import LoggerService
+from core.services.SettingsService import SettingsService
 from core.services.streaming.DetectionFeedService import DetectionFeedService
 from core.services.streaming.FlightSessionStore import FlightSessionStore
+from core.services.streaming.RecordingLibrary import RecordingLibrary
+from core.services.streaming.RecordingService import RecordingService
+from core.services.streaming.RecordingSessionService import (
+    detection_record_from_flight_envelope,
+)
 from core.services.streaming.WebRTCStreamService import WebRTCStreamService
 from core.services.streaming.signaling import SignalingChannel
 from core.services.streaming.TelemetryFeedService import TelemetryFeedService
+from core.services.telemetry import TelemetryEnrichmentService
 from core.views.flight.FlightTile import FlightTile
 from core.views.flight.FlightPairingDialog import FlightPairingDialog
 
@@ -78,10 +86,15 @@ class FlightTileController(QObject):
     tileClosed = Signal(str)
     thumbReady = Signal(str, str, bytes)  # feed_id, track_key, jpeg_bytes
     feedDisplayNameChanged = Signal(str, str)  # feed_id, operator-facing label
+    # DEM-enriched aircraft telemetry, for the map's aircraft marker + path.
+    telemetryReceived = Signal(str, dict)  # feed_id, telemetry envelope
     # Plan §20 session-continuity signals.
     sessionEstablished = Signal(str, str)        # feed_id, session_id
     sessionChanged = Signal(str, str, str)       # feed_id, old_session_id, new_session_id
     resumeComplete = Signal(str, str, int)       # feed_id, session_id, last_seq
+    # A recording of this feed finished; carries finalize_bundle's result
+    # (bundle_dir, artifacts, counts, errors) so the viewer can surface it.
+    recordingFinished = Signal(str, dict)  # feed_id, result
     # Fires when an auto-resume attempt aborted before the tile
     # materialized — operator cancelled, timeout fired, mobile/Worker
     # haven't shipped §20 awaiting_viewer logic yet, etc. The viewer
@@ -95,11 +108,15 @@ class FlightTileController(QObject):
         signaling: SignalingChannel,
         session_store: Optional[FlightSessionStore] = None,
         resume_session_id: Optional[str] = None,
+        settings_service: Optional[SettingsService] = None,
         parent: Optional[QObject] = None,
     ):
         super().__init__(parent)
         self.logger = LoggerService()
         self._signaling = signaling
+        # Read at connect time rather than cached here, so toggling the
+        # preference takes effect without restarting the viewer.
+        self._settings_service = settings_service or SettingsService()
         # Per-session persistence (plan §20). Each tile writes its
         # detections to the shared store; on a re-launch the same
         # ``session_id`` triggers a resume handshake + backfill.
@@ -114,6 +131,7 @@ class FlightTileController(QObject):
         self._service: Optional[WebRTCStreamService] = None
         self._feed_service: Optional[DetectionFeedService] = None
         self._telemetry_service: Optional[TelemetryFeedService] = None
+        self._telemetry_enrichment: Optional[TelemetryEnrichmentService] = None
         self._tile: Optional[FlightTile] = None
         self._pairing_code: Optional[str] = None
         self._dialog: Optional[FlightPairingDialog] = None
@@ -132,6 +150,20 @@ class FlightTileController(QObject):
         # → viewer.remove_tile → subwindow.close → loop). Tearing down
         # twice double-disconnects signals + double-deletes services.
         self._teardown_started: bool = False
+        # Per-feed recording (plan §15 M3, extended): one RecordingService
+        # per tile, so every inbound feed is independently recordable and
+        # two drones recording at once write two separate bundles. The
+        # service captures this feed's video frames, its promoted
+        # detections and its telemetry into one reviewable folder.
+        self._recording = RecordingService(
+            self.logger, parent=self, library=RecordingLibrary()
+        )
+        self._recording.recordingStateChanged.connect(self._on_recording_state_changed)
+        self._recording.recordingBundleReady.connect(self._on_recording_bundle_ready)
+        self._recording.errorOccurred.connect(self._on_recording_error)
+        # The video of this tile's last finished recording, for one-click
+        # replay from the context menu.
+        self._last_replay_video: Optional[str] = None
         # Desktop-side thumbnail cropper (plan §19.4.1). Created in
         # ``_materialize_tile`` once the FlightTile (and its overlay,
         # which owns the frame ring) exists.
@@ -183,7 +215,34 @@ class FlightTileController(QObject):
     # pairing dialog signal handlers
     # ------------------------------------------------------------------
 
+    def _is_offline_only(self) -> bool:
+        """Return whether Offline Only mode is enabled."""
+        try:
+            return self._settings_service.get_bool_setting("OfflineOnly", False)
+        except Exception:  # pragma: no cover - defensive
+            return False
+
     def _on_code_submitted(self, code: str) -> None:
+        # Offline Only promises the app "skips any network calls". Pairing
+        # is three calls to signal.adiat.app plus ICE to the publisher, so
+        # it is refused rather than left to fail as a timeout the operator
+        # would read as a bad code. Refusing here — before the service is
+        # constructed — also keeps the WebRTC thread from ever starting.
+        # The message names the setting because that is the one thing a
+        # connection failure cannot tell the operator by itself.
+        if self._is_offline_only():
+            self.logger.info(
+                "FlightTileController: pairing refused - Offline Only mode is enabled"
+            )
+            if self._dialog is not None:
+                self._dialog.show_code_error(
+                    self.tr(
+                        "Offline Only mode is enabled, so ADIAT cannot connect "
+                        "to a drone. Turn it off in Preferences to pair."
+                    )
+                )
+            return
+
         self._pairing_code = code
         if self._dialog is not None:
             self._dialog.show_negotiating(
@@ -489,6 +548,9 @@ class FlightTileController(QObject):
         # the gallery filter dropdown + retroactively patch existing
         # row labels.
         tile.displayNameChanged.connect(self.feedDisplayNameChanged.emit)
+        tile.recordingStartRequested.connect(self._on_recording_start_requested)
+        tile.recordingStopRequested.connect(self._on_recording_stop_requested)
+        tile.replayRequested.connect(self._on_replay_requested)
         self._tile = tile
 
         feed_service = DetectionFeedService(parent=self)
@@ -526,17 +588,27 @@ class FlightTileController(QObject):
         # Telemetry feed (plan §19.3). The same ``dataChannelMessage``
         # signal feeds both services — each filters by label.
         telemetry_service = TelemetryFeedService(parent=self)
-        telemetry_service.telemetryReceived.connect(tile.apply_telemetry)
+        # Envelopes pass through DEM enrichment on the way to the HUD so
+        # the Flight Viewer's AGL accounts for terrain change since
+        # takeoff, matching the streaming window.
+        telemetry_service.telemetryReceived.connect(self._on_telemetry_envelope)
         # Anchor the session baseline to the FIRST telemetry envelope's
         # ``captured_at_ms`` so we can drop snapshot replays carrying
         # tracks from before this pairing started.
         telemetry_service.telemetryReceived.connect(self._maybe_anchor_session)
         self._telemetry_service = telemetry_service
 
+        enrichment = TelemetryEnrichmentService(parent=self)
+        enrichment.envelopeEnriched.connect(self._publish_telemetry)
+        self._telemetry_enrichment = enrichment
+
         svc = self._service
         if svc is None:
             return
         svc.frameReady.connect(tile.on_frame)
+        # Recording taps the same frame stream; a cheap no-op per frame
+        # while no recording is active.
+        svc.frameReady.connect(self._on_frame_for_recording)
         svc.streamStatsChanged.connect(tile.update_stats)
         svc.dataChannelMessage.connect(feed_service.handle_message)
         svc.dataChannelMessage.connect(telemetry_service.handle_message)
@@ -733,6 +805,11 @@ class FlightTileController(QObject):
                     f"FlightTileController({self._pairing_code}): "
                     f"detection persist skipped: {exc}"
                 )
+        # An active recording stores the promoted detection alongside the
+        # video. Promotions are the unit of record (same as the gallery);
+        # snapshot backfill routes through here too, so detections missed
+        # during a brief disconnect still reach the bundle.
+        self._record_detection(merged)
         # Detections render in the shared Mission Gallery dock; per-tile
         # detection panels are gone (collapsed into the gallery to avoid
         # duplicate rows showing the same event in two places).
@@ -789,6 +866,43 @@ class FlightTileController(QObject):
                 )
         if self._pairing_code:
             self.detectionUpdated.emit(self._pairing_code, merged)
+
+    def _on_telemetry_envelope(self, envelope: dict) -> None:
+        """DEM-enrich a telemetry envelope, then push it to HUD and map.
+
+        :meth:`TelemetryEnrichmentService.enrich` returns immediately with
+        the drone-reported AGL — the terrain-corrected value arrives later
+        on ``envelopeEnriched``, so the HUD is never held up waiting on a
+        DEM tile fetch.
+        """
+        if not isinstance(envelope, dict):
+            return
+        enriched = envelope
+        if self._telemetry_enrichment is not None:
+            try:
+                enriched = self._telemetry_enrichment.enrich(envelope)
+            except Exception:  # noqa: BLE001 - never break the live HUD
+                enriched = envelope
+        self._publish_telemetry(enriched)
+
+    def _publish_telemetry(self, envelope: dict) -> None:
+        """Render into the tile HUD and forward for the map."""
+        if not isinstance(envelope, dict):
+            return
+        tile = self._tile
+        if tile is not None:
+            try:
+                tile.apply_telemetry(envelope)
+            except Exception:  # noqa: BLE001 - HUD must not kill the feed
+                self.logger.debug(
+                    f"FlightTileController({self._pairing_code}): "
+                    "HUD update failed"
+                )
+        # An active recording gets the same enriched fixes, which is what
+        # bounds its flight map to the window that was actually recorded.
+        self._recording.append_telemetry(envelope)
+        if self._pairing_code:
+            self.telemetryReceived.emit(self._pairing_code, envelope)
 
     def _on_resume_complete(self, session_id: str, last_seq: int) -> None:
         """Mobile finished streaming backfill events for our resume request."""
@@ -869,6 +983,243 @@ class FlightTileController(QObject):
             self.detectionSnapshot.emit(self._pairing_code, decorated)
 
     # ------------------------------------------------------------------
+    # per-feed recording (plan §15 M3, extended to full session bundles)
+    # ------------------------------------------------------------------
+
+    _RECORDING_DIR_KEY = "recording/output_dir"
+
+    def _recording_settings(self) -> QSettings:
+        return QSettings("ADIAT", "FlightViewer")
+
+    def _default_recording_dir(self) -> str:
+        # ~/Videos/ADIAT keeps recordings out of the user's home root -
+        # the same default the tile's video-only recorder used.
+        return os.path.join(os.path.expanduser("~"), "Videos", "ADIAT")
+
+    def _resolve_start_dir(self, preferred: str) -> str:
+        """A folder the file dialog can actually open.
+
+        Handing ``getExistingDirectory`` a path that does not exist makes
+        Windows greet the operator with "Path does not exist" instead of a
+        folder - which is what the uncreated ~/Videos/ADIAT default did.
+        Create the app's own default rather than merely naming it, and walk
+        up to something real if creation fails (a saved folder on a drive
+        that is no longer attached).
+        """
+        candidates = [
+            preferred,
+            self._default_recording_dir(),
+            os.path.join(os.path.expanduser("~"), "Videos"),
+            os.path.expanduser("~"),
+        ]
+        for candidate in candidates:
+            if not candidate:
+                continue
+            if os.path.isdir(candidate):
+                return candidate
+            try:
+                os.makedirs(candidate, exist_ok=True)
+                return candidate
+            except OSError:
+                continue
+        return os.path.expanduser("~")
+
+    def _on_recording_start_requested(self, tile) -> None:
+        """Start recording this feed into a fresh session bundle."""
+        if self._recording.is_recording:
+            return
+
+        frame = getattr(tile, "_latest_frame_bgr", None)
+        if frame is None or getattr(frame, "size", 0) == 0:
+            # The writer is sized from the source resolution, which is
+            # only known once a frame has arrived. Recording before video
+            # flows would size a 4K feed at a guessed fallback.
+            tile.set_recording_state(
+                False, self.tr("Waiting for video before recording can start")
+            )
+            return
+
+        settings = self._recording_settings()
+        start_dir = self._resolve_start_dir(
+            str(settings.value(self._RECORDING_DIR_KEY, "") or "")
+        )
+        from PySide6.QtWidgets import QFileDialog
+
+        chosen = QFileDialog.getExistingDirectory(
+            tile, self.tr("Choose recording folder"), start_dir
+        )
+        if not chosen:
+            return
+        settings.setValue(self._RECORDING_DIR_KEY, chosen)
+        settings.sync()
+
+        frame_h, frame_w = frame.shape[:2]
+        started = self._recording.start(
+            chosen, (int(frame_w), int(frame_h)), self._recording_metadata(tile)
+        )
+        if started:
+            self.logger.info(
+                f"FlightTileController({self._pairing_code}): recording to "
+                f"{self._recording.recording_bundle_dir}"
+            )
+
+    def _recording_metadata(self, tile) -> dict:
+        """Describe this feed for the bundle's manifest and folder name."""
+        feed: dict = {
+            "label": tile.windowTitle() or (self._pairing_code or ""),
+            "pairing_code": self._pairing_code,
+            "session_id": self._session_id,
+        }
+        # The tile caches the aircraft identity from every telemetry
+        # envelope it renders, regardless of which path delivered it; the
+        # feed service's last raw envelope is the fallback for a tile that
+        # has not drawn its HUD yet.
+        candidates = [
+            (getattr(tile, "_aircraft_name", None), getattr(tile, "_aircraft_serial", None)),
+        ]
+        if self._telemetry_service is not None:
+            envelope = self._telemetry_service.last_envelope
+            if isinstance(envelope, dict):
+                candidates.append(
+                    (envelope.get("aircraft_name"), envelope.get("aircraft_serial"))
+                )
+        for name, serial in candidates:
+            if isinstance(name, str) and name.strip() and "aircraft_name" not in feed:
+                feed["aircraft_name"] = name.strip()
+            if isinstance(serial, str) and serial.strip() and "aircraft_serial" not in feed:
+                feed["aircraft_serial"] = serial.strip()
+        return {
+            "algorithm": "ADIAT Flight",
+            "source_url": self._pairing_code or "",
+            "source_type": "webrtc",
+            # Flight detections and telemetry are always worth keeping -
+            # there is no algorithm-side cost knob like the streaming
+            # window's checkboxes, and the publisher already geotags.
+            "save_detections": True,
+            "save_flight_map": True,
+            "feed": feed,
+        }
+
+    def _on_recording_stop_requested(self, _tile) -> None:
+        self._recording.stop()
+
+    def _on_frame_for_recording(self, frame_bgr, _ts: float, _frame_n: int) -> None:
+        """Feed the recording from the same stream the tile renders.
+
+        The mobile publisher burns detection overlays into the video, so
+        the recorded frames show exactly what the operator saw.
+        """
+        if self._recording.is_recording and frame_bgr is not None:
+            self._recording.add_frame(frame_bgr)
+
+    def _record_detection(self, envelope: dict) -> None:
+        """Store a promoted detection in the active recording, if any."""
+        if not self._recording.is_recording:
+            return
+        tile = self._tile
+        frame = getattr(tile, "_latest_frame_bgr", None) if tile is not None else None
+        try:
+            record = detection_record_from_flight_envelope(
+                envelope,
+                recorded_frame_index=self._recording.recorded_frame_index(),
+                frame_bgr=frame,
+            )
+            self._recording.append_detection(record)
+        except Exception as exc:  # noqa: BLE001 - recording must not break the feed
+            self.logger.error(
+                f"FlightTileController({self._pairing_code}): "
+                f"could not record detection: {exc}"
+            )
+
+    def _on_recording_state_changed(self, recording: bool, path_or_message: str) -> None:
+        tile = self._tile
+        if tile is None:
+            return
+        if recording:
+            filename = os.path.basename(path_or_message or "")
+            tile.set_recording_state(
+                True, self.tr("REC ● {filename}").format(filename=filename)
+            )
+        else:
+            tile.set_recording_state(False)
+
+    def _on_recording_bundle_ready(self, result: dict) -> None:
+        bundle_dir = str(result.get("bundle_dir") or "")
+        counts = result.get("counts") or {}
+        self.logger.info(
+            f"FlightTileController({self._pairing_code}): recording saved to "
+            f"{bundle_dir} ({counts.get('detections_stored', 0)} detections, "
+            f"{counts.get('telemetry_fixes', 0)} fixes)"
+        )
+        tile = self._tile
+        if tile is not None:
+            tile.set_recording_result(self.tr("Recording saved"), bundle_dir)
+        # Remember the recorded video so the context menu can offer
+        # one-click replay of this feed's session.
+        video = self._first_video_in(bundle_dir)
+        if video is not None:
+            self._last_replay_video = video
+            if tile is not None:
+                tile.set_replay_available(True)
+        if self._pairing_code:
+            self.recordingFinished.emit(self._pairing_code, dict(result))
+
+    @staticmethod
+    def _first_video_in(bundle_dir: str):
+        if not bundle_dir or not os.path.isdir(bundle_dir):
+            return None
+        videos = sorted(
+            name for name in os.listdir(bundle_dir) if name.lower().endswith(".mp4")
+        )
+        return os.path.join(bundle_dir, videos[0]) if videos else None
+
+    def _on_replay_requested(self, tile) -> None:
+        """Open this tile's last recording in the streaming window.
+
+        The streaming window is the app's replay surface: connecting it to
+        a bundle's video loads the stored detections into its gallery and
+        map and replays telemetry from the sidecar SRT, with the detectors
+        off. This is the inline path there - one click on the tile.
+        """
+        video = self._last_replay_video
+        if not video or not os.path.isfile(video):
+            if tile is not None:
+                tile.set_recording_result(
+                    self.tr("No finished recording to replay yet")
+                )
+            return
+        self._open_replay(video)
+
+    def _open_replay(self, video_path: str) -> None:
+        """Hand this feed's recording to the dedicated Replay window.
+
+        Replay is its own experience - the recorded video, the stored
+        detections, the flight map and the telemetry HUD, with none of the
+        analysis apparatus - so it opens the app's ReplayWindow rather
+        than the streaming analysis page.
+        """
+        try:
+            # Lazy import: the replay window composes streaming components.
+            from core.controllers.streaming.ReplayWindow import open_replay
+            open_replay(video_path)
+        except Exception as exc:  # noqa: BLE001 - never take the tile down
+            self.logger.error(
+                f"FlightTileController({self._pairing_code}): "
+                f"could not open replay: {exc}"
+            )
+            if self._tile is not None:
+                self._tile.set_recording_result(
+                    self.tr("Could not open replay: {error}").format(error=exc)
+                )
+
+    def _on_recording_error(self, message: str) -> None:
+        tile = self._tile
+        if tile is not None:
+            tile.set_recording_result(
+                self.tr("Recording error: {message}").format(message=message)
+            )
+
+    # ------------------------------------------------------------------
     # tile commands
     # ------------------------------------------------------------------
 
@@ -888,7 +1239,15 @@ class FlightTileController(QObject):
         we emit ``tileClosed``).
         """
         if self._service is not None:
-            self._service.cleanup()
+            # Guarded like the other two teardown sites: this one runs in a
+            # Qt slot, so a raise here would escape as an unhandled
+            # exception and cost the operator the reconnect they asked for.
+            try:
+                self._service.cleanup()
+            except Exception:  # pragma: no cover - defensive
+                self.logger.warning(
+                    "FlightTileController: cleanup raised during reconnect"
+                )
             self._service = None
         if self._pairing_code is None:
             return
@@ -912,6 +1271,15 @@ class FlightTileController(QObject):
         if self._teardown_started:
             return
         self._teardown_started = True
+        # Closing the tile must not cost the operator the recording they
+        # were making - stop and finalize before the frame source goes away.
+        try:
+            self._recording.cleanup()
+        except Exception:  # noqa: BLE001 - teardown continues regardless
+            self.logger.warning(
+                f"FlightTileController({self._pairing_code}): "
+                "recording cleanup raised during teardown"
+            )
         if self._service is not None:
             try:
                 self._service.cleanup()
@@ -927,6 +1295,11 @@ class FlightTileController(QObject):
         if self._telemetry_service is not None:
             self._telemetry_service.deleteLater()
             self._telemetry_service = None
+        if self._telemetry_enrichment is not None:
+            # Stops the DEM worker thread before the controller goes away.
+            self._telemetry_enrichment.cleanup()
+            self._telemetry_enrichment.deleteLater()
+            self._telemetry_enrichment = None
         if self._thumb_cropper is not None:
             self._thumb_cropper.deleteLater()
             self._thumb_cropper = None

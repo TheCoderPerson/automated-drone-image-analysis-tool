@@ -902,3 +902,137 @@ def test_cleanup_aoi_thumbnails_removes_generated_files(caltopo_controller, aoi_
 
     assert not os.path.exists(thumbnail_path)
     assert caltopo_controller.aoi_thumbnail_service is None
+
+
+def test_prepare_markers_lists_other_sightings(caltopo_controller, mock_viewer, aoi_source_image):
+    """A flagged AOI's marker names the images its duplicates were seen in."""
+    mock_viewer.messages = {}
+    mock_viewer.custom_agl_altitude_ft = None
+    images = [
+        {'path': aoi_source_image, 'name': 'IMG_0001.jpg', 'hidden': False,
+         'areas_of_interest': [{'center': (400, 300), 'radius': 20, 'number': 1, 'flagged': True}]},
+        {'path': aoi_source_image, 'name': 'IMG_0002.jpg', 'hidden': False,
+         'areas_of_interest': [{'center': (100, 100), 'radius': 20, 'number': 2, 'duplicate_of': 1}]},
+    ]
+
+    markers = _patched_prepare_markers(caltopo_controller, images, {0: {0}}, include_images=False)
+
+    assert len(markers) == 1
+    assert "Also seen in: IMG_0002.jpg (AOI #2)" in markers[0]['description']
+
+
+@pytest.mark.parametrize('aoi_photo_mode, decodes', [('thumbnail', False), ('full', True)])
+def test_prepare_markers_decodes_pixels_only_for_composites(
+        caltopo_controller, mock_viewer, aoi_source_image, aoi_photo_mode, decodes):
+    """Marker positions need metadata only; only the composite photo needs pixels.
+
+    The image is opened without pixels and each AOI reuses that one service,
+    so a frame is decoded at most once, and only when composites are wanted.
+    """
+    import numpy as np
+    from unittest.mock import PropertyMock
+    module = 'core.controllers.images.viewer.exports.CalTopoExportController'
+    mock_viewer.messages = {}
+    mock_viewer.custom_agl_altitude_ft = None
+    images = [{'path': aoi_source_image, 'name': 'IMG_0001.jpg', 'hidden': False,
+               'areas_of_interest': [{'center': (400, 300), 'radius': 20}]}]
+
+    with patch(f'{module}.MetaDataHelper.get_exif_data_piexif', return_value={}), \
+            patch(f'{module}.LocationInfo.get_gps', return_value={'latitude': 39.5, 'longitude': -105.2}), \
+            patch(f'{module}.ImageService') as mock_image_service, \
+            patch(f'{module}.AOIService') as mock_aoi_service:
+        image_service = mock_image_service.return_value
+        pixels = PropertyMock(return_value=np.zeros((600, 800, 3), dtype=np.uint8))
+        type(image_service).img_array = pixels
+        image_service.get_camera_yaw.return_value = 0
+        image_service.get_average_gsd.return_value = 1.0
+        mock_aoi_service.return_value.calculate_gps_with_custom_altitude.return_value = (39.5001, -105.2001)
+        mock_aoi_service.return_value.get_cached_or_representative_color.return_value = None
+
+        caltopo_controller._prepare_markers(
+            images, {0: {0}}, include_images=True, aoi_photo_mode=aoi_photo_mode)
+
+    assert mock_image_service.call_args.kwargs.get('defer_load') is True
+    assert mock_aoi_service.call_args.kwargs.get('image_service') is image_service
+    assert pixels.call_count == (1 if decodes else 0)
+
+    caltopo_controller._cleanup_aoi_thumbnails()
+
+
+def test_prepare_location_markers_open_images_without_pixels(caltopo_controller, mock_viewer):
+    """Image-location markers carry metadata only - never a full-frame decode."""
+    module = 'core.controllers.images.viewer.exports.CalTopoExportController'
+    mock_viewer.custom_agl_altitude_ft = None
+    images = [{'path': 'IMG_0001.jpg', 'name': 'IMG_0001.jpg', 'hidden': False}]
+
+    with patch(f'{module}.LocationInfo.get_gps', return_value={'latitude': 39.5, 'longitude': -105.2}), \
+            patch(f'{module}.ImageService') as mock_image_service:
+        mock_image_service.return_value.get_altitude_readings.return_value = MagicMock(has_value=False)
+        mock_image_service.return_value.get_camera_pitch.return_value = None
+        mock_image_service.return_value.get_camera_yaw.return_value = None
+        markers = caltopo_controller._prepare_location_markers(images, include_images=False)
+
+    assert len(markers) == 1
+    assert mock_image_service.call_args.kwargs.get('defer_load') is True
+
+
+def test_prepare_markers_carries_the_review_note(caltopo_controller, mock_viewer, aoi_source_image):
+    """A merged multi-reviewer AOI's marker says who flagged or moved it."""
+    mock_viewer.messages = {}
+    mock_viewer.custom_agl_altitude_ft = None
+    images = [{'path': aoi_source_image, 'name': 'IMG_0001.jpg', 'hidden': False,
+               'areas_of_interest': [
+                   {'center': (400, 300), 'radius': 20,
+                    'review_note': 'Flagged by 2 of 3 reviewers (Alice, Bob).'},
+                   {'center': (100, 100), 'radius': 20}]}]
+
+    markers = _patched_prepare_markers(caltopo_controller, images, {0: {0, 1}}, include_images=False)
+
+    descriptions = {marker['title']: marker['description'] for marker in markers}
+    assert "Review: Flagged by 2 of 3 reviewers (Alice, Bob)." in descriptions['IMG_0001.jpg - AOI 1']
+    assert "Review:" not in descriptions['IMG_0001.jpg - AOI 2']
+
+
+def test_prepare_markers_reads_terrain_and_circle_color_from_the_viewer(
+        caltopo_controller, mock_viewer, aoi_source_image):
+    """A single-run export keeps taking these from the Viewer it came from."""
+    mock_viewer.use_terrain_elevation = False
+    mock_viewer.settings = {'identifier_color': (0, 0, 255)}
+
+    assert caltopo_controller._use_terrain() is False
+    assert caltopo_controller._identifier_color() == (0, 0, 255)
+
+    mock_viewer.settings = None
+    assert caltopo_controller._identifier_color() == (255, 255, 0)
+
+
+@pytest.mark.parametrize('override_ft, expected_ft', [(None, 318.0), (250.0, 250.0)])
+def test_prepare_markers_positions_a_wingtra_aoi_with_its_agl(
+        caltopo_controller, mock_viewer, aoi_source_image, override_ft, expected_ft):
+    """Wingtra imagery has no altitude of its own. Its geotags AGL sizes the
+    GSD and positions the AOI, as on the GPS map, unless the operator set an
+    override."""
+    import numpy as np
+    module = 'core.controllers.images.viewer.exports.CalTopoExportController'
+    mock_viewer.messages = {}
+    mock_viewer.custom_agl_altitude_ft = override_ft
+    images = [{'path': aoi_source_image, 'name': 'W.jpg', 'hidden': False,
+               'wingtra_agl_ft': 318.0,
+               'areas_of_interest': [{'center': (400, 300), 'radius': 20}]}]
+
+    with patch(f'{module}.MetaDataHelper.get_exif_data_piexif', return_value={}), \
+            patch(f'{module}.LocationInfo.get_gps', return_value={'latitude': 39.5, 'longitude': -105.2}), \
+            patch(f'{module}.ImageService') as mock_image_service, \
+            patch(f'{module}.AOIService') as mock_aoi_service:
+        image_service = mock_image_service.return_value
+        image_service.img_array = np.zeros((600, 800, 3), dtype=np.uint8)
+        image_service.get_camera_yaw.return_value = 0
+        image_service.get_average_gsd.return_value = 1.0
+        aoi_service = mock_aoi_service.return_value
+        aoi_service.calculate_gps_with_custom_altitude.return_value = (39.5001, -105.2001)
+        aoi_service.get_cached_or_representative_color.return_value = None
+
+        caltopo_controller._prepare_markers(images, {0: {0}}, include_images=False)
+
+    assert image_service.get_average_gsd.call_args.kwargs['custom_altitude_ft'] == expected_ft
+    assert aoi_service.calculate_gps_with_custom_altitude.call_args.args[2] == expected_ft
