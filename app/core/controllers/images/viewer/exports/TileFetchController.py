@@ -19,6 +19,7 @@ from core.services.terrain.TerrainProviderFactory import (
     PROVIDER_TERRARIUM, PROVIDER_USGS_3DEP_LOCAL, DEFAULT_PROVIDER_ID)
 from core.views.images.viewer.dialogs.TileFetchDialog import TileFetchDialog
 from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgressDialog
+from helpers.ThreadHelper import release_when_finished
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -38,10 +39,22 @@ class TileFetchThread(QThread):
         self._cancelled = False
 
     def cancel(self):
+        """Ask the download to stop; ``canceled`` follows once it has.
+
+        The services check ``is_cancelled`` between tiles and between the
+        chunks of a streamed file, and delete a partly written file themselves
+        - cleanup a ``terminate()`` mid-write would have skipped.
+        """
         self._cancelled = True
 
     def is_cancelled(self):
         return self._cancelled
+
+    def _step_prefix(self, phase, n_phases):
+        """The "Step 1/2: " prefix when both products are fetched, else ""."""
+        if n_phases <= 1:
+            return ""
+        return self.tr("Step {phase}/{count}: ").format(phase=phase, count=n_phases)
 
     def run(self):
         try:
@@ -57,18 +70,20 @@ class TileFetchThread(QThread):
 
             if self.want_dem and not self.is_cancelled():
                 phase += 1
-                prefix = f"Step {phase}/{n_phases}: " if n_phases > 1 else ""
+                prefix = self._step_prefix(phase, n_phases)
                 # Reset the bar and announce the phase immediately so the dialog
                 # never shows a stale message while a phase runs.
-                self.progressUpdated.emit(0, 1, f"{prefix}Starting elevation (DEM) download...")
+                self.progressUpdated.emit(
+                    0, 1, prefix + self.tr("Starting elevation (DEM) download..."))
                 dem_dir = os.path.join(self.output_dir, "dem")
                 results['dem'] = self.service.fetch_3dep_dem(
                     self.bounds, dem_dir, progress_callback=make_progress(prefix),
                     cancel_check=self.is_cancelled)
             if self.want_canopy and not self.is_cancelled():
                 phase += 1
-                prefix = f"Step {phase}/{n_phases}: " if n_phases > 1 else ""
-                self.progressUpdated.emit(0, 1, f"{prefix}Starting canopy height download...")
+                prefix = self._step_prefix(phase, n_phases)
+                self.progressUpdated.emit(
+                    0, 1, prefix + self.tr("Starting canopy height download..."))
                 chm_dir = os.path.join(self.output_dir, "chm")
                 results['canopy'] = self.service.fetch_meta_canopy(
                     self.bounds, chm_dir, progress_callback=make_progress(prefix),
@@ -163,9 +178,12 @@ class TileFetchController(TranslationMixin):
         service = TileFetchService(logger=self.logger)
 
         self.progress_dialog = ExportProgressDialog(
-            self.parent, title="Downloading Coverage Data", total_items=100)
-        self.progress_dialog.set_title("Downloading tiles...")
+            self.parent, title=self.tr("Downloading Coverage Data"), total_items=100)
+        self.progress_dialog.set_title(self.tr("Downloading tiles..."))
 
+        # A previous download may still be unwinding; dropping the last
+        # reference to a running QThread aborts the process.
+        release_when_finished(self.thread)
         self.thread = TileFetchThread(service, bounds, out_dir,
                                       dialog.want_dem(), dialog.want_canopy())
         self.thread.finished.connect(self._on_finished)
@@ -369,6 +387,10 @@ class TileFetchController(TranslationMixin):
 
     def _on_finished(self, results):
         self.last_results = results
+        # finished is emitted from inside run(); the thread may not have
+        # returned yet, and the Preferences caller drops this controller as
+        # soon as the dialog closes.
+        release_when_finished(self.thread)
         if self.progress_dialog:
             self.progress_dialog.accept()
         registered = self._register_results(results)
@@ -417,9 +439,10 @@ class TileFetchController(TranslationMixin):
                 self.parent, self.tr("Download Complete"), body)
 
     def _on_cancelled(self):
-        if self.thread and self.thread.isRunning():
-            self.thread.terminate()
-            self.thread.wait()
+        # The worker stopped between tiles and is returning; it is neither
+        # killed nor waited on. terminate() here could cut a tile write short
+        # (a truncated file on disk) and wait() froze the window until then.
+        release_when_finished(self.thread)
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()
         # A silent close here reads as success; say explicitly that nothing
@@ -429,6 +452,7 @@ class TileFetchController(TranslationMixin):
             self.tr("The download was cancelled. No tiles were registered."))
 
     def _on_error(self, message):
+        release_when_finished(self.thread)
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()
         self.logger.error(f"Tile fetch error: {message}")

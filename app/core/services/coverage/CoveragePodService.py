@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
@@ -95,8 +96,8 @@ class CoveragePodService:
         # Camera elevation is anchored to one mission-wide takeoff elevation, so
         # it has to be resolved (and validated) before any frame is projected.
         if progress_callback:
-            progress_callback(0, total + _FINALIZE_TICKS,
-                              "Resolving flight altitude datum...")
+            progress_callback(0, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Resolving flight altitude datum..."))
         anchor, anchor_reason = self._resolve_altitude_anchor(images)
         if anchor is not None:
             self.logger.info(
@@ -109,8 +110,8 @@ class CoveragePodService:
                 return self._cancelled_result(processed, skipped)
             if progress_callback:
                 name = image.get('name', f"Image {idx + 1}")
-                progress_callback(idx, total + _FINALIZE_TICKS,
-                                  f"Calculating EAC for {name}...")
+                progress_callback(idx, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                    "CoveragePodService", "Calculating EAC for {name}...").format(name=name))
 
             name = image.get('name', str(idx))
             if image.get('hidden', False):
@@ -246,15 +247,15 @@ class CoveragePodService:
             return self._empty_result(processed, skipped)
 
         if progress_callback:
-            progress_callback(total, total + _FINALIZE_TICKS,
-                              "Combining looks across angles...")
+            progress_callback(total, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Combining looks across angles..."))
         pod, look_count, limiting, frame_index, transform = accumulator.finalize()
         if cancel_check and cancel_check():
             return self._cancelled_result(processed, skipped)
 
         if progress_callback:
-            progress_callback(total + 1, total + _FINALIZE_TICKS,
-                              "Finding coverage gaps...")
+            progress_callback(total + 1, total + _FINALIZE_TICKS, QCoreApplication.translate(
+                "CoveragePodService", "Finding coverage gaps..."))
         hull = self._flight_hull(cam_points)
         gaps = compute_gap_polygons(pod, look_count, transform, hull,
                                     self.params.gap_threshold)

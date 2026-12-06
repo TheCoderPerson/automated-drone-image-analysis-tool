@@ -256,3 +256,30 @@ class TestDistanceUnits:
     ])
     def test_format_length(self, m, unit, expected):
         assert FormatHelper.format_length(m, unit) == expected
+
+
+# ---------------------------------------------------------------------------
+# AOI labels: one identifier across the viewer and every export
+# ---------------------------------------------------------------------------
+
+def test_aoi_label_uses_the_run_wide_number():
+    """The number the viewer shows (#46), not the AOI's position."""
+    assert FormatHelper.aoi_label({'number': 46}, position=0) == 'AOI #46'
+    assert FormatHelper.aoi_file_tag({'number': 46}, position=0) == 'AOI46'
+
+
+def test_aoi_label_falls_back_to_position_for_unnumbered_results():
+    assert FormatHelper.aoi_label({}, position=2) == 'AOI 3'
+    assert FormatHelper.aoi_file_tag({}, position=2) == 'AOI3'
+
+
+def test_aoi_label_without_number_or_position():
+    assert FormatHelper.aoi_label({}) == 'AOI'
+    assert FormatHelper.aoi_label(None) == 'AOI'
+    assert FormatHelper.aoi_file_tag(None) == 'AOI'
+
+
+def test_aoi_label_ignores_non_integer_numbers():
+    """A stray string or bool is not a run-wide number."""
+    assert FormatHelper.aoi_label({'number': '46'}, position=1) == 'AOI 2'
+    assert FormatHelper.aoi_label({'number': True}, position=1) == 'AOI 2'

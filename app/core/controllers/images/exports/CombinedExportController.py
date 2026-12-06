@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from core.controllers.images.exports.CombinedCalTopoExportController import CombinedCalTopoExportController
 from core.controllers.images.exports.CombinedPdfExportController import CombinedPdfExportController
+from core.controllers.images.viewer.exports.CalTopoExportController import CalTopoExportController
 from core.services.LoggerService import LoggerService
 from core.services.SettingsService import SettingsService
 from core.services.export.CombinedDetectionsService import CombinedDetectionsService
@@ -270,9 +271,14 @@ class CombinedExportController(TranslationMixin):
         QMessageBox.information(self.parent, self.tr("Export Complete"), message)
         return True
 
+    def _sign_out_of_caltopo(self):
+        """Forget the CalTopo logins saved on this computer (asks first)."""
+        return CalTopoExportController(self.parent, self.logger).sign_out_of_caltopo()
+
     def _export_caltopo(self, runs, include_photos, use_terrain_elevation):
         """Add the detections to a CalTopo map; CalTopo reports the outcome."""
         method_dialog = CalTopoMethodDialog(self.parent)
+        method_dialog.sign_out_requested.connect(self._sign_out_of_caltopo)
         if method_dialog.exec() != QDialog.Accepted:
             return False
         controller = CombinedCalTopoExportController(

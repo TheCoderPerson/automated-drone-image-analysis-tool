@@ -8,7 +8,7 @@ from reportlab.platypus.doctemplate import PageTemplate, BaseDocTemplate
 from reportlab.platypus.frames import Frame
 
 from PySide6.QtGui import QPixmap
-from PySide6.QtCore import QBuffer, QUrl, QEventLoop
+from PySide6.QtCore import QBuffer, QUrl, QEventLoop, QCoreApplication
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 
 import os
@@ -23,6 +23,7 @@ import colorsys
 import requests
 from pathlib import Path
 import tempfile
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from helpers.FormatHelper import FormatHelper
@@ -35,15 +36,56 @@ from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOICompositeService import AOICompositeService
 from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_agl_ft
+from core.services.export.ExportProvenanceService import ExportProvenance, altitude_override_ft
+from core.services.SettingsService import SettingsService
 from helpers.MetaDataHelper import MetaDataHelper
 
 import traceback
+
+# Marks an image dict the report includes for itself, not for its AOIs: the
+# operator asked for images without flagged AOIs, so the image gets one page
+# and none of its (unflagged) detections get pages of their own.
+REPORT_WITHOUT_AOIS = 'report_without_aois'
+
+# Zero-based position of an AOI within its image, stamped on the report's
+# copies of the AOIs before the unflagged ones are filtered out. Only used to
+# name AOIs from results written before AOIs carried a run-wide number.
+REPORT_POSITION = '_report_position'
+
+
+def markup(text):
+    """Make *text* safe to place inside a ReportLab Paragraph.
+
+    Paragraph text is ReportLab's own markup, so an operator's comment such
+    as "car & trailer" or "<2 m from road" either failed the whole report
+    ("paraparser: syntax error") or silently lost text. Everything the
+    operator typed, and every file name, goes through here.
+
+    Args:
+        text: Any value; None becomes the empty string.
+
+    Returns:
+        str: The text with ``&``, ``<`` and ``>`` escaped.
+    """
+    if text is None:
+        return ""
+    return html.escape(str(text), quote=False)
+
+
+class PdfGenerationCancelled(Exception):
+    """Raised inside the ReportLab build when the operator cancels.
+
+    ``multiBuild`` lays the whole document out twice and offers no way to
+    stop; raising from :meth:`PDFDocTemplate.afterFlowable` is how a cancel
+    reaches it. The half-built file is then discarded by the caller.
+    """
 
 
 class PDFDocTemplate(BaseDocTemplate):
     """Custom document template with TOC support."""
 
-    def __init__(self, filename, organization="[ORGANIZATION]", progress_callback=None, **kwargs):
+    def __init__(self, filename, organization="[ORGANIZATION]", progress_callback=None,
+                 cancel_check=None, **kwargs):
         """
         Initialize a custom document template.
 
@@ -51,11 +93,14 @@ class PDFDocTemplate(BaseDocTemplate):
             filename (str): The file path for the generated PDF document.
             organization (str): Organization name for the footer
             progress_callback: Optional callback function(current, total, message) for progress updates
+            cancel_check: Optional callable returning True when the build
+                should stop; checked after every flowable.
             **kwargs: Additional arguments for the BaseDocTemplate class.
         """
         self.allowSplitting = 0
         self.organization = organization
         self.progress_callback = progress_callback
+        self.cancel_check = cancel_check
         self.total_flowables = 0
         self.current_flowable = 0
         self.build_pass = 0  # Track which pass we're on (0 = TOC collection, 1 = actual build)
@@ -102,6 +147,11 @@ class PDFDocTemplate(BaseDocTemplate):
         Args:
             flowable (Flowable): A flowable object, such as a Paragraph.
         """
+        # The build is the longest part of a big report; a cancel has to be
+        # able to stop it, not just the page preparation before it.
+        if self.cancel_check is not None and self.cancel_check():
+            raise PdfGenerationCancelled()
+
         # Track progress during build
         # Note: multiBuild processes the document twice (TOC collection + actual build)
         # This is why there's a delay at 100% - it's actually building the PDF
@@ -117,7 +167,8 @@ class PDFDocTemplate(BaseDocTemplate):
                     self.progress_callback(
                         progress,
                         100,
-                        f"Collecting table of contents... ({self.current_flowable}/{self.total_flowables})"
+                        QCoreApplication.translate("PdfGeneratorService", "Collecting table of contents... ({current}/{total})").format(
+                            current=self.current_flowable, total=self.total_flowables)
                     )
                 else:
                     # Second pass: 50-100%
@@ -125,7 +176,8 @@ class PDFDocTemplate(BaseDocTemplate):
                     self.progress_callback(
                         progress,
                         100,
-                        f"Building PDF pages... ({self.current_flowable}/{self.total_flowables})"
+                        QCoreApplication.translate("PdfGeneratorService", "Building PDF pages... ({current}/{total})").format(
+                            current=self.current_flowable, total=self.total_flowables)
                     )
 
         # Early exit for non-Paragraph flowables (most common case)
@@ -142,7 +194,10 @@ class PDFDocTemplate(BaseDocTemplate):
             return
 
         text = flowable.getPlainText()
-        label = text
+        # The TOC lays its entries out as Paragraph markup again, and
+        # getPlainText() has already undone the heading's escaping: an image
+        # named "A&B.jpg" would break the build at the TOC instead.
+        label = markup(text)
 
         # Sanitize the key to use only alphanumerics, underscore and hyphen.
         # This will remove parentheses and other punctuation that may break ReportLab's parser.
@@ -201,6 +256,16 @@ class PdfGeneratorService:
         self.include_images_without_flagged_aois = include_images_without_flagged_aois
         self.map_tile_source = map_tile_source if map_tile_source in ("map", "satellite") else "map"
         self.images = images  # Store the images to use for PDF generation
+        # Every image of the run, hidden ones included, for the overview map;
+        # self.images is only what the report has pages for. Set by the caller.
+        self.all_images_for_map = None
+        # How the positions in this report were made (ADIAT version, the
+        # operator's altitude override, terrain use). Set by the caller on
+        # the GUI thread; read from the viewer when it was not.
+        self.provenance = None
+        # Offline Only: the overview map uses cached tiles and never goes
+        # to the network.
+        self.offline_only = self._read_offline_only(viewer)
         # Primary AOI number -> other sightings (AOIDuplicateService.sightings_by_primary).
         # Built by the caller from the FULL image list: self.images is the
         # report's filtered copy and no longer holds the duplicates.
@@ -237,10 +302,11 @@ class PdfGeneratorService:
                     raise FileNotFoundError(f"Image not found: {img['path']}")
 
             self.doc = PDFDocTemplate(
-                output_path,
+                self.partial_path(output_path),
                 organization=self.organization,
                 pagesize=letter,
-                progress_callback=progress_callback
+                progress_callback=progress_callback,
+                cancel_check=cancel_check,
             )
 
             # Add title with date/time and placeholder logo
@@ -262,11 +328,15 @@ class PdfGeneratorService:
             self.story.append(logo)
             self.story.append(Spacer(1, 12))
 
-            self.story.append(Paragraph(f"{self.organization} - {self.search_name}<br/>{current_datetime}", self.h1))
+            self.story.append(Paragraph(
+                f"{markup(self.organization)} - {markup(self.search_name)}<br/>{current_datetime}", self.h1))
+            self._add_provenance()
             self.story.append(Spacer(1, 20))
 
             # Add overview map
             map_path = self._generate_overview_map()
+            if cancel_check and cancel_check():
+                return
             if map_path:
                 map_img = Image(map_path, width=7 * inch, height=5.25 * inch)
                 map_img.hAlign = 'CENTER'
@@ -296,7 +366,7 @@ class PdfGeneratorService:
             if progress_callback:
                 # Cache the count to avoid recalculating
                 total_flagged_aois = self._count_flagged_aois()
-                progress_callback(total_flagged_aois, total_flagged_aois, "Preparing Table of Contents...")
+                progress_callback(total_flagged_aois, total_flagged_aois, QCoreApplication.translate("PdfGeneratorService", "Preparing Table of Contents..."))
 
             # Add TOC after all content is generated
             toc = self._create_toc()
@@ -324,17 +394,18 @@ class PdfGeneratorService:
 
             # Update progress before the potentially slow multiBuild operation
             if progress_callback:
-                progress_callback(0, 100, "Starting PDF build...")
+                progress_callback(0, 100, QCoreApplication.translate("PdfGeneratorService", "Starting PDF build..."))
 
             # Build the PDF
             # Note: multiBuild is necessary for TOC as it processes the document twice
             # (once to collect TOC entries, once to build with page numbers)
-            # Progress is tracked in PDFDocTemplate.handle_flowable()
-            self.doc.multiBuild(self.story)
+            # Progress is tracked in PDFDocTemplate.afterFlowable()
+            if not self._build_document(output_path, cancel_check):
+                return
 
             # Final progress update
             if progress_callback:
-                progress_callback(100, 100, "PDF generation complete!")
+                progress_callback(100, 100, QCoreApplication.translate("PdfGeneratorService", "PDF generation complete!"))
 
         except Exception as e:
             # print(traceback.format_exc())
@@ -345,6 +416,100 @@ class PdfGeneratorService:
             self._cleanup_temp_files()
             # Clear caches to free memory
             self._clear_caches()
+
+    @staticmethod
+    def partial_path(output_path):
+        """Where a report is built before it is renamed into place."""
+        return f"{output_path}.part"
+
+    def _build_document(self, output_path, cancel_check=None):
+        """Lay ``self.story`` out into *output_path*, all or nothing.
+
+        ``self.doc`` writes to :meth:`partial_path`; only a finished document
+        is renamed to the name the operator chose. A cancelled or failed build
+        used to leave a truncated PDF there that looked like a finished one.
+
+        Args:
+            output_path (str): Final file name.
+            cancel_check: Optional callable returning True to stop.
+
+        Returns:
+            bool: True when the report was written, False when cancelled.
+
+        Raises:
+            Exception: Whatever the build raised, after the partial file has
+                been removed.
+        """
+        partial = self.doc.filename
+        try:
+            self.doc.multiBuild(self.story)
+        except PdfGenerationCancelled:
+            self._discard_partial(partial)
+            return False
+        except Exception:
+            self._discard_partial(partial)
+            raise
+        if cancel_check and cancel_check():
+            # Cancelled after the last flowable: the file is complete, but
+            # the operator has already been told the export was cancelled.
+            self._discard_partial(partial)
+            return False
+        if partial != output_path:
+            os.replace(partial, output_path)
+        return True
+
+    def _discard_partial(self, partial):
+        """Remove a half-built report, logging (not raising) on failure."""
+        try:
+            if partial and os.path.exists(partial):
+                os.remove(partial)
+        except OSError as e:
+            self.logger.warning(f"Could not remove incomplete PDF {partial}: {e}")
+
+    def _read_offline_only(self, viewer):
+        """The Offline Only preference, as the viewer (or app settings) has it.
+
+        Args:
+            viewer: The results viewer, a stand-in for one, or None.
+
+        Returns:
+            bool
+        """
+        settings_service = getattr(viewer, 'settings_service', None) if viewer is not None else None
+        getter = getattr(settings_service, 'get_bool_setting', None)
+        try:
+            if callable(getter):
+                value = getter('OfflineOnly', False)
+                if isinstance(value, bool):
+                    return value
+            return bool(SettingsService().get_bool_setting('OfflineOnly', False))
+        except Exception as e:
+            self.logger.warning(f"Could not read the Offline Only preference: {e}")
+            return False
+
+    def _report_provenance(self):
+        """The provenance this report states, set by the caller or read now."""
+        if self.provenance is None:
+            self.provenance = ExportProvenance.from_viewer(self.viewer)
+        return self.provenance
+
+    def _altitude_override(self):
+        """The operator's manual AGL override in feet, or None.
+
+        Taken from the report's provenance snapshot when there is one, so a
+        long export keeps the value in force when it started; otherwise read
+        from the viewer's altitude controller, the same value as
+        ``Viewer.custom_agl_altitude_ft``.
+        """
+        if self.provenance is not None:
+            return self.provenance.altitude_override_ft
+        return altitude_override_ft(self.viewer)
+
+    def _add_provenance(self):
+        """State, under the title, what is needed to reproduce the report."""
+        lines = self._report_provenance().lines()
+        self.story.append(Paragraph(
+            "<br/>".join(markup(line) for line in lines), self.styles['Normal']))
 
     def _create_toc(self):
         """
@@ -383,13 +548,26 @@ class PdfGeneratorService:
         # self.story.append(Paragraph(f"Algorithm: {algorithm}", self.styles['Normal']))
 
         # Process settings with color squares
+        self._add_settings_paragraphs(settings)
+
+        self.story.append(PageBreak())
+
+    def _add_settings_paragraphs(self, settings):
+        """One paragraph per algorithm setting, colours shown as a swatch.
+
+        Keys and values are escaped: settings carry file paths and free text
+        (a model path with "&" in a folder name broke the report).
+
+        Args:
+            settings (dict): The run's algorithm settings.
+        """
         for key, value in settings.items():
             rgb_value = value if isinstance(value, tuple) else ColorUtils.parse_rgb_string(str(value))
             if rgb_value and len(rgb_value) == 3:
                 r, g, b = rgb_value
                 color_hex = f"#{r:02x}{g:02x}{b:02x}"
                 self.story.append(Paragraph(
-                    f"{key}: {value} <font color='{color_hex}'>■</font>",
+                    f"{markup(key)}: {markup(value)} <font color='{color_hex}'>■</font>",
                     self.styles['Normal']
                 ))
             elif isinstance(value, dict):
@@ -399,27 +577,40 @@ class PdfGeneratorService:
                     if rgb_value and len(rgb_value) == 3:
                         r, g, b = rgb_value
                         color_hex = f"#{r:02x}{g:02x}{b:02x}"
-                        nested_values.append(f"{k}: {v} <font color='{color_hex}'>■</font>")
+                        nested_values.append(f"{markup(k)}: {markup(v)} <font color='{color_hex}'>■</font>")
                     else:
-                        nested_values.append(f"{k}: {v}")
-                self.story.append(Paragraph(f"{key}: {{{', '.join(nested_values)}}}", self.styles['Normal']))
+                        nested_values.append(f"{markup(k)}: {markup(v)}")
+                self.story.append(Paragraph(f"{markup(key)}: {{{', '.join(nested_values)}}}", self.styles['Normal']))
             else:
-                self.story.append(Paragraph(f"{key}: {value}", self.styles['Normal']))
-
-        self.story.append(PageBreak())
+                self.story.append(Paragraph(f"{markup(key)}: {markup(value)}", self.styles['Normal']))
 
     def _count_flagged_aois(self):
-        """Count total AOIs to process across all non-hidden images.
+        """Count the pages of work across all non-hidden images.
 
         Returns:
-            int: Total number of AOIs to process
+            int: One per AOI, and one per image included without its AOIs.
         """
-        total_aois = 0
-        for img in (self.images):
-            if not img.get('hidden', False):
-                # Count AOIs (already filtered by controller)
-                total_aois += len(img.get('areas_of_interest', []))
-        return total_aois
+        return self.report_steps(self.images)
+
+    @staticmethod
+    def report_steps(images):
+        """Progress steps for a report over *images*.
+
+        Args:
+            images (list[dict]): The report's (already filtered) images.
+
+        Returns:
+            int: One per AOI page, one per image included for itself.
+        """
+        steps = 0
+        for img in images or []:
+            if img.get('hidden', False):
+                continue
+            if img.get(REPORT_WITHOUT_AOIS):
+                steps += 1
+            else:
+                steps += len(img.get('areas_of_interest', []))
+        return steps
 
     def _altitude_metadata(self, readings):
         """The altitude run of an image's metadata line, planes spelled out.
@@ -496,9 +687,10 @@ class PdfGeneratorService:
 
             # Get AOIs for this image (already filtered by controller)
             flagged_aois = img.get('areas_of_interest', [])
+            image_only = bool(img.get(REPORT_WITHOUT_AOIS))
 
             # Skip if no AOIs (shouldn't happen with controller filtering, but safety check)
-            if not flagged_aois:
+            if not flagged_aois and not image_only:
                 continue
 
             # Get image path (use 'path' field which viewer uses for display)
@@ -541,17 +733,21 @@ class PdfGeneratorService:
             # so neither is left implied.
             # A Wingtra image has no altitude of its own; the per-image AGL
             # from its geotags CSV labels it and sizes its GSD.
+            # The operator's override governs the altitude, the GSD and the
+            # AOI positions alike, as it does in the viewer.
+            override_ft = self._altitude_override()
             readings = image_service.get_altitude_readings(
                 self.viewer.distance_unit,
                 use_terrain=getattr(self.viewer, 'use_terrain_elevation', True),
+                custom_altitude_ft=override_ft,
                 offline_only=False,
                 terrain_agl_ft=wingtra_agl_ft(img))
             orientation_str = self._report_value(image_service.get_camera_yaw(), "°")
             gsd_str = self._report_value(
-                image_service.get_average_gsd(custom_altitude_ft=wingtra_agl_ft(img)), "cm/px")
+                image_service.get_average_gsd(custom_altitude_ft=resolve_altitude_ft(img, override_ft)), "cm/px")
 
             # Add image header once per image (not per AOI)
-            self.story.append(Paragraph(img['name'], self.h3))
+            self.story.append(Paragraph(markup(img['name']), self.h3))
 
             # Add metadata as separate paragraph
             metadata_text = f"GPS Coordinates: {position_str} (camera's position, not ground location) | "
@@ -560,15 +756,31 @@ class PdfGeneratorService:
             self.story.append(Paragraph(metadata_text, self.styles['Normal']))
             self.story.append(Spacer(1, 10))
 
+            if image_only:
+                # Included for itself: one page showing the image, not one
+                # page per unflagged detection in it.
+                current_aoi_count += 1
+                if progress_callback:
+                    progress_callback(
+                        current_aoi_count,
+                        total_flagged_aois,
+                        QCoreApplication.translate("PdfGeneratorService", "Processing {image}...").format(image=img['name'])
+                    )
+                self._add_image_only_page(img_array)
+                flagged_aois = []
+
             # Process each flagged AOI
             for aoi_idx, aoi in enumerate(flagged_aois):
+                aoi_label = FormatHelper.aoi_label(aoi, aoi.get(REPORT_POSITION, aoi_idx))
                 # Update progress
                 current_aoi_count += 1
                 if progress_callback:
                     progress_callback(
                         current_aoi_count,
                         total_flagged_aois,
-                        f"Processing {img['name']} - AOI {aoi_idx + 1} of {len(flagged_aois)}..."
+                        QCoreApplication.translate("PdfGeneratorService", "Processing {image} - {aoi} ({index} of {count})...").format(
+                            image=img['name'], aoi=aoi_label,
+                            index=aoi_idx + 1, count=len(flagged_aois))
                     )
 
                 # Check for cancellation before processing each AOI
@@ -596,8 +808,9 @@ class PdfGeneratorService:
                     # Explicitly delete large numpy arrays to free memory immediately
                     del composite_img
 
-                # Add additional metadata
-                metadata_lines = []
+                # Add additional metadata; the AOI is named the way the
+                # viewer, the KML and CalTopo name it
+                metadata_lines = [f"<b>{markup(aoi_label)}</b>"]
 
                 # Add AOI GPS coordinates if available
                 aoi_gps = self._calculate_aoi_gps(img, aoi)
@@ -606,11 +819,10 @@ class PdfGeneratorService:
                     aoi_gps_str = f"{lat:.6f}, {lon:.6f}"
 
                     # Create Google Maps link
-                    maps_url = f"https://www.google.com/maps?q={lat},{lon}"
-                    maps_link = f'<a href="{maps_url}" color="blue"><u>(Open in Google Maps)</u></a>'
-                    placemark_name = f"{img['name']} - AOI {aoi_idx + 1}"
-                    geo_url = f"geo:{lat},{lon},u=20&({placemark_name})"
-                    geo_link = f'<a href="{geo_url}" color="blue"><u>(Open in GPS)</u></a>'
+                    maps_url = self.google_maps_url(lat, lon)
+                    maps_link = f'<a href="{html.escape(maps_url)}" color="blue"><u>(Open in Google Maps)</u></a>'
+                    geo_url = self.geo_url(lat, lon, f"{img['name']} - {aoi_label}")
+                    geo_link = f'<a href="{html.escape(geo_url)}" color="blue"><u>(Open in GPS)</u></a>'
 
                     metadata_lines.append(f"<b>Estimated AOI GPS Location:</b> {aoi_gps_str} {maps_link} {geo_link}")
 
@@ -635,7 +847,7 @@ class PdfGeneratorService:
                 # Add user comment
                 user_comment = aoi.get('user_comment', '')
                 if user_comment:
-                    metadata_lines.append(f"<b>Comment:</b> {user_comment}")
+                    metadata_lines.append(f"<b>Comment:</b> {markup(user_comment)}")
 
                 # Other images this object was detected in (marked duplicates)
                 metadata_lines.extend(self._duplicate_metadata_lines(aoi))
@@ -644,7 +856,7 @@ class PdfGeneratorService:
                 # never present on single-run data or in the results XML)
                 review_note = aoi.get('review_note', '')
                 if review_note:
-                    metadata_lines.append(f"<b>Review:</b> {review_note}")
+                    metadata_lines.append(f"<b>Review:</b> {markup(review_note)}")
 
                 # Add metadata as paragraph
                 if metadata_lines:
@@ -670,6 +882,61 @@ class PdfGeneratorService:
                 image_service = self._image_service_cache[cache_key]
                 if hasattr(image_service, 'img_array') and image_service.img_array is not None:
                     image_service.img_array = None
+
+    @staticmethod
+    def google_maps_url(lat, lon):
+        """A Google Maps link to a point."""
+        return f"https://www.google.com/maps?q={lat:.6f},{lon:.6f}"
+
+    @staticmethod
+    def geo_url(lat, lon, label=None):
+        """An RFC 5870 ``geo:`` link that GPS and map apps open as a pin.
+
+        The old link, ``geo:lat,lon,u=20&(name)``, was not a geo URI: the
+        uncertainty belongs after a ``;``, the ``&(name)`` suffix is not part
+        of the scheme at all, and the raw name (spaces, ``#``) was not
+        encoded. Apps either refused it or dropped a pin with no name. The
+        form used here, a ``q`` query carrying the point and an encoded
+        label, is the one Android and the common GPS apps read.
+
+        Args:
+            lat (float): Latitude in decimal degrees.
+            lon (float): Longitude in decimal degrees.
+            label (str, optional): Pin label.
+
+        Returns:
+            str
+        """
+        point = f"{lat:.6f},{lon:.6f}"
+        url = f"geo:{point}?q={point}"
+        if label:
+            url += f"({urllib.parse.quote(str(label), safe='')})"
+        return url
+
+    def _add_image_only_page(self, img_array):
+        """The page for an image included without flagged AOIs.
+
+        Args:
+            img_array (np.ndarray): The image, BGR.
+        """
+        if img_array is not None and getattr(img_array, 'size', 0):
+            height, width = img_array.shape[:2]
+            # Downscale before encoding: the page shows it at most 7.5 in wide.
+            scale = min(1.0, 1600.0 / max(width, height))
+            if scale < 1.0:
+                preview = cv2.resize(img_array, (max(1, int(width * scale)), max(1, int(height * scale))),
+                                     interpolation=cv2.INTER_AREA)
+            else:
+                preview = img_array
+            temp_file = self._save_image_to_temp_file(preview, quality=70)
+            max_width, max_height = 7.5 * inch, 6 * inch
+            ratio = min(max_width / width, max_height / height)
+            image_obj = Image(temp_file, width=width * ratio, height=height * ratio)
+            image_obj.hAlign = 'CENTER'
+            self.story.append(image_obj)
+            self.story.append(Spacer(1, 10))
+        self.story.append(Paragraph("No flagged AOIs in this image.", self.styles['Normal']))
+        self.story.append(PageBreak())
 
     def _duplicate_metadata_lines(self, aoi):
         """Report lines tying an AOI to its other sightings.
@@ -734,7 +1001,10 @@ class PdfGeneratorService:
             gps_locations = []
             identifier_color = self.viewer.settings.get('identifier_color', (255, 255, 0))
 
-            for idx, img in enumerate(self.images):
+            # The whole run, not just the images the report has pages for:
+            # the map is the reader's picture of where the flight went.
+            map_images = self.all_images_for_map if self.all_images_for_map else self.images
+            for idx, img in enumerate(map_images or []):
                 # Include hidden images in the map
 
                 # Get GPS coords from original image path
@@ -1047,6 +1317,11 @@ class PdfGeneratorService:
                 if tile_img is not None and tile_img.shape[0] == 256 and tile_img.shape[1] == 256:
                     return tile_img
 
+            if self.offline_only:
+                # Offline Only means no network, for the report too: an
+                # uncached tile stays blank rather than being fetched.
+                return np.ones((256, 256, 3), dtype=np.uint8) * 230
+
             # Download tile from selected source
             if tile_source == 'satellite':
                 url = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y_tile}/{x_tile}"
@@ -1109,10 +1384,8 @@ class PdfGeneratorService:
 
             aoi_service = AOIService(image_dict, img_array=img_array)
 
-            # Get custom altitude if available
-            custom_alt_ft = None
-            if hasattr(self.viewer, 'custom_agl_altitude_ft') and self.viewer.custom_agl_altitude_ft and self.viewer.custom_agl_altitude_ft > 0:
-                custom_alt_ft = self.viewer.custom_agl_altitude_ft
+            # The operator's manual altitude override, if one is set
+            custom_alt_ft = self._altitude_override()
 
             # Get terrain preference
             use_terrain = getattr(self.viewer, 'use_terrain_elevation', True)

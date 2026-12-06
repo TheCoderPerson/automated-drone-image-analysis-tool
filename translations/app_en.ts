@@ -2433,77 +2433,90 @@ Please select a valid ADIAT_Results folder.</translation>
 <context>
     <name>CalTopoAPIMapDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="42"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="14"/>
         <source>Select CalTopo Map</source>
         <translation>Select CalTopo Map</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="68"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="44"/>
         <source>Select a CalTopo map:</source>
         <translation>Select a CalTopo map:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="77"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="53"/>
         <source>Search:</source>
         <translation>Search:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="79"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="60"/>
         <source>Filter maps by name...</source>
         <translation>Filter maps by name...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="111"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="76"/>
+        <source>Name</source>
+        <translation type="unfinished">Name</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="81"/>
+        <source>Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="86"/>
+        <source>Last Updated</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="106"/>
         <source>Update Credentials</source>
         <translation>Update Credentials</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="117"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="129"/>
         <source>Select Map</source>
         <translation>Select Map</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="121"/>
+        <location filename="../resources/views/images/viewer/CalTopoAPIMapDialog.ui" line="136"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="150"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="98"/>
         <source>No account data available.</source>
         <translation>No account data available.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="515"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="540"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="472"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="521"/>
         <source>Credentials Updated</source>
         <translation>Credentials Updated</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="516"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="504"/>
+        <source>CalTopo did not accept the new credentials, so they were not saved. The previous credentials are still in use.
+
+Please check your credentials and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="523"/>
         <source>Credentials have been updated and the map list has been refreshed.</source>
         <translation>Credentials have been updated and the map list has been refreshed.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="521"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="502"/>
         <source>Update Failed</source>
         <translation>Update Failed</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="523"/>
-        <source>Failed to refresh account data with new credentials.
-
-Please check your credentials and try again.</source>
-        <translation>Failed to refresh account data with new credentials.
-
-Please check your credentials and try again.</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="530"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="490"/>
         <source>Update Error</source>
         <translation>Update Error</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="531"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="491"/>
         <source>An error occurred while updating credentials:
 
 {error}</source>
@@ -2512,88 +2525,111 @@ Please check your credentials and try again.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="542"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="475"/>
         <source>Credentials have been updated. Please close and reopen this dialog to refresh the map list.</source>
         <translation>Credentials have been updated. Please close and reopen this dialog to refresh the map list.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="559"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="540"/>
+        <source>This computer has no system credential store ADIAT can use, so these credentials will be remembered only until ADIAT is closed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="557"/>
         <source>No Map Selected</source>
         <translation>No Map Selected</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="560"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAPIMapDialog.py" line="558"/>
         <source>Please select a map from the list.</source>
         <translation>Please select a map from the list.</translation>
     </message>
 </context>
 <context>
+    <name>CalTopoAccountDataThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="79"/>
+        <source>Connecting to CalTopo API...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="84"/>
+        <source>Account data loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="89"/>
+        <source>CalTopo rejected the request</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CalTopoAuthDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="155"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="23"/>
         <source>CalTopo Login &amp; Map Selection</source>
         <translation>CalTopo Login &amp; Map Selection</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="240"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="61"/>
         <source>Current map: Not selected</source>
         <translation>Current map: Not selected</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="244"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="71"/>
         <source>(Login → Navigate to your map → Click &apos;I&apos;m Logged In&apos;)</source>
         <translation>(Login → Navigate to your map → Click &apos;I&apos;m Logged In&apos;)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="258"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="821"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="787"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="117"/>
         <source>I&apos;m Logged In - Export Data</source>
         <translation>I&apos;m Logged In - Export Data</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="260"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="114"/>
         <source>Click this after logging in and navigating to your map</source>
         <translation>Click this after logging in and navigating to your map</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="263"/>
+        <location filename="../resources/views/images/viewer/CalTopoAuthDialog.ui" line="130"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="372"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="334"/>
         <source>Initialization Error</source>
         <translation>Initialization Error</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="373"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="335"/>
         <source>Failed to initialize CalTopo browser:
 {error}</source>
         <translation>Failed to initialize CalTopo browser:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="422"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="388"/>
         <source>Failed to Load</source>
         <translation>Failed to Load</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="424"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="390"/>
         <source>Failed to load CalTopo. Please check your internet connection and try again.</source>
         <translation>Failed to load CalTopo. Please check your internet connection and try again.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="455"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="421"/>
         <source>Current map: {map_id}</source>
         <translation>Current map: {map_id}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="483"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="449"/>
         <source>No Map Selected</source>
         <translation>No Map Selected</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="485"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="451"/>
         <source>Please navigate to a CalTopo map before capturing the session.
 
 The map URL should contain a map ID (e.g., /m/ABC123 or #id=ABC123).</source>
@@ -2602,33 +2638,33 @@ The map URL should contain a map ID (e.g., /m/ABC123 or #id=ABC123).</source>
 The map URL should contain a map ID (e.g., /m/ABC123 or #id=ABC123).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="494"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="460"/>
         <source>Browser Not Ready</source>
         <translation>Browser Not Ready</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="495"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="461"/>
         <source>The CalTopo browser is still loading. Please wait a moment and try again.</source>
         <translation>The CalTopo browser is still loading. Please wait a moment and try again.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="501"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="467"/>
         <source>Starting export...</source>
         <translation>Starting export...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="524"/>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="784"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="490"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="750"/>
         <source>Authentication Failed</source>
         <translation>Authentication Failed</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="525"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="491"/>
         <source>Browser not initialized. Please try again.</source>
         <translation>Browser not initialized. Please try again.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="786"/>
+        <location filename="../app/core/views/images/viewer/dialogs/CalTopoAuthDialog.py" line="752"/>
         <source>Could not read your CalTopo session.
 
 Make sure you are signed in to CalTopo in this window and have opened your map, then click &apos;I&apos;m Logged In - Export Data&apos; again.</source>
@@ -2831,16 +2867,24 @@ Please check:
     </message>
 </context>
 <context>
+    <name>CalTopoDataPreparationThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="170"/>
+        <source>Data preparation complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CalTopoExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="490"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1331"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="635"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1546"/>
         <source>Offline Mode Enabled</source>
         <translation>Offline Mode Enabled</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="492"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1333"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="637"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1548"/>
         <source>Offline Only is turned on in Preferences:
 
 • Map tiles will not be retrieved.
@@ -2855,39 +2899,45 @@ Turn off Offline Only to export to CalTopo.</source>
 Turn off Offline Only to export to CalTopo.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="503"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1344"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="648"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1559"/>
         <source>Nothing Selected</source>
         <translation>Nothing Selected</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="505"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1346"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="650"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1561"/>
         <source>Select at least one data type (flagged AOIs, drone/image locations, or coverage area) to export.</source>
         <translation>Select at least one data type (flagged AOIs, drone/image locations, or coverage area) to export.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="513"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="660"/>
         <source>Preparing Export Data</source>
         <translation>Preparing Export Data</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="516"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="663"/>
         <source>Preparing data for export...</source>
         <translation>Preparing data for export...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="517"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="664"/>
         <source>Processing images and AOIs...</source>
         <translation>Processing images and AOIs...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="562"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="715"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1893"/>
+        <source>CalTopo export cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="721"/>
         <source>Preparation Error</source>
         <translation>Preparation Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="564"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="723"/>
         <source>An error occurred while preparing export data:
 
 {error}</source>
@@ -2896,29 +2946,29 @@ Turn off Offline Only to export to CalTopo.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="573"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="734"/>
         <source>flagged AOIs</source>
         <translation>flagged AOIs</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="575"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="736"/>
         <source>image locations</source>
         <translation>image locations</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="577"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="738"/>
         <source>coverage area</source>
         <translation>coverage area</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="581"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="742"/>
         <source>No flagged AOIs, geotagged image locations, or coverage areas are available.
 Flag some AOIs with the &apos;F&apos; key or ensure your images have GPS metadata.</source>
         <translation>No flagged AOIs, geotagged image locations, or coverage areas are available.
 Flag some AOIs with the &apos;F&apos; key or ensure your images have GPS metadata.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="587"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="748"/>
         <source>Found {count} flagged AOI(s), but could not extract GPS coordinates.
 
 This usually means:
@@ -2935,30 +2985,31 @@ This usually means:
 Please ensure your images have GPS coordinates embedded.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="595"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="756"/>
         <source>No geotagged drone/image locations were found.
 Ensure your images contain GPS metadata and try again.</source>
         <translation>No geotagged drone/image locations were found.
 Ensure your images contain GPS metadata and try again.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="610"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="771"/>
         <source>No {types} are available to export.</source>
         <translation>No {types} are available to export.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="615"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="776"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1932"/>
         <source>Nothing to Export</source>
         <translation>Nothing to Export</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="640"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="683"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="801"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="844"/>
         <source>No Map Selected</source>
         <translation>No Map Selected</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="642"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="803"/>
         <source>Please navigate to a CalTopo map before clicking &apos;I&apos;m Logged In&apos;.
 
 The map URL should look like:
@@ -2969,7 +3020,7 @@ The map URL should look like:
 https://caltopo.com/map.html#...&amp;id=ABC123</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="685"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="846"/>
         <source>No CalTopo map was selected, so there was nothing to export to.
 
 Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - Export Data&apos;.</source>
@@ -2978,7 +3029,68 @@ Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - E
 Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - Export Data&apos;.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1646"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1479"/>
+        <source>Sign Out of CalTopo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1481"/>
+        <source>This removes the CalTopo API credentials and the CalTopo browser login saved on this computer.
+
+The next CalTopo export will ask for the credentials, or for a login, again.
+
+Continue?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1504"/>
+        <source>Signed Out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1505"/>
+        <source>ADIAT no longer holds any CalTopo login on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1510"/>
+        <source>Sign Out Incomplete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1512"/>
+        <source>Some of the saved CalTopo login could not be removed. See the log for details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1681"/>
+        <source>Credentials Not Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1683"/>
+        <source>This computer has no system credential store ADIAT can use, so the CalTopo credentials will be remembered only until ADIAT is closed.
+
+ADIAT no longer writes the credential secret to its settings file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1886"/>
+        <source>Export Cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1888"/>
+        <source>The CalTopo export was cancelled. {count} item(s) had already been added to the map and remain there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1934"/>
+        <source>There was nothing to send to CalTopo: none of the selected items could be placed on a map.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1945"/>
         <source>Nothing could be exported to CalTopo.
 
 The reason was written to the log (adiat_logs.txt) and the console.</source>
@@ -2987,12 +3099,22 @@ The reason was written to the log (adiat_logs.txt) and the console.</source>
 The reason was written to the log (adiat_logs.txt) and the console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1655"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1954"/>
         <source>Photos uploaded: {uploaded} of {total}.</source>
         <translation>Photos uploaded: {uploaded} of {total}.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1663"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1960"/>
+        <source>Export Incomplete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1962"/>
+        <source>Exported {created} of {total} item(s) to CalTopo, but not everything that was selected could be sent:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1973"/>
         <source>Successfully exported all {total} item(s) to CalTopo.
 
 The items should now be visible on your map.</source>
@@ -3001,7 +3123,7 @@ The items should now be visible on your map.</source>
 The items should now be visible on your map.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1672"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1982"/>
         <source>Exported {created} of {total} item(s) to CalTopo.{photos}
 
 Details for anything that failed were written to the log (adiat_logs.txt) and the console.</source>
@@ -3010,30 +3132,30 @@ Details for anything that failed were written to the log (adiat_logs.txt) and th
 Details for anything that failed were written to the log (adiat_logs.txt) and the console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1661"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1971"/>
         <source>Export Successful</source>
         <translation>Export Successful</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1670"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1980"/>
         <source>Partial Success</source>
         <translation>Partial Success</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1644"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1943"/>
         <source>Export Failed</source>
         <translation>Export Failed</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="721"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1411"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1606"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="882"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1641"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1870"/>
         <source>Export Error</source>
         <translation>Export Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="723"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1608"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="884"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1872"/>
         <source>An error occurred during CalTopo export:
 
 {error}</source>
@@ -3042,7 +3164,7 @@ Details for anything that failed were written to the log (adiat_logs.txt) and th
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1092"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1258"/>
         <source>Coverage area: {sqkm:.3f} km² ({acres:.2f} acres)
 Area in square meters: {sqm:.0f} m²
 Number of corners: {count}</source>
@@ -3051,17 +3173,12 @@ Area in square meters: {sqm:.0f} m²
 Number of corners: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1568"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1831"/>
         <source>Exporting to CalTopo</source>
         <translation>Exporting to CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1299"/>
-        <source>Logged Out</source>
-        <translation>Logged Out</translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="600"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="761"/>
         <source>No coverage area polygons could be calculated.
 
 This usually means:
@@ -3074,32 +3191,27 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1300"/>
-        <source>Successfully logged out from CalTopo.</source>
-        <translation>Successfully logged out from CalTopo.</translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1459"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1704"/>
         <source>Loading CalTopo Maps</source>
         <translation>Loading CalTopo Maps</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1462"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1707"/>
         <source>Connecting to CalTopo...</source>
         <translation>Connecting to CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1463"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1708"/>
         <source>Fetching account data and maps...</source>
         <translation>Fetching account data and maps...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1518"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1780"/>
         <source>Connection Error</source>
         <translation>Connection Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1520"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1782"/>
         <source>An error occurred while connecting to CalTopo API:
 
 {error}</source>
@@ -3108,18 +3220,68 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="698"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1523"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="859"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1785"/>
         <source>Authentication Failed</source>
         <translation>Authentication Failed</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="699"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="530"/>
+        <source>Preparing flagged AOI markers...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="537"/>
+        <source>Preparing location markers...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="546"/>
+        <source>Calculating coverage polygons...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="570"/>
+        <source>image has no GPS position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="571"/>
+        <source>image could not be read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="574"/>
+        <source>{image} - {aoi}: {reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="578"/>
+        <source>{count} flagged AOI(s) were NOT sent to CalTopo:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="583"/>
+        <source>... and {count} more (see the log).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="587"/>
+        <source>{count} flagged AOI(s) are marked at their image&apos;s position because their own position could not be calculated. Each one says so in its description.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="592"/>
+        <source>No coverage area could be calculated: none of the images has the position, altitude and camera data a footprint needs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="860"/>
         <source>No CalTopo session cookies were captured. Please log in and try again.</source>
         <translation>No CalTopo session cookies were captured. Please log in and try again.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1413"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1643"/>
         <source>An error occurred during CalTopo API export:
 
 {error}</source>
@@ -3128,7 +3290,7 @@ Please ensure your images have GPS coordinates and are near-nadir shots.</source
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1525"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1787"/>
         <source>CalTopo did not accept these credentials.
 
 The reason was written to the log (adiat_logs.txt) and the console.
@@ -3141,76 +3303,104 @@ The reason was written to the log (adiat_logs.txt) and the console.
 Would you like to re-enter your Team ID, Credential ID and Credential Secret?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1571"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1834"/>
         <source>Exporting to CalTopo...</source>
         <translation>Exporting to CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1572"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1835"/>
         <source>Preparing data and exporting...</source>
         <translation>Preparing data and exporting...</translation>
     </message>
 </context>
 <context>
+    <name>CalTopoExportThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="300"/>
+        <source>Exporting marker {index} of {count}: {title}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="324"/>
+        <source>Uploading photo {number}: {name}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="342"/>
+        <source>Exporting polygon {index} of {count}: {title}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CalTopoMethodDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="34"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="20"/>
         <source>CalTopo Export Method</source>
         <translation>CalTopo Export Method</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="52"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="38"/>
         <source>Select CalTopo Export Method</source>
         <translation>Select CalTopo Export Method</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="60"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="48"/>
         <source>Choose how you want to authenticate with CalTopo:</source>
         <translation>Choose how you want to authenticate with CalTopo:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="68"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="58"/>
         <source>Export Method</source>
         <translation>Export Method</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="72"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="71"/>
         <source>API (Recommended for CalTopo Team Account)</source>
         <translation>API (Recommended for CalTopo Team Account)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="74"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="67"/>
         <source>Use CalTopo Team API with service account credentials.
 Best for Teams accounts with service accounts configured.</source>
         <translation>Use CalTopo Team API with service account credentials.
 Best for Teams accounts with service accounts configured.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="79"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="88"/>
         <source>Browser Login</source>
         <translation>Browser Login</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="80"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="84"/>
         <source>Use browser-based authentication.
 Log in through an embedded browser window.</source>
         <translation>Use browser-based authentication.
 Log in through an embedded browser window.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="95"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="104"/>
         <source>API method requires Team ID and Credential Secret from your
 CalTopo Team Admin page. Browser method uses your regular login.</source>
         <translation>API method requires Team ID and Credential Secret from your
 CalTopo Team Admin page. Browser method uses your regular login.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="109"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="130"/>
+        <source>Remove the CalTopo API credentials and browser login saved on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="133"/>
+        <source>Sign Out of CalTopo...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="156"/>
         <source>Continue</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/CalTopoMethodDialog.py" line="113"/>
+        <location filename="../resources/views/images/viewer/CalTopoMethodDialog.ui" line="166"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
@@ -4906,92 +5096,92 @@ Tolerance:</translation>
 <context>
     <name>CombinedExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="119"/>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="145"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="120"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="146"/>
         <source>Nothing to Export</source>
         <translation type="unfinished">Nothing to Export</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="120"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="121"/>
         <source>The scan found no results files to collate.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="147"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="148"/>
         <source>None of the scanned results have AOIs to export on this computer.
 
 Flag AOIs in the viewer, or check &apos;Include images without flagged AOIs&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="170"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="171"/>
         <source>Save Combined PDF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="172"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="173"/>
         <source>PDF files (*.pdf)</source>
         <translation type="unfinished">PDF files (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="180"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="181"/>
         <source>Save Detections KML</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="182"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="183"/>
         <source>KML files (*.kml);;KMZ files (*.kmz)</source>
         <translation type="unfinished">KML files (*.kml);;KMZ files (*.kmz)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="193"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="194"/>
         <source>Reading Results</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="194"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="195"/>
         <source>Reading results files...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="219"/>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="257"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="220"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="258"/>
         <source>Export Failed</source>
         <translation type="unfinished">Export Failed</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="220"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="221"/>
         <source>Failed to read the results files: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="227"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="228"/>
         <source>Exporting Detections KML</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="228"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="229"/>
         <source>Placing detections...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="258"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="259"/>
         <source>Failed to export the detections KML: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="264"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="265"/>
         <source>Exported {count} detection(s) to:
 {path}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="268"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="269"/>
         <source>{count} AOI(s) were left out: neither they nor their image have a GPS position.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="270"/>
+        <location filename="../app/core/controllers/images/exports/CombinedExportController.py" line="271"/>
         <source>Export Complete</source>
         <translation type="unfinished">Export Complete</translation>
     </message>
@@ -5102,40 +5292,68 @@ Flag AOIs in the viewer, or check &apos;Include images without flagged AOIs&apos
 <context>
     <name>CombinedPdfExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="99"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="108"/>
         <source>Generating Combined PDF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="101"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="110"/>
         <source>Preparing combined report...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="121"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="136"/>
         <source>Error</source>
         <translation type="unfinished">Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="122"/>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="163"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="137"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="180"/>
         <source>Failed to generate combined PDF: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="154"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="170"/>
         <source>Export Complete</source>
         <translation type="unfinished">Export Complete</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="155"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="171"/>
         <source>The combined PDF report was created.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="162"/>
+        <location filename="../app/core/controllers/images/exports/CombinedPdfExportController.py" line="179"/>
         <source>Export Failed</source>
         <translation type="unfinished">Export Failed</translation>
+    </message>
+</context>
+<context>
+    <name>CombinedPdfReportService</name>
+    <message>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="340"/>
+        <source>Reading results files...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="383"/>
+        <source>Building combined overview map...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="452"/>
+        <source>Preparing Table of Contents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="466"/>
+        <source>Starting PDF build...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="471"/>
+        <source>PDF generation complete!</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5719,12 +5937,12 @@ Total batches: {total}</translation>
 <context>
     <name>CoverageExtentExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="129"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="132"/>
         <source>Generate Coverage Extent KML</source>
         <translation>Generate Coverage Extent KML</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="131"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="134"/>
         <source>Generate a KML file showing the geographic coverage extent of all images?
 
 This will create polygon(s) representing the area covered by all images. Overlapping image areas will be merged into a single polygon.</source>
@@ -5733,66 +5951,66 @@ This will create polygon(s) representing the area covered by all images. Overlap
 This will create polygon(s) representing the area covered by all images. Overlapping image areas will be merged into a single polygon.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="145"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="148"/>
         <source>Save Coverage Extent KML</source>
         <translation>Save Coverage Extent KML</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="147"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="150"/>
         <source>KML files (*.kml)</source>
         <translation>KML files (*.kml)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="160"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="163"/>
         <source>Generating Coverage Extent KML</source>
         <translation>Generating Coverage Extent KML</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="163"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="166"/>
         <source>Calculating coverage extent...</source>
         <translation>Calculating coverage extent...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="209"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="216"/>
         <source>Error generating coverage extent KML</source>
         <translation>Error generating coverage extent KML</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="215"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="263"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="222"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="270"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="216"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="264"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="223"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="271"/>
         <source>Failed to generate coverage extent KML:
 {error}</source>
         <translation>Failed to generate coverage extent KML:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="246"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="253"/>
         <source>Coverage extent generation cancelled</source>
         <translation>Coverage extent generation cancelled</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="257"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="264"/>
         <source>Error generating coverage extent</source>
         <translation>Error generating coverage extent</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="270"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="277"/>
         <source>No valid images found for coverage extent calculation</source>
         <translation>No valid images found for coverage extent calculation</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="276"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="283"/>
         <source>Coverage Extent</source>
         <translation>Coverage Extent</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="278"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="285"/>
         <source>Could not calculate coverage extent.
 
 Images processed: {processed}
@@ -5806,24 +6024,24 @@ Images may be skipped for the following reasons:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="301"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="302"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="308"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="309"/>
         <source>{value:.2f} acres</source>
         <translation>{value:.2f} acres</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="306"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="307"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="313"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="314"/>
         <source>{value:.3f} km²</source>
         <translation>{value:.3f} km²</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="310"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="317"/>
         <source>Coverage extent KML saved: {area}</source>
         <translation>Coverage extent KML saved: {area}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="319"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="326"/>
         <source>
 
 Images may be skipped for:
@@ -5838,12 +6056,12 @@ Images may be skipped for:
   • Gimbal not nadir</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="327"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="334"/>
         <source>Coverage Extent KML Generated</source>
         <translation>Coverage Extent KML Generated</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="329"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="336"/>
         <source>Coverage extent KML file created successfully!
 
 File: {file}
@@ -5858,6 +6076,58 @@ Images processed: {processed}
 Images skipped: {skipped}
 Coverage areas: {areas}
 Total area: {area}{skip_info}</translation>
+    </message>
+</context>
+<context>
+    <name>CoverageExtentGenerationThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/CoverageExtentExportController.py" line="87"/>
+        <source>Generating KML file...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CoverageExtentService</name>
+    <message>
+        <location filename="../app/core/services/image/CoverageExtentService.py" line="95"/>
+        <source>Processing {name}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/image/CoverageExtentService.py" line="125"/>
+        <source>Merging overlapping coverage areas...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CoveragePodExportThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="498"/>
+        <source>Writing EAC outputs...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CoveragePodService</name>
+    <message>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="99"/>
+        <source>Resolving flight altitude datum...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="113"/>
+        <source>Calculating EAC for {name}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="250"/>
+        <source>Combining looks across angles...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="257"/>
+        <source>Finding coverage gaps...</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5963,29 +6233,34 @@ thumb</translation>
 <context>
     <name>ExportProgressDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="65"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="37"/>
         <source>Processing...</source>
         <translation>Processing...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="79"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="60"/>
         <source>Starting...</source>
         <translation>Starting...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="83"/>
+        <location filename="../resources/views/images/viewer/ExportProgressDialog.ui" line="83"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="135"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="147"/>
         <source>Cancelling...</source>
         <translation>Cancelling...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="136"/>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="148"/>
         <source>Cancellation requested...</source>
         <translation>Cancellation requested...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/ExportProgressDialog.py" line="167"/>
+        <source>Processing item {current} of {total}...</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -10147,6 +10422,19 @@ Recommended: ON for high-res videos, OFF for native 720p or lower.</translation>
     </message>
 </context>
 <context>
+    <name>KMLGeneratorService</name>
+    <message>
+        <location filename="../app/core/services/export/KMLGeneratorService.py" line="292"/>
+        <source>Processing {image} - {aoi}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/KMLGeneratorService.py" line="436"/>
+        <source>Processing {name}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LoadingDialog</name>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/LoadingDialog.py" line="12"/>
@@ -11812,142 +12100,142 @@ AI PERSON DETECTOR: Deep learning model for accurate people detection
 <context>
     <name>MapExportDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="34"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="20"/>
         <source>Map Export Options</source>
         <translation>Map Export Options</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="45"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="32"/>
         <source>Configure Map Export</source>
         <translation>Configure Map Export</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="53"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="39"/>
         <source>Export Type</source>
         <translation>Export Type</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="56"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="48"/>
         <source>KML File</source>
         <translation>KML File</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="58"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="45"/>
         <source>Export to a KML file for use in Google Earth, etc.</source>
         <translation>Export to a KML file for use in Google Earth, etc.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="60"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="64"/>
         <source>CalTopo</source>
         <translation>CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="61"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="61"/>
         <source>Export directly to a CalTopo map</source>
         <translation>Export directly to a CalTopo map</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="73"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="77"/>
         <source>Data to Include</source>
         <translation>Data to Include</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="76"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="86"/>
         <source>Drone/Image Locations</source>
         <translation>Drone/Image Locations</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="78"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="83"/>
         <source>Include markers for each drone image location</source>
         <translation>Include markers for each drone image location</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="80"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="99"/>
         <source>Flagged Areas of Interest</source>
         <translation>Flagged Areas of Interest</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="82"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="96"/>
         <source>Include markers for flagged AOIs</source>
         <translation>Include markers for flagged AOIs</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="84"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="112"/>
         <source>Coverage Area</source>
         <translation>Coverage Area</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="86"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="109"/>
         <source>Include polygon(s) showing the geographic coverage extent</source>
         <translation>Include polygon(s) showing the geographic coverage extent</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="88"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="125"/>
         <source>Include images without flagged AOIs</source>
         <translation>Include images without flagged AOIs</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="90"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="122"/>
         <source>If unchecked, only export locations for images that have flagged AOIs</source>
         <translation>If unchecked, only export locations for images that have flagged AOIs</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="101"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="138"/>
         <source>Estimated Area Coverage (EAC)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="104"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="147"/>
         <source>EAC heatmap (terrain-aware)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="106"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="144"/>
         <source>Compute a terrain and canopy aware Estimated Area Coverage (EAC) raster for the whole mission (all non-hidden images, independent of the selections above). KML exports embed the heatmap in the KML/KMZ as an image overlay; the GeoTIFF products (coverage_eac.tif, coverage_looks.tif, coverage_gaps.geojson, stats.json) are also written — the GeoTIFF can be imported into CalTopo Map Sheets. May take several minutes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="114"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="160"/>
         <source>Show on map when complete</source>
         <translation>Show on map when complete</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="125"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="173"/>
         <source>CalTopo Options</source>
         <translation>CalTopo Options</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="128"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="185"/>
         <source>Include Images</source>
         <translation>Include Images</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="130"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="182"/>
         <source>Upload photos to CalTopo markers (CalTopo only)</source>
         <translation>Upload photos to CalTopo markers (CalTopo only)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="135"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="197"/>
         <source>Photo for flagged AOIs:</source>
         <translation>Photo for flagged AOIs:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="137"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="38"/>
         <source>Large Image (with zoom insets)</source>
         <translation>Large Image (with zoom insets)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="138"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="39"/>
         <source>AOI Thumbnail Only</source>
         <translation>AOI Thumbnail Only</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="139"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="40"/>
         <source>Both</source>
         <translation>Both</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="141"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="204"/>
         <source>Large Image uploads the same multi-zoom composite used in the PDF report
 (full image with 3x and 6x insets). AOI Thumbnail uploads a zoomed crop
 centered on the detection. Both uploads each.</source>
@@ -11956,12 +12244,12 @@ centered on the detection. Both uploads each.</source>
 centered on the detection. Both uploads each.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="173"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="246"/>
         <source>Export</source>
         <translation>Export</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MapExportDialog.py" line="177"/>
+        <location filename="../resources/views/images/viewer/MapExportDialog.ui" line="256"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
@@ -12641,13 +12929,13 @@ Open this file from the Image Analysis window via Menu → Load Results File.</t
 <context>
     <name>PDFExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="152"/>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="161"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="147"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="156"/>
         <source>No Images to Export</source>
         <translation>No Images to Export</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="153"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="148"/>
         <source>There are no images available to include in the PDF report.
 
 All images may be hidden or there are no images in the dataset.</source>
@@ -12656,7 +12944,7 @@ All images may be hidden or there are no images in the dataset.</source>
 All images may be hidden or there are no images in the dataset.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="162"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="157"/>
         <source>There are no images with flagged AOIs to include in the PDF report.
 
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to include all images in the report.</source>
@@ -12665,47 +12953,52 @@ Please flag at least one AOI, or check &apos;Include images without flagged AOIs
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to include all images in the report.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="173"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="168"/>
         <source>Save PDF File</source>
         <translation>Save PDF File</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="175"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="170"/>
         <source>PDF files (*.pdf)</source>
         <translation>PDF files (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="219"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="218"/>
         <source>Generating PDF Report</source>
         <translation>Generating PDF Report</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="222"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="221"/>
         <source>Generating PDF Report...</source>
         <translation>Generating PDF Report...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="263"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="268"/>
         <source>Failed to generate PDF file: {error}</source>
         <translation>Failed to generate PDF file: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="279"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="327"/>
         <source>Success</source>
         <translation>Success</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="280"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="328"/>
         <source>PDF report generated successfully!</source>
         <translation>PDF report generated successfully!</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="297"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="344"/>
+        <source>PDF export cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="352"/>
         <source>PDF generation failed: {error}</source>
         <translation>PDF generation failed: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="311"/>
+        <location filename="../app/core/controllers/images/viewer/exports/PDFExportController.py" line="376"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
@@ -12915,6 +13208,44 @@ Expected to find files named:
 {files}
 
 Choose the specific flight/sortie folder rather than a folder containing several of them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PdfGeneratorService</name>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="170"/>
+        <source>Collecting table of contents... ({current}/{total})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="179"/>
+        <source>Building PDF pages... ({current}/{total})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="369"/>
+        <source>Preparing Table of Contents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="397"/>
+        <source>Starting PDF build...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="408"/>
+        <source>PDF generation complete!</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="767"/>
+        <source>Processing {image}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="781"/>
+        <source>Processing {image} - {aoi} ({index} of {count})...</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -18085,67 +18416,77 @@ Aggressive</translation>
 <context>
     <name>TileFetchController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="150"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="165"/>
         <source>Invalid Area</source>
         <translation>Invalid Area</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="151"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="166"/>
         <source>Please enter a valid bounding box.</source>
         <translation>Please enter a valid bounding box.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="154"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="169"/>
         <source>No Output Folder</source>
         <translation>No Output Folder</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="155"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="170"/>
         <source>Please choose an output folder.</source>
         <translation>Please choose an output folder.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="158"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="173"/>
         <source>No Dataset</source>
         <translation>No Dataset</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="159"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="174"/>
         <source>Please select at least one dataset.</source>
         <translation>Please select at least one dataset.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="286"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="181"/>
+        <source>Downloading Coverage Data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="182"/>
+        <source>Downloading tiles...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="304"/>
         <source>No GPS Found</source>
         <translation>No GPS Found</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="305"/>
         <source>No GPS positions were found in the {source} images.</source>
         <translation>No GPS positions were found in the {source} images.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="302"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="320"/>
         <source>Select image folder</source>
         <translation>Select image folder</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="311"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="329"/>
         <source>No Images</source>
         <translation>No Images</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="312"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="330"/>
         <source>No images were found in the selected folder.</source>
         <translation>No images were found in the selected folder.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="358"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="376"/>
         <source>Replace Canopy Source?</source>
         <translation>Replace Canopy Source?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="359"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="377"/>
         <source>A LANDFIRE canopy source is currently configured.
 
 Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay on disk; only the selected source changes.)</source>
@@ -18154,78 +18495,78 @@ Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay
 Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay on disk; only the selected source changes.)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="368"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="386"/>
         <source>Elevation (DEM)</source>
         <translation>Elevation (DEM)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="368"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="386"/>
         <source>Canopy height</source>
         <translation>Canopy height</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="385"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="407"/>
         <source>{product}: cancelled before completion.</source>
         <translation>{product}: cancelled before completion.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="387"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="409"/>
         <source>{product}: {failed} tile(s) failed to download.</source>
         <translation>{product}: {failed} tile(s) failed to download.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="390"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="412"/>
         <source>{product}: no data covers this area.</source>
         <translation>{product}: no data covers this area.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="392"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="414"/>
         <source>{product}: nothing was downloaded.</source>
         <translation>{product}: nothing was downloaded.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="399"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="421"/>
         <source>{product}: registered as the active source.</source>
         <translation>{product}: registered as the active source.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="402"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="424"/>
         <source>{product}: NOT registered (no usable tiles).</source>
         <translation>{product}: NOT registered (no usable tiles).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="411"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="433"/>
         <source>Download Finished with Problems</source>
         <translation>Download Finished with Problems</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="417"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="439"/>
         <source>Download Complete</source>
         <translation>Download Complete</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="406"/>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="413"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="435"/>
         <source>Downloaded {count} tiles.</source>
         <translation>Downloaded {count} tiles.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="451"/>
         <source>Download Cancelled</source>
         <translation>Download Cancelled</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="429"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="452"/>
         <source>The download was cancelled. No tiles were registered.</source>
         <translation>The download was cancelled. No tiles were registered.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="436"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="460"/>
         <source>Download Error</source>
         <translation>Download Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="437"/>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="461"/>
         <source>Tile download failed:
 {error}</source>
         <translation>Tile download failed:
@@ -18401,6 +18742,24 @@ Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay
     </message>
 </context>
 <context>
+    <name>TileFetchThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="57"/>
+        <source>Step {phase}/{count}: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="77"/>
+        <source>Starting elevation (DEM) download...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/TileFetchController.py" line="86"/>
+        <source>Starting canopy height download...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>TrackGalleryWidget</name>
     <message>
         <location filename="../app/core/views/streaming/components/TrackGalleryWidget.py" line="41"/>
@@ -18426,118 +18785,128 @@ Register the downloaded Meta/WRI canopy tiles instead? (Your LANDFIRE files stay
 <context>
     <name>UnifiedMapExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="445"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="579"/>
         <source>No Data Selected</source>
         <translation>No Data Selected</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="580"/>
         <source>Please select at least one type of data to export.</source>
         <translation>Please select at least one type of data to export.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="476"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="611"/>
         <source>Select folder for EAC files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="484"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="591"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="892"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="930"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="975"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="619"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="722"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1028"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1066"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1182"/>
         <source>Export Error</source>
         <translation>Export Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="485"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="620"/>
         <source>An error occurred during export:
 {error}</source>
         <translation>An error occurred during export:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="503"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="638"/>
         <source>Save Map Export</source>
         <translation>Save Map Export</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="505"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="640"/>
         <source>KML files (*.kml);;KMZ files (*.kmz)</source>
         <translation>KML files (*.kml);;KMZ files (*.kmz)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="592"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="687"/>
+        <source>Generating Map Export</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="690"/>
+        <source>Exporting map data...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="723"/>
         <source>Failed to export to KML:
 {error}</source>
         <translation>Failed to export to KML:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="659"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="851"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="794"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="987"/>
         <source>EAC Error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="660"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="795"/>
         <source>Could not start the EAC calculation:
 {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="669"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="804"/>
         <source>Coverage / EAC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="670"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="805"/>
         <source>Calculating estimated area coverage...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="710"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="722"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="845"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="857"/>
         <source>EAC complete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="718"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="853"/>
         <source>EAC complete — {count} frame(s) used online elevation (outside local DEM)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="727"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="862"/>
         <source>EAC complete — {skipped} of {total} frames skipped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="752"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="887"/>
         <source>(no takeoff elevation — EAC is approximate over changing terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="813"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="948"/>
         <source>Terrain and canopy aware Estimated Area Coverage (EAC) heatmap.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="817"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="952"/>
         <source>Mean EAC over covered area: {eac}%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="821"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="956"/>
         <source>Estimated Area Coverage (EAC)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="829"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="964"/>
         <source>EAC Overlay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="830"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="965"/>
         <source>The EAC heatmap was computed, but embedding it into the exported file failed:
 {error}
 
@@ -18545,64 +18914,137 @@ The EAC GeoTIFF products were still written next to the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="843"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="979"/>
         <source>EAC calculation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="852"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="988"/>
         <source>EAC calculation failed:
 {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="730"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="865"/>
         <source>({count} without elevation data)</source>
         <translation>({count} without elevation data)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="737"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="872"/>
         <source>(canopy data covered {pct}% of the searched area)</source>
         <translation>(canopy data covered {pct}% of the searched area)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="893"/>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="931"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1029"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1067"/>
         <source>Failed to export to CalTopo:
 {error}</source>
         <translation>Failed to export to CalTopo:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="947"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1090"/>
+        <source>Map Export Incomplete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1091"/>
+        <source>The map file was saved, but it does not contain everything that was requested:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1103"/>
+        <source>Map export completed - {count} AOI(s) are marked at their image&apos;s position (see each marker&apos;s description)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1110"/>
         <source>Map export completed successfully!</source>
         <translation>Map export completed successfully!</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="962"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1135"/>
+        <source>image has no GPS position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1136"/>
+        <source>image could not be read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1139"/>
+        <source>{image} - {aoi}: {reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1143"/>
+        <source>{count} flagged AOI(s) are NOT on the map:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1147"/>
+        <source>... and {count} more (see the log).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1152"/>
+        <source>No coverage area could be calculated: none of the images has the position, altitude and camera data a footprint needs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1168"/>
         <source>Map export cancelled</source>
         <translation>Map export cancelled</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="976"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="1183"/>
         <source>Map export failed:
 {error}</source>
         <translation>Map export failed:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="749"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="884"/>
         <source>(takeoff elevation {elev})</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="760"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="895"/>
         <source>{value} ft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="761"/>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="896"/>
         <source>{value} m</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>UnifiedMapExportThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="174"/>
+        <source>Exporting image locations...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="195"/>
+        <source>Exporting flagged AOIs...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="203"/>
+        <source>Calculating coverage extent...</source>
+        <translation type="unfinished">Calculating coverage extent...</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="213"/>
+        <source>Saving map file...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/UnifiedMapExportController.py" line="297"/>
+        <source>Processing {image} - {aoi}...</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -20220,32 +20662,67 @@ Ensure image filenames in the CSV match exactly.</translation>
 <context>
     <name>ZipExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="155"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="193"/>
         <source>Save Zip File</source>
         <translation>Save Zip File</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="157"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="195"/>
         <source>Zip files (*.zip)</source>
         <translation>Zip files (*.zip)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="193"/>
-        <source>No images to export</source>
-        <translation>No images to export</translation>
-    </message>
-    <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="606"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="858"/>
         <source>ZIP file created</source>
         <translation>ZIP file created</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="612"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="278"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="867"/>
         <source>Failed to generate Zip file: {error}</source>
         <translation>Failed to generate Zip file: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="633"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="238"/>
+        <source>Generating ZIP Export</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="241"/>
+        <source>Preparing ZIP export...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="861"/>
+        <source>ZIP Export</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="877"/>
+        <source>ZIP export cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="882"/>
+        <source>There are no images available to export.
+
+All images may be hidden or there are no images in the dataset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="887"/>
+        <source>There are no images with flagged AOIs to export.
+
+Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to export all images.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="892"/>
+        <source>No Images to Export</source>
+        <translation type="unfinished">No Images to Export</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="919"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
@@ -20253,22 +20730,22 @@ Ensure image filenames in the CSV match exactly.</translation>
 <context>
     <name>ZipExportDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="18"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="20"/>
         <source>ZIP Export Options</source>
         <translation>ZIP Export Options</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="37"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="43"/>
         <source>Export Native data (original files + XML)</source>
         <translation>Export Native data (original files + XML)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="38"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="53"/>
         <source>Export Augmented images (viewer overlays + metadata)</source>
         <translation>Export Augmented images (viewer overlays + metadata)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="25"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="29"/>
         <source>Choose what to export:
 
 - Native: Original images, TIFF masks, and XML (paths made portable).
@@ -20277,31 +20754,59 @@ Ensure image filenames in the CSV match exactly.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="39"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="60"/>
         <source>Export Results only (XML + masks + AOI close-ups, no full images)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="61"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="87"/>
         <source>Include images without flagged AOIs</source>
         <translation>Include images without flagged AOIs</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="63"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="83"/>
         <source>When unchecked, only images with at least one flagged AOI will be exported.
 When checked, all images will be exported regardless of flagged AOI status.</source>
         <translation>When unchecked, only images with at least one flagged AOI will be exported.
 When checked, all images will be exported regardless of flagged AOI status.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="70"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="112"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/ZipExportDialog.py" line="71"/>
+        <location filename="../resources/views/images/viewer/ZipExportDialog.ui" line="119"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>ZipExportThread</name>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="74"/>
+        <source>Collecting results files...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="84"/>
+        <source>Cropping AOIs from {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="96"/>
+        <source>Copying {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="109"/>
+        <source>Rendering {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="119"/>
+        <source>Finalizing export...</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
