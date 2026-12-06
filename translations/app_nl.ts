@@ -2889,14 +2889,14 @@ Controleer:
 <context>
     <name>CalTopoExportController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="635"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1547"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="636"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1548"/>
         <source>Offline Mode Enabled</source>
         <translation>Offline-modus ingeschakeld</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="637"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1549"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="638"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1550"/>
         <source>Offline Only is turned on in Preferences:
 
 • Map tiles will not be retrieved.
@@ -2911,45 +2911,45 @@ Turn off Offline Only to export to CalTopo.</source>
 Schakel Alleen offline uit om naar CalTopo te exporteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="648"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1560"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="649"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1561"/>
         <source>Nothing Selected</source>
         <translation>Niets geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="650"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1562"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="651"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1563"/>
         <source>Select at least one data type (flagged AOIs, drone/image locations, or coverage area) to export.</source>
         <translation>Selecteer ten minste één gegevenstype (gemarkeerde AOI&apos;s, drone-/afbeeldingslocaties of dekkingsgebied) om te exporteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="660"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="661"/>
         <source>Preparing Export Data</source>
         <translation>Exportgegevens voorbereiden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="663"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="664"/>
         <source>Preparing data for export...</source>
         <translation>Gegevens voorbereiden voor export...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="664"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="665"/>
         <source>Processing images and AOIs...</source>
         <translation>Afbeeldingen en AOI&apos;s verwerken...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="715"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1894"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="716"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1895"/>
         <source>CalTopo export cancelled</source>
         <translation>Export naar CalTopo geannuleerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="721"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="722"/>
         <source>Preparation Error</source>
         <translation>Voorbereidingsfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="723"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="724"/>
         <source>An error occurred while preparing export data:
 
 {error}</source>
@@ -2958,29 +2958,29 @@ Schakel Alleen offline uit om naar CalTopo te exporteren.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="734"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="735"/>
         <source>flagged AOIs</source>
         <translation>gemarkeerde AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="736"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="737"/>
         <source>image locations</source>
         <translation>afbeeldingslocaties</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="738"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="739"/>
         <source>coverage area</source>
         <translation>dekkingsgebied</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="742"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="743"/>
         <source>No flagged AOIs, geotagged image locations, or coverage areas are available.
 Flag some AOIs with the &apos;F&apos; key or ensure your images have GPS metadata.</source>
         <translation>Geen gemarkeerde AOI&apos;s, geotagde afbeeldingslocaties of dekkingsgebieden beschikbaar.
 Markeer enkele AOI&apos;s met de &apos;F&apos;-toets of zorg dat uw afbeeldingen GPS-metagegevens hebben.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="748"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="749"/>
         <source>Found {count} flagged AOI(s), but could not extract GPS coordinates.
 
 This usually means:
@@ -2997,31 +2997,31 @@ Dit betekent meestal:
 Zorg dat uw afbeeldingen GPS-coördinaten bevatten.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="756"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="757"/>
         <source>No geotagged drone/image locations were found.
 Ensure your images contain GPS metadata and try again.</source>
         <translation>Geen geotagde drone-/afbeeldingslocaties gevonden.
 Zorg dat uw afbeeldingen GPS-metagegevens bevatten en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="771"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="772"/>
         <source>No {types} are available to export.</source>
         <translation>Er zijn geen {types} beschikbaar om te exporteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="776"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1933"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="777"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1934"/>
         <source>Nothing to Export</source>
         <translation>Niets te exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="801"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="844"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="802"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="845"/>
         <source>No Map Selected</source>
         <translation>Geen kaart geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="803"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="804"/>
         <source>Please navigate to a CalTopo map before clicking &apos;I&apos;m Logged In&apos;.
 
 The map URL should look like:
@@ -3032,7 +3032,7 @@ De kaart-URL moet er zo uitzien:
 https://caltopo.com/map.html#...&amp;id=ABC123</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="846"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="847"/>
         <source>No CalTopo map was selected, so there was nothing to export to.
 
 Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - Export Data&apos;.</source>
@@ -3041,12 +3041,12 @@ Open your map in the CalTopo window before clicking &apos;I&apos;m Logged In - E
 Open uw kaart in het CalTopo-venster voordat u op &apos;Ik ben aangemeld - Gegevens exporteren&apos; klikt.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1480"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1481"/>
         <source>Sign Out of CalTopo</source>
         <translation>Afmelden bij CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1482"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1483"/>
         <source>This removes the CalTopo API credentials and the CalTopo browser login saved on this computer.
 
 The next CalTopo export will ask for the credentials, or for a login, again.
@@ -3059,32 +3059,32 @@ Bij de volgende CalTopo-export wordt opnieuw om de inloggegevens of een aanmeldi
 Doorgaan?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1505"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1506"/>
         <source>Signed Out</source>
         <translation>Afgemeld</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1506"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1507"/>
         <source>ADIAT no longer holds any CalTopo login on this computer.</source>
         <translation>ADIAT bewaart geen CalTopo-aanmelding meer op deze computer.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1511"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1512"/>
         <source>Sign Out Incomplete</source>
         <translation>Afmelden onvolledig</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1513"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1514"/>
         <source>Some of the saved CalTopo login could not be removed. See the log for details.</source>
         <translation>Een deel van de opgeslagen CalTopo-aanmelding kon niet worden verwijderd. Zie het logbestand voor details.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1682"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1683"/>
         <source>Credentials Not Saved</source>
         <translation>Inloggegevens niet opgeslagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1684"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1685"/>
         <source>This computer has no system credential store ADIAT can use, so the CalTopo credentials will be remembered only until ADIAT is closed.
 
 ADIAT no longer writes the credential secret to its settings file.</source>
@@ -3093,22 +3093,22 @@ ADIAT no longer writes the credential secret to its settings file.</source>
 ADIAT schrijft het referentiegeheim niet meer naar zijn instellingenbestand.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1887"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1888"/>
         <source>Export Cancelled</source>
         <translation>Export geannuleerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1889"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1890"/>
         <source>The CalTopo export was cancelled. {count} item(s) had already been added to the map and remain there.</source>
         <translation>De CalTopo-export is geannuleerd. {count} item(s) waren al aan de kaart toegevoegd en blijven daar staan.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1935"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1936"/>
         <source>There was nothing to send to CalTopo: none of the selected items could be placed on a map.</source>
         <translation>Er was niets om naar CalTopo te sturen: geen van de geselecteerde items kon op een kaart worden geplaatst.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1946"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1947"/>
         <source>Nothing could be exported to CalTopo.
 
 The reason was written to the log (adiat_logs.txt) and the console.</source>
@@ -3117,22 +3117,22 @@ The reason was written to the log (adiat_logs.txt) and the console.</source>
 De reden is vastgelegd in het logbestand (adiat_logs.txt) en de console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1955"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1956"/>
         <source>Photos uploaded: {uploaded} of {total}.</source>
         <translation>Geüploade foto&apos;s: {uploaded} van {total}.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1961"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1962"/>
         <source>Export Incomplete</source>
         <translation>Export onvolledig</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1963"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1964"/>
         <source>Exported {created} of {total} item(s) to CalTopo, but not everything that was selected could be sent:</source>
         <translation>{created} van {total} item(s) naar CalTopo geëxporteerd, maar niet alles wat geselecteerd was kon worden verzonden:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1974"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1975"/>
         <source>Successfully exported all {total} item(s) to CalTopo.
 
 The items should now be visible on your map.</source>
@@ -3141,7 +3141,7 @@ The items should now be visible on your map.</source>
 De items zouden nu op uw kaart zichtbaar moeten zijn.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1983"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1984"/>
         <source>Exported {created} of {total} item(s) to CalTopo.{photos}
 
 Details for anything that failed were written to the log (adiat_logs.txt) and the console.</source>
@@ -3150,30 +3150,30 @@ Details for anything that failed were written to the log (adiat_logs.txt) and th
 Details over wat is mislukt, staan in het logbestand (adiat_logs.txt) en de console.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1972"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1973"/>
         <source>Export Successful</source>
         <translation>Export geslaagd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1981"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1982"/>
         <source>Partial Success</source>
         <translation>Gedeeltelijk geslaagd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1944"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1945"/>
         <source>Export Failed</source>
         <translation>Export mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="882"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1642"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1871"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="883"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1643"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1872"/>
         <source>Export Error</source>
         <translation>Exportfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="884"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1873"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="885"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1874"/>
         <source>An error occurred during CalTopo export:
 
 {error}</source>
@@ -3182,7 +3182,7 @@ Details over wat is mislukt, staan in het logbestand (adiat_logs.txt) en de cons
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1259"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1260"/>
         <source>Coverage area: {sqkm:.3f} km² ({acres:.2f} acres)
 Area in square meters: {sqm:.0f} m²
 Number of corners: {count}</source>
@@ -3191,12 +3191,12 @@ Gebied in vierkante meter: {sqm:.0f} m²
 Aantal hoeken: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1832"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1833"/>
         <source>Exporting to CalTopo</source>
         <translation>Exporteren naar CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="761"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="762"/>
         <source>No coverage area polygons could be calculated.
 
 This usually means:
@@ -3217,27 +3217,27 @@ Dit betekent meestal:
 Zorg ervoor dat uw afbeeldingen GPS-coördinaten hebben en vrijwel nadir zijn opgenomen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1705"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1706"/>
         <source>Loading CalTopo Maps</source>
         <translation>CalTopo-kaarten laden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1708"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1709"/>
         <source>Connecting to CalTopo...</source>
         <translation>Verbinden met CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1709"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1710"/>
         <source>Fetching account data and maps...</source>
         <translation>Accountgegevens en kaarten ophalen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1781"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1782"/>
         <source>Connection Error</source>
         <translation>Verbindingsfout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1783"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1784"/>
         <source>An error occurred while connecting to CalTopo API:
 
 {error}</source>
@@ -3246,68 +3246,68 @@ Zorg ervoor dat uw afbeeldingen GPS-coördinaten hebben en vrijwel nadir zijn op
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="859"/>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1786"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="860"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1787"/>
         <source>Authentication Failed</source>
         <translation>Authenticatie mislukt</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="530"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="531"/>
         <source>Preparing flagged AOI markers...</source>
         <translation>Kaartmarkeringen voor gemarkeerde AOI&apos;s voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="537"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="538"/>
         <source>Preparing location markers...</source>
         <translation>Locatiemarkeringen voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="546"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="547"/>
         <source>Calculating coverage polygons...</source>
         <translation>Dekkingspolygonen berekenen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="570"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="571"/>
         <source>image has no GPS position</source>
         <translation>afbeelding heeft geen GPS-positie</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="571"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="572"/>
         <source>image could not be read</source>
         <translation>afbeelding kon niet worden gelezen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="574"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="575"/>
         <source>{image} - {aoi}: {reason}</source>
         <translation>{image} - {aoi}: {reason}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="578"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="579"/>
         <source>{count} flagged AOI(s) were NOT sent to CalTopo:</source>
         <translation>{count} gemarkeerde AOI(&apos;s) zijn NIET naar CalTopo verzonden:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="583"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="584"/>
         <source>... and {count} more (see the log).</source>
         <translation>... en nog {count} (zie het logbestand).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="587"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="588"/>
         <source>{count} flagged AOI(s) are marked at their image&apos;s position because their own position could not be calculated. Each one says so in its description.</source>
         <translation>{count} gemarkeerde AOI(&apos;s) staan op de positie van hun afbeelding omdat hun eigen positie niet kon worden berekend. Elk vermeldt dit in de beschrijving.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="592"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="593"/>
         <source>No coverage area could be calculated: none of the images has the position, altitude and camera data a footprint needs.</source>
         <translation>Er kon geen dekkingsgebied worden berekend: geen van de afbeeldingen heeft de positie-, hoogte- en cameragegevens die een footprint nodig heeft.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="860"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="861"/>
         <source>No CalTopo session cookies were captured. Please log in and try again.</source>
         <translation>Er zijn geen CalTopo-sessiecookies vastgelegd. Meld u aan en probeer het opnieuw.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1644"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1645"/>
         <source>An error occurred during CalTopo API export:
 
 {error}</source>
@@ -3316,7 +3316,7 @@ Zorg ervoor dat uw afbeeldingen GPS-coördinaten hebben en vrijwel nadir zijn op
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1788"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1789"/>
         <source>CalTopo did not accept these credentials.
 
 The reason was written to the log (adiat_logs.txt) and the console.
@@ -3329,12 +3329,12 @@ De reden is vastgelegd in het logbestand (adiat_logs.txt) en de console.
 Wilt u uw team-ID, referentie-ID en referentiegeheim opnieuw invoeren?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1835"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1836"/>
         <source>Exporting to CalTopo...</source>
         <translation>Exporteren naar CalTopo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1836"/>
+        <location filename="../app/core/controllers/images/viewer/exports/CalTopoExportController.py" line="1837"/>
         <source>Preparing data and exporting...</source>
         <translation>Gegevens voorbereiden en exporteren...</translation>
     </message>
@@ -5370,17 +5370,17 @@ Markeer AOI&apos;s in de viewer of vink &apos;Afbeeldingen zonder gemarkeerde AO
         <translation>Gecombineerde overzichtskaart maken...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="465"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="469"/>
         <source>Preparing Table of Contents...</source>
         <translation>Inhoudsopgave voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="479"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="483"/>
         <source>Starting PDF build...</source>
         <translation>PDF-opbouw starten...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="484"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="488"/>
         <source>PDF generation complete!</source>
         <translation>PDF-generatie voltooid!</translation>
     </message>
@@ -21669,13 +21669,13 @@ Zorg ervoor dat de bestandsnamen van de afbeeldingen in de CSV exact overeenkome
         <translation>Zip-bestanden (*.zip)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="935"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="942"/>
         <source>ZIP file created</source>
         <translation>Zip-bestand gemaakt</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="279"/>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="944"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="951"/>
         <source>Failed to generate Zip file: {error}</source>
         <translation>Kan zip-bestand niet genereren: {error}</translation>
     </message>
@@ -21690,17 +21690,17 @@ Zorg ervoor dat de bestandsnamen van de afbeeldingen in de CSV exact overeenkome
         <translation>ZIP-export voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="938"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="945"/>
         <source>ZIP Export</source>
         <translation>ZIP-export</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="954"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="961"/>
         <source>ZIP export cancelled</source>
         <translation>ZIP-export geannuleerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="959"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="966"/>
         <source>There are no images available to export.
 
 All images may be hidden or there are no images in the dataset.</source>
@@ -21709,7 +21709,7 @@ All images may be hidden or there are no images in the dataset.</source>
 Mogelijk zijn alle afbeeldingen verborgen of bevat de dataset geen afbeeldingen.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="964"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="971"/>
         <source>There are no images with flagged AOIs to export.
 
 Please flag at least one AOI, or check &apos;Include images without flagged AOIs&apos; to export all images.</source>
@@ -21718,12 +21718,12 @@ Please flag at least one AOI, or check &apos;Include images without flagged AOIs
 Markeer ten minste één AOI of vink &apos;Afbeeldingen zonder gemarkeerde AOI&apos;s opnemen&apos; aan om alle afbeeldingen te exporteren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="969"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="976"/>
         <source>No Images to Export</source>
         <translation type="unfinished">Geen afbeeldingen om te exporteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="996"/>
+        <location filename="../app/core/controllers/images/viewer/exports/ZipExportController.py" line="1003"/>
         <source>Error</source>
         <translation>Fout</translation>
     </message>

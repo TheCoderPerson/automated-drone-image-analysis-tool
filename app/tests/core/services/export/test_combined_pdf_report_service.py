@@ -404,6 +404,34 @@ def test_cover_states_provenance_and_escapes_operator_text(tmp_path):
     assert "1. Flight & <1>" in texts
 
 
+def test_each_run_section_states_how_its_analysis_ended(tmp_path):
+    """Runs end differently: one cancelled part-way, one from an older build
+    that recorded nothing. Each section says which; the cover, which spans
+    them all, states no run status of its own."""
+    cancelled = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"])])
+    with open(cancelled, encoding="utf-8") as handle:
+        xml = handle.read()
+    with open(cancelled, "w", encoding="utf-8") as handle:
+        handle.write(xml.replace(
+            "</data>", '<run_status cancelled="True" images_total="12" images_failed="1"/></data>'))
+    older = _write_run(tmp_path, "Flight2", [("b.jpg", True, "False", ["True"])])
+    output = tmp_path / "combined.pdf"
+    service = _service()
+
+    with patch.object(service, '_generate_overview_map', return_value=None), \
+            patch.object(service, '_add_image_details'):
+        service.generate_combined_report(str(output), [cancelled, older])
+
+    texts = [flowable.getPlainText() for flowable in service.story
+             if hasattr(flowable, 'getPlainText')]
+    first = texts.index("1. Flight1")
+    second = texts.index("2. Flight2")
+    assert any(t.startswith("Analysis run: CANCELLED - PARTIAL RESULTS. Not all 12 images")
+               and t.endswith("1 image could not be analyzed") for t in texts[first:second])
+    assert "Analysis run status: not recorded (results written by an earlier ADIAT version)" in texts[second:]
+    assert not any(t.startswith("Analysis run") for t in texts[:first])
+
+
 def test_cancel_during_the_build_leaves_no_file(tmp_path):
     run1 = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"])])
     output = tmp_path / "combined.pdf"
