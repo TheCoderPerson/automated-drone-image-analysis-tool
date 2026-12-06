@@ -317,34 +317,109 @@ permisivo</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1294"/>
+        <source>AOI Location: {coordinates} {source}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1303"/>
+        <source>Error calculating location: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1642"/>
+        <source>Default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1643"/>
+        <source>Pixel Area (Smallest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1644"/>
+        <source>Pixel Area (Largest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1645"/>
+        <source>Confidence (Highest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1646"/>
+        <source>Confidence (Lowest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1647"/>
+        <source>Temperature (Lowest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1648"/>
+        <source>Temperature (Highest First)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1649"/>
+        <source>Color (Closest to Target)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1650"/>
+        <source>Left to Right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1651"/>
+        <source>Top to Bottom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1652"/>
         <source>Similar &amp; Nearby (Groups)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1699"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1701"/>
         <source>Temperature sorting unavailable (no thermal data)</source>
         <translation>Ordenación por temperatura no disponible (no existen datos térmicos)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2128"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2044"/>
+        <source>AOI created: Hue {hue}°, Area {area} px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2078"/>
+        <source>AOI Creation Mode: Click and drag to draw circle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2131"/>
         <source>Cannot Delete AOI</source>
         <translation>No se puede eliminar el AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2130"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2133"/>
         <source>Only manually created AOIs can be deleted. Algorithm-detected AOIs cannot be deleted.</source>
         <translation>Solo se pueden eliminar los AOI creados manualmente. Los AOI detectados por el algoritmo no se pueden eliminar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2139"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2142"/>
         <source>Delete AOI</source>
         <translation>Eliminar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2141"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2144"/>
         <source>Are you sure you want to delete this AOI? This action cannot be undone.</source>
         <translation>¿Está seguro de que desea eliminar este AOI? Esta acción no se puede deshacer.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2203"/>
+        <source>AOI deleted</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -433,297 +508,325 @@ permisivo</translation>
 <context>
     <name>AOIFilterDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="76"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="81"/>
         <source>Filter AOIs</source>
         <translation>Filtrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="93"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="98"/>
         <source>Filter Areas of Interest by flagged status, comments, color, and/or pixel area:</source>
         <translation>Filtrar áreas de interés por estado marcado, comentarios, color y/o área de píxeles:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="98"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="103"/>
         <source>Flagged AOIs</source>
         <translation>AOI marcados</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="101"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="106"/>
         <source>Show Only Flagged AOIs</source>
         <translation>Mostrar solo AOI marcados</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="105"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="110"/>
         <source>Only AOIs marked with a flag will be displayed</source>
         <translation>Solo se mostrarán los AOI marcados con una marca</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="109"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="114"/>
         <source>Hide Duplicate AOIs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="113"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="118"/>
         <source>AOIs marked as a duplicate are hidden; the original AOI each one repeats is still shown</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="122"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="127"/>
         <source>Comment Filter</source>
         <translation>Filtro de comentario</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="126"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="131"/>
         <source>Enable Comment Filter</source>
         <translation>Habilitar filtro de comentario</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="133"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="138"/>
         <source>Pattern:</source>
         <translation>Patrón:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="136"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="141"/>
         <source>e.g., damage or crack</source>
         <translation>p. ej., daño o grieta</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="144"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="149"/>
         <source>Case-insensitive substring match (e.g. &quot;blue&quot; matches &quot;blueface&quot;)</source>
         <translation>Coincidencia de subcadena sin distinción entre mayúsculas y minúsculas (p. ej., &quot;azul&quot; coincide con &quot;azulado&quot;)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="148"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="153"/>
         <source>Only AOIs with non-empty comments matching the pattern will be shown</source>
         <translation>Solo se mostrarán los AOI con comentarios no vacíos que coincidan con el patrón</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="156"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="161"/>
         <source>Color Filter</source>
         <translation>Filtro de color</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="160"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="165"/>
         <source>Enable Color Filter</source>
         <translation>Habilitar filtro de color</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="167"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="172"/>
         <source>Show Only This Color</source>
         <translation>Mostrar solo este color</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="168"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="173"/>
         <source>Exclude This Color</source>
         <translation>Excluir este color</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="185"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="190"/>
         <source>Target Hue:</source>
         <translation>Matiz objetiva:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="187"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="192"/>
         <source>Select Color</source>
         <translation>Seleccionar color</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="199"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="567"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="579"/>
         <source>No color selected</source>
         <translation>Ningún color seleccionado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="207"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="212"/>
         <source>Hue Range (±):</source>
         <translation>Rango de matiz (±):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="225"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="230"/>
         <source>AOIs with hue within ±range of target will be shown</source>
         <translation>Se mostrarán los AOI con la matiz dentro del ±rango del objetivo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="233"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="238"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="735"/>
         <source>Pixel Area Filter</source>
         <translation>Filtro de área de píxeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="237"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="242"/>
         <source>Enable Pixel Area Filter</source>
         <translation>Habilitar filtro de área de píxeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="244"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="249"/>
         <source>Minimum Area (px):</source>
         <translation>Área mínima (px):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="258"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="263"/>
         <source>Maximum Area (px):</source>
         <translation>Área máxima (px):</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="274"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="272"/>
+        <source>No limit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="284"/>
         <source>Temperature Filter</source>
         <translation>Filtro de temperatura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="278"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="288"/>
         <source>Enable Temperature Filter</source>
         <translation>Habilitar filtro de temperatura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="299"/>
+        <source>Minimum Temperature ({unit}):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="322"/>
+        <source>Maximum Temperature ({unit}):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="344"/>
         <source>Temperature filtering unavailable (no thermal data)</source>
         <translation>Filtrado de temperatura no disponible (no hay datos térmicos)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="347"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="359"/>
         <source>Spatial Filters</source>
         <translation>Filtros espaciales</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="352"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="364"/>
         <source>Detection Density Heatmap</source>
         <translation>Mapa de calor de densidad de detecciones</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="358"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="370"/>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="371"/>
         <source>Filter Hot Zones</source>
         <translation>Filtrar zonas calientes</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="360"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="372"/>
         <source>Show Hot Zones Only</source>
         <translation>Mostrar solo zonas calientes</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="385"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="397"/>
         <source>Threshold:</source>
         <translation>Límite Mínimo:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="403"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="415"/>
         <source>View Heatmap</source>
         <translation>Ver mapa de calor</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="416"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="428"/>
         <source>Heatmap filtering unavailable (image dimensions not in dataset)</source>
         <translation>Filtrado por mapa de calor no disponible (las dimensiones de la imagen no están en el conjunto de datos)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="429"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="441"/>
         <source>Image Mask Filter</source>
         <translation>Filtro de máscara de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="433"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="445"/>
         <source>Enable Image Mask Filter</source>
         <translation>Habilitar filtro de máscara de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="440"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="452"/>
         <source>Show Only Detections in Mask</source>
         <translation>Mostrar solo detecciones en la máscara</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="441"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="453"/>
         <source>Exclude Detections in Mask</source>
         <translation>Excluir detecciones en la máscara</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="460"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="641"/>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="702"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="472"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="653"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="714"/>
         <source>No mask image selected</source>
         <translation>Ninguna imagen de máscara seleccionada</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="465"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="477"/>
         <source>Browse...</source>
         <translation>Navegar...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="469"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="481"/>
         <source>Clear</source>
         <translation>Borrar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="476"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="488"/>
         <source>White regions = areas of interest. Mask is scaled to each image&apos;s dimensions.</source>
         <translation>Regiones blancas = áreas de interés. La máscara se escala a las dimensiones de cada imagen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="494"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="506"/>
         <source>Clear All Filters</source>
         <translation>Borrar todos los filtros</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="500"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="512"/>
         <source>Apply</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="505"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="517"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="542"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="554"/>
         <source>Select Target Hue</source>
         <translation>Seleccionar objetivo de la matiz</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="618"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="576"/>
+        <source>Hue: {hue}°</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="630"/>
         <source>Select Mask Image</source>
         <translation>Seleccionar imagen de máscara</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="620"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="632"/>
         <source>Images (*.png *.jpg *.jpeg *.bmp *.tiff);;All Files (*)</source>
         <translation>Imágenes (*.png *.jpg *.jpeg *.bmp *.tiff);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="629"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="641"/>
         <source>Invalid Image</source>
         <translation>Imagen no válida</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="630"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="642"/>
         <source>Could not load the selected image. Please choose a valid image file.</source>
         <translation>No se pudo cargar la imagen seleccionada. Elija un archivo de imagen válido.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="648"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="660"/>
         <source>AOIs in high-density zones (above threshold) will be hidden</source>
         <translation>Los AOI en zonas de alta densidad (por encima del límite mínimo) se ocultarán</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="651"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="663"/>
         <source>Only AOIs in high-density zones (above threshold) will be shown</source>
         <translation>Solo se mostrarán los AOI en zonas de alta densidad (por encima del nivel mínimo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="654"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="666"/>
         <source>Heatmap spatial filtering is disabled</source>
         <translation>El filtrado espacial por mapa de calor está desactivado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="660"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="672"/>
         <source>Heatmap</source>
         <translation>Mapa de calor</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="661"/>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="673"/>
         <source>No heatmap data available. Ensure image dimensions are present in the dataset.</source>
         <translation>No hay datos de mapa de calor disponibles. Asegúrese de que las dimensiones de la imagen estén en el conjunto de datos.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/AOIFilterDialog.py" line="736"/>
+        <source>The minimum area ({minimum} px) is larger than the maximum area ({maximum} px), so no AOI could match.
+
+Lower the minimum, raise the maximum, or set the maximum to &quot;No limit&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1194,15 +1297,15 @@ Flag the AOI you want in the report first (F), then press D on each other sighti
 <context>
     <name>AOIUIComponent</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="251"/>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="355"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="257"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="361"/>
         <source>AOI Information
 Right-click to copy data to clipboard</source>
         <translation>Información del AOI
 Clic derecho para copiar los datos al portapapeles</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="256"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="262"/>
         <source>
 
 Score Type: {type}
@@ -1213,33 +1316,33 @@ Tipo de puntaje: {type}
 Puntaje bruto: {score} ({method})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="273"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="279"/>
         <source>Duplicate of AOI #{number}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="329"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="335"/>
         <source>Confidence Score: {score:.1f}%</source>
         <translation>Puntaje de confianza: {score:.1f}%</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="393"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="399"/>
         <source>Duplicate of AOI #{number} (reported with it)
 Click to remove the duplicate mark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="398"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="404"/>
         <source>Unflag AOI</source>
         <translation>Desmarcar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="401"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="407"/>
         <source>Flag AOI</source>
         <translation>Marcar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="421"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="427"/>
         <source>Comment:
 {comment}
 
@@ -1250,7 +1353,7 @@ Click to edit comment</source>
 Haga clic para editar el comentario</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="428"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="434"/>
         <source>No comment yet.
 Click to add a comment for this AOI.
 
@@ -1263,52 +1366,52 @@ Use los comentarios para anotar detalles importantes, observaciones
 o acciones necesarias para esta detección.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="452"/>
         <source>Calculate and show GPS location for this AOI</source>
         <translation>Calcular y mostrar la ubicación GPS de este AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="464"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="470"/>
         <source>Delete this AOI</source>
         <translation>Eliminar este AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="509"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="515"/>
         <source>Area</source>
         <translation>Área</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="509"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="515"/>
         <source>Areas</source>
         <translation>Áreas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="511"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="517"/>
         <source>{filtered} of {total} {label}</source>
         <translation>{filtered} de {total} {label}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="520"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="526"/>
         <source>Area of Interest</source>
         <translation>Área de interés</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="522"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="528"/>
         <source>Areas of Interest</source>
         <translation>Áreas de interés</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="525"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="531"/>
         <source>{count} {label}</source>
         <translation>{count} {label}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="668"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="674"/>
         <source>Loading AOIs...</source>
         <translation>Cargando AOI...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="709"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIUIComponent.py" line="715"/>
         <source>Loading AOIs... ({current}/{total})</source>
         <translation>Cargando AOI... ({current}/{total})</translation>
     </message>
@@ -8914,7 +9017,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
         <translation>El archivo de imagen ya no está disponible: {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="673"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="703"/>
         <source>Error Loading Image</source>
         <translation>Error al cargar la imagen</translation>
     </message>
@@ -12552,7 +12655,7 @@ Todos los cambios se guardan automáticamente al modificarse.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="146"/>
-        <location filename="../app/core/controllers/Preferences.py" line="438"/>
+        <location filename="../app/core/controllers/Preferences.py" line="480"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP está inactivo hasta que se establezcan ambas rutas; se usa la base de AWS Terrain Tiles. Use Descargar teselas… o Examinar.</translation>
     </message>
@@ -12578,7 +12681,7 @@ Todos los cambios se guardan automáticamente al modificarse.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="230"/>
-        <location filename="../app/core/controllers/Preferences.py" line="518"/>
+        <location filename="../app/core/controllers/Preferences.py" line="560"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>El dosel está deshabilitado hasta que ambas rutas estén configuradas — use Descargar teselas… o Examinar.</translation>
     </message>
@@ -12604,92 +12707,92 @@ Todos los cambios se guardan automáticamente al modificarse.</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="336"/>
-        <location filename="../app/core/controllers/Preferences.py" line="712"/>
+        <location filename="../app/core/controllers/Preferences.py" line="754"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="444"/>
+        <location filename="../app/core/controllers/Preferences.py" line="486"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>Los archivos 3DEP registrados ya no existen en el disco; se usa la base de AWS Terrain Tiles. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="484"/>
+        <location filename="../app/core/controllers/Preferences.py" line="526"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="486"/>
-        <location filename="../app/core/controllers/Preferences.py" line="550"/>
+        <location filename="../app/core/controllers/Preferences.py" line="528"/>
+        <location filename="../app/core/controllers/Preferences.py" line="592"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>Archivos CSV (*.csv);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="496"/>
+        <location filename="../app/core/controllers/Preferences.py" line="538"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Seleccionar directorio de teselas 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="524"/>
+        <location filename="../app/core/controllers/Preferences.py" line="566"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>Los archivos de dosel registrados ya no existen en el disco; el dosel está desactivado. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="549"/>
+        <location filename="../app/core/controllers/Preferences.py" line="591"/>
         <source>Select canopy manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="558"/>
+        <location filename="../app/core/controllers/Preferences.py" line="600"/>
         <source>Select canopy tiles directory</source>
         <translation>Seleccionar directorio de teselas del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="569"/>
+        <location filename="../app/core/controllers/Preferences.py" line="611"/>
         <source>Download Tiles</source>
         <translation>Descargar teselas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="570"/>
+        <location filename="../app/core/controllers/Preferences.py" line="612"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>El descargador de teselas no está disponible:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="643"/>
+        <location filename="../app/core/controllers/Preferences.py" line="685"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} mosaicos ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="635"/>
+        <location filename="../app/core/controllers/Preferences.py" line="677"/>
         <source>Not available</source>
         <translation>No disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="652"/>
+        <location filename="../app/core/controllers/Preferences.py" line="694"/>
         <source>N/A (local tiles)</source>
         <translation>N/D (teselas locales)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="655"/>
-        <location filename="../app/core/controllers/Preferences.py" line="663"/>
-        <location filename="../app/core/controllers/Preferences.py" line="691"/>
+        <location filename="../app/core/controllers/Preferences.py" line="697"/>
+        <location filename="../app/core/controllers/Preferences.py" line="705"/>
+        <location filename="../app/core/controllers/Preferences.py" line="733"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="664"/>
+        <location filename="../app/core/controllers/Preferences.py" line="706"/>
         <source>Terrain service not available.</source>
         <translation>Servicio de terreno no disponible.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="670"/>
+        <location filename="../app/core/controllers/Preferences.py" line="712"/>
         <source>Clear Terrain Cache</source>
         <translation>Borrar caché de terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="671"/>
+        <location filename="../app/core/controllers/Preferences.py" line="713"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -12698,37 +12801,37 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Esto requerirá volver a descargar los mosaicos cuando se use la elevación del terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="685"/>
+        <location filename="../app/core/controllers/Preferences.py" line="727"/>
         <source>Cache Cleared</source>
         <translation>Caché borrada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="686"/>
+        <location filename="../app/core/controllers/Preferences.py" line="728"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>Se borraron {count} mosaicos de terreno en caché.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="692"/>
+        <location filename="../app/core/controllers/Preferences.py" line="734"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Error al borrar la caché: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="699"/>
+        <location filename="../app/core/controllers/Preferences.py" line="741"/>
         <source>Select a Drone Sensor File</source>
         <translation>Seleccionar un archivo de sensor de dron</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="701"/>
+        <location filename="../app/core/controllers/Preferences.py" line="743"/>
         <source>CSV Files (*.csv)</source>
         <translation>Archivos CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="727"/>
+        <location filename="../app/core/controllers/Preferences.py" line="769"/>
         <source>Restart Required</source>
         <translation>Reinicio necesario</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="728"/>
+        <location filename="../app/core/controllers/Preferences.py" line="770"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Reinicie la aplicación para que los cambios de idioma surtan efecto.</translation>
     </message>
@@ -18093,7 +18196,7 @@ Cuando está deshabilitada, muestra la imagen original sin procesar.
         <translation>Mostrar superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1480"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1500"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -18111,7 +18214,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>Mostrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1501"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1521"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Abrir histograma</translation>
@@ -18159,7 +18262,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2340"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2449"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Referencia de tamaño de persona (Ctrl+P)</translation>
@@ -18407,8 +18510,8 @@ El visor se cerrará ahora.</translation>
         <translation>Inicializando controladores...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1419"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1786"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1439"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1869"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Omitir ocultas ({count}) </translation>
     </message>
@@ -18522,12 +18625,12 @@ El visor cargará ahora miniaturas y colores mucho más rápido.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1118"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1138"/>
         <source>AOI Not Visible</source>
         <translation>AOI no visible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1119"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1139"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -18536,12 +18639,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Para seleccionar este AOI, borre o ajuste sus filtros.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1329"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1349"/>
         <source>Update Image Dimensions</source>
         <translation>Actualizar dimensiones de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1330"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1350"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -18550,61 +18653,61 @@ Would you like to read dimensions from the image files and update the results fi
 ¿Desea leer las dimensiones desde los archivos de imagen y actualizar el archivo de resultados?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1370"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1390"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Leyendo dimensiones de imagen ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1492"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1512"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostrar píxeles de interés (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1507"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1527"/>
         <source>Toggle AOI Circles</source>
         <translation>Alternar círculos de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1514"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1534"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostrar/ocultar regla de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1975"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2065"/>
         <source>Missing Dependency</source>
         <translation>Dependencia faltante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1976"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2066"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>El módulo qimage2ndarray es necesario para la función de escalado.
 Instálelo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1986"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2076"/>
         <source>Upscale Error</source>
         <translation>Error de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1987"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2077"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Se produjo un error al abrir el diálogo de escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2344"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2453"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>La referencia de tamaño de persona no está disponible: esta imagen no tiene GSD</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2477"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2586"/>
         <source>Unknown Reviewer</source>
         <translation>Revisor desconocido</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2540"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2649"/>
         <source>Loading gallery...</source>
         <translation>Cargando galería...</translation>
     </message>
