@@ -762,3 +762,86 @@ def test_thermal_areas_are_not_rescaled():
     assert service.identify_areas_of_interest((50, 50, 3), _block_contour(4, 3))[1] == 1  # 12
     (aoi,) = service.transform_aois_to_original_resolution([{'center': (4, 4), 'radius': 2, 'area': 12}])
     assert aoi['area'] == 12
+
+
+# ---------------------------------------------------------------------------
+# AOI Radius at reduced Processing Resolution: set in original-image pixels
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('scale, enclosing, expected', [
+    (1.0, 7.9, 12),          # full resolution: whole pixels, as always
+    (0.5, 7.9, 7.9 + 2.5),
+    (0.1, 0.7, 0.7 + 0.5),
+])
+def test_padded_circle_radius(algorithm_service, scale, enclosing, expected):
+    algorithm_service.set_scale_factor(scale)   # fixture: AOI Radius 5
+    assert algorithm_service.padded_circle_radius(enclosing) == pytest.approx(expected)
+
+
+def test_padded_circle_radius_thermal_is_native():
+    """Thermal AOIs are built on native radiometric pixels at any Processing Resolution."""
+    service = MockAlgorithmService('Thermal', (255, 0, 0), 1, 0, 5, False, {}, is_thermal=True)
+    service.set_scale_factor(0.25)
+    assert service.padded_circle_radius(7.9) == 12
+
+
+@pytest.mark.parametrize('combine', [False, True])
+def test_aoi_radius_padding_is_in_original_pixels(algorithm_service, combine):
+    """A 2x2 block at 10% has a 0.71-pixel enclosing circle (7 image pixels);
+    AOI Radius 5 must add 5 image pixels, not 5 analysed pixels (50)."""
+    algorithm_service.combine_aois = combine
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.1)
+    aois, _ = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(2, 2))
+    (aoi,) = algorithm_service.transform_aois_to_original_resolution(aois)
+    assert aoi['radius'] == 12
+
+
+def test_neighbours_merge_at_the_same_distance_at_every_resolution(algorithm_service):
+    """Two blocks 60 image pixels apart are separate AOIs at 100% with AOI
+    Radius 5; at 10% they used to merge, the padding acting like 50 px."""
+    algorithm_service.combine_aois = True
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.1)
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[20:22, 10:12] = 255
+    mask[20:22, 16:18] = 255   # 6 analysed pixels to the right: 60 image pixels
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    aois, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    assert len(aois) == 2
+
+
+def test_merged_circle_contains_each_unmerged_circle(algorithm_service):
+    """Below 100% the merged circle is computed from its members rather than
+    from their rasterisation, which is a whole analysed pixel coarse."""
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.25)
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[20:22, 10:12] = 255
+    mask[20:22, 13:15] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    algorithm_service.combine_aois = False
+    members, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    algorithm_service.combine_aois = True
+    (merged,), _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+
+    assert len(members) == 2
+    for member in members:
+        reach = np.hypot(member['center'][0] - merged['center'][0],
+                         member['center'][1] - merged['center'][1]) + member['radius']
+        assert reach <= merged['radius'] + 1e-9
+    # and no larger than it needs to be
+    assert merged['radius'] == pytest.approx(max(
+        np.hypot(m['center'][0] - merged['center'][0], m['center'][1] - merged['center'][1]) + m['radius']
+        for m in members))
+
+
+def test_full_resolution_circles_unchanged(algorithm_service):
+    """At 100% radii stay whole pixels: int(enclosing radius) + AOI Radius."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    contours = _block_contour(10, 10)
+    (_, _), enclosing = cv2.minEnclosingCircle(contours[0])
+    (aoi,), _ = algorithm_service.identify_areas_of_interest((50, 50, 3), contours)
+    assert aoi['radius'] == int(enclosing) + 5
+    assert isinstance(aoi['radius'], int)

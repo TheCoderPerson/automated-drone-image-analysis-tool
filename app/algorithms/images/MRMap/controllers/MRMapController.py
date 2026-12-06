@@ -47,18 +47,20 @@ class MRMapController(QWidget, Ui_MRMap, AlgorithmController):
         row = QHBoxLayout()
         self.thresholdExpansionCheckBox = QCheckBox(self.tr("Threshold Expansion"), container)
         self.thresholdExpansionCheckBox.setToolTip(self.tr(
-            "When enabled, expand each AOI to also include pixels with histogram bin-counts\n"
-            "below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;\n"
-            "pixels outside are added if they are connected through other qualifying pixels."
+            "When enabled, the viewer also highlights the pixels around each AOI whose histogram\n"
+            "bin-count is below (threshold + {0}): those inside the AOI's cluster rectangle, and\n"
+            "those connected to it through other such pixels.\n"
+            "Display only: AOI count, size, position and confidence are unchanged."
         ).format(_DE.DEFAULT_THRESHOLD_EXPANSION))
         row.addWidget(self.thresholdExpansionCheckBox)
 
         row.addSpacing(20)
         self.hueExpansionCheckBox = QCheckBox(self.tr("Hue Expansion"), container)
         self.hueExpansionCheckBox.setToolTip(self.tr(
-            "When enabled, expand each AOI through neighbors whose hue is within +/- {0}\n"
-            "(OpenCV units) of the mean hue of the original detected pixels.\n"
-            "Pixels with saturation below {1}% or value below {2}% are excluded."
+            "When enabled, the viewer also highlights the pixels around each AOI whose hue\n"
+            "is within +/- {0} (OpenCV units) of the mean hue of the AOI's detected pixels.\n"
+            "Pixels with saturation below {1}% or value below {2}% are excluded.\n"
+            "Display only: AOI count, size, position and confidence are unchanged."
         ).format(
             _DE.DEFAULT_HUE_EXPANSION,
             _DE.DEFAULT_HUE_EXPANSION_SAT_FLOOR_PCT,

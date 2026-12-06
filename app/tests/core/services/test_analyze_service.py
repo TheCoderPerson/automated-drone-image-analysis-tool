@@ -673,3 +673,45 @@ def test_area_limit_warning_reaches_the_run_log(analyze_service):
     analyze_service.process_files()
 
     assert any('Min Object Area (10 px) removes nothing' in m for m in messages)
+
+
+# ---------------------------------------------------------------------------
+# AOI Radius at reduced Processing Resolution
+# ---------------------------------------------------------------------------
+
+def _run_two_blocks(tmp_path, resolution, aoi_radius):
+    """Two 20x20 target blocks 40 image pixels apart; returns [(centre, radius)] by x."""
+    import cv2
+    img = np.full((1000, 1000, 3), (40, 110, 60), np.uint8)
+    img[500:520, 300:320] = (255, 170, 0)
+    img[500:520, 360:380] = (255, 170, 0)
+    path = str(tmp_path / 'two_blocks.png')
+    cv2.imwrite(path, img)
+    out = tmp_path / f'radius_{resolution}_{aoi_radius}'
+    out.mkdir()
+    algorithm = dict(_HSV_ALGORITHM, combine_overlapping_aois=True)
+    result = AnalyzeService.process_file(algorithm, (0, 255, 0), 10, 0, aoi_radius, _HSV_OPTIONS,
+                                         path, str(tmp_path), str(out), None, None, False, resolution)
+    assert result.error_message is None
+    return sorted(((a['center'], a['radius']) for a in result.areas_of_interest), key=lambda a: a[0][0])
+
+
+@pytest.mark.parametrize('resolution', [0.5, 0.25, 0.1])
+def test_aoi_radius_does_not_merge_more_at_low_resolution(tmp_path, resolution):
+    """At 100% the blocks are two AOIs with AOI Radius 5. AOI Radius used to
+    be added in analysed pixels, so at 25% and 10% they merged into one."""
+    assert len(_run_two_blocks(tmp_path, 1.0, 5)) == 2
+    assert len(_run_two_blocks(tmp_path, resolution, 5)) == 2
+
+
+@pytest.mark.parametrize('aoi_radius', [5, 25])
+@pytest.mark.parametrize('resolution', [0.5, 0.25, 0.1])
+def test_aoi_circles_match_full_resolution(tmp_path, resolution, aoi_radius):
+    """Circles agree with 100% to within one analysed pixel (the outline is
+    measured on the coarser grid). They used to grow as 1/resolution: with
+    AOI Radius 25 the merged circle was 68 px at 100% and 280 px at 10%."""
+    full = _run_two_blocks(tmp_path, 1.0, aoi_radius)
+    scaled = _run_two_blocks(tmp_path, resolution, aoi_radius)
+    assert len(scaled) == len(full)
+    for (_, r_full), (_, r_scaled) in zip(full, scaled):
+        assert abs(r_scaled - r_full) <= 1 / resolution

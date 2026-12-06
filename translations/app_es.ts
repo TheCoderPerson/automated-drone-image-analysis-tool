@@ -9025,26 +9025,30 @@ Valores más bajos = detección más sensible.</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="49"/>
-        <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</source>
-        <translation>Cuando está habilitado, expandir cada AOI para incluir también los píxeles con recuentos de bin del histograma
-por debajo de (umbral + {0}). Los píxeles dentro del rectángulo del clúster se añaden incondicionalmente;
-los píxeles fuera se añaden si están conectados a través de otros píxeles que cumplan las condiciones.</translation>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>Cuando está habilitado, el visor también resalta los píxeles alrededor de cada AOI cuyo recuento de bin
+del histograma esté por debajo de (umbral + {0}): los que están dentro del rectángulo del clúster de la AOI y
+los conectados a él a través de otros píxeles de ese tipo.
+Solo visualización: el número, tamaño, posición y confianza de las AOI no cambian.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="57"/>
-        <source>Hue Expansion</source>
-        <translation>Expansión de tono</translation>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="59"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>Cuando está habilitado, el visor también resalta los píxeles alrededor de cada AOI cuyo tono
+esté dentro de +/- {0} (unidades OpenCV) del tono medio de los píxeles detectados de la AOI.
+Se excluyen los píxeles con saturación inferior al {1}% o valor inferior al {2}%.
+Solo visualización: el número, tamaño, posición y confianza de las AOI no cambian.</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapController.py" line="58"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>Cuando está habilitado, expandir cada AOI a través de los vecinos cuyo tono esté dentro de +/- {0}
-(unidades OpenCV) del tono medio de los píxeles detectados originalmente.
-Se excluyen los píxeles con saturación inferior al {1}% o valor inferior al {2}%.</translation>
+        <source>Hue Expansion</source>
+        <translation>Expansión de tono</translation>
     </message>
 </context>
 <context>
@@ -9118,26 +9122,30 @@ agresivo</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="68"/>
-        <source>When enabled, expand each AOI to also include pixels with histogram bin-counts
-below (threshold + {0}). Pixels inside the cluster rectangle are added unconditionally;
-pixels outside are added if they are connected through other qualifying pixels.</source>
-        <translation>Cuando está habilitado, expandir cada AOI para incluir también los píxeles con recuentos de bin del histograma
-por debajo de (umbral + {0}). Los píxeles dentro del rectángulo del clúster se añaden incondicionalmente;
-los píxeles fuera se añaden si están conectados a través de otros píxeles que cumplan las condiciones.</translation>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose histogram
+bin-count is below (threshold + {0}): those inside the AOI&apos;s cluster rectangle, and
+those connected to it through other such pixels.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>Cuando está habilitado, el visor también resalta los píxeles alrededor de cada AOI cuyo recuento de bin
+del histograma esté por debajo de (umbral + {0}): los que están dentro del rectángulo del clúster de la AOI y
+los conectados a él a través de otros píxeles de ese tipo.
+Solo visualización: el número, tamaño, posición y confianza de las AOI no cambian.</translation>
     </message>
     <message>
-        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="76"/>
-        <source>Hue Expansion</source>
-        <translation>Expansión de tono</translation>
+        <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="78"/>
+        <source>When enabled, the viewer also highlights the pixels around each AOI whose hue
+is within +/- {0} (OpenCV units) of the mean hue of the AOI&apos;s detected pixels.
+Pixels with saturation below {1}% or value below {2}% are excluded.
+Display only: AOI count, size, position and confidence are unchanged.</source>
+        <translation>Cuando está habilitado, el visor también resalta los píxeles alrededor de cada AOI cuyo tono
+esté dentro de +/- {0} (unidades OpenCV) del tono medio de los píxeles detectados de la AOI.
+Se excluyen los píxeles con saturación inferior al {1}% o valor inferior al {2}%.
+Solo visualización: el número, tamaño, posición y confianza de las AOI no cambian.</translation>
     </message>
     <message>
         <location filename="../app/algorithms/images/MRMap/controllers/MRMapWizardController.py" line="77"/>
-        <source>When enabled, expand each AOI through neighbors whose hue is within +/- {0}
-(OpenCV units) of the mean hue of the original detected pixels.
-Pixels with saturation below {1}% or value below {2}% are excluded.</source>
-        <translation>Cuando está habilitado, expandir cada AOI a través de los vecinos cuyo tono esté dentro de +/- {0}
-(unidades OpenCV) del tono medio de los píxeles detectados originalmente.
-Se excluyen los píxeles con saturación inferior al {1}% o valor inferior al {2}%.</translation>
+        <source>Hue Expansion</source>
+        <translation>Expansión de tono</translation>
     </message>
 </context>
 <context>

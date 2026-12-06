@@ -100,6 +100,85 @@ class AlgorithmService:
             return pixel_count
         return int(round(pixel_count * self.processing_pixel_footprint(self.scale_factor)))
 
+    def _scaled_for_processing(self):
+        """True when AOI geometry is measured at a reduced processing resolution.
+
+        Thermal services detect on the radiometric data at its native
+        resolution, which Processing Resolution does not change.
+        """
+        return not self.is_thermal and self.scale_factor < 1.0
+
+    def circle_radius(self, enclosing_radius):
+        """
+        Radius of an AOI circle at processing resolution, from its enclosing circle.
+
+        At full resolution this is the whole-pixel radius it has always been.
+        Below 100% it stays fractional: one analysed pixel is 1/scale_factor
+        image pixels, so rounding here would move the circle by that much once
+        it is scaled back to the original image.
+
+        Args:
+            enclosing_radius (float): cv2.minEnclosingCircle radius, processing pixels.
+
+        Returns:
+            int | float: The radius, in processing-resolution pixels.
+        """
+        return enclosing_radius if self._scaled_for_processing() else int(enclosing_radius)
+
+    def padded_circle_radius(self, enclosing_radius):
+        """
+        Radius of an AOI circle at processing resolution including AOI Radius.
+
+        AOI Radius is set in original-image pixels, so below 100% it is scaled
+        down with everything else measured at processing resolution. It used to
+        be added unscaled, which made both the circle padding and the distance
+        at which neighbouring AOIs merge grow as 1/resolution (5 px acted like
+        50 px at 10%).
+
+        Args:
+            enclosing_radius (float): cv2.minEnclosingCircle radius, processing pixels.
+
+        Returns:
+            int | float: The padded radius, in processing-resolution pixels.
+        """
+        if self._scaled_for_processing():
+            return enclosing_radius + self.aoi_radius * self.scale_factor
+        return int(enclosing_radius) + self.aoi_radius
+
+    def merged_circle_radius(self, contour, center, enclosing_radius, member_circles):
+        """
+        Radius of a merged AOI circle at processing resolution.
+
+        At full resolution this is the merged region's enclosing circle, as it
+        has always been. Below 100% the region is rasterised from circles
+        rounded to whole analysed pixels, so its enclosing circle can be off by
+        a whole analysed pixel (10 image pixels at 10%). Instead the radius is
+        the smallest one about ``center`` that covers every member circle.
+
+        Args:
+            contour: The merged region's contour, processing pixels.
+            center (tuple[int, int]): The merged AOI's centre, processing pixels.
+            enclosing_radius (float): cv2.minEnclosingCircle radius of the region.
+            member_circles (list): ``((cx, cy), radius)`` of each AOI circle
+                that went into the merge, processing pixels.
+
+        Returns:
+            int | float: The radius, in processing-resolution pixels.
+        """
+        if not self._scaled_for_processing():
+            return int(enclosing_radius)
+        covering = [
+            float(np.hypot(cx - center[0], cy - center[1])) + radius
+            for (cx, cy), radius in member_circles
+            if cv2.pointPolygonTest(contour, (float(cx), float(cy)), False) >= 0
+        ]
+        return max(covering) if covering else enclosing_radius
+
+    @staticmethod
+    def drawable_radius(radius):
+        """Nearest whole-pixel radius for cv2.circle (unchanged for a whole-pixel radius)."""
+        return int(np.floor(radius + 0.5))
+
     def area_within_limits(self, pixel_count):
         """
         Check a detection against Min Area and Max Area (0 or None: no maximum).
@@ -230,6 +309,8 @@ class AlgorithmService:
 
         # Store original detected pixels for each valid contour
         original_pixels_mask = np.zeros((height, width), dtype=np.uint8)
+        # Each AOI circle stamped for combining, for merged_circle_radius
+        member_circles = []
 
         # First pass: filter contours and optionally mark them for combining.
         # Each contour is rasterized into a mask of just its bounding rect:
@@ -244,11 +325,12 @@ class AlgorithmService:
             if self.area_within_limits(contour_area):
                 (x, y), radius = cv2.minEnclosingCircle(cnt)
                 center = (int(x), int(y))
-                radius = int(radius) + self.aoi_radius
+                radius = self.padded_circle_radius(radius)
                 base_contour_count += 1
 
                 # Add to mask for later combining
-                cv2.circle(temp_mask, center, radius, 255, -1)
+                cv2.circle(temp_mask, center, self.drawable_radius(radius), 255, -1)
+                member_circles.append((center, radius))
 
                 # Also keep track of original pixels
                 roi_slice = original_pixels_mask[by:by + bh, bx:bx + bw]
@@ -283,8 +365,7 @@ class AlgorithmService:
                 for cnt in new_contours:
                     (x, y), radius = cv2.minEnclosingCircle(cnt)
                     center = (int(x), int(y))
-                    radius = int(radius)
-                    cv2.circle(temp_mask, center, radius, 255, -1)
+                    cv2.circle(temp_mask, center, self.drawable_radius(self.circle_radius(radius)), 255, -1)
                 if len(new_contours) == len(contours):
                     contours = new_contours
                     break
@@ -298,7 +379,7 @@ class AlgorithmService:
                 cv2.drawContours(roi_mask, [cnt], -1, 255, thickness=-1, offset=(-bx, -by))
                 (x, y), radius = cv2.minEnclosingCircle(cnt)
                 center = (int(x), int(y))
-                radius = int(radius)
+                radius = self.merged_circle_radius(cnt, center, radius, member_circles)
                 # Store the contour points for drawing the boundary
                 contour_points = cnt.reshape(-1, 2).tolist()
 
