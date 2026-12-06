@@ -8456,14 +8456,707 @@ Kan schaduwen of donkere onbedoelde objecten detecteren.</translation>
 <context>
     <name>HelpDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="25"/>
+        <location filename="../resources/views/images/viewer/HelpDialog.ui" line="14"/>
         <source>Viewer Help</source>
         <translation>Hulp bij weergave</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="60"/>
+        <location filename="../resources/views/images/viewer/HelpDialog.ui" line="35"/>
         <source>Close</source>
         <translation>Sluiten</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="167"/>
+        <source>→ (Right Arrow)</source>
+        <translation>→ (Pijl rechts)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="167"/>
+        <source>Next image</source>
+        <translation>Volgende afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
+        <source>← (Left Arrow)</source>
+        <translation>← (Pijl links)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
+        <source>Previous image</source>
+        <translation>Vorige afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="169"/>
+        <source>↑ (Up Arrow) or U</source>
+        <translation>↑ (Pijl omhoog) of U</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="169"/>
+        <source>Unhide/show current image</source>
+        <translation>Huidige afbeelding weer tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
+        <source>↓ (Down Arrow) or P</source>
+        <translation>↓ (Pijl omlaag) of P</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
+        <source>Hide current image</source>
+        <translation>Huidige afbeelding verbergen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="171"/>
+        <source>Shift + F</source>
+        <translation>Shift + F</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="171"/>
+        <source>Select AOI at cursor position</source>
+        <translation>AOI onder de cursor selecteren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="172"/>
+        <source>Flag/unflag currently selected AOI</source>
+        <translation>Geselecteerde AOI markeren/markering verwijderen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="173"/>
+        <source>Show north-oriented view of current image (rotated based on bearing)</source>
+        <translation>Huidige afbeelding noordgericht tonen (gedraaid op basis van de koers)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
+        <source>Toggle highlight pixels of interest</source>
+        <translation>Markering van interessante pixels aan/uit</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="175"/>
+        <source>Open GPS map view</source>
+        <translation>GPS-kaartweergave openen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="176"/>
+        <source>Open the Align Image dialog to manually refine the image&apos;s FOV and GPS accuracy against satellite imagery</source>
+        <translation>Het venster Afbeelding uitlijnen openen om het gezichtsveld en de GPS-nauwkeurigheid van de afbeelding handmatig te verfijnen aan de hand van satellietbeelden</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="178"/>
+        <source>Enter AOI creation mode</source>
+        <translation>Modus voor het maken van AOI&apos;s starten</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="179"/>
+        <source>Toggle between Gallery View (all images) and Single Image View</source>
+        <translation>Wisselen tussen galerijweergave (alle afbeeldingen) en weergave van één afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="180"/>
+        <source>Upscale currently visible portion of image</source>
+        <translation>Het zichtbare deel van de afbeelding opschalen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="181"/>
+        <source>Track selected AOI across neighboring images (shows where AOI appears in flight path)</source>
+        <translation>Geselecteerde AOI volgen in naburige afbeeldingen (toont waar de AOI in de vliegroute voorkomt)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
+        <source>Shift + Z</source>
+        <translation>Shift + Z</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
+        <source>Find visually similar AOIs (ranks all other AOIs by color/size similarity to the selected AOI)</source>
+        <translation>Visueel vergelijkbare AOI&apos;s zoeken (rangschikt alle andere AOI&apos;s op gelijkenis in kleur/grootte met de geselecteerde AOI)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="185"/>
+        <source>Mark the selected AOI as a duplicate (another sighting) of a flagged AOI - pick it from the closest, most alike matches. Press D on a duplicate to remove the mark</source>
+        <translation>De geselecteerde AOI als duplicaat (een andere waarneming) van een gemarkeerde AOI aanmerken - kies deze uit de dichtstbijzijnde, meest gelijkende overeenkomsten. Druk op D bij een duplicaat om dit ongedaan te maken</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="188"/>
+        <source>Toggle Grid Review Mode — sweep the image cell by cell at a fixed zoom. While active: Space marks the cell reviewed and advances (rolling into the next image), arrow keys move without marking, X toggles the current cell, Backspace steps back, Esc exits. Reviewed cells are saved with the results. (The grid does not appear in the north-oriented R view.)</source>
+        <translation>Rasterbeoordeling aan/uit - loop de afbeelding cel voor cel door met een vaste zoom. Wanneer actief: Spatie markeert de cel als beoordeeld en gaat verder (door naar de volgende afbeelding), pijltoetsen verplaatsen zonder te markeren, X schakelt de huidige cel om, Backspace gaat terug, Esc sluit af. Beoordeelde cellen worden met de resultaten opgeslagen. (Het raster verschijnt niet in de noordgerichte R-weergave.)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="193"/>
+        <source>Shift + S</source>
+        <translation>Shift + S</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="193"/>
+        <source>Open Grid Review settings (grid size, auto-mark, 3×3 focus guide, GSD-based suggestion, and “apply this grid size to all images”)</source>
+        <translation>Instellingen voor rasterbeoordeling openen (rastergrootte, automatisch markeren, 3×3-focushulp, voorstel op basis van de GSD en “deze rastergrootte op alle afbeeldingen toepassen”)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <source>Shift + O</source>
+        <translation>Shift + O</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <source>Override altitude for all images (manually set the height above the ground being flown over, for GSD calculations)</source>
+        <translation>Hoogte voor alle afbeeldingen overschrijven (handmatig de hoogte boven het overvlogen terrein instellen, voor GSD-berekeningen)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="198"/>
+        <source>Shift + W</source>
+        <translation>Shift + W</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="198"/>
+        <source>Load a Wingtra geotags CSV (camera orientation and altitude for Wingtra imagery). A CSV beside the source images is offered automatically when the results open</source>
+        <translation>Een Wingtra-geotags-CSV laden (camerastand en hoogte voor Wingtra-beelden). Een CSV naast de bronafbeeldingen wordt automatisch aangeboden wanneer de resultaten worden geopend</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <source>Ctrl + H</source>
+        <translation>Ctrl + H</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <source>Open image adjustments dialog</source>
+        <translation>Venster voor afbeeldingsaanpassingen openen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="202"/>
+        <source>Ctrl + M</source>
+        <translation>Ctrl + M</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="202"/>
+        <source>Open measure tool</source>
+        <translation>Meetgereedschap openen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="203"/>
+        <source>Ctrl + P</source>
+        <translation>Ctrl + P</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="203"/>
+        <source>Open person size reference tool (requires GSD)</source>
+        <translation>Hulpmiddel voor persoonsgrootte openen (vereist GSD)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
+        <source>Scroll Wheel</source>
+        <translation>Scrollwiel</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
+        <source>Zoom in/out on image</source>
+        <translation>In-/uitzoomen op de afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="208"/>
+        <source>View &amp; Analysis Controls</source>
+        <translation>Weergave en analyse</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="210"/>
+        <source>Gallery Mode</source>
+        <translation>Galerijmodus</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="211"/>
+        <source>Toggle Gallery layout (same as G key) to browse all AOIs in a grid.</source>
+        <translation>Galerijweergave aan/uit (zelfde als toets G) om alle AOI&apos;s in een raster te bekijken.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="212"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <source>Show AOIs</source>
+        <translation>AOI&apos;s tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="212"/>
+        <source>Show or hide AOI circles in the viewer.</source>
+        <translation>AOI-cirkels in de viewer tonen of verbergen.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="213"/>
+        <source>Show POIs</source>
+        <translation>POI&apos;s tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="214"/>
+        <source>Highlight pixels of interest on the main image (same as H key).</source>
+        <translation>Interessante pixels in de hoofdafbeelding markeren (zelfde als toets H).</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
+        <source>GPS Map</source>
+        <translation>GPS-kaart</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="216"/>
+        <source>Open the interactive GPS map window to visualize image locations.</source>
+        <translation>Het interactieve GPS-kaartvenster openen om de locaties van de afbeeldingen te bekijken.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="217"/>
+        <source>North View</source>
+        <translation>Noordweergave</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="218"/>
+        <source>View the image rotated to true north based on drone heading (same as R key).</source>
+        <translation>De afbeelding gedraaid naar het geografische noorden bekijken op basis van de koers van de drone (zelfde als toets R).</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="219"/>
+        <source>Magnify</source>
+        <translation>Vergrootglas</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="220"/>
+        <source>Toggle the magnifying glass to inspect fine details at the cursor.</source>
+        <translation>Vergrootglas aan/uit om fijne details onder de cursor te bekijken.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="221"/>
+        <source>Adjustments</source>
+        <translation>Aanpassingen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="222"/>
+        <source>Open the image adjustments dialog (exposure, highlights, shadows, clarity).</source>
+        <translation>Het venster voor afbeeldingsaanpassingen openen (belichting, hooglichten, schaduwen, helderheid).</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
+        <source>Measure</source>
+        <translation>Meten</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
+        <source>Open the measurement tool for distance measurements.</source>
+        <translation>Het meetgereedschap openen om afstanden te meten.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="224"/>
+        <source>Person Size Reference</source>
+        <translation>Referentie voor persoonsgrootte</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="225"/>
+        <source>Drop a draggable, to-scale person silhouette on the image (standing/sitting/recumbent at adult/child/infant sizes). Requires GSD; disabled when GSD is unavailable.</source>
+        <translation>Een versleepbaar, op schaal getekend silhouet van een persoon op de afbeelding plaatsen (staand/zittend/liggend, in volwassen-/kind-/babyformaat). Vereist GSD; uitgeschakeld als er geen GSD is.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="228"/>
+        <source>Export &amp; Sharing</source>
+        <translation>Exporteren en delen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="230"/>
+        <source>Map Export</source>
+        <translation>Kaartexport</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="231"/>
+        <source>Open the export dialog to generate KML files or upload directly to CalTopo.</source>
+        <translation>Het exportvenster openen om KML-bestanden te maken of rechtstreeks naar CalTopo te uploaden.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="232"/>
+        <source>PDF Export</source>
+        <translation>PDF-export</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="232"/>
+        <source>Create a PDF report with AOIs, comments, and imagery.</source>
+        <translation>Een PDF-rapport maken met AOI&apos;s, opmerkingen en beelden.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="233"/>
+        <source>ZIP Export</source>
+        <translation>Zip-export</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="234"/>
+        <source>Export images, AOI cutouts, and metadata as a ZIP archive.</source>
+        <translation>Afbeeldingen, AOI-uitsneden en metadata exporteren als zip-archief.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="236"/>
+        <source>Navigation &amp; Filtering</source>
+        <translation>Navigatie en filteren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="238"/>
+        <source>Previous Image</source>
+        <translation>Vorige afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="239"/>
+        <source>Navigate to the previous image (respects Skip Hidden).</source>
+        <translation>Naar de vorige afbeelding gaan (houdt rekening met Verborgen overslaan).</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="240"/>
+        <source>Next Image</source>
+        <translation>Volgende afbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="240"/>
+        <source>Navigate to the next image (respects Skip Hidden).</source>
+        <translation>Naar de volgende afbeelding gaan (houdt rekening met Verborgen overslaan).</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="241"/>
+        <source>Filter AOIs</source>
+        <translation>AOI&apos;s filteren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="242"/>
+        <source>Open the AOI filter dialog to show only AOIs that match specific criteria.</source>
+        <translation>Het AOI-filtervenster openen om alleen AOI&apos;s te tonen die aan bepaalde criteria voldoen.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="247"/>
+        <source>Show Overlay</source>
+        <translation>Overlay tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="247"/>
+        <source>Display compass, scale bar, and north arrow overlay on image</source>
+        <translation>Kompas, schaalbalk en noordpijl over de afbeelding tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="248"/>
+        <source>Highlight Pixels</source>
+        <translation>Pixels markeren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="249"/>
+        <source>Toggle drawing the highlight of pixels of interest (same as H key)</source>
+        <translation>Markering van interessante pixels aan/uit (zelfde als toets H)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <source>Display Areas of Interest (AOIs) circles on the image</source>
+        <translation>Cirkels van interessegebieden (AOI&apos;s) op de afbeelding tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
+        <source>Skip Hidden</source>
+        <translation>Verborgen overslaan</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
+        <source>Skip hidden images when navigating with arrow keys</source>
+        <translation>Verborgen afbeeldingen overslaan bij navigeren met de pijltoetsen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
+        <source>Hide Image Toggle</source>
+        <translation>Afbeelding verbergen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
+        <source>Toggle current image hidden/visible state</source>
+        <translation>Huidige afbeelding wisselen tussen verborgen en zichtbaar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="256"/>
+        <source>Main Image Area</source>
+        <translation>Hoofdafbeelding</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="258"/>
+        <source>Left Click + Drag</source>
+        <translation>Linkerklik + slepen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="258"/>
+        <source>Draw a rectangle to zoom to that section</source>
+        <translation>Een rechthoek tekenen om op dat deel in te zoomen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
+        <source>Zoom in/out</source>
+        <translation>In-/uitzoomen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="260"/>
+        <source>Middle Click</source>
+        <translation>Middelklik</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="260"/>
+        <source>Open magnifier</source>
+        <translation>Vergrootglas openen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
+        <source>Right Click</source>
+        <translation>Rechterklik</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
+        <source>Pan the image</source>
+        <translation>De afbeelding verschuiven</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
+        <source>AOI Thumbnail Panel</source>
+        <translation>Paneel met AOI-miniaturen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="265"/>
+        <source>Left Click</source>
+        <translation>Linkerklik</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="265"/>
+        <source>Jump to that image</source>
+        <translation>Naar die afbeelding springen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
+        <source>Copy AOI Data (GPS coordinates, color, etc) to clipboard</source>
+        <translation>AOI-gegevens (GPS-coördinaten, kleur, enz.) naar het klembord kopiëren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="271"/>
+        <source>⬍ Sort Button</source>
+        <translation>⬍ Sorteerknop</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="272"/>
+        <source>Sort AOIs by various criteria (color, size, and distance). &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; places AOIs that look alike and are close together on the ground next to each other; pick it again to change its distance and similarity</source>
+        <translation>AOI&apos;s sorteren op verschillende criteria (kleur, grootte en afstand). &lt;b&gt;Vergelijkbaar en dichtbij (groepen)&lt;/b&gt; zet AOI&apos;s die op elkaar lijken en op de grond dicht bij elkaar liggen naast elkaar; kies het opnieuw om de afstand en gelijkenis te wijzigen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
+        <source>⊙ Filter Button</source>
+        <translation>⊙ Filterknop</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
+        <source>Filter AOIs by status (flagged, color, and size range)</source>
+        <translation>AOI&apos;s filteren op status (gemarkeerd, kleur en groottebereik)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="276"/>
+        <source>AOI List Item Click</source>
+        <translation>Klikken op een item in de AOI-lijst</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="276"/>
+        <source>Select and view that AOI in the main image</source>
+        <translation>Die AOI selecteren en in de hoofdafbeelding tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="280"/>
+        <source>GPS Coordinates Link</source>
+        <translation>Link met GPS-coördinaten</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="281"/>
+        <source>Click on GPS coordinates in status bar to:</source>
+        <translation>Klik op de GPS-coördinaten in de statusbalk om:</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="282"/>
+        <source>Copy coordinates to clipboard</source>
+        <translation>de coördinaten naar het klembord te kopiëren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
+        <source>Open in Google Maps</source>
+        <translation>ze te openen in Google Maps</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="284"/>
+        <source>Open in CalTopo</source>
+        <translation>ze te openen in CalTopo</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="285"/>
+        <source>Show on GPS map</source>
+        <translation>ze op de GPS-kaart te tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <source>Jump To Field</source>
+        <translation>Veld Springen naar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <source>Enter image number and press Enter to jump directly to that image</source>
+        <translation>Voer het afbeeldingsnummer in en druk op Enter om direct naar die afbeelding te springen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
+        <source>Previous/Next Buttons</source>
+        <translation>Knoppen Vorige/Volgende</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
+        <source>Navigate to previous/next image (respects “Skip Hidden” setting)</source>
+        <translation>Naar de vorige/volgende afbeelding gaan (houdt rekening met de instelling “Verborgen overslaan”)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="293"/>
+        <source>&lt;b&gt;Altitude:&lt;/b&gt; The drone&apos;s altitude, followed by the reference plane it is measured from (&lt;b&gt;ATO&lt;/b&gt; or &lt;b&gt;AGL&lt;/b&gt;). ADIAT distinguishes three reference planes and never labels one as another:</source>
+        <translation>&lt;b&gt;Hoogte:&lt;/b&gt; de hoogte van de drone, gevolgd door het referentievlak waarvan deze wordt gemeten (&lt;b&gt;ATO&lt;/b&gt; of &lt;b&gt;AGL&lt;/b&gt;). ADIAT onderscheidt drie referentievlakken en geeft het ene nooit het label van het andere:</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
+        <source>&lt;b&gt;ATO&lt;/b&gt; (above takeoff) &amp;mdash; height above the point the drone took off from. This is what a DJI image records, and it does not change when the terrain below the aircraft rises.</source>
+        <translation>&lt;b&gt;ATO&lt;/b&gt; (boven het opstijgpunt) &amp;mdash; hoogte boven het punt waar de drone is opgestegen. Dit legt een DJI-afbeelding vast, en het verandert niet wanneer het terrein onder het toestel stijgt.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
+        <source>&lt;b&gt;AGL&lt;/b&gt; (above ground level) &amp;mdash; height above the terrain directly beneath the aircraft. Equal to ATO over flat ground, and different from it by the full terrain change everywhere else. ADIAT derives this from a DEM for live telemetry and for WALDO-processed imagery.</source>
+        <translation>&lt;b&gt;AGL&lt;/b&gt; (boven maaiveld) &amp;mdash; hoogte boven het terrein recht onder het toestel. Gelijk aan ATO boven vlak terrein, en elders daarvan verschillend met het volledige hoogteverschil van het terrein. ADIAT leidt dit af uit een DEM voor live telemetrie en voor met WALDO verwerkte beelden.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="304"/>
+        <source>&lt;b&gt;MSL&lt;/b&gt; (mean sea level) &amp;mdash; height above sea level, used for comparing against maps and other aircraft.</source>
+        <translation>&lt;b&gt;MSL&lt;/b&gt; (gemiddeld zeeniveau) &amp;mdash; hoogte boven zeeniveau, gebruikt om te vergelijken met kaarten en andere luchtvaartuigen.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
+        <source>Exports spell out which plane a number is measured from, and the live telemetry overlay shows all three with a tooltip naming where its AGL came from.</source>
+        <translation>Exports vermelden voluit van welk vlak een getal is gemeten, en de overlay met live telemetrie toont alle drie met een tooltip die aangeeft waar de AGL vandaan komt.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="311"/>
+        <source>The bottom status bar displays:</source>
+        <translation>De statusbalk onderaan toont:</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="313"/>
+        <source>&lt;b&gt;GPS Coordinates:&lt;/b&gt; Latitude and longitude of current image (clickable)</source>
+        <translation>&lt;b&gt;GPS-coördinaten:&lt;/b&gt; breedte- en lengtegraad van de huidige afbeelding (klikbaar)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="315"/>
+        <source>&lt;b&gt;Estimated Average GSD:&lt;/b&gt; The estimated Ground Sampling Distance (cm/px) calculated from the drone&apos;s relative altitude. WARNING, may not be accurate</source>
+        <translation>&lt;b&gt;Geschatte gemiddelde GSD:&lt;/b&gt; de geschatte grondbemonsteringsafstand (cm/px), berekend uit de relatieve hoogte van de drone. LET OP: mogelijk niet nauwkeurig</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
+        <source>&lt;b&gt;Color Values:&lt;/b&gt; The RGB, HSV, or temperature pixel value at the current cursor position</source>
+        <translation>&lt;b&gt;Kleurwaarden:&lt;/b&gt; de RGB-, HSV- of temperatuurwaarde van de pixel onder de cursor</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="319"/>
+        <source>&lt;b&gt;Drone Orientation:&lt;/b&gt; Drone bearing angle</source>
+        <translation>&lt;b&gt;Oriëntatie van de drone:&lt;/b&gt; koershoek van de drone</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="324"/>
+        <source>Use &lt;b&gt;Shift+F&lt;/b&gt; to quickly select AOIs without clicking on them precisely</source>
+        <translation>Gebruik &lt;b&gt;Shift+F&lt;/b&gt; om AOI&apos;s snel te selecteren zonder er precies op te hoeven klikken</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
+        <source>Press &lt;b&gt;F&lt;/b&gt; to flag important AOIs for quick filtering later</source>
+        <translation>Druk op &lt;b&gt;F&lt;/b&gt; om belangrijke AOI&apos;s te markeren, zodat u ze later snel kunt filteren</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
+        <source>Use the &lt;b&gt;magnifying glass&lt;/b&gt; to inspect fine details without zooming the entire view</source>
+        <translation>Gebruik het &lt;b&gt;vergrootglas&lt;/b&gt; om fijne details te bekijken zonder de hele weergave in te zoomen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
+        <source>Left-click an AOI&apos;s document icon to add &lt;b&gt;comments&lt;/b&gt; for that AOI. Comments are exported in reports and CalTopo markers</source>
+        <translation>Klik met de linkermuisknop op het documentpictogram van een AOI om &lt;b&gt;opmerkingen&lt;/b&gt; bij die AOI toe te voegen. Opmerkingen worden geëxporteerd in rapporten en CalTopo-markeringen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="329"/>
+        <source>The &lt;b&gt;measure tool&lt;/b&gt; uses the estimated GSD for calculating measurements. WARNING it may not be accurate</source>
+        <translation>Het &lt;b&gt;meetgereedschap&lt;/b&gt; gebruikt de geschatte GSD om metingen te berekenen. LET OP: mogelijk niet nauwkeurig</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="331"/>
+        <source>Press &lt;b&gt;M&lt;/b&gt; to open the GPS map and see the spatial distribution of all images and selected AOI</source>
+        <translation>Druk op &lt;b&gt;M&lt;/b&gt; om de GPS-kaart te openen en de ruimtelijke spreiding van alle afbeeldingen en de geselecteerde AOI te zien</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
+        <source>Press &lt;b&gt;R&lt;/b&gt; to view images oriented to true north based on drone heading</source>
+        <translation>Druk op &lt;b&gt;R&lt;/b&gt; om afbeeldingen naar het geografische noorden gericht te bekijken op basis van de koers van de drone</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
+        <source>Press &lt;b&gt;Z&lt;/b&gt; to track a selected AOI across neighboring images - useful for verifying if a detection appears in multiple overlapping shots</source>
+        <translation>Druk op &lt;b&gt;Z&lt;/b&gt; om een geselecteerde AOI in naburige afbeeldingen te volgen - handig om te controleren of een detectie in meerdere overlappende opnamen voorkomt</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
+        <source>Press &lt;b&gt;Shift+Z&lt;/b&gt; (or right-click an AOI thumbnail and choose &lt;b&gt;Find Similar AOIs&lt;/b&gt;) to rank all other AOIs by visual similarity - useful for finding other detections of the same object or material</source>
+        <translation>Druk op &lt;b&gt;Shift+Z&lt;/b&gt; (of klik met de rechtermuisknop op een AOI-miniatuur en kies &lt;b&gt;Vergelijkbare AOI&apos;s zoeken&lt;/b&gt;) om alle andere AOI&apos;s op visuele gelijkenis te rangschikken - handig om andere detecties van hetzelfde object of materiaal te vinden</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="339"/>
+        <source>Sort by &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; to review repeat detections of the same object (or the same kind of false positive) together</source>
+        <translation>Sorteer op &lt;b&gt;Vergelijkbaar en dichtbij (groepen)&lt;/b&gt; om herhaalde detecties van hetzelfde object (of hetzelfde soort fout-positief) samen te beoordelen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="341"/>
+        <source>In the similar-AOI results, &lt;b&gt;check thumbnails&lt;/b&gt; to select them, then use &lt;b&gt;Flag&lt;/b&gt;, &lt;b&gt;Unflag&lt;/b&gt;, or &lt;b&gt;Comment&lt;/b&gt; to update all checked AOIs at once</source>
+        <translation>Vink in de resultaten met vergelijkbare AOI&apos;s &lt;b&gt;miniaturen aan&lt;/b&gt; om ze te selecteren en gebruik daarna &lt;b&gt;Markeren&lt;/b&gt;, &lt;b&gt;Markering verwijderen&lt;/b&gt; of &lt;b&gt;Opmerking&lt;/b&gt; om alle aangevinkte AOI&apos;s in één keer bij te werken</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="343"/>
+        <source>When the same object shows up in several images, flag the best view and mark the others as &lt;b&gt;duplicates&lt;/b&gt;: press &lt;b&gt;D&lt;/b&gt; on each one, or use &lt;b&gt;Mark Duplicate&lt;/b&gt; in the Shift+Z results. Duplicates show a purple flag and “#46 &amp;rarr; #12” on their number. Reports list the object once, at the flagged AOI&apos;s position, with “Also seen in” naming every duplicate&apos;s image and AOI number. Check &lt;b&gt;Hide Duplicate AOIs&lt;/b&gt; in the filter to show only the originals</source>
+        <translation>Wanneer hetzelfde object in meerdere afbeeldingen voorkomt, markeer dan de beste weergave en merk de andere aan als &lt;b&gt;duplicaten&lt;/b&gt;: druk op &lt;b&gt;D&lt;/b&gt; bij elk ervan, of gebruik &lt;b&gt;Als duplicaat aanmerken&lt;/b&gt; in de resultaten van Shift+Z. Duplicaten tonen een paarse vlag en “#46 &amp;rarr; #12” bij hun nummer. Rapporten vermelden het object één keer, op de positie van de gemarkeerde AOI, met “Ook gezien in” met de afbeelding en het AOI-nummer van elk duplicaat. Vink &lt;b&gt;Dubbele AOI&apos;s verbergen&lt;/b&gt; aan in het filter om alleen de originelen te tonen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="352"/>
+        <source>ADIAT Image Viewer Help</source>
+        <translation>Help bij de afbeeldingsviewer van ADIAT</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="353"/>
+        <source>⌨️ Keyboard Shortcuts</source>
+        <translation>⌨️ Sneltoetsen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="354"/>
+        <source>Toolbar Buttons</source>
+        <translation>Knoppen op de werkbalk</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
+        <source>⚙️ Toggles and Checkboxes</source>
+        <translation>⚙️ Schakelaars en selectievakjes</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
+        <source>🖱️ Mouse Controls</source>
+        <translation>🖱️ Muisbediening</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
+        <source>🎯 AOI Management</source>
+        <translation>🎯 AOI-beheer</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="358"/>
+        <source>📍 GPS and Navigation</source>
+        <translation>📍 GPS en navigatie</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="359"/>
+        <source>📊 Status Bar Information</source>
+        <translation>📊 Informatie in de statusbalk</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
+        <source>💡 Tips</source>
+        <translation>💡 Tips</translation>
     </message>
 </context>
 <context>
@@ -12745,191 +13438,191 @@ All changes are saved automatically when modified.</source>
 Alle wijzigingen worden automatisch opgeslagen wanneer ze worden gewijzigd.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="74"/>
+        <location filename="../app/core/controllers/Preferences.py" line="75"/>
         <source>Language:</source>
         <translation>Taal:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="106"/>
+        <location filename="../app/core/controllers/Preferences.py" line="107"/>
         <source>AWS Terrain Tiles (online, ~30 m) is always available as the baseline; local USGS 3DEP adds 1 m detail where downloaded.</source>
         <translation>AWS Terrain Tiles (online, ~30 m) is altijd beschikbaar als basis; lokale USGS 3DEP voegt 1 m detail toe waar gedownload.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="114"/>
+        <location filename="../app/core/controllers/Preferences.py" line="115"/>
         <source>Elevation Source:</source>
         <translation>Hoogtebron:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="124"/>
-        <location filename="../app/core/controllers/Preferences.py" line="209"/>
+        <location filename="../app/core/controllers/Preferences.py" line="125"/>
+        <location filename="../app/core/controllers/Preferences.py" line="210"/>
         <source>Manifest CSV:</source>
         <translation>Manifest-CSV:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="126"/>
+        <location filename="../app/core/controllers/Preferences.py" line="127"/>
         <source>Path to dem_manifest.csv</source>
         <translation>Pad naar dem_manifest.csv</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="127"/>
-        <location filename="../app/core/controllers/Preferences.py" line="138"/>
-        <location filename="../app/core/controllers/Preferences.py" line="212"/>
-        <location filename="../app/core/controllers/Preferences.py" line="222"/>
+        <location filename="../app/core/controllers/Preferences.py" line="128"/>
+        <location filename="../app/core/controllers/Preferences.py" line="139"/>
+        <location filename="../app/core/controllers/Preferences.py" line="213"/>
+        <location filename="../app/core/controllers/Preferences.py" line="223"/>
         <source>Browse...</source>
         <translation>Bladeren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="135"/>
-        <location filename="../app/core/controllers/Preferences.py" line="219"/>
+        <location filename="../app/core/controllers/Preferences.py" line="136"/>
+        <location filename="../app/core/controllers/Preferences.py" line="220"/>
         <source>Tiles directory:</source>
         <translation>Tegelmap:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="137"/>
-        <location filename="../app/core/controllers/Preferences.py" line="221"/>
+        <location filename="../app/core/controllers/Preferences.py" line="138"/>
+        <location filename="../app/core/controllers/Preferences.py" line="222"/>
         <source>Folder containing the GeoTIFF tiles</source>
         <translation>Map met de GeoTIFF-tegels</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="147"/>
-        <location filename="../app/core/controllers/Preferences.py" line="458"/>
+        <location filename="../app/core/controllers/Preferences.py" line="148"/>
+        <location filename="../app/core/controllers/Preferences.py" line="484"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP is inactief totdat beide paden zijn ingesteld — de AWS Terrain Tiles-basis wordt gebruikt. Gebruik Tegels downloaden… of Bladeren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="179"/>
+        <location filename="../app/core/controllers/Preferences.py" line="180"/>
         <source>Terrain</source>
         <translation>Terrein</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="196"/>
+        <location filename="../app/core/controllers/Preferences.py" line="197"/>
         <source>Canopy Data Source</source>
         <translation>Bron kroongegevens</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="200"/>
+        <location filename="../app/core/controllers/Preferences.py" line="201"/>
         <source>Source:</source>
         <translation>Bron:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="211"/>
+        <location filename="../app/core/controllers/Preferences.py" line="212"/>
         <source>Path to the canopy manifest CSV</source>
         <translation>Pad naar de kroon-manifest-CSV</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="231"/>
-        <location filename="../app/core/controllers/Preferences.py" line="538"/>
+        <location filename="../app/core/controllers/Preferences.py" line="232"/>
+        <location filename="../app/core/controllers/Preferences.py" line="564"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>Kroon is uitgeschakeld totdat beide paden zijn ingesteld — gebruik Tegels downloaden… of Bladeren.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="241"/>
+        <location filename="../app/core/controllers/Preferences.py" line="242"/>
         <source>Download tiles...</source>
         <translation>Tegels downloaden...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="242"/>
+        <location filename="../app/core/controllers/Preferences.py" line="243"/>
         <source>Download DEM and/or canopy tiles for an area of interest and register them here. Note: the canopy download uses Meta/WRI data and registers it as the canopy source.</source>
         <translation>Download DEM- en/of kroontegels voor een interessegebied en registreer ze hier. Let op: de kroondownload gebruikt Meta/WRI-gegevens en registreert die als kroonbron.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="270"/>
+        <location filename="../app/core/controllers/Preferences.py" line="277"/>
         <source>ADIAT classic (drag = box zoom, right-drag = pan)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="272"/>
+        <location filename="../app/core/controllers/Preferences.py" line="279"/>
         <source>Standard (drag = pan, Shift+drag = box zoom)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="339"/>
-        <location filename="../app/core/controllers/Preferences.py" line="732"/>
+        <location filename="../app/core/controllers/Preferences.py" line="340"/>
+        <location filename="../app/core/controllers/Preferences.py" line="758"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="464"/>
+        <location filename="../app/core/controllers/Preferences.py" line="490"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>De geregistreerde 3DEP-bestanden bestaan niet meer op schijf — de AWS Terrain Tiles-basis wordt gebruikt. Download opnieuw of corrigeer de paden.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="504"/>
+        <location filename="../app/core/controllers/Preferences.py" line="530"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>3DEP-manifest-CSV selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="506"/>
-        <location filename="../app/core/controllers/Preferences.py" line="570"/>
+        <location filename="../app/core/controllers/Preferences.py" line="532"/>
+        <location filename="../app/core/controllers/Preferences.py" line="596"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>CSV-bestanden (*.csv);;Alle bestanden (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="516"/>
+        <location filename="../app/core/controllers/Preferences.py" line="542"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Map met 3DEP-tegels selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="544"/>
+        <location filename="../app/core/controllers/Preferences.py" line="570"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>De geregistreerde bladerdakbestanden bestaan niet meer op schijf — bladerdak is uitgeschakeld. Download opnieuw of corrigeer de paden.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="569"/>
+        <location filename="../app/core/controllers/Preferences.py" line="595"/>
         <source>Select canopy manifest CSV</source>
         <translation>Kroon-manifest-CSV selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="578"/>
+        <location filename="../app/core/controllers/Preferences.py" line="604"/>
         <source>Select canopy tiles directory</source>
         <translation>Map met kroontegels selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="589"/>
+        <location filename="../app/core/controllers/Preferences.py" line="615"/>
         <source>Download Tiles</source>
         <translation>Tegels downloaden</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="590"/>
+        <location filename="../app/core/controllers/Preferences.py" line="616"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>De tegel-downloader is niet beschikbaar:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="663"/>
+        <location filename="../app/core/controllers/Preferences.py" line="689"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} tegels ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="655"/>
+        <location filename="../app/core/controllers/Preferences.py" line="681"/>
         <source>Not available</source>
         <translation>Niet beschikbaar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="672"/>
+        <location filename="../app/core/controllers/Preferences.py" line="698"/>
         <source>N/A (local tiles)</source>
         <translation>N.v.t. (lokale tegels)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="675"/>
-        <location filename="../app/core/controllers/Preferences.py" line="683"/>
-        <location filename="../app/core/controllers/Preferences.py" line="711"/>
+        <location filename="../app/core/controllers/Preferences.py" line="701"/>
+        <location filename="../app/core/controllers/Preferences.py" line="709"/>
+        <location filename="../app/core/controllers/Preferences.py" line="737"/>
         <source>Error</source>
         <translation>Fout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="684"/>
+        <location filename="../app/core/controllers/Preferences.py" line="710"/>
         <source>Terrain service not available.</source>
         <translation>Terreinservice niet beschikbaar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="690"/>
+        <location filename="../app/core/controllers/Preferences.py" line="716"/>
         <source>Clear Terrain Cache</source>
         <translation>Terreincache wissen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="691"/>
+        <location filename="../app/core/controllers/Preferences.py" line="717"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -12938,37 +13631,37 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Hierdoor moeten tegels opnieuw worden gedownload wanneer terreinhoogte wordt gebruikt.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="705"/>
+        <location filename="../app/core/controllers/Preferences.py" line="731"/>
         <source>Cache Cleared</source>
         <translation>Cache gewist</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="706"/>
+        <location filename="../app/core/controllers/Preferences.py" line="732"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>{count} gecachete terreintegels gewist.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="712"/>
+        <location filename="../app/core/controllers/Preferences.py" line="738"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Kan cache niet wissen: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="719"/>
+        <location filename="../app/core/controllers/Preferences.py" line="745"/>
         <source>Select a Drone Sensor File</source>
         <translation>Een dronesensorbestand selecteren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="721"/>
+        <location filename="../app/core/controllers/Preferences.py" line="747"/>
         <source>CSV Files (*.csv)</source>
         <translation>CSV-bestanden (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="747"/>
+        <location filename="../app/core/controllers/Preferences.py" line="773"/>
         <source>Restart Required</source>
         <translation>Herstart vereist</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="748"/>
+        <location filename="../app/core/controllers/Preferences.py" line="774"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Start de applicatie opnieuw om taalwijzigingen door te voeren.</translation>
     </message>

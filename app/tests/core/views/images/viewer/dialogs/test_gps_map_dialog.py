@@ -517,3 +517,21 @@ def test_no_map_dialog_text_says_pod(dialog):
     offenders = [s for s in _visible_strings(dialog)
                  if "POD" in s or "probability" in s.lower()]
     assert offenders == []
+
+
+def test_status_timer_dies_with_the_dialog(app):
+    """A tile error starts a 10 s auto-hide timer; closing the dialog inside
+    that window must not leave the timer to fire into the deleted label."""
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    dlg = GPSMapDialog(None, [], None, offline_only=True)
+    dlg.on_tile_error("network down")
+    timer = dlg.status_timer
+    assert timer.isActive()
+
+    dlg.close()
+    dlg.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    assert not shiboken6.isValid(timer)
