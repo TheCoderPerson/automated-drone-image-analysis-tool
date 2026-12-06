@@ -226,299 +226,309 @@ toegeeflijk</translation>
 <context>
     <name>AOIController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="207"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="213"/>
         <source>Temp: {value}°F</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="209"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="215"/>
         <source>Temp: {value}°C</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="213"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="219"/>
         <source>Temp: N/A</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="240"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="246"/>
         <source>Avg Temp: {value}° {unit}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="259"/>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="273"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="265"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="279"/>
         <source>Hue: {hue}° {hex}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="452"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="458"/>
         <source>No AOI #{number} in this analysis.</source>
         <translation>Geen AOI #{number} in deze analyse.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="465"/>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="475"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="471"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="481"/>
         <source>AOI #{number} is hidden by the current filter.</source>
         <translation>AOI #{number} is verborgen door het huidige filter.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="729"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="735"/>
         <source>AOI #{number} is no longer a duplicate of AOI #{primary}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="866"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="872"/>
         <source>Comment saved</source>
         <translation>Opmerking opgeslagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="868"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="874"/>
         <source>Comment cleared</source>
         <translation>Opmerking gewist</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="977"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="983"/>
         <source>Copy Data</source>
         <translation>Gegevens kopiëren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="983"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="989"/>
         <source>Find Similar AOIs</source>
         <translation>Vergelijkbare AOI&apos;s zoeken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="994"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1000"/>
         <source>Not a Duplicate of AOI #{number}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="999"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1005"/>
         <source>Mark as Duplicate...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1102"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1108"/>
         <source>AOI data copied</source>
         <translation>AOI-gegevens gekopieerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1191"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1197"/>
         <source>Invalid image index</source>
         <translation>Ongeldige afbeeldingsindex</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1196"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1202"/>
         <source>Invalid AOI index</source>
         <translation>Ongeldige AOI-index</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1267"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1273"/>
         <source>Could not calculate AOI location. Diagnostic info copied to clipboard!</source>
         <translation>Kan AOI-locatie niet berekenen. Diagnostische informatie naar klembord gekopieerd!</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1273"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1279"/>
         <source>Could not calculate AOI location</source>
         <translation>Kan AOI-locatie niet berekenen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1294"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1300"/>
         <source>Terrain elevation: {value}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1297"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1303"/>
         <source>Terrain-corrected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1303"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1309"/>
         <source> (~{value} resolution)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1308"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1314"/>
         <source>Flat terrain assumed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1330"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1336"/>
         <source>AOI Location: {coordinates} {source}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1339"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1345"/>
         <source>Error calculating location: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1648"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1640"/>
         <source>Mask filter not applied: the mask image could not be read</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1654"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1646"/>
         <source>flagged only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1655"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1647"/>
         <source>duplicates hidden</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1656"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1648"/>
         <source>comment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1657"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1649"/>
         <source>color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1658"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1650"/>
         <source>pixel area</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1659"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1651"/>
         <source>temperature</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1660"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1652"/>
         <source>detection density</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1661"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1653"/>
         <source>image mask</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1666"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1658"/>
         <source>Active filters: {filters}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1668"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1660"/>
         <source>The mask image could not be read, so the mask filter is not applied.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1686"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1678"/>
         <source>Filter AOIs by flag, comment, color, pixel area, temperature, density or mask</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1709"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1724"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1710"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1725"/>
         <source>Pixel Area (Smallest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1711"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1726"/>
         <source>Pixel Area (Largest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1712"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1727"/>
         <source>Confidence (Highest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1713"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1728"/>
         <source>Confidence (Lowest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1714"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1729"/>
         <source>Temperature (Lowest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1715"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1730"/>
         <source>Temperature (Highest First)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1716"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1731"/>
         <source>Color (Closest to Target)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1717"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1732"/>
         <source>Left to Right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1718"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1733"/>
         <source>Top to Bottom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1719"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1734"/>
         <source>Similar &amp; Nearby (Groups)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1768"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1778"/>
         <source>Temperature sorting unavailable (no thermal data)</source>
         <translation>Sorteren op temperatuur niet beschikbaar (geen thermische gegevens)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1777"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1781"/>
+        <source>Color sorting unavailable for thermal images - sort by Temperature instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1794"/>
         <source>Color sorting unavailable for thermal imagery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="1956"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2011"/>
         <source>Select Target Color for Sorting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2108"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2026"/>
+        <source>White, grey and black have no hue to sort by - pick a color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2167"/>
         <source>AOI created: Area {area} px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2110"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2169"/>
         <source>AOI created: Hue {hue}°, Area {area} px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2147"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2206"/>
         <source>AOI Creation Mode: Click and drag to draw circle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2200"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2259"/>
         <source>Cannot Delete AOI</source>
         <translation>Kan AOI niet verwijderen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2202"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2261"/>
         <source>Only manually created AOIs can be deleted. Algorithm-detected AOIs cannot be deleted.</source>
         <translation>Alleen handmatig gemaakte AOI&apos;s kunnen worden verwijderd. Door algoritmen gedetecteerde AOI&apos;s kunnen niet worden verwijderd.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2211"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2270"/>
         <source>Delete AOI</source>
         <translation>AOI verwijderen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2213"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2272"/>
         <source>Are you sure you want to delete this AOI? This action cannot be undone.</source>
         <translation>Weet u zeker dat u deze AOI wilt verwijderen? Deze actie kan niet ongedaan worden gemaakt.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2272"/>
+        <location filename="../app/core/controllers/images/viewer/aoi/AOIController.py" line="2331"/>
         <source>AOI deleted</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1097,196 +1107,221 @@ Dit kan komen door ontbrekende afbeeldingsmetagegevens (GPS, hoogte of camera-in
 <context>
     <name>AOISimilarityController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="295"/>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="390"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="301"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="397"/>
         <source>No AOI Selected</source>
         <translation>Geen AOI geselecteerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="296"/>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="391"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="302"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="398"/>
         <source>Please select an AOI first by clicking on it in the thumbnail panel.</source>
         <translation>Selecteer eerst een AOI door erop te klikken in het miniaturenpaneel.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="313"/>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="672"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="319"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="721"/>
         <source>Similarity Search Error</source>
         <translation>Fout bij zoeken naar vergelijkbare AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="314"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="320"/>
         <source>An error occurred while starting the similarity search:
 {error}</source>
         <translation>Er is een fout opgetreden bij het starten van de zoekactie naar vergelijkbare AOI&apos;s:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="329"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="335"/>
         <source>Analyzing AOIs for visual similarity...</source>
         <translation>AOI&apos;s analyseren op visuele overeenkomst...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="538"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="549"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="328"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="334"/>
         <source>Find Similar AOIs</source>
         <translation>Vergelijkbare AOI&apos;s zoeken</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="365"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="372"/>
         <source>Sort: Similar &amp; Nearby</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="366"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="373"/>
         <source>Grouping AOIs that look alike and are close together...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="414"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="421"/>
         <source>Nothing to Link To</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="415"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="422"/>
         <source>There are no flagged AOIs to mark this AOI as a duplicate of.
 
 Flag the AOI you want in the report first (F), then press D on each other sighting of the same object. You can also use Find Similar AOIs (Shift+Z) on the flagged AOI and mark several at once.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="434"/>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="485"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="441"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="496"/>
         <source>Mark as Duplicate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="435"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="442"/>
         <source>Finding the AOIs this one may repeat...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="486"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="497"/>
         <source>The AOIs to link to could not be found:
 {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="506"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="517"/>
         <source>Already marked as duplicates of AOI #{primary}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="511"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="522"/>
         <source>AOI #{number} marked as a duplicate of AOI #{primary}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="514"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="525"/>
         <source>Marked {count} AOI(s) as duplicates of AOI #{primary}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="519"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="530"/>
         <source> - AOI #{primary} is not flagged, so it is not in reports yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="594"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="612"/>
         <source>Analyzing AOI {done} of {total}...</source>
         <translation>AOI {done} van {total} analyseren...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="639"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="625"/>
+        <source>Comparing AOI {done} of {total} with nearby AOIs...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="686"/>
         <source>No Similar AOIs</source>
         <translation>Geen vergelijkbare AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="640"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="687"/>
         <source>No other AOIs could be analyzed for similarity.</source>
         <translation>Er konden geen andere AOI&apos;s op overeenkomst worden geanalyseerd.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="673"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="722"/>
         <source>The similarity search could not be completed:
 {error}</source>
         <translation>De zoekactie naar vergelijkbare AOI&apos;s kon niet worden voltooid:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="702"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="753"/>
         <source>No AOI Positions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="703"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="754"/>
         <source>None of the AOIs have a GPS position, so AOIs that are close together cannot be grouped.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="729"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="763"/>
+        <source>No AOI Thumbnails</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="764"/>
+        <source>None of the AOI thumbnails could be read, so AOIs that look alike cannot be grouped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="792"/>
         <source>Sort Error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="730"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="793"/>
         <source>The AOIs could not be sorted by similarity:
 {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="742"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="805"/>
         <source>Sorted into {groups} group(s) of similar, nearby AOIs ({grouped} of {total} AOIs)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="747"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="812"/>
+        <source>Not enough AOIs with both a GPS position and a readable thumbnail to compare</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="816"/>
         <source>No similar AOIs found close together - try a larger distance or a lower similarity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="751"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="820"/>
         <source>; {count} AOI(s) without a GPS position left ungrouped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="860"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="823"/>
+        <source>; {count} AOI(s) whose thumbnail could not be read left ungrouped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="940"/>
         <source>Display Error</source>
         <translation>Weergavefout</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="861"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="941"/>
         <source>An error occurred while displaying results:
 {error}</source>
         <translation>Er is een fout opgetreden bij het weergeven van de resultaten:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="913"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="993"/>
         <source>Flagged {count} AOI(s)</source>
         <translation>{count} AOI&apos;s gemarkeerd</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="916"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="996"/>
         <source>Removed flag from {count} AOI(s)</source>
         <translation>Markering verwijderd van {count} AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="939"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="1019"/>
         <source>Removed the duplicate mark from {count} AOI(s)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="974"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="1054"/>
         <source>Comment saved on {count} AOI(s)</source>
         <translation>Opmerking opgeslagen bij {count} AOI&apos;s</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="977"/>
+        <location filename="../app/core/controllers/images/viewer/similarity/AOISimilarityController.py" line="1057"/>
         <source>Comment cleared on {count} AOI(s)</source>
         <translation>Opmerking gewist bij {count} AOI&apos;s</translation>
     </message>
@@ -18381,7 +18416,7 @@ Toont het totaal aantal geëxtraheerde frames bij voltooien.</translation>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="112"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="133"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="994"/>
-        <location filename="../resources/views/images/viewer/Viewer.ui" line="1165"/>
+        <location filename="../resources/views/images/viewer/Viewer.ui" line="1167"/>
         <source>TextLabel</source>
         <translation>TextLabel</translation>
     </message>
@@ -18657,23 +18692,19 @@ Selecteert die AOI en scrollt ernaartoe in de galerij of de lijst voor één afb
     </message>
     <message>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="1088"/>
-        <source>Sort Areas of Interest (AOIs) in the list.
-Choose how to order the detected objects:
-• Pixel Area: Sort by size (largest to smallest)
-• Distance: Sort by distance from image center or reference point
-• Color: Group by similar colors
-• Detection Order: Original order from analysis
-Sorting helps prioritize review of larger or closer objects.</source>
-        <translation>Sorteer interessegebieden (AOI&apos;s) in de lijst.
-Kies hoe gedetecteerde objecten te ordenen:
-• Pixelgebied: sorteren op grootte (grootste tot kleinste)
-• Afstand: sorteren op afstand vanaf het midden van de afbeelding of een referentiepunt
-• Kleur: groeperen op vergelijkbare kleuren
-• Detectievolgorde: oorspronkelijke volgorde uit de analyse
-Sorteren helpt bij het prioriteren van de beoordeling van grotere of nabije objecten.</translation>
+        <source>Sort Areas of Interest (AOIs) in the list and the gallery:
+• Default: The order from the analysis
+• Pixel Area: Smallest or largest first
+• Confidence: Highest or lowest detection score first
+• Temperature: Lowest or highest first (thermal images)
+• Color: Closest hue to a color you pick (not for thermal images)
+• Left to Right / Top to Bottom: Position in the image
+• Similar &amp; Nearby: AOIs that look alike and are close together on the ground, side by side
+Pick Color or Similar &amp; Nearby again to change its settings.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../resources/views/images/viewer/Viewer.ui" line="1176"/>
+        <location filename="../resources/views/images/viewer/Viewer.ui" line="1178"/>
         <source>Open</source>
         <translation>Openen</translation>
     </message>

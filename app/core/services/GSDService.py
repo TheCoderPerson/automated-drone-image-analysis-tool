@@ -7,6 +7,14 @@ class GSDService:
     Provides methods for computing GSD at specific pixels, average GSD,
     and ground distances accounting for camera tilt and altitude.
 
+    Camera model: flat ground, a pinhole camera pitched ``tilt_angle`` from
+    nadir, image-up pointing away from the aircraft - so on a tilted frame the
+    top rows are the far edge, where a pixel covers the most ground. This is
+    the convention of ``PhotogrammetryHelper.build_camera_to_ned``, which AOI
+    geolocation ray-casts with. The camera frame used below has x right, y
+    up and the view along -z; image rows grow downward, so a row's camera y
+    is ``(cy - row)``. Taking ``(row - cy)`` mirrors the frame top to bottom.
+
     Attributes:
         pel_size: Pixel size in meters.
         focal_length: Focal length in meters.
@@ -61,7 +69,7 @@ class GSDService:
 
         x1 = (col - cx) * self.pel_size
         x2 = (col + 1 - cx) * self.pel_size
-        y = (row - cy) * self.pel_size
+        y = (cy - row) * self.pel_size  # camera y is up; rows grow down
 
         p1_cam = np.array([x1, y, -self.focal_length])
         p2_cam = np.array([x2, y, -self.focal_length])
@@ -112,7 +120,7 @@ class GSDService:
         cy = self.principalPoint[1]
 
         rows = np.arange(height)
-        y = (rows - cy) * self.pel_size
+        y = (cy - rows) * self.pel_size  # camera y is up; rows grow down (see class docstring)
 
         denom = self.focal_length * cos_t - y * sin_t
         valid = denom > 1e-12
@@ -150,7 +158,7 @@ class GSDService:
         cy = self.principalPoint[1]
 
         rows = np.arange(height)
-        y = (rows - cy) * self.pel_size
+        y = (cy - rows) * self.pel_size  # camera y is up; rows grow down (see class docstring)
 
         denom = self.focal_length * cos_t - y * sin_t
         valid = denom > 1e-12

@@ -31,9 +31,11 @@ from core.services.image.AOIFilterService import AOIFilterCriteria, AOIFilterSer
 from core.services.image.MaskFilterService import MaskFilterService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOISimilarityGroupingService import aoi_sort_key
+from core.services.image.AOISortService import value_sort_key
 from core.controllers.images.viewer.aoi.AOIUIComponent import AOIUIComponent
 from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
+from helpers.WidgetHelper import guard_combo_input
 from core.views.images.viewer.dialogs.AOICommentDialog import AOICommentDialog
 from core.views.images.viewer.dialogs.AOIFilterDialog import AOIFilterDialog
 from core.views.images.viewer.dialogs.AOISimilaritySortDialog import AOISimilaritySortDialog
@@ -71,6 +73,10 @@ class AOIController(TranslationMixin):
         self.sort_method = None  # 'area_asc', 'area_desc', 'color', 'x', 'y', 'temperature_asc', 'temperature_desc', 'similarity_groups'
         self.sort_color_hue = None  # Hue value (0-360) for color-based sorting
         self.similarity_sort_ranks = {}  # aoi_sort_key -> position, for 'similarity_groups'
+        # Combo index the last selection change left current. Qt emits
+        # `activated` right after that change; matching it tells that
+        # activation apart from a re-pick of the sort already applied.
+        self._sort_activation_index = None
         self.filter_color_hue = None  # Hue value (0-360) for color filtering
         self.filter_color_range = None  # ± degrees for color filtering
         self.filter_color_mode = 'include'  # 'include' or 'exclude'
@@ -1473,14 +1479,12 @@ class AOIController(TranslationMixin):
                 aois_with_indices.sort(key=lambda x: x[1].get('area', 0), reverse=True)
 
             elif self.sort_method == 'confidence_asc':
-                # Sort by confidence, lowest first
-                # Put AOIs without confidence at the end
-                aois_with_indices.sort(key=lambda x: x[1].get('confidence', -1))
+                # Sort by confidence, lowest first; AOIs without one go last
+                aois_with_indices.sort(key=lambda x: value_sort_key(x[1].get('confidence')))
 
             elif self.sort_method == 'confidence_desc':
-                # Sort by confidence, highest first
-                # Put AOIs without confidence at the end
-                aois_with_indices.sort(key=lambda x: x[1].get('confidence', -1), reverse=True)
+                # Sort by confidence, highest first; AOIs without one go last
+                aois_with_indices.sort(key=lambda x: value_sort_key(x[1].get('confidence'), descending=True))
 
             elif self.sort_method == 'color':
                 # Sort by hue distance from target color
@@ -1503,24 +1507,12 @@ class AOIController(TranslationMixin):
                 aois_with_indices.sort(key=lambda x: x[1]['center'][1])
 
             elif self.sort_method == 'temperature_asc':
-                # Sort by temperature, lowest first (Celsius)
-                def temp_sort_key_asc(item):
-                    temp = item[1].get('temperature')
-                    # Sort None/unavailable temperatures to the end
-                    if temp is None:
-                        return float('inf')
-                    return temp
-                aois_with_indices.sort(key=temp_sort_key_asc)
+                # Sort by temperature, lowest first (Celsius); missing/NaN go last
+                aois_with_indices.sort(key=lambda x: value_sort_key(x[1].get('temperature')))
 
             elif self.sort_method == 'temperature_desc':
-                # Sort by temperature, highest first (Celsius)
-                def temp_sort_key_desc(item):
-                    temp = item[1].get('temperature')
-                    # Sort None/unavailable temperatures to the end
-                    if temp is None:
-                        return float('-inf')
-                    return temp
-                aois_with_indices.sort(key=temp_sort_key_desc, reverse=True)
+                # Sort by temperature, highest first (Celsius); missing/NaN go last
+                aois_with_indices.sort(key=lambda x: value_sort_key(x[1].get('temperature'), descending=True))
 
             elif self.sort_method == 'similarity_groups':
                 # Keep this image's AOIs in the dataset-wide group order
@@ -1694,13 +1686,36 @@ class AOIController(TranslationMixin):
         if self.ui_component:
             self.ui_component.refresh_aoi_display()
 
+    def _color_sort_available(self):
+        """Color sort needs AOI hues, which thermal datasets do not have.
+
+        The single-image list reads no hue on thermal images (get_aoi_hue), so
+        a Color sort there would leave the list in its default order while the
+        gallery reordered by the palette colours - the two views disagreed.
+        """
+        return not getattr(self.parent, 'is_thermal', False)
+
     def _initialize_sort_combo(self):
-        """Initialize the sort combo box with options."""
+        """Initialize the sort combo box with options.
+
+        Signals stay blocked while the items are rebuilt: clearing and refilling
+        the combo moves its current item, and that must not re-apply (or reset)
+        the sort that is already in effect.
+        """
         if not hasattr(self.parent, 'aoiSortComboBox'):
             return
 
         combo = self.parent.aoiSortComboBox
+        guard_combo_input(combo)
 
+        was_blocked = combo.blockSignals(True)
+        try:
+            self._populate_sort_combo(combo)
+        finally:
+            combo.blockSignals(was_blocked)
+
+    def _populate_sort_combo(self, combo):
+        """Fill *combo* with the sort options and select the applied sort."""
         # Clear existing items
         combo.clear()
 
@@ -1758,15 +1773,17 @@ class AOIController(TranslationMixin):
         for idx, (text, data, icon) in enumerate(sort_options):
             combo.addItem(icon, text, data)
 
-            # Disable temperature options if no temperature data available
+            unavailable_reason = None
             if data in ['temperature_asc', 'temperature_desc'] and not has_temperature_data:
-                # Disable the item
-                model = combo.model()
-                item = model.item(idx)
+                unavailable_reason = self.tr("Temperature sorting unavailable (no thermal data)")
+            elif data == 'color' and not self._color_sort_available():
+                unavailable_reason = self.tr(
+                    "Color sorting unavailable for thermal images - sort by Temperature instead")
+
+            if unavailable_reason:
+                item = combo.model().item(idx)
                 item.setEnabled(False)
-                item.setToolTip(
-                    self.tr("Temperature sorting unavailable (no thermal data)")
-                )
+                item.setToolTip(unavailable_reason)
 
             # Thermal AOIs have no detection colour (only a palette entry), so
             # a colour sort would order them by the palette - and the AOI list
@@ -1793,36 +1810,69 @@ class AOIController(TranslationMixin):
         combo = self.parent.aoiSortComboBox
         current_data = combo.currentData()
 
-        if current_data is None:
-            # "Default" selected - no sorting
-            self.set_sort_method(None)
-        elif current_data == 'color':
-            # Color-based sorting - show color picker to let user choose target color
-            target_hue = self._show_color_picker_for_sort()
+        try:
+            if current_data is None:
+                # "Default" selected - no sorting
+                self.set_sort_method(None)
+            elif current_data == 'color':
+                if not self._color_sort_available():
+                    self._update_combo_selection()
+                    return
+                # Color-based sorting - show color picker to let user choose target color
+                target_hue = self._show_color_picker_for_sort()
 
-            if target_hue is not None:
-                # User selected a color
-                self.set_sort_method(current_data, color_hue=target_hue)
+                if target_hue is not None:
+                    # User selected a color
+                    self.set_sort_method(current_data, color_hue=target_hue)
+                else:
+                    # User cancelled - revert to previous sort method
+                    self._update_combo_selection()
+            elif current_data == 'similarity_groups':
+                self._start_similarity_group_sort()
             else:
-                # User cancelled - revert to previous sort method
-                self._update_combo_selection()
-        elif current_data == 'similarity_groups':
-            self._start_similarity_group_sort()
-        else:
-            # Other sort methods (area_asc, area_desc, x, y)
-            self.set_sort_method(current_data)
+                # Other sort methods (area_asc, area_desc, x, y)
+                self.set_sort_method(current_data)
+        finally:
+            # Whatever item the handling left current (the new one, or the
+            # previous one after a cancel) is what Qt's `activated` reports next.
+            self._sort_activation_index = combo.currentIndex()
 
     def on_sort_combo_activated(self, index):
-        """Re-picking "Similar & Nearby" while it is applied re-runs it with new settings.
+        """Re-picking Color or "Similar & Nearby" while it is applied re-opens its settings.
 
         currentTextChanged does not fire for the item that is already current,
-        so this is the only way back into its settings dialog.
+        so `activated` is the only way back into the color picker or the
+        grouping settings. Qt also emits `activated` after every selection
+        change (and after a cancelled one, with the restored item); those
+        were handled by on_sort_combo_changed and are skipped here so no
+        dialog opens twice.
         """
         if not hasattr(self.parent, 'aoiSortComboBox'):
             return
+        if index == self._sort_activation_index:
+            self._sort_activation_index = None
+            return
+        self._sort_activation_index = None
+
         combo = self.parent.aoiSortComboBox
-        if combo.itemData(index) == 'similarity_groups' and self.sort_method == 'similarity_groups':
+        data = combo.itemData(index)
+        if data is None or data != self.sort_method:
+            return
+        if data == 'color':
+            self._repick_color_sort()
+        elif data == 'similarity_groups':
             self._start_similarity_group_sort()
+
+    def _repick_color_sort(self):
+        """Let the user change the target color of the Color sort already applied.
+
+        Cancelling keeps the current target.
+        """
+        if not self._color_sort_available():
+            return
+        target_hue = self._show_color_picker_for_sort()
+        if target_hue is not None:
+            self.set_sort_method('color', color_hue=target_hue)
 
     def _start_similarity_group_sort(self):
         """Ask for the grouping settings, then group every AOI in the background.
@@ -1874,6 +1924,10 @@ class AOIController(TranslationMixin):
         """
         if not hasattr(self.parent, 'aoiSortComboBox'):
             return
+
+        # A programmatic sync is never followed by `activated`; forget any
+        # pending selection so it cannot swallow the user's next re-pick.
+        self._sort_activation_index = None
 
         combo = self.parent.aoiSortComboBox
         was_blocked = combo.blockSignals(True)
@@ -1931,7 +1985,8 @@ class AOIController(TranslationMixin):
         """Show color picker dialog for user to select target color for sorting.
 
         Returns:
-            int: Hue value (0-360) or None if user cancelled
+            int: Hue value (0-359), or None if the user cancelled or picked a
+                color with no hue (white, grey, black)
         """
         try:
             # Try to get initial color from current sort_color_hue or settings
@@ -1957,19 +2012,23 @@ class AOIController(TranslationMixin):
                 QColorDialog.DontUseNativeDialog  # Use Qt dialog for consistency
             )
 
-            if color.isValid():
-                # Convert to HSV and extract hue
-                h = color.getHsv()[0]
-                # Qt hue is 0-359 (-1 for achromatic), we want 0-360
-                if h == -1:
-                    h = 0
-
-                # self.logger.info(f"User selected color for sorting: Hue {h}°")
-                return h
-            else:
+            if not color.isValid():
                 # User cancelled
-                # self.logger.info("User cancelled color selection for sorting")
                 return None
+
+            # Qt hue is 0-359, or -1 for achromatic colors (white, greys,
+            # black). Those have no hue to measure distance from; treating
+            # them as 0 silently sorted by red.
+            h = color.getHsv()[0]
+            if h < 0:
+                if hasattr(self.parent, 'status_controller'):
+                    self.parent.status_controller.show_toast(
+                        self.tr("White, grey and black have no hue to sort by - pick a color"),
+                        4000,
+                        color="#FFA726"
+                    )
+                return None
+            return h
 
         except Exception as e:
             self.logger.error(f"Error showing color picker for sort: {e}")

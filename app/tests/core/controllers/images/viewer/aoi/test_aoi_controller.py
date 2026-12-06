@@ -174,13 +174,16 @@ def test_sort_by_confidence_asc(controller):
     assert [a["confidence"] for _, a in result] == [0.1, 0.5, 0.9]
 
 
-def test_sort_by_confidence_puts_missing_first_asc(controller):
-    # No confidence -> -1 -> goes first in asc order
-    aois = [_aoi(confidence=0.5), _aoi()]
-    controller.sort_method = "confidence_asc"
+@pytest.mark.parametrize("method, expected", [
+    ("confidence_asc", [0.2, 0.5, None]),
+    ("confidence_desc", [0.5, 0.2, None]),
+])
+def test_sort_by_confidence_puts_missing_last(controller, method, expected):
+    # An AOI without a confidence is not a "lowest confidence" AOI
+    aois = [_aoi(), _aoi(confidence=0.5), _aoi(confidence=0.2)]
+    controller.sort_method = method
     result = controller.sort_aois_with_indices(aois)
-    # Missing confidence AOI (treated as -1) goes first
-    assert result[0][1].get("confidence") is None
+    assert [a.get("confidence") for _, a in result] == expected
 
 
 def test_sort_by_x(controller):
@@ -215,6 +218,18 @@ def test_sort_by_temperature_desc(controller):
     temps = [a.get("temperature") for _, a in result]
     assert temps[0] == 20.0
     assert temps[-1] is None
+
+
+@pytest.mark.parametrize("method, expected", [
+    ("temperature_asc", [10.0, 20.0, 30.0]),
+    ("temperature_desc", [30.0, 20.0, 10.0]),
+])
+def test_sort_by_temperature_nan_goes_last_and_keeps_order(controller, method, expected):
+    aois = [_aoi(temperature=30.0), _aoi(temperature=float("nan")), _aoi(temperature=10.0), _aoi(temperature=20.0)]
+    controller.sort_method = method
+    temps = [a.get("temperature") for _, a in controller.sort_aois_with_indices(aois)]
+    assert temps[:3] == expected
+    assert temps[3] != temps[3]  # NaN
 
 
 def test_sort_by_similarity_groups_follows_ranks(controller):
@@ -318,6 +333,201 @@ def test_activation_ignored_when_similarity_groups_not_applied(controller, qapp)
         controller.on_sort_combo_activated(combo.findData('similarity_groups'))
         controller.on_sort_combo_activated(combo.findData('area_desc'))
         start.assert_not_called()
+
+
+def test_update_combo_selection_forgets_a_pending_activation(controller, qapp):
+    _sort_combo(controller, current='area_desc')
+    controller._sort_activation_index = 7
+    controller._update_combo_selection()
+    assert controller._sort_activation_index is None
+
+
+# ---------------------------------------------------------------------------
+# Sort combo driven the way the user drives it (signals wired as in Viewer)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def wired_combo(controller, qtbot):
+    """A shown sort combo wired to the controller exactly as Viewer wires it."""
+    from PySide6.QtWidgets import QComboBox, QWidget
+    hosts = []  # qtbot holds widgets weakly; keep each host alive for the test
+
+    def make(current='area_desc', color_hue=None):
+        host = QWidget()
+        hosts.append(host)
+        qtbot.addWidget(host)
+        combo = QComboBox(host)
+        controller.parent.aoiSortComboBox = combo
+        controller._initialize_sort_combo()
+        controller.sort_method = current
+        controller.sort_color_hue = color_hue
+        controller._update_combo_selection()
+        combo.currentTextChanged.connect(controller.on_sort_combo_changed)
+        combo.activated.connect(controller.on_sort_combo_activated)
+        host.show()
+        qtbot.waitExposed(host)
+        return combo
+    return make
+
+
+def _choose(qtbot, combo, data):
+    """Click the item holding *data* in the open popup, as a user does."""
+    from PySide6.QtCore import Qt
+    combo.showPopup()
+    view = combo.view()
+    qtbot.waitUntil(view.isVisible)
+    rect = view.visualRect(combo.model().index(combo.findData(data), 0))
+    qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=rect.center())
+    qtbot.waitUntil(lambda: not view.isVisible())
+
+
+def test_choosing_color_opens_the_picker_once(controller, wired_combo, qtbot):
+    combo = wired_combo('area_desc')
+    with patch.object(controller, '_show_color_picker_for_sort', return_value=120) as picker:
+        _choose(qtbot, combo, 'color')
+    assert picker.call_count == 1
+    assert (controller.sort_method, controller.sort_color_hue) == ('color', 120)
+
+
+def test_re_choosing_color_reopens_the_picker(controller, wired_combo, qtbot):
+    combo = wired_combo('color', color_hue=30)
+    with patch.object(controller, '_show_color_picker_for_sort', return_value=200) as picker:
+        _choose(qtbot, combo, 'color')
+    assert picker.call_count == 1
+    assert (controller.sort_method, controller.sort_color_hue) == ('color', 200)
+    controller.parent.gallery_controller.set_sort_method.assert_called_with('color', 200)
+
+
+def test_cancelling_a_color_re_pick_keeps_the_target(controller, wired_combo, qtbot):
+    combo = wired_combo('color', color_hue=30)
+    with patch.object(controller, '_show_color_picker_for_sort', return_value=None) as picker:
+        _choose(qtbot, combo, 'color')
+    assert picker.call_count == 1
+    assert (controller.sort_method, controller.sort_color_hue) == ('color', 30)
+    assert combo.currentData() == 'color'
+
+
+def test_cancelled_color_pick_does_not_reopen_similarity_settings(controller, wired_combo, qtbot):
+    # Cancelling restores "Similar & Nearby" in the combo; the activation Qt
+    # then reports for that item is not a re-pick.
+    combo = wired_combo('similarity_groups')
+    with patch.object(controller, '_show_color_picker_for_sort', return_value=None), \
+            patch.object(controller, '_start_similarity_group_sort') as start:
+        _choose(qtbot, combo, 'color')
+    start.assert_not_called()
+    assert controller.sort_method == 'similarity_groups'
+    assert combo.currentData() == 'similarity_groups'
+
+
+def test_re_choosing_similarity_groups_reopens_its_settings(controller, wired_combo, qtbot):
+    combo = wired_combo('similarity_groups')
+    with patch.object(controller, '_start_similarity_group_sort') as start:
+        _choose(qtbot, combo, 'similarity_groups')
+    start.assert_called_once()
+
+
+def test_wheel_over_the_closed_sort_combo_leaves_the_sort(controller, wired_combo, qtbot):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    combo = wired_combo('area_desc')
+    centre = QPointF(combo.rect().center())
+    with patch.object(controller, '_show_color_picker_for_sort', return_value=None) as picker, \
+            patch.object(controller, '_start_similarity_group_sort') as start:
+        for steps in (-1, -1, -1, -1, 1):
+            QApplication.sendEvent(combo, QWheelEvent(
+                centre, QPointF(combo.mapToGlobal(centre.toPoint())), QPoint(0, 0), QPoint(0, 120 * steps),
+                Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+    assert controller.sort_method == 'area_desc'
+    picker.assert_not_called()
+    start.assert_not_called()
+
+
+def test_sort_combo_does_not_keep_keyboard_focus_after_a_click(controller, wired_combo, qtbot):
+    from PySide6.QtCore import Qt
+    combo = wired_combo('area_desc')
+    qtbot.mouseClick(combo, Qt.LeftButton)
+    combo.hidePopup()
+    assert not combo.hasFocus()  # the viewer's single-key shortcuts keep working
+    assert combo.focusPolicy() == Qt.TabFocus
+
+
+def test_refreshing_the_combo_keeps_the_applied_sort(controller, wired_combo, qtbot):
+    combo = wired_combo('confidence_desc')
+    controller.parent.gallery_controller.set_sort_method.reset_mock()
+    controller.refresh_sort_combo()
+    assert controller.sort_method == 'confidence_desc'
+    assert combo.currentData() == 'confidence_desc'
+    controller.parent.gallery_controller.set_sort_method.assert_not_called()
+
+
+def test_sort_labels_are_translated(controller, qapp):
+    with patch.object(type(controller), 'tr', lambda self, text: f"<{text}>"):
+        combo = _sort_combo(controller)
+    texts = [combo.itemText(i) for i in range(combo.count())]
+    assert len(texts) == 11
+    assert all(text.startswith("<") and text.endswith(">") for text in texts)
+
+
+def _thermal_images():
+    return [{"path": "t.jpg", "areas_of_interest": [_aoi(temperature=31.5)]}]
+
+
+def test_color_sort_disabled_for_thermal(controller, qapp):
+    controller.parent.is_thermal = True
+    controller.parent.images = _thermal_images()
+    combo = _sort_combo(controller)
+    model = combo.model()
+    color_item = model.item(combo.findData('color'))
+    assert not color_item.isEnabled()
+    assert "thermal" in color_item.toolTip()
+    assert model.item(combo.findData('temperature_asc')).isEnabled()
+
+
+def test_color_sort_enabled_and_temperature_disabled_for_rgb(controller, qapp):
+    combo = _sort_combo(controller)
+    model = combo.model()
+    assert model.item(combo.findData('color')).isEnabled()
+    assert not model.item(combo.findData('temperature_desc')).isEnabled()
+
+
+def test_color_selected_on_thermal_reverts_without_a_picker(controller, qapp):
+    controller.parent.is_thermal = True
+    controller.parent.images = _thermal_images()
+    combo = _sort_combo(controller, current='temperature_desc')
+    with patch.object(controller, '_show_color_picker_for_sort') as picker:
+        combo.setCurrentIndex(combo.findData('color'))
+        controller.on_sort_combo_changed(combo.currentText())
+        controller._repick_color_sort()
+    picker.assert_not_called()
+    assert controller.sort_method == 'temperature_desc'
+    assert combo.currentData() == 'temperature_desc'
+
+
+@pytest.mark.parametrize("rgb", [(255, 255, 255), (128, 128, 128), (0, 0, 0)])
+def test_achromatic_target_color_is_refused(controller, qapp, rgb):
+    from PySide6.QtGui import QColor
+    from core.controllers.images.viewer.aoi import AOIController as module
+    with patch.object(module.QColorDialog, 'getColor', return_value=QColor(*rgb)):
+        assert controller._show_color_picker_for_sort() is None
+    message = controller.parent.status_controller.show_toast.call_args[0][0]
+    assert "no hue" in message
+
+
+def test_chromatic_target_color_gives_its_hue(controller, qapp):
+    from PySide6.QtGui import QColor
+    from core.controllers.images.viewer.aoi import AOIController as module
+    with patch.object(module.QColorDialog, 'getColor', return_value=QColor(0, 255, 0)):
+        assert controller._show_color_picker_for_sort() == 120
+    controller.parent.status_controller.show_toast.assert_not_called()
+
+
+def test_cancelled_color_dialog_gives_none_quietly(controller, qapp):
+    from PySide6.QtGui import QColor
+    from core.controllers.images.viewer.aoi import AOIController as module
+    with patch.object(module.QColorDialog, 'getColor', return_value=QColor()):
+        assert controller._show_color_picker_for_sort() is None
+    controller.parent.status_controller.show_toast.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
