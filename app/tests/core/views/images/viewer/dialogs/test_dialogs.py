@@ -33,6 +33,24 @@ from core.views.images.viewer.dialogs.UpscaleDialog import UpscaleDialog
 from core.views.images.viewer.dialogs.ZipExportDialog import ZipExportDialog
 
 
+@pytest.fixture(autouse=True)
+def _caltopo_stays_off_the_network(monkeypatch):
+    """Keep CalTopoAuthDialog from navigating to caltopo.com.
+
+    Every CalTopo test here builds the real dialog, which loads the live
+    site. Where the site cannot be reached (a CI runner, a sandbox, a
+    laptop offline) the load fails, ``_on_load_finished(False)`` opens a
+    modal warning, and the first test that spins the event loop - the
+    one-second wait in test_caltopo_auth_dialog_stays_open_until_done_is_called
+    - blocks on it forever. A dialog left over from an earlier test can do
+    the same in a later one. No test needs the page: those about the load
+    call ``_on_load_finished`` themselves, and those about the URL replace
+    the web view.
+    """
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    monkeypatch.setattr(QWebEngineView, 'setUrl', lambda self, url: None)
+
+
 @pytest.fixture(scope='session')
 def app():
     """Create QApplication for widget tests."""

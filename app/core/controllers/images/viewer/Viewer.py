@@ -156,10 +156,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Person reference overlay state
         self.person_reference_dialog = None
         self.person_reference_dialog_open = False
-        # GSDService for the currently loaded image (rebuilt on each image load).
-        # Used by the person-size reference tool to scale silhouettes by
-        # *local* GSD so the size accounts for camera tilt across the frame.
-        self.current_gsd_service = None
 
         self.setupUi(self)
         self.setWindowTitle(
@@ -312,6 +308,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
         # Terrain elevation preference for AOI positioning
         self.use_terrain_elevation = self.settings_service.get_bool_setting('UseTerrainElevation', True)
+        # The elevation source it was computed from, so a change pushed from
+        # Preferences can tell whether anything needs recomputing.
+        self._terrain_source = self._read_terrain_source()
 
         # Opening a viewer is the second standardized acquisition trigger:
         # the operator is about to work AOIs whose coordinates come out of
@@ -319,6 +318,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # first AOI click. The service decides whether anything is needed.
         self._terrain_acquisition = None
         self._ensure_terrain_data(trigger=TRIGGER_VIEWER_OPEN)
+
+        # The readouts read the DEM cache-only at every image load; this
+        # fetches what they missed off the UI thread, and the viewer
+        # recomputes them when it lands.
+        from core.controllers.images.viewer.image.TerrainPrefetchController import (
+            TerrainPrefetchController)
+        self.terrain_prefetch = TerrainPrefetchController(self, logger=self.logger)
+        self.terrain_prefetch.terrain_fetched.connect(self.on_terrain_data_arrived)
 
         # Register this mission with the altitude-anchor service: AOI
         # geolocation, GSD and the altitude readout all resolve altitudes
@@ -494,6 +501,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         from core.controllers.images.TerrainAcquisitionController import (
             TerrainAcquisitionController)
         TerrainAcquisitionController.stop_all(self)
+        if getattr(self, 'terrain_prefetch', None) is not None:
+            self.terrain_prefetch.stop()
+        wingtra = getattr(self, 'wingtra_controller', None)
+        if wingtra is not None and hasattr(wingtra, 'stop'):
+            wingtra.stop()
 
         # Clean up magnifying glass controller
         if hasattr(self, 'magnifying_glass'):
@@ -1664,6 +1676,163 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             return
         self.image_load_controller.refresh_image_preserving_view_from_cache()
 
+    def apply_terrain_elevation_preference(self):
+        """Re-read the UseTerrainElevation setting and apply it to this viewer.
+
+        Pushed by the Preferences dialog when the operator toggles terrain
+        while this viewer is open. The viewer's switch is
+        ``use_terrain_elevation``, which every viewer tool consults when it
+        computes - not ``TerrainService.enabled`` - and it used to be read
+        only once, when the viewer opened, so the toggle reached nothing
+        until the next folder was loaded.
+
+        Setting the flag covers everything computed from here on (AOI
+        positions, the map, exports). What was already computed for the
+        image on screen - the altitude and GSD readouts, the scale bar and
+        the person-size overlay - is recomputed now, so the screen does not
+        show figures from one setting beside tools working under the other.
+        A closed viewer is only hidden (MainWindow keeps it) and is never
+        shown again, so it takes the flag and nothing else.
+        """
+        enabled = self.settings_service.get_bool_setting('UseTerrainElevation', True)
+        if enabled == getattr(self, 'use_terrain_elevation', None):
+            return
+        self.use_terrain_elevation = enabled
+        if not self.isVisible():
+            return
+        self._refresh_terrain_dependents(source_changed=False)
+
+    def _read_terrain_source(self):
+        """The elevation-source settings, as AOIService compares them."""
+        from core.services.image.AOIService import terrain_source_config
+        try:
+            return terrain_source_config(self.settings_service)
+        except Exception:
+            return None
+
+    def apply_terrain_source_preference(self):
+        """Recompute what this viewer derived from the DEM after the
+        elevation source changed (provider, local 3DEP manifest or tiles).
+
+        Pushed by the Preferences dialog. The shared terrain service rebuilds
+        for the new source on its next use, but several results were already
+        computed from the old one and are kept: the flight altitude anchors,
+        the Wingtra per-image AGL, and the current image's cached terrain
+        projection. Those are dropped or recomputed here, then the screen is
+        refreshed as for the terrain preference. A closed (hidden) viewer
+        only records the new source.
+
+        The Wingtra recompute downloads the new source's data off the UI
+        thread; until it lands the screen shows the current Wingtra AGLs,
+        and on landing it is refreshed again (on_wingtra_agl_recomputed).
+        """
+        source = self._read_terrain_source()
+        if source is None or source == getattr(self, '_terrain_source', None):
+            return
+        self._terrain_source = source
+        if not self.isVisible():
+            return
+        # Anchors re-resolve lazily against the new DEM on next use.
+        from core.services.image.AltitudeAnchorService import set_mission_images
+        set_mission_images(self.images)
+        wingtra = getattr(self, 'wingtra_controller', None)
+        if wingtra is not None:
+            wingtra.recompute_agl()
+        image_service = getattr(self, 'current_image_service', None)
+        if image_service is not None and hasattr(image_service, 'invalidate_terrain_results'):
+            image_service.invalidate_terrain_results()
+        self._refresh_terrain_dependents(source_changed=True)
+
+    def on_wingtra_agl_recomputed(self):
+        """The Wingtra AGLs were recomputed for a new elevation source.
+
+        Called by the Wingtra controller on the UI thread when its download
+        has landed and the new AGLs are in the image dicts. They feed the
+        readouts, the scale bar, AOI positions, the person-size reference,
+        Measure and the GPS map footprint, so those are redrawn; and an
+        image that gained or lost its AGL changes which frames may anchor
+        its flight, so the mission is registered again.
+        """
+        if not self.isVisible():
+            return
+        from core.services.image.AltitudeAnchorService import set_mission_images
+        set_mission_images(self.images)
+        image_service = getattr(self, 'current_image_service', None)
+        if image_service is not None and hasattr(image_service, 'invalidate_terrain_results'):
+            image_service.invalidate_terrain_results()
+        self._refresh_terrain_dependents(source_changed=False)
+
+    def on_terrain_data_arrived(self, image_path=None):
+        """Recompute what the open image read from the DEM cache-only, now
+        that elevation data for it has been downloaded.
+
+        The readouts, scale bar, AOI ruler, person overlay and GPS map read
+        the DEM cache-only during an image load (a download there stalled
+        navigation), so on a first visit to an area they show the reported
+        altitude. The data they missed is fetched off the UI thread, and its
+        arrival is the event this answers - the replacement for reading the
+        network inline. That includes the flight anchor's evidence: the
+        worker that fetched it dropped the flight's cache-only failure, so
+        the readouts recomputed here resolve the anchor again.
+
+        Args:
+            image_path: The image the data was fetched for; a result for an
+                image already navigated away from is ignored. None for an
+                area download, which may serve whatever image is open.
+        """
+        if not self.isVisible():
+            return
+        image_service = getattr(self, 'current_image_service', None)
+        if image_service is None:
+            return
+        if image_path is not None and getattr(image_service, 'path', None) != image_path:
+            return
+        if hasattr(image_service, 'invalidate_terrain_results'):
+            # Its cached projection holds the cache misses.
+            image_service.invalidate_terrain_results()
+        self._refresh_terrain_dependents(source_changed=False)
+
+    def _on_terrain_acquired(self):
+        """The area download started at viewer open (or an export) wrote
+        elevation data for this mission.
+
+        Flight anchors resolved cache-only before it landed are unresolved
+        and stay so for cache-only callers; re-registering the mission lets
+        them resolve from the data now on disk.
+        """
+        if not self.isVisible():
+            return
+        from core.services.image.AltitudeAnchorService import set_mission_images
+        set_mission_images(self.images)
+        self.on_terrain_data_arrived()
+
+    def _refresh_terrain_dependents(self, source_changed):
+        """Recompute what is on screen from the terrain for the open image:
+        the altitude and GSD readouts, the scale bar, the AOI ruler, the
+        person-size overlay, an open Measure tool and an open GPS map.
+
+        Args:
+            source_changed: The DEM source changed, not just the preference.
+        """
+        gps_map = getattr(self, 'gps_map_controller', None)
+        if gps_map is not None:
+            gps_map.refresh_terrain_projection(source_changed=source_changed)
+        if getattr(self, 'current_image_service', None) is None:
+            return
+        self.image_load_controller.refresh_altitude_readouts()
+        aoi_overlay = getattr(self, 'aoi_overlay_controller', None)
+        if aoi_overlay is not None:
+            aoi_overlay.refresh()
+        # Its context carries the terrain switch and the GSD just recomputed.
+        self._refresh_measure_dialog()
+        dialog = self.person_reference_dialog
+        if dialog is not None and dialog.isVisible():
+            image_service, _image_path = self._current_person_reference_inputs()
+            if image_service is not None:
+                dialog.apply_terrain_preference(
+                    image_service,
+                    agl_override_m=self._person_reference_agl_override())
+
     def apply_display_preferences(self, position_format=None, temperature_unit=None, distance_unit=None):
         """Adopt a changed coordinate format or unit preference and redisplay.
 
@@ -2236,6 +2405,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             controller = TerrainAcquisitionController(
                 parent=self, settings_service=self.settings_service,
                 logger=self.logger)
+            controller.acquired.connect(self._on_terrain_acquired)
             if controller.ensure(images=self.images, trigger=trigger):
                 self._terrain_acquisition = controller
         except Exception as e:
@@ -2581,10 +2751,22 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         return image_service, image_path
 
     def _person_reference_agl_override(self):
-        """Custom AGL altitude in metres for the person tool, or None."""
-        custom_ft = getattr(self, 'custom_agl_altitude_ft', None)
-        if custom_ft and custom_ft > 0:
-            return custom_ft * 0.3048
+        """AGL in metres the person tool must use instead of the metadata, or None.
+
+        The same per-image answer the GSD readout is computed with
+        (``AltitudeController.get_effective_altitude_for_current_image``):
+        the operator override, else a Wingtra per-image AGL. The readout
+        gates the tool, so the two must not disagree - an image whose GSD
+        exists only because of the override (negative RelativeAltitude) or
+        the geotags CSV (Wingtra has no RelativeAltitude) would otherwise
+        open a dialog with nothing to project.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is None:
+            return None
+        altitude_ft = controller.get_effective_altitude_for_current_image()
+        if altitude_ft and altitude_ft > 0:
+            return altitude_ft * 0.3048
         return None
 
     def _open_person_reference_dialog(self):

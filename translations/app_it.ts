@@ -6964,52 +6964,52 @@ Vuoi continuare?</translation>
         <translation>Nessun dato GPS trovato nelle immagini</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="243"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="248"/>
         <source>Downloading tiles is disabled in Offline Only mode</source>
         <translation>Il download delle tile è disabilitato nella modalità solo offline</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="334"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="339"/>
         <source>Your local USGS 3DEP tiles only partially cover this mission.</source>
         <translation>I tile locali USGS 3DEP coprono solo parzialmente questa missione.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="337"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="342"/>
         <source>Your local USGS 3DEP tiles do not cover this mission.</source>
         <translation>I tile locali USGS 3DEP non coprono questa missione.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="341"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="346"/>
         <source>Local Elevation Coverage</source>
         <translation>Copertura dell&apos;elevazione locale</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="343"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="348"/>
         <source>Frames outside the local tiles will use online AWS Terrain Tiles (~30 m) elevation instead. You can download 1 m tiles for this area first, or continue with the fallback.</source>
         <translation>I fotogrammi fuori dai tile locali useranno l&apos;elevazione online di AWS Terrain Tiles (~30 m). Puoi prima scaricare i tile a 1 m per quest&apos;area oppure continuare con il fallback.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="346"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="351"/>
         <source>Download Tiles...</source>
         <translation>Scarica tile...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="348"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="353"/>
         <source>Continue</source>
         <translation>Continua</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="396"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="401"/>
         <source>The tile downloader is unavailable</source>
         <translation>Il downloader delle tile non è disponibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="444"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="449"/>
         <source>Download Canopy Data?</source>
         <translation>Scaricare i dati della chioma?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="446"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="451"/>
         <source>No canopy-height data is configured for this mission.
 
 Download elevation and canopy tiles for this area now so the canopy overlay and terrain-aware detection coverage can use them?
@@ -7022,146 +7022,146 @@ Scaricare ora le tile di elevazione e chioma per quest&apos;area affinché la so
 Questo scarica l&apos;altezza chioma Meta/WRI (1 m) e la imposta come origine dati chioma, sostituendo qualsiasi selezione LANDFIRE (le tile LANDFIRE devono essere aggiunte manualmente).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="455"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="460"/>
         <source>Don&apos;t ask again</source>
         <translation>Non chiedere più</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="712"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="717"/>
         <source>Not covered — no looks</source>
         <translation>Non coperto — nessuna osservazione</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
         <source>Terrain occlusion</source>
         <translation>Occlusione del terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="714"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="719"/>
         <source>Canopy</source>
         <translation>Chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="715"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="720"/>
         <source>Image resolution (GSD)</source>
         <translation>Risoluzione immagine (GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="716"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="721"/>
         <source>None</source>
         <translation>Nessuno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="723"/>
         <source>Unknown</source>
         <translation>Sconosciuto</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="745"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="750"/>
         <source>Altitude basis: reported ATO (approximate over terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="962"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="967"/>
         <source>Building canopy overlay...</source>
         <translation>Creazione della sovrapposizione della chioma...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="994"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="999"/>
         <source>No canopy data covers this area</source>
         <translation>Nessun dato sulla chioma copre quest&apos;area</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1063"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1068"/>
         <source>Limiting factor: {factor}</source>
         <translation>Fattore limitante: {factor}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1102"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1115"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1107"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1120"/>
         <source>Image {n}</source>
         <translation>Immagine {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1103"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1118"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1108"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1123"/>
         <source>View {name}</source>
         <translation>Vista {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1501"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1545"/>
         <source>Update AOI Location?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1502"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1546"/>
         <source>Move this AOI to {lat:.6f}, {lon:.6f}?
 
 That is {dist:.1f} m from its previous position. The corrected location is saved with the results and used for exports.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1516"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1560"/>
         <source>AOI location updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1526"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1570"/>
         <source>AOI location reset to the computed estimate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1075"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1080"/>
         <source>Find location in images</source>
         <translation>Trova posizione nelle immagini</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="232"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="237"/>
         <source>EAC overlay cleared — the elevation/canopy source changed. Recalculate to refresh it.</source>
         <translation>Sovrapposizione EAC cancellata: la sorgente di elevazione/chioma è cambiata. Ricalcola per aggiornarla.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="274"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="279"/>
         <source>Calculate EAC?</source>
         <translation>Calcolare la EAC?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="275"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="280"/>
         <source>Coverage data is ready. Calculate the Estimated Area Coverage (EAC) heatmap for this mission now? (May take several minutes.)</source>
         <translation>I dati di copertura sono pronti. Calcolare ora la heatmap della Copertura Stimata dell&apos;Area (EAC) per questa missione? (Può richiedere diversi minuti.)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="377"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="382"/>
         <source>EAC calculation is unavailable</source>
         <translation>Il calcolo EAC non è disponibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1060"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1065"/>
         <source>EAC: {eac}% (beta)   Looks: {looks}</source>
         <translation>EAC: {eac}% (beta)   Osservazioni: {looks}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1122"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1127"/>
         <source>{name} (no flagged AOIs)</source>
         <translation>{name} (nessun AOI contrassegnato)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1266"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1271"/>
         <source>GPS coordinate not in any images</source>
         <translation>Coordinata GPS non presente in nessuna immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="736"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="741"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="738"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="743"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="739"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="744"/>
         <source>Altitude basis: takeoff elevation {elev}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7169,152 +7169,152 @@ That is {dist:.1f} m from its previous position. The corrected location is saved
 <context>
     <name>GPSMapDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="67"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="71"/>
         <source>GPS Map View</source>
         <translation>Vista Mappa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="89"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="93"/>
         <source>Showing {count} GPS locations</source>
         <translation>Visualizzazione di {count} posizioni GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="129"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="134"/>
         <source>Zoom In (+)</source>
         <translation>Ingrandisci (+)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="133"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="138"/>
         <source>Zoom Out (-)</source>
         <translation>Rimpicciolisci (-)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="137"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="142"/>
         <source>Fit All (F)</source>
         <translation>Adatta Tutto (F)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="141"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="146"/>
         <source>Rotate (R)</source>
         <translation>Ruota (R)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="151"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="156"/>
         <source>Layers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="159"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="164"/>
         <source>Street Map</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="160"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="165"/>
         <source>Satellite</source>
         <translation type="unfinished">Satellite</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="161"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="166"/>
         <source>Topographic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="172"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="177"/>
         <source>Roads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="173"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="178"/>
         <source>MVUM Roads (USFS)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="174"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="179"/>
         <source>Hiking Trails (Waymarked)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="175"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="180"/>
         <source>USFS Trails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="192"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="197"/>
         <source>EAC Overlay</source>
         <translation>Sovrapposizione EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="195"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="200"/>
         <source>Run a map export with the EAC option to generate this overlay</source>
         <translation>Esegui un&apos;esportazione mappa con l&apos;opzione EAC per generare questa sovrapposizione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="206"/>
         <source>EAC (beta)</source>
         <translation>EAC (beta)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="213"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="218"/>
         <source>EAC overlay opacity</source>
         <translation>Opacità della sovrapposizione EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="226"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="231"/>
         <source>Calculate EAC</source>
         <translation>Calcola EAC</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="227"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="232"/>
         <source>Compute the terrain-aware Estimated Area Coverage (EAC) heatmap for this mission (may take several minutes)</source>
         <translation>Calcola la heatmap della Copertura Stimata dell&apos;Area (EAC) con analisi del terreno per questa missione (può richiedere diversi minuti)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="202"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="207"/>
         <source>Look count</source>
         <translation>Numero di osservazioni</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="203"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="208"/>
         <source>Canopy height</source>
         <translation>Altezza della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="219"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="224"/>
         <source>Download Canopy Tiles</source>
         <translation>Scarica tile chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="236"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="241"/>
         <source>Click point to select • Drag to pan • Scroll to zoom • Drag AOI marker to correct its location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="245"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="250"/>
         <source>Map data © OpenStreetMap contributors, Esri, OpenTopoMap • Overlays: Esri, US Forest Service, Waymarked Trails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="330"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="335"/>
         <source>Downloading tiles is disabled in Offline Only mode</source>
         <translation>Il download delle tile è disabilitato nella modalità solo offline</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="337"/>
         <source>Download elevation and canopy-height tiles for this mission&apos;s area</source>
         <translation>Scarica le tile di elevazione e altezza della chioma per l&apos;area di questa missione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="485"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="490"/>
         <source>⚠ {error}</source>
         <translation>⚠ {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="495"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="500"/>
         <source>Map Tile Loading Issue</source>
         <translation>Problema di Caricamento Tasselli Mappa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="496"/>
+        <location filename="../app/core/views/images/viewer/dialogs/GPSMapDialog.py" line="501"/>
         <source>{error}
 
 The map will continue to work with cached tiles where available.</source>
@@ -7326,95 +7326,95 @@ La mappa continuerà a funzionare con i tasselli memorizzati nella cache, ove di
 <context>
     <name>GPSMapView</name>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1063"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1074"/>
         <source>
 {count} images at this location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1701"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1712"/>
         <source>{count} AOIs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1706"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1717"/>
         <source> (hidden)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1749"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1760"/>
         <source>Copy Data</source>
         <translation>Copia Dati</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1753"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1764"/>
         <source>Reset to estimated position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1913"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1924"/>
         <source>Position corrected by user</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1914"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="1925"/>
         <source>Drag to correct the location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2029"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2093"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2031"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2095"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2075"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2140"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2250"/>
         <source>Image FOV</source>
         <translation>FOV immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2075"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2140"/>
         <source>Projection: User-aligned</source>
         <translation>Proiezione: allineata dall&apos;utente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2275"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2251"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation>Dimensioni: {width}x{height} pixel</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2277"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2253"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation>Copertura al suolo: {width} x {height}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2280"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2256"/>
         <source>GSD: {gsd} cm/px</source>
         <translation>GSD: {gsd} cm/px</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2281"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2257"/>
         <source>Bearing: {bearing}°</source>
         <translation>Orientamento: {bearing}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2302"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2278"/>
         <source>Projection: Raycast</source>
         <translation>Proiezione: raycast</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2421"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2532"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2397"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2475"/>
         <source>Zoom FOV</source>
         <translation>Zoom FOV</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2535"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2478"/>
         <source>Ground</source>
         <translation>Suolo</translation>
     </message>
@@ -10330,37 +10330,37 @@ li.checked::marker { content: &quot;\2612&quot;; }
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="154"/>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="244"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="248"/>
         <source>(Image {current} of {total})</source>
         <translation>(Immagine {current} di {total})</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="240"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="244"/>
         <source>{name} (file not available)</source>
         <translation>{name} (file non disponibile)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="291"/>
         <source>Local terrain data</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="289"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="293"/>
         <source>{provider} is not answering and no fallback terrain is available — some calculations assume flat terrain. Check the terrain settings in Preferences.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="295"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="299"/>
         <source>{provider} is not answering — using ~30 m global terrain data instead. Check the terrain settings in Preferences.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="343"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="347"/>
         <source>Image file is no longer available: {name}</source>
         <translation>Il file immagine non è più disponibile: {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="713"/>
+        <location filename="../app/core/controllers/images/viewer/image/ImageLoadController.py" line="779"/>
         <source>Error Loading Image</source>
         <translation>Errore durante il caricamento dell&apos;immagine</translation>
     </message>
@@ -12709,7 +12709,7 @@ Corrispondenza:</translation>
 <context>
     <name>MeasureDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="367"/>
         <location filename="../resources/views/images/viewer/MeasureDialog.ui" line="20"/>
         <source>Measure Distance</source>
         <translation>Misura Distanza</translation>
@@ -12785,12 +12785,12 @@ Corrispondenza:</translation>
         <translation>Forza la stima con i clic base/punta correnti anche se la linea disegnata non corrisponde alla direzione prevista dell&apos;ombra. Usalo solo se sei sicuro che la geometria sia corretta.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="147"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="149"/>
         <source>Click the BASE of the object first, then the TIP of its shadow.</source>
         <translation>Fai clic prima sulla BASE dell&apos;oggetto, poi sulla PUNTA della sua ombra.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="151"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="153"/>
         <source>Click on the image to place the first point,
 then click again to place the second point.</source>
         <translation>Clicca sull&apos;immagine per posizionare il primo punto,
@@ -12807,254 +12807,254 @@ poi clicca di nuovo per posizionare il secondo punto.</translation>
         <translation>Chiudi</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="250"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="252"/>
         <source>Not a valid GSD. Enter a positive number such as 2.5.</source>
         <translation>GSD non valido. Inserisci un numero positivo, ad esempio 2,5.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="253"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="255"/>
         <source>Manual GSD: applied uniformly to every image until you reset it.</source>
         <translation>GSD manuale: applicato in modo uniforme a tutte le immagini finché non lo reimposti.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="255"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="257"/>
         <source>This image has no GSD. Enter one to measure distances.</source>
         <translation>Questa immagine non ha un GSD. Inseriscine uno per misurare le distanze.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="260"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="262"/>
         <source>Average for this image. The camera is tilted {tilt}° from straight down, so the scale changes across the frame: distances are measured with the camera model, not this average.</source>
         <translation>Media per questa immagine. La fotocamera è inclinata di {tilt}° rispetto alla verticale, quindi la scala varia nel fotogramma: le distanze vengono misurate con il modello della fotocamera, non con questa media.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="265"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="267"/>
         <source>From this image.</source>
         <translation>Da questa immagine.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="304"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="312"/>
         <source>B</source>
         <translation>B</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="317"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="325"/>
         <source>T</source>
         <translation>P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="367"/>
         <source>Measure Shadow Height</source>
         <translation>Misura altezza da ombra</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="377"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="385"/>
         <source>Invalid GSD</source>
         <translation>GSD non valido</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="390"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="398"/>
         <source>Point above the horizon</source>
         <translation>Punto sopra l&apos;orizzonte</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="392"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="400"/>
         <source>One of the points looks at or above the horizon, so it has no position on the ground to measure to.</source>
         <translation>Uno dei punti guarda all&apos;orizzonte o al di sopra, quindi non ha una posizione al suolo fino a cui misurare.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="399"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="407"/>
         <source>Measured with the GSD you entered.</source>
         <translation>Misurato con il GSD inserito.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="402"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="410"/>
         <source>Measured by projecting both points to the ground with the image&apos;s camera model, which accounts for camera tilt.</source>
         <translation>Misurato proiettando entrambi i punti al suolo con il modello della fotocamera dell&apos;immagine, che tiene conto dell&apos;inclinazione della fotocamera.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="405"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="413"/>
         <source>Measured with the image&apos;s average GSD.</source>
         <translation>Misurato con il GSD medio dell&apos;immagine.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="440"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="448"/>
         <source>Image metadata unavailable</source>
         <translation>Metadati immagine non disponibili</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="446"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="454"/>
         <source>Estimating…</source>
         <translation>Stima in corso…</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="464"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="472"/>
         <source>Estimate failed</source>
         <translation>Stima non riuscita</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="491"/>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="615"/>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="642"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="499"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="623"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="650"/>
         <source>Rejected</source>
         <translation>Rifiutata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="502"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="510"/>
         <source>Sun: elevation {elevation}°, azimuth {azimuth}°</source>
         <translation>Sole: elevazione {elevation}°, azimut {azimuth}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="504"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="512"/>
         <source>Shadow azimuth measured {azimuth}° (Δ {delta}°)</source>
         <translation>Azimut dell&apos;ombra misurato: {azimuth}° (Δ {delta}°)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="507"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="515"/>
         <source>Horizontal distance: {distance}, terrain Δh: {delta_h}</source>
         <translation>Distanza orizzontale: {distance}, Δh del terreno: {delta_h}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="513"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="521"/>
         <source>Elevation source: {source} ({resolution} m)</source>
         <translation>Fonte di elevazione: {source} ({resolution} m)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="516"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="524"/>
         <source>Elevation source: {source}</source>
         <translation>Fonte di elevazione: {source}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="524"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="532"/>
         <source>terrain model (DEM)</source>
         <translation>modello del terreno (DEM)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="526"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="534"/>
         <source>none (flat ground assumed)</source>
         <translation>nessuna (si assume terreno piano)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="528"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="536"/>
         <source>image alignment</source>
         <translation>allineamento dell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="530"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="538"/>
         <source>image alignment and terrain model</source>
         <translation>allineamento dell&apos;immagine e modello del terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="532"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="540"/>
         <source>position set by the operator</source>
         <translation>posizione impostata dall&apos;operatore</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="534"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="542"/>
         <source>n/a</source>
         <translation>n/d</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="542"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="550"/>
         <source>Could not read the image&apos;s EXIF metadata: {error}</source>
         <translation>Impossibile leggere i metadati EXIF dell&apos;immagine: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="546"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="554"/>
         <source>Cannot tell when the image was taken in UTC, so the sun&apos;s position is unknown. This needs GPSDateStamp and GPSTimeStamp, DateTimeOriginal with OffsetTimeOriginal, or an XMP CreateDate/ModifyDate with a time zone offset.</source>
         <translation>Impossibile determinare in UTC quando è stata scattata l&apos;immagine, quindi la posizione del sole è sconosciuta. Servono GPSDateStamp e GPSTimeStamp, DateTimeOriginal con OffsetTimeOriginal, oppure un CreateDate/ModifyDate XMP con scostamento di fuso orario.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="551"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="559"/>
         <source>Could not load the image to place the clicks on the ground: {error}</source>
         <translation>Impossibile caricare l&apos;immagine per collocare i clic al suolo: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="555"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="563"/>
         <source>Cannot place the clicks on the ground: the image has no GPS coordinates in its EXIF.</source>
         <translation>Impossibile collocare i clic al suolo: l&apos;immagine non ha coordinate GPS nei suoi dati EXIF.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="561"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="569"/>
         <source>Cannot place the clicks on the ground: drones.csv has no camera profile for {camera} (sensor size and focal length are needed).</source>
         <translation>Impossibile collocare i clic al suolo: drones.csv non ha un profilo fotocamera per {camera} (servono dimensione del sensore e lunghezza focale).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="565"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="573"/>
         <source>Cannot place the clicks on the ground: drones.csv has no camera profile for this camera (sensor size and focal length are needed).</source>
         <translation>Impossibile collocare i clic al suolo: drones.csv non ha un profilo per questa fotocamera (servono dimensione del sensore e lunghezza focale).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="569"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="577"/>
         <source>Cannot place the clicks on the ground: this airframe imagery has no altitude. The WALDO pre-pass writes per-image altitude and gimbal angles into the XMP when the results are opened; reopen them and let it finish.</source>
         <translation>Impossibile collocare i clic al suolo: queste immagini da velivolo non hanno l&apos;altitudine. Il pre-pass WALDO scrive l&apos;altitudine e gli angoli del gimbal di ogni immagine nell&apos;XMP all&apos;apertura dei risultati; riaprili e lascialo terminare.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="575"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="583"/>
         <source>Cannot place the clicks on the ground: the image has no RelativeAltitude in its XMP and no terrain-derived altitude. Check that the drone recorded altitude, or set an altitude override.</source>
         <translation>Impossibile collocare i clic al suolo: l&apos;immagine non ha RelativeAltitude nel suo XMP né un&apos;altitudine derivata dal terreno. Verifica che il drone abbia registrato l&apos;altitudine oppure imposta un override dell&apos;altitudine.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="580"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="588"/>
         <source>Cannot place the clicks on the ground: the camera pitch is {pitch}°, level with or above the horizon.</source>
         <translation>Impossibile collocare i clic al suolo: l&apos;inclinazione della fotocamera è {pitch}°, all&apos;altezza dell&apos;orizzonte o sopra.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="585"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="593"/>
         <source>The shadow-tip click could not be placed on the ground: its line of sight misses the terrain data or is above the horizon. Click on the ground.</source>
         <translation>Impossibile collocare al suolo il clic sulla punta dell&apos;ombra: la sua linea di vista non interseca i dati del terreno o è sopra l&apos;orizzonte. Fai clic sul terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="589"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="597"/>
         <source>The base click could not be placed on the ground: its line of sight misses the terrain data or is above the horizon. Click on the ground.</source>
         <translation>Impossibile collocare al suolo il clic sulla base: la sua linea di vista non interseca i dati del terreno o è sopra l&apos;orizzonte. Fai clic sul terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="593"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="601"/>
         <source>The base and shadow-tip clicks land on the same ground point. Pick two clearly different points.</source>
         <translation>I clic sulla base e sulla punta dell&apos;ombra cadono sullo stesso punto del terreno. Scegli due punti chiaramente diversi.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="597"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="605"/>
         <source>The sun is too low ({elevation}°). Shadow geometry is unreliable below 5°.</source>
         <translation>Il sole è troppo basso ({elevation}°). La geometria dell&apos;ombra non è affidabile sotto i 5°.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="601"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="609"/>
         <source>The sun is nearly overhead ({elevation}°). Shadows are too short to measure reliably above 85°.</source>
         <translation>Il sole è quasi allo zenit ({elevation}°). Sopra gli 85° le ombre sono troppo corte per essere misurate in modo affidabile.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="605"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="613"/>
         <source>The drawn line is {delta}° off the expected shadow direction (sun azimuth {azimuth}°). Click the object&apos;s base first, then the tip of its shadow.</source>
         <translation>La linea disegnata devia di {delta}° dalla direzione prevista dell&apos;ombra (azimut solare {azimuth}°). Fai prima clic sulla base dell&apos;oggetto, poi sulla punta della sua ombra.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="612"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="620"/>
         <source>The computed height is zero or negative ({height}). The base and tip clicks are probably reversed.</source>
         <translation>L&apos;altezza calcolata è zero o negativa ({height}). Probabilmente i clic su base e punta sono invertiti.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="626"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="634"/>
         <source>No terrain model covers this location, so flat ground is assumed and the estimate ignores slope.</source>
         <translation>Nessun modello del terreno copre questa posizione, quindi si assume terreno piano e la stima ignora la pendenza.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="630"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="638"/>
         <source>The shadow direction is {delta}° off the expected direction. Override accepted, but the estimate is sensitive to this mismatch.</source>
         <translation>La direzione dell&apos;ombra devia di {delta}° da quella prevista. Forzatura accettata, ma la stima è sensibile a questa discrepanza.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="635"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="643"/>
         <source>The shadow direction differs from the expected one by {delta}°; the result may be inaccurate.</source>
         <translation>La direzione dell&apos;ombra differisce di {delta}° da quella prevista; il risultato potrebbe essere impreciso.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="643"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="651"/>
         <source>H ≈ {height} ± {sigma}  ☉ {elevation}° az {azimuth}°</source>
         <translation>H ≈ {height} ± {sigma}  ☉ {elevation}° az {azimuth}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="387"/>
+        <location filename="../app/core/views/images/viewer/dialogs/MeasureDialog.py" line="395"/>
         <source>No GSD value</source>
         <translation>Nessun valore GSD</translation>
     </message>
@@ -13549,12 +13549,12 @@ Choose the specific flight/sortie folder rather than a folder containing several
         <translation>Generazione del PDF completata!</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/PdfGeneratorService.py" line="767"/>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="770"/>
         <source>Processing {image}...</source>
         <translation>Elaborazione di {image}...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/PdfGeneratorService.py" line="781"/>
+        <location filename="../app/core/services/export/PdfGeneratorService.py" line="784"/>
         <source>Processing {image} - {aoi} ({index} of {count})...</source>
         <translation>Elaborazione di {image} - {aoi} ({index} di {count})...</translation>
     </message>
@@ -13562,271 +13562,326 @@ Choose the specific flight/sortie folder rather than a folder containing several
 <context>
     <name>PersonReferenceDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="384"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="20"/>
         <source>Person Size Reference</source>
         <translation>Riferimento dimensioni persona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="391"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="29"/>
         <source>Reference Person</source>
         <translation>Persona di riferimento</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="410"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="57"/>
         <source>Standing</source>
         <translation>In piedi</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="412"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="64"/>
         <source>Lying down</source>
         <translation>Sdraiata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="414"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="71"/>
         <source>Sitting</source>
         <translation>Seduta</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="423"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="106"/>
         <source>Show shadows (from capture time)</source>
         <translation>Mostra ombre (all&apos;ora dello scatto)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="426"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="113"/>
         <source>Use terrain elevation (DEM)</source>
         <translation>Usa quota del terreno (DEM)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="435"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="90"/>
         <source>Rotate the person on the ground to line it up with an object</source>
         <translation>Ruota la persona sul terreno per allinearla a un oggetto</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="440"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="144"/>
         <source>Click to choose overlay color</source>
         <translation>Fai clic per scegliere il colore della sovrapposizione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="448"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="35"/>
         <source>Size:</source>
         <translation>Dimensione:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="449"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="48"/>
         <source>Show:</source>
         <translation>Mostra:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="450"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="80"/>
         <source>Rotation:</source>
         <translation>Rotazione:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="453"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="120"/>
         <source>Color:</source>
         <translation>Colore:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="469"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="254"/>
         <source>Adjust camera clock...</source>
         <translation>Regola l&apos;orologio della fotocamera...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="474"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="264"/>
         <source>Flight track log...</source>
-        <translation type="unfinished"></translation>
+        <translation>Registro della traccia di volo...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="476"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="261"/>
         <source>Attach a ForeFlight track log CSV to stamp true aircraft attitude (bank/pitch) and GPS-accurate capture times onto these images.</source>
-        <translation type="unfinished"></translation>
+        <translation>Allega un registro traccia CSV di ForeFlight per applicare a queste immagini l&apos;assetto reale del velivolo (rollio/beccheggio) e orari di scatto precisi secondo il GPS.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="483"/>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1546"/>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1553"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1627"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1637"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="247"/>
         <source>Trace shadow...</source>
-        <translation type="unfinished"></translation>
+        <translation>Traccia ombra...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="485"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="244"/>
         <source>Derive the time of day from a real shadow: click the base of an object casting a shadow (rock, tree, post), then the tip of its shadow. The solved time drives the rendered shadows.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ricava l&apos;ora del giorno da un&apos;ombra reale: fai clic sulla base di un oggetto che proietta un&apos;ombra (roccia, albero, palo), poi sulla punta della sua ombra. L&apos;ora ricavata determina le ombre disegnate.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="491"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="219"/>
         <source>Drag the white handle to position the reference person. Silhouettes are drawn at true ground scale for this image&apos;s altitude and camera angle.</source>
         <translation>Trascina la maniglia bianca per posizionare la persona di riferimento. Le sagome sono disegnate in scala reale al suolo per l&apos;altitudine e l&apos;angolo della fotocamera di questa immagine.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="499"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="234"/>
         <source>Recenter</source>
         <translation>Ricentra</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="501"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="231"/>
         <source>Bring the reference person to the center of the current view</source>
-        <translation type="unfinished"></translation>
+        <translation>Porta la persona di riferimento al centro della vista corrente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="502"/>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="284"/>
         <source>Close</source>
         <translation>Chiudi</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="569"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="532"/>
         <source>No camera clock fault or applied correction was found for this folder.</source>
         <translation>Non è stato trovato alcun errore dell&apos;orologio della fotocamera né alcuna correzione applicata per questa cartella.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="668"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="631"/>
         <source>Select ForeFlight track log</source>
-        <translation type="unfinished"></translation>
+        <translation>Seleziona il registro traccia di ForeFlight</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="670"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="633"/>
         <source>Track logs (*.csv);;All files (*.*)</source>
-        <translation type="unfinished"></translation>
+        <translation>Registri traccia (*.csv);;Tutti i file (*.*)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="725"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="702"/>
         <source>Perspective overlay unavailable: this image is missing the altitude or lens metadata needed to project a person.</source>
         <translation>Sovrapposizione prospettica non disponibile: a questa immagine mancano i metadati di quota o obiettivo necessari per proiettare una persona.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="781"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="791"/>
         <source>Zoomed to the reference person: at this altitude a person spans only a few pixels.</source>
         <translation>Ingrandito sulla persona di riferimento: a questa altitudine una persona occupa solo pochi pixel.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="831"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="863"/>
         <source>no image loaded</source>
         <translation>nessuna immagine caricata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="836"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="868"/>
         <source>image metadata could not be read</source>
         <translation>impossibile leggere i metadati dell&apos;immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="840"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="872"/>
         <source>image has no GPS coordinates</source>
         <translation>l&apos;immagine non ha coordinate GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="852"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="884"/>
         <source>capture time / timezone not in metadata</source>
         <translation>ora di scatto / fuso orario non presenti nei metadati</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="863"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="895"/>
         <source>sun position could not be computed</source>
         <translation>impossibile calcolare la posizione del sole</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="877"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="909"/>
         <source>Sun at capture: {elev:.0f}° above horizon, azimuth {az:.0f}°.</source>
         <translation>Sole allo scatto: {elev:.0f}° sopra l&apos;orizzonte, azimut {az:.0f}°.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="882"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="914"/>
         <source>Capture time zone estimated from GPS location.</source>
         <translation>Fuso orario dello scatto stimato dalla posizione GPS.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="885"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="917"/>
         <source>Using repaired capture time (camera clock fault).</source>
         <translation>Si usa l&apos;ora di scatto corretta (errore dell&apos;orologio della fotocamera).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="888"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="920"/>
         <source>Time of day derived from the traced shadow.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ora del giorno ricavata dall&apos;ombra tracciata.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="893"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="925"/>
         <source>the sun was below the horizon at capture</source>
         <translation>il sole era sotto l&apos;orizzonte al momento dello scatto</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="895"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="927"/>
         <source>sun position unavailable</source>
         <translation>posizione del sole non disponibile</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="896"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="928"/>
         <source>Shadow unavailable: {reason}.</source>
         <translation>Ombra non disponibile: {reason}.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="912"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="944"/>
         <source>Drag to rotate the person</source>
-        <translation type="unfinished"></translation>
+        <translation>Trascina per ruotare la persona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="999"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1064"/>
         <source>Place the person and shadow on the DEM terrain surface</source>
         <translation>Posiziona la persona e l&apos;ombra sulla superficie del terreno DEM</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1003"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1072"/>
         <source>Terrain (DEM) data is not available for this image</source>
         <translation>I dati del terreno (DEM) non sono disponibili per questa immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1363"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1436"/>
         <source>Choose Overlay Color</source>
         <translation>Scegli colore sovrapposizione</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1521"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1598"/>
         <source>Cancel trace</source>
-        <translation type="unfinished"></translation>
+        <translation>Annulla tracciamento</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1523"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1600"/>
         <source>Shadow trace: on the image, click the BASE of an object casting a shadow (rock, tree, post), then click the TIP of its shadow.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1564"/>
-        <source>Shadow trace: now click the TIP of the shadow.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1649"/>
-        <source>Shadow trace: the traced points could not be projected to the ground - try two points further apart.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tracciamento ombra: sull&apos;immagine, fai clic sulla BASE di un oggetto che proietta un&apos;ombra (roccia, albero, palo), poi sulla PUNTA della sua ombra.</translation>
     </message>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1655"/>
+        <source>Shadow trace: now click the TIP of the shadow.</source>
+        <translation>Tracciamento ombra: ora fai clic sulla PUNTA dell&apos;ombra.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1740"/>
+        <source>Shadow trace: the traced points could not be projected to the ground - try two points further apart.</source>
+        <translation>Tracciamento ombra: impossibile proiettare i punti tracciati sul terreno; prova con due punti più distanti.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1746"/>
         <source>Shadow trace: the image is missing the capture date or GPS position needed to solve the time.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tracciamento ombra: all&apos;immagine mancano la data di scatto o la posizione GPS necessarie per ricavare l&apos;ora.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1670"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1761"/>
         <source>Shadow trace: no daylight sun position matches that direction on the capture date. Check the traced direction (base first, then shadow tip).</source>
-        <translation type="unfinished"></translation>
+        <translation>Tracciamento ombra: nessuna posizione diurna del sole corrisponde a quella direzione nella data di scatto. Controlla la direzione tracciata (prima la base, poi la punta dell&apos;ombra).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1675"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1779"/>
         <source>Clear traced time</source>
-        <translation type="unfinished"></translation>
+        <translation>Cancella ora tracciata</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1677"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1782"/>
         <source>Time solved from the traced shadow: {time} (sun azimuth {az:.0f}°, {elev:.0f}° above horizon).</source>
-        <translation type="unfinished"></translation>
+        <translation>Ora ricavata dall&apos;ombra tracciata: {time} (azimut del sole {az:.0f}°, {elev:.0f}° sopra l&apos;orizzonte).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1684"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1790"/>
         <source>The traced direction looked reversed and was interpreted tip-to-base.</source>
-        <translation type="unfinished"></translation>
+        <translation>La direzione tracciata sembrava invertita ed è stata interpretata dalla punta alla base.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1688"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1806"/>
         <source>Note: another time of day matches this direction almost as well.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nota: un&apos;altra ora del giorno corrisponde a questa direzione quasi altrettanto bene.</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="184"/>
+        <source>Swap direction</source>
+        <translation>Inverti direzione</translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="181"/>
+        <source>The traced line fits the sun in both directions. Switch to the time of day it gives when read the other way round.</source>
+        <translation>La linea tracciata è compatibile con il sole in entrambe le direzioni. Passa all&apos;ora del giorno che si ottiene leggendola al contrario.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="475"/>
+        <source>Large adult</source>
+        <translation>Adulto grande</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="476"/>
+        <source>Average adult</source>
+        <translation>Adulto medio</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="477"/>
+        <source>Small adult</source>
+        <translation>Adulto piccolo</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="478"/>
+        <source>Child</source>
+        <translation>Bambino</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="479"/>
+        <source>Small child / toddler</source>
+        <translation>Bambino piccolo</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="480"/>
+        <source>Infant</source>
+        <translation>Lattante</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1068"/>
+        <source>Terrain elevation is turned off in Preferences</source>
+        <translation>La quota del terreno è disattivata nelle Preferenze</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1794"/>
+        <source>The traced line is being read tip-to-base.</source>
+        <translation>La linea tracciata viene letta dalla punta alla base.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1801"/>
+        <source>Read in the opposite direction the same line gives {time}. Use &quot;Swap direction&quot; if the shadow runs the other way.</source>
+        <translation>Letta al contrario, la stessa linea dà {time}. Usa &quot;Inverti direzione&quot; se l&apos;ombra va nell&apos;altro verso.</translation>
     </message>
 </context>
 <context>
@@ -13883,134 +13938,134 @@ Le modifiche si applicano immediatamente a tutte le finestre.</translation>
         <translation>Scuro</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="115"/>
+        <location filename="../app/core/controllers/Preferences.py" line="114"/>
         <source>Elevation Source:</source>
         <translation>Origine elevazione:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="148"/>
-        <location filename="../app/core/controllers/Preferences.py" line="523"/>
+        <location filename="../app/core/controllers/Preferences.py" line="147"/>
+        <location filename="../app/core/controllers/Preferences.py" line="522"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP è inattivo finché non vengono impostati entrambi i percorsi: viene usata la base AWS Terrain Tiles. Usa Scarica tile… o Sfoglia.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="180"/>
+        <location filename="../app/core/controllers/Preferences.py" line="179"/>
         <source>Terrain</source>
         <translation>Terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="197"/>
+        <location filename="../app/core/controllers/Preferences.py" line="196"/>
         <source>Canopy Data Source</source>
         <translation>Origine dati chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="201"/>
+        <location filename="../app/core/controllers/Preferences.py" line="200"/>
         <source>Source:</source>
         <translation>Origine:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="212"/>
+        <location filename="../app/core/controllers/Preferences.py" line="211"/>
         <source>Path to the canopy manifest CSV</source>
         <translation>Percorso del CSV manifest della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="242"/>
+        <location filename="../app/core/controllers/Preferences.py" line="241"/>
         <source>Download tiles...</source>
         <translation>Scarica tile...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="277"/>
+        <location filename="../app/core/controllers/Preferences.py" line="276"/>
         <source>ADIAT classic (drag = box zoom, right-drag = pan)</source>
         <translation>ADIAT classico (trascinamento = zoom a riquadro, trascinamento con tasto destro = spostamento)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="279"/>
+        <location filename="../app/core/controllers/Preferences.py" line="278"/>
         <source>Standard (drag = pan, Shift+drag = box zoom)</source>
         <translation>Standard (trascinamento = spostamento, Maiusc+trascinamento = zoom a riquadro)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="340"/>
-        <location filename="../app/core/controllers/Preferences.py" line="797"/>
+        <location filename="../app/core/controllers/Preferences.py" line="339"/>
+        <location filename="../app/core/controllers/Preferences.py" line="818"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="529"/>
+        <location filename="../app/core/controllers/Preferences.py" line="528"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>I file 3DEP registrati non esistono più sul disco: viene usata la base AWS Terrain Tiles. Scarica di nuovo o correggi i percorsi.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="569"/>
+        <location filename="../app/core/controllers/Preferences.py" line="579"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>Seleziona CSV manifest 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="571"/>
-        <location filename="../app/core/controllers/Preferences.py" line="635"/>
+        <location filename="../app/core/controllers/Preferences.py" line="581"/>
+        <location filename="../app/core/controllers/Preferences.py" line="645"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>File CSV (*.csv);;Tutti i file (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="581"/>
+        <location filename="../app/core/controllers/Preferences.py" line="591"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Seleziona cartella tile 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="609"/>
+        <location filename="../app/core/controllers/Preferences.py" line="619"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>I file della chioma registrati non esistono più sul disco: la chioma è disattivata. Scarica di nuovo o correggi i percorsi.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="634"/>
+        <location filename="../app/core/controllers/Preferences.py" line="644"/>
         <source>Select canopy manifest CSV</source>
         <translation>Seleziona il CSV manifest della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="643"/>
+        <location filename="../app/core/controllers/Preferences.py" line="653"/>
         <source>Select canopy tiles directory</source>
         <translation>Seleziona la cartella delle tile della chioma</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="654"/>
+        <location filename="../app/core/controllers/Preferences.py" line="664"/>
         <source>Download Tiles</source>
         <translation>Scarica tile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="655"/>
+        <location filename="../app/core/controllers/Preferences.py" line="665"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>Il downloader delle tile non è disponibile:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="728"/>
+        <location filename="../app/core/controllers/Preferences.py" line="749"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} tasselli ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="720"/>
+        <location filename="../app/core/controllers/Preferences.py" line="741"/>
         <source>Not available</source>
         <translation>Non disponibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="740"/>
-        <location filename="../app/core/controllers/Preferences.py" line="748"/>
-        <location filename="../app/core/controllers/Preferences.py" line="776"/>
+        <location filename="../app/core/controllers/Preferences.py" line="761"/>
+        <location filename="../app/core/controllers/Preferences.py" line="769"/>
+        <location filename="../app/core/controllers/Preferences.py" line="797"/>
         <source>Error</source>
         <translation>Errore</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="749"/>
+        <location filename="../app/core/controllers/Preferences.py" line="770"/>
         <source>Terrain service not available.</source>
         <translation>Servizio terreno non disponibile.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="755"/>
+        <location filename="../app/core/controllers/Preferences.py" line="776"/>
         <source>Clear Terrain Cache</source>
         <translation>Cancella Cache Terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="756"/>
+        <location filename="../app/core/controllers/Preferences.py" line="777"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -14019,94 +14074,94 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Ciò richiederà il nuovo download dei tasselli quando verrà utilizzata l&apos;elevazione del terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="770"/>
+        <location filename="../app/core/controllers/Preferences.py" line="791"/>
         <source>Cache Cleared</source>
         <translation>Cache Cancellata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="771"/>
+        <location filename="../app/core/controllers/Preferences.py" line="792"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>Cancellati {count} tasselli di terreno dalla cache.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="777"/>
+        <location filename="../app/core/controllers/Preferences.py" line="798"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Impossibile cancellare la cache: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="784"/>
+        <location filename="../app/core/controllers/Preferences.py" line="805"/>
         <source>Select a Drone Sensor File</source>
         <translation>Seleziona un File Sensore Drone</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="75"/>
+        <location filename="../app/core/controllers/Preferences.py" line="74"/>
         <source>Language:</source>
         <translation>Lingua:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="107"/>
+        <location filename="../app/core/controllers/Preferences.py" line="106"/>
         <source>AWS Terrain Tiles (online, ~30 m) is always available as the baseline; local USGS 3DEP adds 1 m detail where downloaded.</source>
         <translation>AWS Terrain Tiles (online, ~30 m) è sempre disponibile come base; l&apos;USGS 3DEP locale aggiunge dettaglio a 1 m dove scaricato.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="125"/>
-        <location filename="../app/core/controllers/Preferences.py" line="210"/>
+        <location filename="../app/core/controllers/Preferences.py" line="124"/>
+        <location filename="../app/core/controllers/Preferences.py" line="209"/>
         <source>Manifest CSV:</source>
         <translation>CSV manifest:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="127"/>
+        <location filename="../app/core/controllers/Preferences.py" line="126"/>
         <source>Path to dem_manifest.csv</source>
         <translation>Percorso di dem_manifest.csv</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="128"/>
-        <location filename="../app/core/controllers/Preferences.py" line="139"/>
-        <location filename="../app/core/controllers/Preferences.py" line="213"/>
-        <location filename="../app/core/controllers/Preferences.py" line="223"/>
+        <location filename="../app/core/controllers/Preferences.py" line="127"/>
+        <location filename="../app/core/controllers/Preferences.py" line="138"/>
+        <location filename="../app/core/controllers/Preferences.py" line="212"/>
+        <location filename="../app/core/controllers/Preferences.py" line="222"/>
         <source>Browse...</source>
         <translation>Sfoglia...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="136"/>
-        <location filename="../app/core/controllers/Preferences.py" line="220"/>
+        <location filename="../app/core/controllers/Preferences.py" line="135"/>
+        <location filename="../app/core/controllers/Preferences.py" line="219"/>
         <source>Tiles directory:</source>
         <translation>Cartella tile:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="138"/>
-        <location filename="../app/core/controllers/Preferences.py" line="222"/>
+        <location filename="../app/core/controllers/Preferences.py" line="137"/>
+        <location filename="../app/core/controllers/Preferences.py" line="221"/>
         <source>Folder containing the GeoTIFF tiles</source>
         <translation>Cartella contenente i tile GeoTIFF</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="232"/>
-        <location filename="../app/core/controllers/Preferences.py" line="603"/>
+        <location filename="../app/core/controllers/Preferences.py" line="231"/>
+        <location filename="../app/core/controllers/Preferences.py" line="613"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>La chioma è disabilitata finché entrambi i percorsi non sono impostati — usa Scarica tile… o Sfoglia.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="243"/>
+        <location filename="../app/core/controllers/Preferences.py" line="242"/>
         <source>Download DEM and/or canopy tiles for an area of interest and register them here. Note: the canopy download uses Meta/WRI data and registers it as the canopy source.</source>
         <translation>Scarica le tile DEM e/o chioma per un&apos;area di interesse e registrale qui. Nota: il download della chioma usa dati Meta/WRI e li registra come origine dati chioma.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="737"/>
+        <location filename="../app/core/controllers/Preferences.py" line="758"/>
         <source>N/A (local tiles)</source>
         <translation>N/D (tile locali)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="786"/>
+        <location filename="../app/core/controllers/Preferences.py" line="807"/>
         <source>CSV Files (*.csv)</source>
         <translation>File CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="812"/>
+        <location filename="../app/core/controllers/Preferences.py" line="833"/>
         <source>Restart Required</source>
         <translation>Riavvio Richiesto</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="813"/>
+        <location filename="../app/core/controllers/Preferences.py" line="834"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Riavvia l&apos;applicazione affinché le modifiche alla lingua abbiano effetto.</translation>
     </message>
@@ -14498,7 +14553,7 @@ Tutte le modifiche vengono salvate automaticamente quando vengono modificate.</t
 <context>
     <name>QtImageViewer</name>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/QtImageViewer.py" line="560"/>
+        <location filename="../app/core/views/images/viewer/widgets/QtImageViewer.py" line="565"/>
         <source>Open image</source>
         <translation>Apri immagine</translation>
     </message>
@@ -19987,13 +20042,13 @@ Quando disabilitato, mostra l&apos;immagine originale non elaborata.
 Usa per confrontare l&apos;immagine originale con i risultati del rilevamento.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="580"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="592"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="205"/>
         <source>Show Overlay</source>
         <translation>Mostra Overlay</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1534"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1546"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -20011,7 +20066,7 @@ Mostra tutte le AOI di tutte le immagini in una vista a griglia</translation>
         <translation>Mostra AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1555"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1567"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Apri Istogramma</translation>
@@ -20059,7 +20114,7 @@ Mostra tutte le AOI di tutte le immagini in una vista a griglia</translation>
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2542"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2712"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Riferimento dimensioni persona (Ctrl+P)</translation>
@@ -20259,32 +20314,32 @@ Pick Color or Similar &amp; Nearby again to change its settings.</source>
         <translation>Apri</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="166"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="162"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Strumento Automatico di Analisi Immagini Drone v{version} - Sponsorizzato da TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="179"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="175"/>
         <source>Reading result file...</source>
         <translation>Lettura file risultati...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="208"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="204"/>
         <source>Checking image dimensions ({n} images)...</source>
         <translation>Controllo dimensioni immagini ({n} immagini)...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="218"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="214"/>
         <source>Validating image paths...</source>
         <translation>Convalida percorsi immagini...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="225"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="221"/>
         <source>Load Results Failed</source>
         <translation>Caricamento Risultati Non Riuscito</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="226"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="222"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -20293,60 +20348,60 @@ The viewer will now close.</source>
 Il visualizzatore verrà chiuso.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="239"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="235"/>
         <source>Scanning source folder for full flight...</source>
         <translation>Scansione cartella sorgente per l&apos;intero volo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="255"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="251"/>
         <source>Initialising controllers...</source>
         <translation>Inizializzazione controller...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1473"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1952"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1485"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2121"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Salta Nascoste ({count}) </translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="296"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="292"/>
         <source>Loading detection results from {n} images...</source>
         <translation>Caricamento risultati rilevamenti da {n} immagini...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="347"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="354"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Metadati e informazioni dell&apos;immagine.
 Clicca su Coordinate GPS per copiare, condividere o aprire in applicazioni di mappatura.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="388"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="395"/>
         <source>Loading first image...</source>
         <translation>Caricamento prima immagine...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="403"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="410"/>
         <source>Preparing thumbnails...</source>
         <translation>Preparazione miniature...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="802"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="814"/>
         <source>No Dataset</source>
         <translation>Nessun Dataset</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="803"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="815"/>
         <source>No dataset is currently loaded.</source>
         <translation>Nessun dataset è attualmente caricato.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="810"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="822"/>
         <source>Generate Cache</source>
         <translation>Genera Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="811"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="823"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -20359,39 +20414,39 @@ Questo potrebbe richiedere alcuni minuti a seconda della dimensione del dataset.
 Continuare?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="825"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="837"/>
         <source>Initializing cache generation...</source>
         <translation>Inizializzazione generazione cache...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="826"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="838"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="831"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="843"/>
         <source>Generating Cache</source>
         <translation>Generazione Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="868"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="880"/>
         <source>Error</source>
         <translation>Errore</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="869"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="881"/>
         <source>Failed to start cache generation:
 {error}</source>
         <translation>Impossibile avviare la generazione della cache:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="887"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="899"/>
         <source>Cache Generated</source>
         <translation>Cache Generata</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="888"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="900"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -20404,12 +20459,12 @@ Elaborate {images} immagini con {aois} AOI.
 Il visualizzatore ora caricherà miniature e colori molto più velocemente.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="920"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="932"/>
         <source>Cache Generation Error</source>
         <translation>Errore Generazione Cache</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="921"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="933"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -20418,12 +20473,12 @@ Il visualizzatore ora caricherà miniature e colori molto più velocemente.</tra
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1172"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1184"/>
         <source>AOI Not Visible</source>
         <translation>AOI Non Visibile</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1173"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1185"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -20432,12 +20487,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Per selezionare questa AOI, cancella o regola i tuoi filtri.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1383"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1395"/>
         <source>Update Image Dimensions</source>
         <translation>Aggiorna Dimensioni Immagini</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1384"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1396"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -20446,61 +20501,61 @@ Would you like to read dimensions from the image files and update the results fi
 Vuoi leggere le dimensioni dai file immagine e aggiornare il file dei risultati?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1424"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1436"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Lettura dimensioni immagini ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1546"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1558"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostra Pixel di Interesse (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1561"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1573"/>
         <source>Toggle AOI Circles</source>
         <translation>Attiva/disattiva Cerchi AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1568"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1580"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostra/nascondi righello AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2148"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2317"/>
         <source>Missing Dependency</source>
         <translation>Dipendenza Mancante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2149"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2318"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>Il modulo qimage2ndarray è richiesto per la funzione di upscale.
 Installalo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2159"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2328"/>
         <source>Upscale Error</source>
         <translation>Errore di Upscale</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2160"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2329"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Si è verificato un errore durante l&apos;apertura della finestra di upscale:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2546"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2716"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>Riferimento dimensioni persona non disponibile: nessun GSD per questa immagine</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2679"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2861"/>
         <source>Unknown Reviewer</source>
         <translation>Revisore Sconosciuto</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2742"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2924"/>
         <source>Loading gallery...</source>
         <translation>Caricamento galleria...</translation>
     </message>
@@ -20812,47 +20867,47 @@ Installalo usando: pip install qimage2ndarray</translation>
 <context>
     <name>WingtraDataController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="94"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="154"/>
         <source>Select Wingtra CSV File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="96"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="156"/>
         <source>CSV files (*.csv);;All files (*.*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="166"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="226"/>
         <source>Empty CSV</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="167"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="227"/>
         <source>The CSV file contains no valid data rows.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="224"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="284"/>
         <source>Wingtra data loaded: {matched} images matched, {agl} AGL computed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="229"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="289"/>
         <source>Wingtra data loaded: {matched} images matched</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="245"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="305"/>
         <source>Wingtra Geotags Found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="246"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="306"/>
         <source>You can also load geotags later with Shift+W.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="251"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="311"/>
         <source>Wingtra geotags found - Load?
 
 {file}
@@ -20862,12 +20917,12 @@ Installalo usando: pip install qimage2ndarray</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="263"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="323"/>
         <source>{file} ({matched} of {total} images match)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="268"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="328"/>
         <source>Wingtra geotags found - Load?
 
 More than one geotags file matches these results. Choose one, or Cancel to skip.
@@ -20876,12 +20931,12 @@ More than one geotags file matches these results. Choose one, or Cancel to skip.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="287"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="347"/>
         <source>Wingtra Imagery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="289"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="349"/>
         <source>Load Wingtra GeoTag .csv file?
 
 These results are Wingtra imagery. Its geotags CSV supplies the camera orientation and altitude needed for accurate footprints, bearings and AGL.
@@ -20890,19 +20945,19 @@ You can also load it later with Shift+W.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="333"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="393"/>
         <source>CSV Parse Error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="334"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="394"/>
         <source>Failed to parse Wingtra CSV:
 
 {errors}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="345"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="405"/>
         <source>No images in the CSV match the current results.
 
 CSV images: {csv_count}
@@ -20912,25 +20967,25 @@ Result images: {image_count}
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="351"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="411"/>
         <source>CSV examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="354"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="414"/>
         <source>Result examples: {names}
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="357"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="417"/>
         <source>
 Ensure image filenames in the CSV match exactly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="361"/>
+        <location filename="../app/core/controllers/images/viewer/WingtraDataController.py" line="421"/>
         <source>No Matching Images</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21157,7 +21212,7 @@ Quando selezionato, verranno esportate tutte le immagini indipendentemente dallo
 <context>
     <name>controller</name>
     <message>
-        <location filename="../app/tests/core/controllers/images/test_status_controller_altitude.py" line="56"/>
+        <location filename="../app/tests/core/controllers/images/test_status_controller_altitude.py" line="57"/>
         <source>Altitude</source>
         <translation type="unfinished"></translation>
     </message>

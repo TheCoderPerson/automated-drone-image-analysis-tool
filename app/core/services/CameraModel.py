@@ -1,8 +1,8 @@
 """CameraModel - forward projection of 3D world points to image pixels.
 
-Builds a pinhole camera model from a drone image's metadata pose (AGL
-altitude, gimbal pitch/yaw, lens intrinsics) and projects 3D points given in
-a local North/East/Down (NED) frame centred on the camera.
+Builds a pinhole camera model from a drone image's pose (height above the
+ground being photographed, gimbal pitch/yaw, lens intrinsics) and projects
+3D points given in a local North/East/Down (NED) frame centred on the camera.
 
 Used by the Person Size Reference tool to draw perspective-correct
 silhouettes and shadows - foreshortened at oblique gimbal angles and toward
@@ -94,12 +94,32 @@ class CameraModel:
         self._r1 = (r1[0] / norm, r1[1] / norm, r1[2] / norm)
 
     @classmethod
-    def from_image_service(cls, image_service, agl_override_m=None):
+    def from_image_service(cls, image_service, agl_override_m=None, use_terrain=False):
         """Build a CameraModel from an ImageService.
+
+        The camera height is the altitude the rest of the viewer computes
+        image geometry with (``ImageService.get_working_altitude_m``), so a
+        figure projected through this model is the size the GSD readout and
+        the Measure tool say it is:
+
+        * an asserted AGL (``agl_override_m``) wins outright;
+        * otherwise, with ``use_terrain``, the DEM-derived height above the
+          ground the camera is pointed at;
+        * otherwise the image's own reported altitude.
+
+        The reported altitude alone is not enough: for DJI imagery it is
+        height above the *takeoff point* (ATO), which over relief differs
+        from the height above the ground being photographed by the whole
+        terrain change - and image scale follows the latter.
 
         Args:
             image_service: an ImageService for the loaded image.
-            agl_override_m: optional AGL altitude (metres) overriding metadata.
+            agl_override_m: optional height above ground (metres) asserted
+                from outside the image - an operator override or a
+                per-image AGL from a Wingtra geotags CSV.
+            use_terrain: honor the DEM when resolving the altitude (the
+                viewer's ``UseTerrainElevation`` preference). Default False
+                keeps the reported altitude.
 
         Returns:
             CameraModel, or None when the metadata needed to build one
@@ -112,6 +132,8 @@ class CameraModel:
 
             if agl_override_m and agl_override_m > 0:
                 agl = agl_override_m
+            elif use_terrain:
+                agl = image_service.get_working_altitude_m(use_terrain=True)
             else:
                 agl = image_service.get_relative_altitude('m')
             if not agl or agl <= 0:

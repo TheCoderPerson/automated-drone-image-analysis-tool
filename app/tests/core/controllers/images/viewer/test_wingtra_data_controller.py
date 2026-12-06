@@ -9,6 +9,7 @@ consumers read.
 """
 
 import importlib
+import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -110,6 +111,214 @@ def test_clearing_removes_everything_it_injected(controller):
     assert controller.parent.gps_map_controller.gps_data[0]['bearing'] is None
     assert controller.is_active is False
     assert controller.image_data == {}
+
+
+# ---------------------------------------------------------------------------
+# recomputing the AGL after the elevation source changed
+# ---------------------------------------------------------------------------
+
+class _ElevationBySource:
+    """A terrain service answering a fixed elevation, or no terrain at all.
+
+    Stands in for the UI thread's shared service, which the AGL arithmetic
+    reads (cache-only, after the worker's download)."""
+
+    def __init__(self, elevation_m):
+        self.elevation_m = elevation_m
+        self.reads = []
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        self.reads.append(offline_only)
+        if self.elevation_m is None:
+            return SimpleNamespace(elevation_m=None, geoid_undulation_m=None, source='flat')
+        return SimpleNamespace(elevation_m=self.elevation_m, geoid_undulation_m=None,
+                               source='terrain')
+
+
+class _WorkerTerrain:
+    """The worker's own TerrainService: records where it was asked, and on
+    which thread, and whether it was built with the geoid."""
+
+    built = []
+    gate = None
+
+    def __init__(self, enable_geoid=True):
+        self.enable_geoid = enable_geoid
+        self.thread = threading.get_ident()
+        self.points = []
+        self.closed = False
+        type(self).built.append(self)
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        gate = type(self).gate
+        if gate is not None:
+            gate.wait(5)
+        self.points.append((lat, lon, offline_only))
+        if offline_only:
+            return SimpleNamespace(source='none', elevation_m=None)
+        return SimpleNamespace(source='terrain', elevation_m=100.0)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def worker_terrain(monkeypatch):
+    _WorkerTerrain.built = []
+    _WorkerTerrain.gate = None
+    monkeypatch.setattr('core.services.terrain.TerrainService', _WorkerTerrain)
+    return _WorkerTerrain
+
+
+def _settle(qtbot, controller):
+    qtbot.waitUntil(lambda: not controller.is_recomputing(), timeout=5000)
+
+
+def _loaded(controller, monkeypatch, qtbot, elevation_m):
+    """Load two geotags rows at 350 m against a DEM answering elevation_m."""
+    terrain = _ElevationBySource(elevation_m)
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: terrain)
+    controller.parent.gps_map_controller = SimpleNamespace(
+        gps_data=[{'index': 0}, {'index': 1}])
+    controller.image_data = {name: _data(name=name) for name in ("IMG_0001.JPG", "IMG_0002.JPG")}
+    controller.is_active = True
+    controller.recompute_agl()
+    _settle(qtbot, controller)
+    return terrain
+
+
+def test_a_new_source_recomputes_the_injected_agl(controller, monkeypatch, qtbot, worker_terrain):
+    terrain = _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+
+    terrain.elevation_m = 150.0
+    assert controller.recompute_agl() is True
+    _settle(qtbot, controller)
+
+    for image in controller.parent.images:
+        assert image['wingtra_agl_ft'] == pytest.approx(200.0 * 3.28084)
+    assert controller.parent.gps_map_controller.gps_data[0]['wingtra_agl_ft'] == (
+        pytest.approx(200.0 * 3.28084))
+    assert controller.get_altitude_agl_ft("IMG_0001.JPG") == pytest.approx(200.0 * 3.28084)
+
+
+def test_a_source_with_no_answer_drops_the_old_agl(controller, monkeypatch, qtbot, worker_terrain):
+    """The old source's AGL must not survive beside the new source's GSDs."""
+    terrain = _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+
+    terrain.elevation_m = None
+    controller.recompute_agl()
+    _settle(qtbot, controller)
+
+    for image in controller.parent.images:
+        assert 'wingtra_agl_ft' not in image
+        assert 'bearing' in image          # the CSV's heading still applies
+    assert 'wingtra_agl_ft' not in controller.parent.gps_map_controller.gps_data[0]
+    assert controller.get_altitude_agl_ft("IMG_0001.JPG") is None
+
+
+def test_nothing_loaded_means_nothing_to_recompute(controller, monkeypatch, worker_terrain):
+    looked_up = []
+    monkeypatch.setattr('core.services.image.WingtraDataService.get_terrain_service',
+                        lambda logger=None: looked_up.append(True))
+
+    assert controller.recompute_agl() is False
+    assert looked_up == []
+    assert worker_terrain.built == []
+
+
+def test_the_download_runs_on_a_worker_without_the_geoid(controller, monkeypatch, qtbot, worker_terrain):
+    """The network half leaves the UI thread; the geoid never does (PROJ
+    state is thread-affine)."""
+    terrain = _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+
+    (built,) = worker_terrain.built
+    assert built.thread != threading.get_ident()
+    assert built.enable_geoid is False
+    assert built.closed
+    # Beneath each frame, cache first, then downloaded.
+    assert built.points == [(30.0, -97.0, True), (30.0, -97.0, False)] * 2
+    # The arithmetic on the UI thread read the cache only.
+    assert terrain.reads == [True, True]
+
+
+def test_the_current_agl_stands_until_the_new_data_lands(controller, monkeypatch, qtbot, worker_terrain):
+    terrain = _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+    worker_terrain.gate = gate = threading.Event()
+    terrain.elevation_m = 150.0
+
+    controller.recompute_agl()
+    assert controller.is_recomputing()
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+
+    gate.set()
+    _settle(qtbot, controller)
+    assert controller.parent.images[0]['wingtra_agl_ft'] == pytest.approx(200.0 * 3.28084)
+
+
+def test_the_viewer_is_told_when_the_new_agl_is_in(controller, monkeypatch, qtbot, worker_terrain):
+    told = []
+    controller.parent.on_wingtra_agl_recomputed = lambda: told.append(
+        controller.parent.images[0].get('wingtra_agl_ft'))
+
+    _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+
+    assert told == [pytest.approx(250.0 * 3.28084)]
+
+
+def test_a_change_during_the_download_downloads_again(controller, monkeypatch, qtbot, worker_terrain):
+    """The source changed twice: the first download may be for the old one."""
+    _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+    worker_terrain.built = []
+    worker_terrain.gate = gate = threading.Event()
+    told = []
+    controller.parent.on_wingtra_agl_recomputed = lambda: told.append(True)
+
+    controller.recompute_agl()
+    controller.recompute_agl()
+    controller.recompute_agl()
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert len(worker_terrain.built) == 2
+    assert told == [True]
+
+
+def test_data_cleared_during_the_download_is_left_cleared(controller, monkeypatch, qtbot, worker_terrain):
+    _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+    worker_terrain.gate = gate = threading.Event()
+    told = []
+    controller.parent.on_wingtra_agl_recomputed = lambda: told.append(True)
+
+    controller.recompute_agl()
+    controller.clear_data()
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert told == []
+    assert all('wingtra_agl_ft' not in image for image in controller.parent.images)
+
+
+def test_stop_waits_for_the_download_and_applies_nothing(controller, monkeypatch, qtbot, worker_terrain):
+    _loaded(controller, monkeypatch, qtbot, elevation_m=100.0)
+    worker_terrain.gate = gate = threading.Event()
+    told = []
+    controller.parent.on_wingtra_agl_recomputed = lambda: told.append(True)
+
+    controller.recompute_agl()
+    worker = controller._agl_worker
+    threading.Timer(0.2, gate.set).start()
+    controller.stop()
+
+    assert not worker.isRunning()
+    _settle(qtbot, controller)
+    assert told == []
+
+
+def test_stop_with_nothing_running_is_safe(controller):
+    controller.stop()
+    assert not controller.is_recomputing()
 
 
 # ---------------------------------------------------------------------------

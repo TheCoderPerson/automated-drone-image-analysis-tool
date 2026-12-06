@@ -801,6 +801,36 @@ def test_zoom_fov_terrain_lookup_is_offline_only(app, monkeypatch):
     assert all(flag is True for flag in calls)
 
 
+def test_terrain_refresh_redraws_the_current_footprint_and_zoom_box(app, monkeypatch):
+    """A terrain setting changed under the open map: both boxes are
+    recomputed now, not when the image or the view next changes."""
+    view = GPSMapView()
+    view.gps_data = [{'latitude': 38.0, 'longitude': -121.0, 'image_path': 'a.jpg'}]
+    view.current_image_index = 0
+    view._last_visible_rect = QRectF(10.0, 10.0, 100.0, 100.0)
+    drawn = []
+    monkeypatch.setattr(view, 'update_fov_box', lambda index: drawn.append(('fov', index)))
+    monkeypatch.setattr(view, 'update_zoom_fov_box', lambda rect: drawn.append(('zoom', rect)))
+
+    view.refresh_terrain_projection()
+
+    # The footprint first: the zoom box is drawn from the footprint's cache.
+    assert drawn == [('fov', 0), ('zoom', QRectF(10.0, 10.0, 100.0, 100.0))]
+
+
+def test_terrain_refresh_with_nothing_drawn_draws_nothing(app, monkeypatch):
+    view = GPSMapView()
+    view.current_image_index = -1
+    view._last_visible_rect = None
+    drawn = []
+    monkeypatch.setattr(view, 'update_fov_box', lambda index: drawn.append(index))
+    monkeypatch.setattr(view, 'update_zoom_fov_box', lambda rect: drawn.append(rect))
+
+    view.refresh_terrain_projection()
+
+    assert drawn == []
+
+
 def test_thermal_histogram_chart_can_show_aoi_only(app):
     """Chart should track AOI-only display state."""
     chart = ThermalHistogramChart()
@@ -1188,6 +1218,44 @@ def test_point_capture_routes_left_clicks_to_signal(app, qtbot):
     assert getattr(viewer, '_isZooming', False) is True
     viewer.mouseReleaseEvent(_mouse_event(
         QEvent.Type.MouseButtonRelease, 60, 50, Qt.LeftButton, Qt.NoButton))
+
+
+def test_press_on_a_movable_item_is_not_reported_as_a_click(app, qtbot):
+    """With zoom and pan switched off (the Measure tool does this) a left
+    press reaches the plain click path. On a draggable scene item it starts
+    a drag of that item and must not also be reported as an image click."""
+    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
+
+    viewer = _viewer_with_image(qtbot)
+    viewer.window.aoi_creation_mode = False
+    viewer.canZoom = False
+    viewer.canPan = False
+    viewer.regionZoomButton = None
+    handle = QGraphicsEllipseItem(-12, -12, 24, 24)
+    handle.setFlag(QGraphicsItem.ItemIsMovable, True)
+    handle.setPos(200, 150)
+    viewer.scene.addItem(handle)
+    presses = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: presses.append((x, y)))
+
+    on_handle = viewer.mapFromScene(handle.pos())
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.NoButton))
+    assert presses == []
+
+    # A fixed (non-movable) item is part of the picture: still a click.
+    handle.setFlag(QGraphicsItem.ItemIsMovable, False)
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.NoButton))
+    assert len(presses) == 1
 
 
 # ---------------------------------------------------------------------------

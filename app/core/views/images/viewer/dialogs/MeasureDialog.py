@@ -119,10 +119,12 @@ class MeasureDialog(TranslationMixin, QDialog, Ui_MeasureDialog):
         self.connectSignals()
         # Plain left clicks become measurement points; wheel zoom, the zoom
         # keys and panning keep working, so the operator can still navigate
-        # to what they are measuring.
+        # to what they are measuring. A press on a person tool handle stays
+        # the handle's (over_items=False): grabbing one to move it used to
+        # plant a measurement point instead.
         begin_capture = getattr(self.image_viewer, 'begin_point_capture', None)
         if callable(begin_capture):
-            begin_capture(self)
+            begin_capture(self, over_items=False)
 
     # ------------------------------------------------------------------
     # setup
@@ -289,6 +291,12 @@ class MeasureDialog(TranslationMixin, QDialog, Ui_MeasureDialog):
             viewer: The image viewer that was clicked
         """
         if viewer is not self.image_viewer or self._torn_down:
+            return
+        # A shadow trace started while Measure is open has the clicks until
+        # it ends; on the shared signal each trace click also became a
+        # measurement point.
+        click_is_for = getattr(self.image_viewer, 'click_is_for', None)
+        if callable(click_is_for) and not click_is_for(self):
             return
         # A point off the image has no ground position (and no meaning).
         if not self._point_on_image(x, y):

@@ -45,6 +45,7 @@ class _AcquisitionWorker(QThread):
     """Downloads on its own thread; cancellable between images and tiles."""
 
     message = Signal(str)
+    acquired = Signal()
 
     def __init__(self, service, images, bounds, trigger, parent=None):
         super().__init__(parent)
@@ -69,6 +70,7 @@ class _AcquisitionWorker(QThread):
         if outcome.cancelled or self._cancelled:
             return
         if outcome.acquired:
+            self.acquired.emit()
             source = outcome.plan.detail if outcome.plan else "elevation"
             self.message.emit(
                 f"Downloaded {outcome.tiles_written} {source} elevation "
@@ -84,6 +86,9 @@ class TerrainAcquisitionController(QObject):
     """Starts and cancels one acquisition attempt for one caller."""
 
     message = Signal(str)
+    #: Elevation data was downloaded: whatever read the DEM cache-only for
+    #: this area before now can be recomputed.
+    acquired = Signal()
 
     def __init__(self, parent=None, settings_service=None, logger=None):
         super().__init__(parent)
@@ -123,6 +128,7 @@ class TerrainAcquisitionController(QObject):
             worker = _AcquisitionWorker(service, images, bounds, trigger,
                                         parent=self)
             worker.message.connect(self.message)
+            worker.acquired.connect(self.acquired)
             worker.finished.connect(self._on_finished)
             self._worker = worker
             worker.start()

@@ -433,3 +433,181 @@ class TestMissionRegistry:
         set_mission_images([{'path': 'a.jpg'}])
         get_mission_anchor(offline_only=True)
         assert captured.get('strict_datum') is True
+
+
+class TestFetchingTheAnchorEvidence:
+    """The network half of the cache-only anchor.
+
+    Display callers resolve the flight anchor cache-only and keep a
+    cache-only failure until something changes. ``fetch_anchor_terrain``
+    is what changes it without the area download: a worker downloads the
+    DEM beneath the flight's sampled frames and forgets the failure, so the
+    next cache-only resolve answers.
+    """
+
+    class _Dem:
+        """A point cache in front of a DEM; online reads always answer
+        unless ``offline``."""
+
+        enabled = True
+
+        def __init__(self, offline=False):
+            self.offline = offline
+            self.cached = set()
+            self.reads = []
+            self.on_download = None
+
+        def get_elevation(self, lat, lon, offline_only=False):
+            self.reads.append(((lat, lon), offline_only))
+            if (lat, lon) in self.cached:
+                return SimpleNamespace(source='terrain', elevation_m=self.elevation(lat))
+            if offline_only or self.offline:
+                return SimpleNamespace(source='none', elevation_m=None)
+            if self.on_download is not None:
+                self.on_download()
+            self.cached.add((lat, lon))
+            return SimpleNamespace(source='terrain', elevation_m=self.elevation(lat))
+
+        @staticmethod
+        def elevation(lat):
+            return 300.0 + (lat - 30.0) * 1000.0
+
+        def get_geoid_undulation(self, lat, lon, offline_only=False):
+            return -26.6
+
+        def online_reads(self):
+            return [point for point, offline in self.reads if not offline]
+
+    @staticmethod
+    def _flight(name, n=6, lat0=30.0):
+        """A flight whose first frame was taken at the launch point."""
+        images = [{'path': f'{name}{i}.jpg'} for i in range(n)]
+        frames = {
+            f'{name}{i}.jpg': _fg(lat=lat0 + i * 1e-4, lon=-97.0,
+                                  agl=2.0 if i == 0 else 46.0, asl=None)
+            for i in range(n)
+        }
+        return images, frames
+
+    @pytest.fixture
+    def mission(self, monkeypatch):
+        """Registers flights; the registry's resolver reads ``dem``."""
+        dem = self._Dem()
+        frames = {}
+        segments = []
+
+        monkeypatch.setattr(AltitudeAnchorService, '_frame_geometry',
+                            lambda self, image: frames[image['path']])
+        monkeypatch.setattr(AltitudeAnchorService, 'segment_mission',
+                            staticmethod(lambda images, metadata_fn=None: [list(s) for s in segments]))
+        monkeypatch.setattr(AltitudeAnchorService, 'terrain',
+                            property(lambda self: self._terrain or dem))
+
+        def register(*flights):
+            segments.clear()
+            images = []
+            for flight_images, flight_frames in flights:
+                segments.append(flight_images)
+                frames.update(flight_frames)
+                images.extend(flight_images)
+            set_mission_images(images)
+
+        return SimpleNamespace(dem=dem, register=register)
+
+    def test_the_anchor_resolves_cache_only_once_its_evidence_is_fetched(self, mission):
+        mission.register(self._flight('a'))
+        assert mission_anchor_elevation(offline_only=True, image_path='a3.jpg') is None
+
+        assert registry.fetch_anchor_terrain('a3.jpg', mission.dem) is True
+
+        # The launch frame's ground, read from the cache.
+        assert mission_anchor_elevation(offline_only=True, image_path='a3.jpg') == pytest.approx(300.0)
+
+    def test_evidence_fetched_before_anyone_asked_serves_the_first_ask(self, mission):
+        mission.register(self._flight('a'))
+
+        registry.fetch_anchor_terrain('a0.jpg', mission.dem)
+
+        assert mission_anchor_elevation(offline_only=True, image_path='a0.jpg') == pytest.approx(300.0)
+
+    def test_it_fetches_exactly_where_a_resolve_reads(self, mission):
+        """The evidence points and the resolver must not drift apart."""
+        images, frames = self._flight('a')
+        mission.register((images, frames))
+        reader = self._Dem()
+        AltitudeAnchorService(terrain_service=reader, strict_datum=True,
+                              logger=MagicMock()).resolve(images, offline_only=False)
+        resolver_points = {point for point, _offline in reader.reads}
+
+        registry.fetch_anchor_terrain('a0.jpg', mission.dem)
+
+        assert set(mission.dem.online_reads()) == resolver_points
+        assert resolver_points == {(fg.lat, fg.lon) for fg in frames.values()}
+
+    def test_complete_evidence_is_not_fetched_again(self, mission):
+        mission.register(self._flight('a'))
+        registry.fetch_anchor_terrain('a0.jpg', mission.dem)
+        mission.dem.reads = []
+
+        assert registry.fetch_anchor_terrain('a5.jpg', mission.dem) is False
+        assert mission.dem.reads == []
+
+    def test_a_resolved_anchor_needs_nothing(self, mission):
+        mission.register(self._flight('a'))
+        assert mission_anchor_elevation(offline_only=False, image_path='a0.jpg') == pytest.approx(300.0)
+        mission.dem.reads = []
+
+        assert registry.fetch_anchor_terrain('a0.jpg', mission.dem) is False
+        assert mission.dem.reads == []
+
+    def test_a_full_access_failure_stays_final(self, mission):
+        images, frames = self._flight('a')
+        for fg in frames.values():
+            fg.agl_m = 46.0          # no launch frame, no MSL: unresolvable
+        mission.register((images, frames))
+        assert mission_anchor_elevation(offline_only=False, image_path='a0.jpg') is None
+        mission.dem.reads = []
+
+        assert registry.fetch_anchor_terrain('a0.jpg', mission.dem) is False
+        assert mission.dem.reads == []
+
+    def test_nothing_downloadable_keeps_the_failure_and_tries_again_later(self, mission):
+        mission.register(self._flight('a'))
+        assert mission_anchor_elevation(offline_only=True, image_path='a0.jpg') is None
+        offline = self._Dem(offline=True)
+
+        assert registry.fetch_anchor_terrain('a0.jpg', offline) is False
+        assert registry._segment_anchors[0].resolved is False      # still cached
+        # Not marked complete: the next image's prefetch tries again.
+        assert registry.fetch_anchor_terrain('a1.jpg', mission.dem) is True
+        assert mission_anchor_elevation(offline_only=True, image_path='a1.jpg') == pytest.approx(300.0)
+
+    def test_only_the_open_images_flight_is_fetched_and_forgotten(self, mission):
+        mission.register(self._flight('a'), self._flight('b', lat0=30.01))
+        assert mission_anchor_elevation(offline_only=True, image_path='a0.jpg') is None
+        assert mission_anchor_elevation(offline_only=True, image_path='b0.jpg') is None
+
+        registry.fetch_anchor_terrain('b2.jpg', mission.dem)
+
+        assert {round(lat, 2) for lat, _lon in mission.dem.online_reads()} == {30.01}
+        assert 0 in registry._segment_anchors          # flight a: untouched
+        assert 1 not in registry._segment_anchors      # flight b: forgotten
+        assert mission_anchor_elevation(offline_only=True, image_path='b2.jpg') == pytest.approx(310.0)
+
+    def test_a_mission_registered_meanwhile_is_not_marked(self, mission):
+        """A re-registration (the area download landing) starts afresh; a
+        fetch for the old registration must not mark the new one."""
+        mission.register(self._flight('a'))
+        mission.dem.on_download = lambda: (setattr(mission.dem, 'on_download', None),
+                                           mission.register(self._flight('a')))
+
+        registry.fetch_anchor_terrain('a0.jpg', mission.dem)
+
+        assert registry._segment_evidence == set()
+
+    def test_no_mission_or_an_unknown_image_fetches_nothing(self, mission):
+        assert registry.fetch_anchor_terrain('a0.jpg', mission.dem) is False
+        mission.register(self._flight('a'))
+        assert registry.fetch_anchor_terrain('elsewhere.jpg', mission.dem) is False
+        assert registry.fetch_anchor_terrain(None, mission.dem) is False
+        assert mission.dem.reads == []

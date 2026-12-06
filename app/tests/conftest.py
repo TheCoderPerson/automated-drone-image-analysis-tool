@@ -68,6 +68,16 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(part for part in (
     "--disable-software-rasterizer",
 ) if part)
 
+# Chromium will not start its sandbox as root: the zygote logs "Running as
+# root without --no-sandbox is not supported" and the whole pytest process
+# exits with status 1 - no traceback, no failing test, the run just stops at
+# the first test that builds a QWebEngineView. Containers and CI runners
+# commonly run as root, so there every WebEngine test (the CalTopo and map
+# dialogs, the flight map) was unreachable. Drop the sandbox only for root;
+# an ordinary developer account keeps it.
+if hasattr(os, "geteuid") and os.geteuid() == 0:
+    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+
 
 @pytest.fixture
 def isolated_qsettings(request):
@@ -222,6 +232,32 @@ def testData():
 @pytest.fixture(scope='session')
 def app():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _delete_widgets_before_qt_shuts_down():
+    """Destroy every widget the run left behind, while Qt is still up.
+
+    pytest-qt closes each test's widgets and calls ``deleteLater`` on them,
+    but a deferred delete runs only when an event loop next processes one,
+    and after the last test nothing does. The widgets then outlive the
+    QApplication into interpreter shutdown. For a QWebEngineView that is
+    fatal: QtWebEngine releases its profile while the view's page still
+    exists ("Release of profile requested but WebEnginePage still not
+    deleted") and the process dies with a segmentation fault - after every
+    test has passed, so the run reports success and exits 139.
+    test_flight_map_view, which builds a map view per test, ended that way.
+    """
+    yield
+    application = QApplication.instance()
+    if application is None:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for widget in application.topLevelWidgets():
+        widget.close()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    application.processEvents()
 
 
 @pytest.fixture(scope='session', autouse=True)

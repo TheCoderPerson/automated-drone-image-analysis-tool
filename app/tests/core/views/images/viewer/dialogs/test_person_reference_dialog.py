@@ -230,8 +230,19 @@ class _StubViewer:
         self.zoom_calls.append(QtCore.QRectF(rect))
 
 
-def _camera_image_service(agl_m):
-    """Image service stub yielding a real CameraModel at the given AGL."""
+def _camera_image_service(agl_m, working_agl_m=None, pitch=-90.0):
+    """Image service stub yielding a real CameraModel.
+
+    ``agl_m`` is the altitude the image itself reports (height above the
+    takeoff point for DJI). ``working_agl_m`` is what the DEM makes of it -
+    height above the ground being photographed - and defaults to the same
+    figure, i.e. flat ground.
+    """
+    def working_altitude(use_terrain=True, **_kwargs):
+        if use_terrain and working_agl_m is not None:
+            return working_agl_m
+        return agl_m
+
     return SimpleNamespace(
         get_camera_intrinsics=lambda: {
             'focal_length_mm': 50.0,
@@ -239,7 +250,8 @@ def _camera_image_service(agl_m):
             'sensor_height_mm': 24.0,
         },
         get_relative_altitude=lambda unit: agl_m,
-        get_camera_pitch=lambda: -90.0,
+        get_working_altitude_m=working_altitude,
+        get_camera_pitch=lambda: pitch,
         get_camera_yaw=lambda: 0.0,
         img_array=np.zeros((579, 869, 3), dtype=np.uint8),
     )
@@ -387,15 +399,22 @@ def test_trace_toggles_viewer_point_capture(app, qtbot, isolated_settings,
     dialog, viewer = _make_projected_dialog(qtbot, agl_m=40.0)
     calls = []
     viewer.leftMouseButtonPressed = MagicMock()  # connectable stand-in
-    viewer.begin_point_capture = lambda: calls.append('begin')
-    viewer.end_point_capture = lambda: calls.append('end')
+    viewer.begin_point_capture = lambda owner=None: calls.append(('begin', owner))
+    viewer.end_point_capture = lambda owner=None: calls.append(('end', owner))
 
     dialog._begin_trace()
     assert dialog._trace_active
-    assert calls == ['begin']
+    # Held as the dialog, so the viewer can tell its clicks from Measure's.
+    assert calls == [('begin', dialog)]
+    calls[:] = ['begin']
 
     dialog._end_trace(cancelled=True)
-    assert calls == ['begin', 'end']
+    assert calls == ['begin', ('end', dialog)]
+
+    # Ending again (every image change and the close path do) must not hand
+    # back a capture this dialog no longer holds.
+    dialog._end_trace(cancelled=True)
+    assert calls == ['begin', ('end', dialog)]
 
 
 @pytest.mark.parametrize('dismiss', ['escape', 'close'])
@@ -409,8 +428,8 @@ def test_dismissing_the_dialog_ends_the_trace_capture(app, qtbot, isolated_setti
     dialog, viewer = _make_projected_dialog(qtbot, agl_m=40.0)
     calls = []
     viewer.leftMouseButtonPressed = MagicMock()  # connectable stand-in
-    viewer.begin_point_capture = lambda: calls.append('begin')
-    viewer.end_point_capture = lambda: calls.append('end')
+    viewer.begin_point_capture = lambda owner=None: calls.append('begin')
+    viewer.end_point_capture = lambda owner=None: calls.append('end')
     dialog.show()
     dialog._begin_trace()
     assert calls == ['begin']
@@ -566,3 +585,555 @@ def test_pending_image_change_dropped_on_close(app, qtbot, isolated_settings):
     assert dialog._pending_image is None
     dialog._apply_pending_image()  # stray fire is a no-op
     assert dialog.anchor_item is None
+
+
+# ---------------------------------------------------------------------------
+# Altitude plane: the person is scaled from the viewer's working altitude
+# ---------------------------------------------------------------------------
+
+from core.views.images.viewer.dialogs.PersonReferenceDialog import (
+    EARTH_RADIUS_M,
+    SIZE_CLASSES,
+)
+
+
+class _FakeTerrain:
+    """DEM stand-in: a plane rising to the north, recording every lookup."""
+
+    enabled = True
+
+    def __init__(self, base_m=1000.0, rise_per_m_north=0.0):
+        self.base_m = base_m
+        self.rise_per_m_north = rise_per_m_north
+        self.calls = []  # (lat, lon, offline_only)
+
+    def elevation_at_north(self, north_m):
+        return self.base_m + self.rise_per_m_north * north_m
+
+    def get_elevation(self, lat, lon, offline_only=False):
+        self.calls.append((lat, lon, offline_only))
+        north_m = math.radians(lat - _TRACE_LAT) * EARTH_RADIUS_M
+        return SimpleNamespace(source='terrain',
+                               elevation_m=self.elevation_at_north(north_m))
+
+
+def _patch_terrain(monkeypatch, terrain):
+    monkeypatch.setattr(
+        'core.services.image.AOIService._get_terrain_service', lambda: terrain)
+    return terrain
+
+
+def test_person_is_scaled_from_height_above_the_photographed_ground(
+        app, qtbot, isolated_settings):
+    """100 m above takeoff over ground 40 m higher than takeoff: the person
+    is 60 m below the camera, which is what the GSD readout is computed
+    with. Scaling from the reported 100 m drew it 40 % too small."""
+    viewer = _StubViewer()
+    dialog = PersonReferenceDialog(
+        None, viewer, _camera_image_service(100.0, working_agl_m=60.0),
+        'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+
+    assert dialog.camera.agl_m == pytest.approx(60.0)
+
+
+def test_an_asserted_agl_outranks_the_dem(app, qtbot, isolated_settings):
+    """The operator override (or a Wingtra per-image AGL) is used as given."""
+    viewer = _StubViewer()
+    dialog = PersonReferenceDialog(
+        None, viewer, _camera_image_service(100.0, working_agl_m=60.0),
+        'does-not-exist.jpg', 'ft', agl_override_m=45.0)
+    qtbot.addWidget(dialog)
+
+    assert dialog.camera.agl_m == pytest.approx(45.0)
+
+
+def test_an_override_makes_a_negative_altitude_image_usable(
+        app, qtbot, isolated_settings):
+    """Negative RelativeAltitude is why the override prompt exists; with the
+    override the tool must project instead of reporting missing metadata."""
+    viewer = _StubViewer()
+    dialog = PersonReferenceDialog(
+        None, viewer, _camera_image_service(-12.0), 'does-not-exist.jpg', 'ft',
+        agl_override_m=80.0)
+    qtbot.addWidget(dialog)
+
+    assert dialog.camera is not None
+    assert dialog.camera.agl_m == pytest.approx(80.0)
+    assert dialog.status_label.isHidden()
+
+
+# ---------------------------------------------------------------------------
+# The global "use terrain elevation" preference governs the tool
+# ---------------------------------------------------------------------------
+
+def test_terrain_preference_off_disables_every_terrain_path(
+        app, qtbot, isolated_settings, monkeypatch):
+    """With terrain switched off in Preferences the tool uses the reported
+    altitude and never consults the DEM - like the rest of the viewer."""
+    isolated_settings.set_setting('UseTerrainElevation', False)
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain(rise_per_m_north=0.1))
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+
+    viewer = _StubViewer()
+    dialog = PersonReferenceDialog(
+        None, viewer, _camera_image_service(100.0, working_agl_m=60.0),
+        'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+
+    assert dialog.camera.agl_m == pytest.approx(100.0)
+    assert dialog.terrain_service is None
+    assert dialog._terrain_active() is False
+    assert terrain.calls == []
+    # The dialog's own checkbox cannot turn it back on, and says why.
+    assert dialog.terrain_check.isEnabled() is False
+    assert dialog.terrain_check.toolTip() == (
+        'Terrain elevation is turned off in Preferences')
+
+
+def test_terrain_preference_is_read_off_the_viewer(app, qtbot, isolated_settings):
+    """The Viewer holds the preference for the session; the dialog follows
+    it rather than the stored setting (which still says "on" here)."""
+    viewer = _StubViewer()
+    service = _camera_image_service(100.0, working_agl_m=60.0)
+    dialog = PersonReferenceDialog(None, viewer, service, 'a.jpg', 'ft')
+    qtbot.addWidget(dialog)
+    assert dialog.camera.agl_m == pytest.approx(60.0)
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=False)
+    dialog.update_for_image(service, 'b.jpg')
+    assert dialog.camera.agl_m == pytest.approx(100.0)
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=True)
+    dialog.update_for_image(service, 'c.jpg')
+    assert dialog.camera.agl_m == pytest.approx(60.0)
+
+
+def test_terrain_preference_on_enables_the_terrain_checkbox(
+        app, qtbot, isolated_settings, monkeypatch):
+    _patch_terrain(monkeypatch, _FakeTerrain())
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+
+    assert dialog.terrain_check.isEnabled() is True
+    assert dialog._terrain_active() is True
+
+
+def test_a_preference_change_keeps_the_operators_placement(
+        app, qtbot, isolated_settings, monkeypatch):
+    """Toggling terrain in Preferences while the tool is open re-resolves
+    the camera altitude and the DEM, but it is the same image: the person
+    stays where it was dragged and a traced time of day still applies."""
+    truth = datetime(2026, 6, 15, 17, 0, tzinfo=timezone.utc)
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain())
+    dialog, _sun_az = _solved_trace_dialog(qtbot, monkeypatch, truth, claimed)
+    traced = dialog._trace_override_utc
+    assert traced is not None
+
+    dialog.anchor_item.setPos(QtCore.QPointF(123.0, 234.0))
+    # Same image, now with relief under it: 40 m above takeoff, 30 m above
+    # the ground photographed.
+    service = _camera_image_service(40.0, working_agl_m=30.0)
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=True)
+    dialog.apply_terrain_preference(service)
+    assert dialog.camera.agl_m == pytest.approx(30.0)
+    assert dialog.terrain_service is terrain
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=False)
+    dialog.apply_terrain_preference(service)
+
+    assert dialog.camera.agl_m == pytest.approx(40.0)
+    assert dialog.terrain_service is None
+    assert dialog.terrain_check.isEnabled() is False
+    assert (dialog.anchor_item.pos().x(), dialog.anchor_item.pos().y()) == (123.0, 234.0)
+    assert dialog._trace_override_utc == traced
+    assert dialog.sun_time_source == 'shadow_trace'
+
+    dialog._parent_viewer = SimpleNamespace(use_terrain_elevation=True)
+    dialog.apply_terrain_preference(service)
+
+    assert dialog.camera.agl_m == pytest.approx(30.0)
+    assert dialog.terrain_service is terrain
+    assert (dialog.anchor_item.pos().x(), dialog.anchor_item.pos().y()) == (123.0, 234.0)
+
+
+# ---------------------------------------------------------------------------
+# Terrain reference: the ground the camera altitude is measured above
+# ---------------------------------------------------------------------------
+
+def test_terrain_reference_is_the_ground_the_camera_is_pointed_at(
+        app, qtbot, isolated_settings, monkeypatch):
+    """The working altitude is height above the ground at the image centre.
+
+    For a camera tilted forward that is not the ground under the drone, so
+    the per-pixel terrain correction has to be referenced to the centre
+    point too. Then a person at the image centre stands exactly the working
+    altitude below the camera - the figure the GSD readout was computed
+    with - and everything else follows from DEM differences.
+    """
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain(rise_per_m_north=0.1))
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+    viewer = _StubViewer()
+    dialog = PersonReferenceDialog(
+        None, viewer, _camera_image_service(60.0, pitch=-60.0),
+        'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+    camera = dialog.camera
+
+    # Camera looks north, 60 deg down: the image centre is ~34.6 m north.
+    centre_north = 60.0 / math.tan(math.radians(60.0))
+    assert dialog.terrain_ref_elev == pytest.approx(
+        terrain.elevation_at_north(centre_north), abs=0.01)
+    assert dialog.terrain_ref_elev != pytest.approx(terrain.base_m, abs=1.0)
+
+    centre_foot = dialog._terrain_foot_ned(camera.cx, camera.cy)
+    assert centre_foot[2] == pytest.approx(60.0, abs=0.05)
+
+    # The ground under the drone is lower than the centre point by the
+    # slope over that distance, so the nadir is further below the camera.
+    nadir_u, nadir_v = camera.project(0.0, 0.0, camera.agl_m)
+    nadir_foot = dialog._terrain_foot_ned(nadir_u, nadir_v)
+    assert nadir_foot[2] == pytest.approx(60.0 + 0.1 * centre_north, abs=0.1)
+
+
+def test_terrain_reference_under_a_nadir_camera_is_the_ground_below_it(
+        app, qtbot, isolated_settings, monkeypatch):
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain(rise_per_m_north=0.1))
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+
+    assert dialog.terrain_ref_elev == pytest.approx(terrain.base_m, abs=0.01)
+
+
+def test_terrain_lookups_never_leave_the_cache(app, qtbot, isolated_settings,
+                                               monkeypatch):
+    """Every DEM read the dialog makes is offline-only.
+
+    They run on each mouse move while a handle is dragged; a lookup that is
+    allowed to fetch a missing tile blocks the UI thread on the network.
+    """
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain(rise_per_m_north=0.05))
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+
+    # Drag the anchor across the image, then rotate: the paths a user hits.
+    for x in (100.0, 300.0, 500.0, 700.0):
+        dialog.anchor_item.setPos(x, 250.0)
+        dialog._on_anchor_moved()
+    dialog.rotation_spin.setValue(45)
+
+    assert terrain.calls, "terrain was never consulted"
+    assert all(offline_only is True for _lat, _lon, offline_only in terrain.calls)
+
+
+def test_uncached_terrain_falls_back_to_the_flat_plane(app, qtbot,
+                                                       isolated_settings,
+                                                       monkeypatch):
+    """A tile that is not local yields no terrain; the overlay still draws,
+    on the flat plane at the camera altitude."""
+    class _ColdCache:
+        enabled = True
+
+        def get_elevation(self, lat, lon, offline_only=False):
+            assert offline_only is True
+            return SimpleNamespace(source='flat', elevation_m=None)
+
+    _patch_terrain(monkeypatch, _ColdCache())
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+
+    assert dialog.terrain_ref_elev is None
+    assert dialog.terrain_check.isEnabled() is False
+    assert dialog.terrain_check.toolTip() == (
+        'Terrain (DEM) data is not available for this image')
+    assert dialog._foot_ned()[2] == pytest.approx(40.0)
+
+
+# ---------------------------------------------------------------------------
+# GPS position belongs to one image
+# ---------------------------------------------------------------------------
+
+def test_gps_does_not_carry_over_to_an_image_without_it(app, qtbot,
+                                                        isolated_settings,
+                                                        monkeypatch):
+    """An image with no GPS must not have its terrain sampled at the
+    previous image's position."""
+    import core.views.images.viewer.dialogs.PersonReferenceDialog as dlg_mod
+
+    terrain = _patch_terrain(monkeypatch, _FakeTerrain(rise_per_m_north=0.1))
+    _patch_sun_metadata(
+        monkeypatch, datetime(2026, 6, 15, 18, 0, tzinfo=timezone.utc))
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+    assert dialog.drone_lat == _TRACE_LAT
+    assert dialog._terrain_active() is True
+
+    # The next image carries no GPS at all.
+    monkeypatch.setattr(dlg_mod, 'LocationInfo', SimpleNamespace(
+        get_gps=lambda exif_data: None))
+    terrain.calls.clear()
+    dialog.update_for_image(_camera_image_service(40.0), 'no-gps.jpg')
+
+    assert dialog.drone_lat is None
+    assert dialog.drone_lon is None
+    assert terrain.calls == []            # nothing sampled at the stale spot
+    assert dialog.terrain_ref_elev is None
+    assert dialog._terrain_active() is False
+    assert dialog.terrain_check.isEnabled() is False
+    assert dialog.trace_shadow_button.isEnabled() is False
+    assert dialog.camera is not None      # the person itself still draws
+
+
+# ---------------------------------------------------------------------------
+# Size-class names are extractable, and so translated
+# ---------------------------------------------------------------------------
+
+def test_every_size_class_has_a_literal_label(app, qtbot, isolated_settings):
+    """The literal in _size_label must match the SIZE_CLASSES source text.
+
+    lupdate only extracts literal tr() arguments, so the names live in two
+    places; this keeps them from drifting apart (a size class added to the
+    table without a literal would fall back to untranslated English).
+    """
+    dialog = _make_dialog(qtbot)
+
+    for key, label, _height_in, _weight_lb in SIZE_CLASSES:
+        assert dialog._size_label(key) == label
+    for index, (key, label, _h, _w) in enumerate(SIZE_CLASSES):
+        assert dialog.size_combo.itemData(index) == key
+        assert dialog.size_combo.itemText(index).startswith(label)
+
+
+def test_size_labels_are_not_passed_to_tr_as_variables():
+    """self.tr(<variable>) runs fine and extracts nothing - the original
+    fault. Every tr() argument in the dialog must be a string literal."""
+    import ast
+    import inspect
+    import core.views.images.viewer.dialogs.PersonReferenceDialog as dlg_mod
+
+    tree = ast.parse(inspect.getsource(dlg_mod))
+    offenders = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == 'tr' and node.args):
+            arg = node.args[0]
+            if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+                offenders.append(node.lineno)
+    assert offenders == []
+
+
+@pytest.mark.parametrize('language', ['en', 'es', 'it', 'nl'])
+def test_size_labels_are_translated_in_every_catalog(language):
+    """Each size-class name has a finished entry in each shipped catalog."""
+    import os
+    import xml.etree.ElementTree as ElementTree
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))))))))
+    catalog = os.path.join(repo_root, 'translations', f'app_{language}.ts')
+    root = ElementTree.parse(catalog).getroot()
+    context = next(c for c in root.iter('context')
+                   if c.findtext('name') == 'PersonReferenceDialog')
+    entries = {m.findtext('source'): m.find('translation')
+               for m in context.iter('message')}
+
+    for _key, label, _height_in, _weight_lb in SIZE_CLASSES:
+        assert label in entries, f"{label!r} missing from app_{language}.ts"
+        translation = entries[label]
+        assert (translation.text or '').strip(), (
+            f"{label!r} has no translation in app_{language}.ts")
+        assert translation.get('type') != 'unfinished', (
+            f"{label!r} is unfinished in app_{language}.ts")
+
+
+# ---------------------------------------------------------------------------
+# Auto-zoom threshold: ordinary drone imagery keeps the operator's view
+# ---------------------------------------------------------------------------
+
+class _ScaledStubViewer(_StubViewer):
+    """Stub viewer showing the scene at a fixed fit-zoom scale."""
+
+    def __init__(self, scale):
+        super().__init__()
+        self.scale = scale
+
+    def mapFromScene(self, rect):
+        result = MagicMock()
+        result.boundingRect.return_value = QtCore.QRect(
+            0, 0, int(round(rect.width() * self.scale)),
+            int(round(rect.height() * self.scale)))
+        return result
+
+
+def _mavic_3e_service(agl_m):
+    """DJI Mavic 3E wide camera: 5280x3956 on a 17.3x13 mm sensor, 12.29 mm."""
+    return SimpleNamespace(
+        get_camera_intrinsics=lambda: {
+            'focal_length_mm': 12.29,
+            'sensor_width_mm': 17.3,
+            'sensor_height_mm': 13.0,
+        },
+        get_relative_altitude=lambda unit: agl_m,
+        get_working_altitude_m=lambda use_terrain=True, **_kw: agl_m,
+        get_camera_pitch=lambda: -90.0,
+        get_camera_yaw=lambda: 0.0,
+        img_array=np.zeros((3956, 5280, 3), dtype=np.uint8),
+    )
+
+
+@pytest.mark.parametrize('agl_m', [40.0, 80.0, 120.0])
+def test_no_auto_zoom_on_ordinary_drone_imagery(app, qtbot, isolated_settings,
+                                                agl_m):
+    """A 5280 px frame fitted to a 1500 px viewer draws a person 15-45
+    screen px long at drone altitudes: visible, so the view is left alone."""
+    viewer = _ScaledStubViewer(scale=1500.0 / 5280.0)
+    dialog = PersonReferenceDialog(
+        None, viewer, _mavic_3e_service(agl_m), 'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+
+    assert dialog.camera is not None
+    assert viewer.zoom_calls == []
+    assert dialog.status_label.isHidden()
+
+
+def test_auto_zoom_does_not_depend_on_which_poses_are_ticked(
+        app, qtbot, isolated_settings):
+    """Near nadir a standing person is drawn as a shoulder-wide footprint.
+    With only that pose ticked the old test measured the footprint and
+    zoomed on imagery where the person was perfectly visible."""
+    isolated_settings.set_setting(SETTING_SHOW_RECUMBENT, False)
+    isolated_settings.set_setting(SETTING_SHOW_SITTING, False)
+    viewer = _ScaledStubViewer(scale=1500.0 / 5280.0)
+    dialog = PersonReferenceDialog(
+        None, viewer, _mavic_3e_service(80.0), 'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+
+    assert dialog.standing_check.isChecked()
+    assert not dialog.recumbent_check.isChecked()
+    assert viewer.zoom_calls == []
+
+
+def test_auto_zoom_still_frames_a_sub_visible_person(app, qtbot,
+                                                     isolated_settings):
+    """High-altitude imagery: a person 2-3 screen px long is framed, with
+    the view spanning about ten person-lengths around it."""
+    viewer = _ScaledStubViewer(scale=1500.0 / 5280.0)
+    dialog = PersonReferenceDialog(
+        None, viewer, _mavic_3e_service(1500.0), 'does-not-exist.jpg', 'ft')
+    qtbot.addWidget(dialog)
+
+    assert len(viewer.zoom_calls) == 1
+    target = viewer.zoom_calls[0]
+    length = dialog._person_length_scene()
+    assert target.width() == pytest.approx(max(length * 10, 80.0))
+    assert target.contains(dialog.anchor_item.pos())
+    assert not dialog.status_label.isHidden()
+
+
+def test_person_length_is_the_selected_height_on_the_ground(app, qtbot,
+                                                            isolated_settings):
+    """The legibility measure is the person's own length: height / GSD."""
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+    gsd_m = 40.0 * 36.0 / (50.0 * 869)   # stub lens: 50 mm on 36 mm, 869 px
+    height_m = dialog._selected_height_cm() / 100.0
+
+    assert dialog._person_length_scene() == pytest.approx(height_m / gsd_m,
+                                                          rel=1e-3)
+
+
+# ---------------------------------------------------------------------------
+# Shadow trace: both readings of the traced line
+# ---------------------------------------------------------------------------
+
+def test_reversed_summer_trace_offers_the_other_reading(app, qtbot,
+                                                        isolated_settings,
+                                                        monkeypatch):
+    """A summer-morning shadow traced tip-first is a valid evening shadow.
+
+    The dialog can no longer present that evening time as *the* answer: it
+    names the other reading and offers a one-click swap, which lands on the
+    true morning time.
+    """
+    from core.services.shadow.SolarPosition import get_solar_position
+
+    truth = datetime(2026, 6, 15, 15, 0, tzinfo=timezone.utc)    # 08:00 PDT
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    _patch_sun_metadata(monkeypatch, claimed)
+    dialog, _viewer = _make_projected_dialog(qtbot, agl_m=40.0)
+    assert dialog.trace_swap_button.isHidden()
+
+    _elev, sun_az = get_solar_position(_TRACE_LAT, _TRACE_LON, truth)
+    shadow_rad = math.radians((sun_az + 180.0) % 360.0)
+    base = (434.0, 289.0)
+    tip = (base[0] + 100.0 * math.sin(shadow_rad),
+           base[1] - 100.0 * math.cos(shadow_rad))
+    dialog._trace_active = True
+    dialog._on_trace_click(*tip)     # tip first: the mistake
+    dialog._on_trace_click(*base)
+
+    # As traced it solves as the evening - and says there is another reading.
+    assert abs((dialog._trace_override_utc - truth).total_seconds()) > 6 * 3600
+    assert not dialog.trace_swap_button.isHidden()
+    assert 'Swap direction' in dialog.status_label.text()
+    assert 'opposite direction' in dialog.status_label.text()
+
+    dialog.trace_swap_button.click()
+
+    assert abs((dialog._trace_override_utc - truth).total_seconds()) < 300
+    assert dialog.sun_az == pytest.approx(sun_az, abs=2.0)
+    assert 'tip-to-base' in dialog.status_label.text()
+    assert not dialog.trace_swap_button.isHidden()   # can swap back
+
+    dialog.trace_swap_button.click()
+    assert abs((dialog._trace_override_utc - truth).total_seconds()) > 6 * 3600
+
+
+def test_unambiguous_trace_shows_no_swap(app, qtbot, isolated_settings,
+                                         monkeypatch):
+    """Near midday only one reading fits the sun; nothing to swap to."""
+    truth = datetime(2026, 6, 15, 19, 50, tzinfo=timezone.utc)   # ~solar noon
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    dialog, _sun_az = _solved_trace_dialog(qtbot, monkeypatch, truth, claimed)
+
+    assert dialog._trace_override_utc is not None
+    assert dialog.trace_swap_button.isHidden()
+    assert 'Swap direction' not in dialog.status_label.text()
+
+
+def test_swap_is_withdrawn_when_the_trace_is_cleared(app, qtbot,
+                                                     isolated_settings,
+                                                     monkeypatch):
+    truth = datetime(2026, 6, 15, 15, 0, tzinfo=timezone.utc)
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    dialog, _sun_az = _solved_trace_dialog(qtbot, monkeypatch, truth, claimed)
+    assert not dialog.trace_swap_button.isHidden()
+
+    dialog._on_trace_shadow_clicked()   # "Clear traced time"
+
+    assert dialog.trace_swap_button.isHidden()
+    assert dialog._trace_solution is None and dialog._trace_alternate is None
+    dialog._on_trace_swap_clicked()     # a stray click is a no-op
+    assert dialog._trace_override_utc is None
+
+
+def test_swap_is_withdrawn_on_image_change(app, qtbot, isolated_settings,
+                                           monkeypatch):
+    truth = datetime(2026, 6, 15, 15, 0, tzinfo=timezone.utc)
+    claimed = datetime(2026, 6, 15, 22, 0, tzinfo=timezone.utc)
+    dialog, _sun_az = _solved_trace_dialog(qtbot, monkeypatch, truth, claimed)
+    assert not dialog.trace_swap_button.isHidden()
+
+    dialog.update_for_image(_camera_image_service(40.0), 'other-image.jpg')
+
+    assert dialog.trace_swap_button.isHidden()
+    assert dialog._trace_override_utc is None
