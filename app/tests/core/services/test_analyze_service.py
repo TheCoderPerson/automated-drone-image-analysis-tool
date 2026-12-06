@@ -281,55 +281,36 @@ def test_process_file_unknown_algorithm_service_returns_error(mock_fromfile, moc
     assert 'Unknown algorithm service: MissingService' in result.error_message
 
 
-# ---------------------------------------------------------------------------
-# Area limits at reduced processing resolution
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize('area, scale, expected', [
-    (10, 1.0, 10),
-    (10, 0.5, 2),      # 2.5 px truncates as before
-    (10, 0.25, 1),     # 0.6 px: was 0, i.e. no limit at all
-    (10, 0.1, 1),
-    (1, 0.5, 1),
-    (1000, 0.25, 62),
-    (100000, 0.1, 1000),
-])
-def test_scale_area_limit_keeps_a_set_limit_in_force(area, scale, expected):
-    assert AnalyzeService._scale_area_limit(area, scale) == expected
-
-
-@pytest.mark.parametrize('scale', [1.0, 0.5, 0.1])
-def test_scale_area_limit_leaves_an_unset_limit_unset(scale):
-    """0 means no limit; scaling must not turn it into one."""
-    assert AnalyzeService._scale_area_limit(0, scale) == 0
-
-
 class _RecordingService:
     """Stands in for an algorithm service and records what it was built with."""
 
     built = []
 
     def __init__(self, identifier, min_area, max_area, aoi_radius, combine_aois, options):
-        type(self).built.append({'min_area': min_area, 'max_area': max_area})
+        self.record = {'min_area': min_area, 'max_area': max_area, 'scale_factor': 1.0}
+        type(self).built.append(self.record)
 
     def set_scale_factor(self, scale_factor):
-        self.scale_factor = scale_factor
+        self.record['scale_factor'] = scale_factor
 
     def process_image(self, img, full_path, input_dir, output_dir):
         from algorithms.AlgorithmService import AnalysisResult
         return AnalysisResult(input_path=full_path)
 
 
-@pytest.mark.parametrize('resolution, min_area, max_area, expected', [
-    (0.25, 10, 10, (1, 1)),     # both were truncated to 0, switching both filters off
-    (0.25, 10, 0, (1, 0)),      # no maximum stays no maximum
-    (0.5, 200, 4000, (50, 1000)),
-    (1.0, 10, 500, (10, 500)),
+@pytest.mark.parametrize('resolution, min_area, max_area', [
+    (0.25, 10, 10),     # scaling used to truncate both to 0, switching both filters off
+    (0.25, 10, 0),      # no maximum stays no maximum
+    (0.5, 200, 4000),
+    (1.0, 10, 500),
 ])
 @patch('core.services.AnalyzeService.cv2.imdecode')
 @patch('core.services.AnalyzeService.np.fromfile')
 def test_process_file_keeps_area_limits_at_reduced_resolution(
-        mock_fromfile, mock_imdecode, resolution, min_area, max_area, expected):
+        mock_fromfile, mock_imdecode, resolution, min_area, max_area):
+    """The limits reach the service as entered, in original-image pixels, with
+    the scale factor it converts each detection's area by
+    (AlgorithmService.area_within_limits). They are not scaled down here."""
     mock_fromfile.return_value = np.array([1], dtype=np.uint8)
     mock_imdecode.return_value = np.zeros((400, 400, 3), dtype=np.uint8)
     _RecordingService.built = []
@@ -352,8 +333,7 @@ def test_process_file_keeps_area_limits_at_reduced_resolution(
         )
 
     assert result.error_message is None
-    assert len(_RecordingService.built) == 1
-    assert (_RecordingService.built[0]['min_area'], _RecordingService.built[0]['max_area']) == expected
+    assert _RecordingService.built == [{'min_area': min_area, 'max_area': max_area, 'scale_factor': resolution}]
 
 
 @patch('core.services.AnalyzeService.cv2.imdecode')
@@ -968,3 +948,158 @@ def test_assign_aoi_numbers_handles_empty_and_missing_aois():
     ]
     AnalyzeService.assign_aoi_numbers(images_with_aois)
     assert images_with_aois[1]["aois"][0]["number"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Min/Max Area at reduced Processing Resolution
+# ---------------------------------------------------------------------------
+
+_HSV_ALGORITHM = {'name': 'HSVColorRange', 'service': 'HSVColorRangeService', 'type': 'RGB',
+                  'combine_overlapping_aois': False}
+_HSV_OPTIONS = {'hsv_configs': [{'selected_color': (0, 170, 255), 'hsv_ranges': {
+    'h': 200 / 360, 's': 1.0, 'v': 1.0, 'h_minus': 0.05, 'h_plus': 0.05,
+    's_minus': 0.5, 's_plus': 0.0, 'v_minus': 0.5, 'v_plus': 0.0}}]}
+# (x, width, height) of each target-coloured block, all at y=400 on even coordinates
+_BLOCKS = {'3x3': (100, 3, 3), '4x4': (200, 4, 4), '6x6': (300, 6, 6), '10x10': (400, 10, 10),
+           '40x40': (500, 40, 40), '4x2': (600, 4, 2)}
+
+
+def _run_hsv(tmp_path, resolution, min_area, max_area):
+    """Run process_file on an image of _BLOCKS; returns {block name: reported area}."""
+    import cv2
+    img = np.full((800, 800, 3), (40, 110, 60), np.uint8)
+    for x, w, h in _BLOCKS.values():
+        img[400:400 + h, x:x + w] = (255, 170, 0)   # BGR of RGB (0, 170, 255)
+    path = str(tmp_path / 'blocks.png')
+    cv2.imwrite(path, img)
+    out = tmp_path / f'out_{resolution}_{min_area}_{max_area}'
+    out.mkdir()
+    result = AnalyzeService.process_file(_HSV_ALGORITHM, (0, 255, 0), min_area, max_area, 0, _HSV_OPTIONS,
+                                         path, str(tmp_path), str(out), None, None, False, resolution)
+    assert result.error_message is None
+    found = {}
+    for aoi in result.areas_of_interest or []:
+        name = min(_BLOCKS, key=lambda n: abs(aoi['center'][0] - _BLOCKS[n][0] - _BLOCKS[n][1] / 2))
+        found[name] = aoi['area']
+    return found
+
+
+@pytest.mark.parametrize('resolution', [1.0, 0.5, 0.25, 0.1])
+@pytest.mark.parametrize('min_area, max_area', [(10, 0), (10, 200), (20, 50)])
+def test_every_aoi_shown_satisfies_min_and_max_area(tmp_path, resolution, min_area, max_area):
+    """Reported areas are in image pixels, the units Min/Max Area are entered in."""
+    for area in _run_hsv(tmp_path, resolution, min_area, max_area).values():
+        assert area >= min_area
+        assert not max_area or area <= max_area
+
+
+def test_object_below_min_area_dropped_at_half_resolution(tmp_path):
+    """The 8-pixel bar is 2 analysed pixels at 50%. Min Area 10 used to be
+    truncated to 2 there, which kept it (shown as "Area: 2 px")."""
+    found = _run_hsv(tmp_path, 0.5, 10, 0)
+    assert '4x2' not in found
+    assert found['10x10'] == 100
+
+
+def test_small_max_area_not_turned_off_at_low_resolution(tmp_path):
+    """At 10% every detection is at least 100 image pixels. Max Area 50 used
+    to be truncated to 0 - no maximum - and let the 1600-pixel block through."""
+    assert _run_hsv(tmp_path, 0.1, 10, 50) == {}
+    assert _run_hsv(tmp_path, 0.1, 10, 200) == {'10x10': 100}
+
+
+def test_reported_area_matches_full_resolution(tmp_path):
+    full = _run_hsv(tmp_path, 1.0, 10, 0)
+    half = _run_hsv(tmp_path, 0.5, 10, 0)
+    for name in ('4x4', '6x6', '10x10', '40x40'):
+        assert half[name] == full[name]
+
+
+def _service_at(tmp_path, resolution, min_area, max_area, algorithm_type='RGB'):
+    (tmp_path / 'in').mkdir(exist_ok=True)
+    return AnalyzeService(1, {'name': 'ColorRange', 'type': algorithm_type, 'service': 'ColorRangeService'},
+                          str(tmp_path / 'in'), str(tmp_path / 'out'), (0, 255, 0), min_area, 1, 100, 5,
+                          None, None, {}, max_area, processing_resolution=resolution)
+
+
+@pytest.mark.parametrize('resolution, min_area, max_area, expected', [
+    (1.0, 10, 5, []),
+    (0.5, 10, 0, []),            # one analysed pixel is 4 image pixels: Min Area 10 works
+    (0.25, 17, 0, []),           # above the 16-pixel footprint: works
+    (0.25, 1, 0, []),            # removes nothing at any resolution
+    (0.25, 10, 0, ['Min Object Area (10 px) removes nothing']),
+    (0.25, 16, 0, ['Min Object Area (16 px) removes nothing']),
+    (0.1, 10, 50, ['Min Object Area (10 px) removes nothing', 'Max Object Area (50 px) excludes every detection']),
+    (0.1, 200, 100, []),
+])
+def test_area_limit_warnings(tmp_path, resolution, min_area, max_area, expected):
+    warnings = _service_at(tmp_path, resolution, min_area, max_area).area_limit_warnings()
+    assert len(warnings) == len(expected)
+    for warning, phrase in zip(warnings, expected):
+        assert phrase in warning
+        assert f'{int(round(resolution * 100))}% Processing Resolution' in warning
+
+
+def test_area_limit_warning_names_the_footprint(tmp_path):
+    (warning,) = _service_at(tmp_path, 0.25, 10, 0).area_limit_warnings()
+    assert 'covers 16 image pixels' in warning
+    assert 'above 16 px' in warning
+
+
+def test_no_area_limit_warning_for_thermal(tmp_path):
+    """Thermal detection runs on native radiometric data at any Processing Resolution."""
+    assert _service_at(tmp_path, 0.25, 10, 5, algorithm_type='Thermal').area_limit_warnings() == []
+
+
+def test_area_limit_warning_reaches_the_run_log(analyze_service):
+    analyze_service.processing_resolution, analyze_service.min_area = 0.25, 10
+    _write_images(analyze_service, 1)
+    messages = []
+    analyze_service.sig_msg.connect(messages.append)
+    analyze_service.process_cancel()
+
+    analyze_service.process_files()
+
+    assert any('Min Object Area (10 px) removes nothing' in m for m in messages)
+
+
+# ---------------------------------------------------------------------------
+# AOI Radius at reduced Processing Resolution
+# ---------------------------------------------------------------------------
+
+def _run_two_blocks(tmp_path, resolution, aoi_radius):
+    """Two 20x20 target blocks 40 image pixels apart; returns [(centre, radius)] by x."""
+    import cv2
+    img = np.full((1000, 1000, 3), (40, 110, 60), np.uint8)
+    img[500:520, 300:320] = (255, 170, 0)
+    img[500:520, 360:380] = (255, 170, 0)
+    path = str(tmp_path / 'two_blocks.png')
+    cv2.imwrite(path, img)
+    out = tmp_path / f'radius_{resolution}_{aoi_radius}'
+    out.mkdir()
+    algorithm = dict(_HSV_ALGORITHM, combine_overlapping_aois=True)
+    result = AnalyzeService.process_file(algorithm, (0, 255, 0), 10, 0, aoi_radius, _HSV_OPTIONS,
+                                         path, str(tmp_path), str(out), None, None, False, resolution)
+    assert result.error_message is None
+    return sorted(((a['center'], a['radius']) for a in result.areas_of_interest), key=lambda a: a[0][0])
+
+
+@pytest.mark.parametrize('resolution', [0.5, 0.25, 0.1])
+def test_aoi_radius_does_not_merge_more_at_low_resolution(tmp_path, resolution):
+    """At 100% the blocks are two AOIs with AOI Radius 5. AOI Radius used to
+    be added in analysed pixels, so at 25% and 10% they merged into one."""
+    assert len(_run_two_blocks(tmp_path, 1.0, 5)) == 2
+    assert len(_run_two_blocks(tmp_path, resolution, 5)) == 2
+
+
+@pytest.mark.parametrize('aoi_radius', [5, 25])
+@pytest.mark.parametrize('resolution', [0.5, 0.25, 0.1])
+def test_aoi_circles_match_full_resolution(tmp_path, resolution, aoi_radius):
+    """Circles agree with 100% to within one analysed pixel (the outline is
+    measured on the coarser grid). They used to grow as 1/resolution: with
+    AOI Radius 25 the merged circle was 68 px at 100% and 280 px at 10%."""
+    full = _run_two_blocks(tmp_path, 1.0, aoi_radius)
+    scaled = _run_two_blocks(tmp_path, resolution, aoi_radius)
+    assert len(scaled) == len(full)
+    for (_, r_full), (_, r_scaled) in zip(full, scaled):
+        assert abs(r_scaled - r_full) <= 1 / resolution

@@ -254,3 +254,108 @@ def test_hsv_ranges_to_bounds_for_a_range_typed_across_zero():
 
     assert [(int(lo[0]), int(hi[0])) for lo, hi in bounds] == [(100, 179), (0, 10)]
     assert all(lo[1] == 110 and hi[1] == 255 and lo[2] == 64 and hi[2] == 255 for lo, hi in bounds)
+
+
+# ---------------------------------------------------------------------------
+# Saturation / value bounds land on the value asked for
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('fraction, expected', [
+    (1.0, 255), (0.0, 0), (1.3, 255), (-0.2, 0),
+    (0.5, 128),           # 127.5 rounds up
+    (200 / 255, 200),
+])
+def test_fraction_to_u8(fraction, expected):
+    assert ColorUtils.fraction_to_u8(fraction) == expected
+
+
+@pytest.mark.parametrize('s, s_plus', [
+    (150.6 / 255, 104.4 / 255),   # centre and offset both fractional
+    (0.626, 0.374),
+    (0.9, 0.1),
+    (0.333, 0.667),
+])
+def test_an_upper_bound_of_100_percent_is_full_scale(s, s_plus):
+    """Truncating the centre and the offset separately left a typed 100% at
+    253 or 254, dropping fully saturated and fully bright pixels."""
+    bounds = ColorUtils.hsv_ranges_to_bounds({'h': 0.3, 's': s, 'v': s, 'h_minus': 0.05, 'h_plus': 0.05,
+                                              's_minus': 0.1, 's_plus': s_plus, 'v_minus': 0.1, 'v_plus': s_plus})
+    assert int(bounds[0][1][1]) == 255
+    assert int(bounds[0][1][2]) == 255
+
+
+def test_bounds_for_qcolor_no_hue_read_as_red():
+    """QColor reports -1 for a grey's hue; the bounds read it as 0."""
+    ranges = {'h': -1.0, 's': 0.5, 'v': 0.5, 'h_minus': 5 / 180, 'h_plus': 5 / 180,
+              's_minus': 0.1, 's_plus': 0.1, 'v_minus': 0.1, 'v_plus': 0.1}
+    assert [(int(lo[0]), int(hi[0])) for lo, hi in ColorUtils.hsv_ranges_to_bounds(ranges)] == [(175, 179), (0, 5)]
+
+
+# ---------------------------------------------------------------------------
+# White, grey and black
+# ---------------------------------------------------------------------------
+
+_GREY = {'h': 0.0, 's': 0.03, 'v': 0.8, 'h_minus': 10 / 180, 'h_plus': 10 / 180,
+         's_minus': 0.03, 's_plus': 0.1, 'v_minus': 0.2, 'v_plus': 0.1}
+
+
+@pytest.mark.parametrize('saturation, expected', [(0.0, True), (0.099, True), (0.1, False), (0.8, False), ('x', False)])
+def test_is_achromatic(saturation, expected):
+    assert ColorUtils.is_achromatic(saturation) is expected
+
+
+def test_achromatic_target_accepts_every_hue_when_asked():
+    bounds = ColorUtils.hsv_ranges_to_bounds(_GREY, ignore_hue_when_achromatic=True)
+    assert [(int(lo[0]), int(hi[0])) for lo, hi in bounds] == [(0, 179)]
+    assert (int(bounds[0][0][1]), int(bounds[0][1][1])) == (0, 33)
+
+
+def test_achromatic_handling_is_opt_in():
+    """Streaming Color Detection shares this function and keeps its hue window."""
+    bounds = ColorUtils.hsv_ranges_to_bounds(_GREY)
+    assert [(int(lo[0]), int(hi[0])) for lo, hi in bounds] == [(170, 179), (0, 10)]
+
+
+def test_chromatic_target_keeps_its_hue_window_with_the_flag():
+    ranges = dict(_GREY, s=0.5)
+    bounds = ColorUtils.hsv_ranges_to_bounds(ranges, ignore_hue_when_achromatic=True)
+    assert [(int(lo[0]), int(hi[0])) for lo, hi in bounds] == [(170, 179), (0, 10)]
+
+
+# ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
+
+def test_default_offsets_are_the_wizard_moderate_preset():
+    offsets = ColorUtils.default_hsv_offsets()
+    assert ColorUtils.hue_fraction_to_opencv(offsets['h_minus']) == 15
+    assert ColorUtils.hue_fraction_to_opencv(offsets['h_plus']) == 15
+    assert round(offsets['s_minus'] * 255) == round(offsets['v_plus'] * 255) == 75
+    # Inside the 60 degree total the HSV picker flags as too wide
+    assert (offsets['h_minus'] + offsets['h_plus']) * 360 <= 60
+
+
+# ---------------------------------------------------------------------------
+# Hue measured round the circle
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('hues, expected', [
+    ([174, 175, 179, 0, 3, 5], (174, 11)),   # red, either side of 0
+    ([30, 40, 35], (30, 10)),
+    ([90], (90, 0)),
+    ([0, 179], (179, 1)),
+])
+def test_opencv_hue_arc(hues, expected):
+    assert ColorUtils.opencv_hue_arc(hues) == expected
+
+
+def test_opencv_hue_arc_empty():
+    assert ColorUtils.opencv_hue_arc([]) is None
+    assert ColorUtils.opencv_hue_spread([]) is None
+
+
+def test_opencv_hue_spread_centres_red_on_red():
+    """A plain mean of red hues (175-179 and 0-5) lands on cyan, 90."""
+    centre, minus, plus = ColorUtils.opencv_hue_spread(np.array([176, 178, 0, 2], dtype=np.uint8))
+    assert centre == pytest.approx(179.0)
+    assert (minus, plus) == pytest.approx((3.0, 3.0))

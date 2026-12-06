@@ -1,6 +1,7 @@
 import pytest
 
 from algorithms.images.MRMap.controllers.MRMapController import MRMapController
+from PySide6.QtWidgets import QLabel
 
 
 def _config():
@@ -134,3 +135,19 @@ def test_options_round_trip_through_load_options(app, qtbot):
     target.load_options({key: str(value) for key, value in options.items()})
 
     assert target.get_options() == options
+
+
+def _label_texts(widget):
+    return [label.text() for label in widget.findChildren(QLabel)]
+
+
+def test_expansion_section_is_labelled_as_a_highlight(app, qtbot):
+    """Threshold/hue expansion only grows the viewer highlight, so the section must not promise to change detection."""
+    controller = MRMapController(_config(), 'Dark')
+    qtbot.addWidget(controller)
+
+    labels = _label_texts(controller)
+    assert 'Highlight Expansion (optional)' in labels
+    assert not any('Detection Expansion' in text for text in labels)
+    for checkbox in (controller.thresholdExpansionCheckBox, controller.hueExpansionCheckBox):
+        assert 'Display only' in checkbox.toolTip()

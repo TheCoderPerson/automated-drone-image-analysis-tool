@@ -1,8 +1,7 @@
 import qtawesome as qta
 
-from ast import literal_eval
-
 from algorithms.AlgorithmController import AlgorithmController
+from algorithms.images.HSVColorRange.services.HSVColorRangeOptions import HSVOptionsError, parse_hsv_configs
 from algorithms.images.HSVColorRange.views.HSVColorRange_ui import Ui_HSVColorRange
 from algorithms.Shared.views import HSVColorRowWidget
 from algorithms.Shared.views.HSVColorRangeRangeViewer import HSVColorRangeRangeViewer
@@ -176,9 +175,10 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         row = QHBoxLayout()
         self.hueExpansionCheckBox = QCheckBox(self.tr("Hue Expansion"), container)
         self.hueExpansionCheckBox.setToolTip(self.tr(
-            "When enabled, expand each AOI through neighbors whose hue is within +/- {0}\n"
-            "(OpenCV units) of the mean hue of the original detected pixels.\n"
-            "Pixels with saturation below {1}% or value below {2}% are excluded."
+            "When enabled, the viewer also highlights the pixels around each AOI whose hue\n"
+            "is within +/- {0} (OpenCV units) of the mean hue of the AOI's detected pixels.\n"
+            "Pixels with saturation below {1}% or value below {2}% are excluded.\n"
+            "Display only: AOI count, size, position and confidence are unchanged."
         ).format(
             _DE.DEFAULT_HUE_EXPANSION,
             _DE.DEFAULT_HUE_EXPANSION_SAT_FLOOR_PCT,
@@ -233,14 +233,7 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
                 'v_plus': hsv_ranges['v_plus']
             }
         # Default ranges
-        return {
-            'h_minus': 20 / 179,
-            'h_plus': 20 / 179,
-            's_minus': 50 / 255,
-            's_plus': 50 / 255,
-            'v_minus': 50 / 255,
-            'v_plus': 50 / 255
-        }
+        return ColorUtils.default_hsv_offsets()
 
     def _on_color_selected_from_menu(self, color: QColor):
         """Handle color selection from standard color pickers (QColor)."""
@@ -293,7 +286,8 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
                 h_minus, h_plus, s_minus, s_plus, v_minus, v_plus (range values, fractional 0-1)
         """
         row = HSVColorRowWidget(self.scrollAreaWidgetContents, color, h_minus, h_plus,
-                                s_minus, s_plus, v_minus, v_plus, hsv_ranges)
+                                s_minus, s_plus, v_minus, v_plus, hsv_ranges,
+                                ignore_hue_when_achromatic=True)
         row.delete_requested.connect(self.remove_color_row)
         row.changed.connect(self._on_color_changed)
 
@@ -372,22 +366,11 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         if not self.color_rows:
             return
 
-        # Build HSV ranges list for viewer (multi-color mode)
-        hsv_ranges_list = []
-        for row in self.color_rows:
-            hsv_ranges = row.get_hsv_ranges()
-            rgb = row.get_rgb()
-
-            # Convert fractional ranges (0-1) to OpenCV format (0-179 for hue, 0-255 for sat/val)
-            hsv_ranges_list.append({
-                'rgb': rgb,
-                'hue_minus': ColorUtils.hue_fraction_to_opencv(hsv_ranges['h_minus']),  # Convert fractional to OpenCV (0-179)
-                'hue_plus': ColorUtils.hue_fraction_to_opencv(hsv_ranges['h_plus']),
-                'sat_minus': int(hsv_ranges['s_minus'] * 255),  # Convert fractional to OpenCV (0-255)
-                'sat_plus': int(hsv_ranges['s_plus'] * 255),
-                'val_minus': int(hsv_ranges['v_minus'] * 255),
-                'val_plus': int(hsv_ranges['v_plus'] * 255)
-            })
+        # The ranges exactly as the service will run them: the stored centre,
+        # not one re-derived from the 8-bit RGB swatch
+        hsv_ranges_list = [{'rgb': row.get_rgb(), 'hsv_ranges': row.get_hsv_ranges(),
+                            'ignore_hue_when_achromatic': True}
+                           for row in self.color_rows]
 
         # Pass all colors to viewer using multi-color mode
         if hsv_ranges_list:
@@ -440,9 +423,10 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         first_hsv_ranges = first_row.get_hsv_ranges()
         options['hsv_ranges'] = first_hsv_ranges
         options['selected_color'] = first_row.get_rgb()
-        options['hue_threshold'] = int((first_hsv_ranges['h_minus'] + first_hsv_ranges['h_plus']) * 90)
-        options['saturation_threshold'] = int((first_hsv_ranges['s_minus'] + first_hsv_ranges['s_plus']) * 127)
-        options['value_threshold'] = int((first_hsv_ranges['v_minus'] + first_hsv_ranges['v_plus']) * 127)
+        # Mean half-width in OpenCV units, which is how the oldest format read them
+        options['hue_threshold'] = int(round((first_hsv_ranges['h_minus'] + first_hsv_ranges['h_plus']) * 90))
+        options['saturation_threshold'] = int(round((first_hsv_ranges['s_minus'] + first_hsv_ranges['s_plus']) * 127.5))
+        options['value_threshold'] = int(round((first_hsv_ranges['v_minus'] + first_hsv_ranges['v_plus']) * 127.5))
         self._apply_expansion_options(options)
 
         return options
@@ -483,58 +467,15 @@ class HSVColorRangeController(TranslationMixin, QWidget, Ui_HSVColorRange, Algor
         for row in self.color_rows[:]:
             self.remove_color_row(row)
 
-        # Try new format first
-        if 'hsv_configs' in options and options['hsv_configs']:
-            hsv_configs = options['hsv_configs']
-            # Handle string format (from literal_eval in some cases)
-            if isinstance(hsv_configs, str):
-                hsv_configs = literal_eval(hsv_configs)
-
-            for hsv_config in hsv_configs:
-                if isinstance(hsv_config, dict):
-                    selected_color = hsv_config.get('selected_color')
-                    hsv_ranges = hsv_config.get('hsv_ranges')
-
-                    if isinstance(selected_color, str):
-                        selected_color = literal_eval(selected_color)
-                    if isinstance(hsv_ranges, str):
-                        hsv_ranges = literal_eval(hsv_ranges)
-
-                    if selected_color:
-                        color = QColor(selected_color[0], selected_color[1], selected_color[2])
-                        self.add_color_row(color, hsv_ranges=hsv_ranges)
-
-        # Fall back to legacy format: hsv_ranges
-        elif 'hsv_ranges' in options and options['hsv_ranges']:
-            hsv_ranges = options['hsv_ranges']
-            if isinstance(hsv_ranges, str):
-                hsv_ranges = literal_eval(hsv_ranges)
-
-            selected_color = options.get('selected_color')
-            if isinstance(selected_color, str):
-                selected_color = literal_eval(selected_color)
-
-            if selected_color:
-                color = QColor(selected_color[0], selected_color[1], selected_color[2])
-                self.add_color_row(color, hsv_ranges=hsv_ranges)
-
-        # Fall back to older legacy format: selected_color + thresholds
-        elif 'selected_color' in options and options['selected_color']:
-            selected_color = options['selected_color']
-            if isinstance(selected_color, str):
-                selected_color = literal_eval(selected_color)
-
-            color = QColor(selected_color[0], selected_color[1], selected_color[2])
-
-            # Get thresholds if available
-            h_minus = options.get('hue_threshold', 20)
-            h_plus = options.get('hue_threshold', 20)
-            s_minus = options.get('saturation_threshold', 50)
-            s_plus = options.get('saturation_threshold', 50)
-            v_minus = options.get('value_threshold', 50)
-            v_plus = options.get('value_threshold', 50)
-
-            self.add_color_row(color, h_minus, h_plus, s_minus, s_plus, v_minus, v_plus)
+        # Every saved format is read the way the service runs it (the oldest
+        # format's thresholds are OpenCV units, not percentages)
+        try:
+            configs = parse_hsv_configs(options)
+        except HSVOptionsError as e:
+            self.logger.error(f"HSV Color Range: could not load saved colours: {e}")
+            configs = []
+        for config in configs:
+            self.add_color_row(QColor(*config['selected_color']), hsv_ranges=config['hsv_ranges'])
 
         if hasattr(self, 'hueExpansionCheckBox') and 'hue_expansion' in options:
             try:

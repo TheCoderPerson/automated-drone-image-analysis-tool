@@ -697,3 +697,179 @@ def test_generate_aoi_cache_stores_the_measured_average_colour(algorithm_service
     from core.services.image.AOIFilterService import color_hue
     assert color_hue(red['color_info']) is not None
     assert color_hue(white['color_info']) is None
+
+
+# ---------------------------------------------------------------------------
+# Min/Max Area at reduced Processing Resolution: the limits and the reported
+# area are original-image pixels at every resolution
+# ---------------------------------------------------------------------------
+
+def _block_contour(width, height):
+    """Contour of a width x height block of processing-resolution pixels."""
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[10:10 + height, 10:10 + width] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    return contours
+
+
+@pytest.mark.parametrize('scale, count, expected', [
+    (1.0, 7, 7), (0.5, 3, 12), (0.25, 1, 16), (0.1, 1, 100), (0.1, 3, 300), (0.33, 1, 9),
+])
+def test_area_at_original_resolution(algorithm_service, scale, count, expected):
+    algorithm_service.set_scale_factor(scale)
+    assert algorithm_service.area_at_original_resolution(count) == expected
+
+
+@pytest.mark.parametrize('scale', [1.0, 0.5, 0.33, 0.25, 0.1])
+def test_area_at_original_resolution_converts_arrays_like_scalars(algorithm_service, scale):
+    """MRMap filters its components as one array; each must match the scalar conversion, rounding included."""
+    algorithm_service.set_scale_factor(scale)
+    counts = np.arange(0, 400, dtype=np.int64)
+
+    converted = algorithm_service.area_at_original_resolution(counts)
+
+    assert converted.tolist() == [algorithm_service.area_at_original_resolution(int(c)) for c in counts]
+
+
+@pytest.mark.parametrize('scale, expected', [(1.0, 1.0), (0.5, 4.0), (0.25, 16.0), (0.0, 1.0), (None, 1.0)])
+def test_processing_pixel_footprint(scale, expected):
+    assert AlgorithmService.processing_pixel_footprint(scale) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('width, height, kept', [(2, 1, False), (3, 1, True)])
+def test_min_area_is_in_original_pixels_at_reduced_resolution(algorithm_service, width, height, kept):
+    """At 50% a 2-pixel detection stands for 8 image pixels, below Min Area
+    10. The limit used to be truncated to 2 instead, which kept it."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 10, 0
+    algorithm_service.set_scale_factor(0.5)
+    _, count = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(width, height))
+    assert bool(count) is kept
+
+
+def test_small_max_area_still_applies_at_low_resolution(algorithm_service):
+    """At 10% one analysed pixel stands for 100 image pixels, so Max Area 50
+    excludes it. The limit used to be truncated to 0, which means no maximum."""
+    algorithm_service.min_area, algorithm_service.max_area = 1, 50
+    algorithm_service.set_scale_factor(0.1)
+    _, count = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(1, 1))
+    assert not count
+
+
+def test_transform_reports_area_in_original_pixels(algorithm_service):
+    algorithm_service.set_scale_factor(0.25)
+    (aoi,) = algorithm_service.transform_aois_to_original_resolution([{'center': (4, 4), 'radius': 2, 'area': 3}])
+    assert aoi['area'] == 48
+
+
+def test_every_reported_area_satisfies_the_limits(algorithm_service):
+    """The "Area: N px" the viewer shows is the number the limits were checked against."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 10, 60
+    algorithm_service.set_scale_factor(0.5)
+    mask = np.zeros((60, 60), dtype=np.uint8)
+    # 1, 2, 3, 16, 15 and 20 analysed pixels: 4, 8, 12, 64, 60 and 80 image pixels
+    for i, (w, h) in enumerate([(1, 1), (2, 1), (3, 1), (4, 4), (5, 3), (4, 5)]):
+        mask[5 + 10 * i:5 + 10 * i + h, 5:5 + w] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+
+    aois, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    reported = [aoi['area'] for aoi in algorithm_service.transform_aois_to_original_resolution(aois)]
+
+    assert sorted(reported) == [12, 60]
+
+
+def test_thermal_areas_are_not_rescaled():
+    """Thermal services detect on the native radiometric data, which
+    Processing Resolution does not change."""
+    service = MockAlgorithmService('Thermal', (255, 0, 0), 10, 0, 5, False, {}, is_thermal=True)
+    service.set_scale_factor(0.5)
+
+    assert service.area_at_original_resolution(9) == 9
+    assert not service.identify_areas_of_interest((50, 50, 3), _block_contour(3, 3))[1]   # 9 < 10
+    assert service.identify_areas_of_interest((50, 50, 3), _block_contour(4, 3))[1] == 1  # 12
+    (aoi,) = service.transform_aois_to_original_resolution([{'center': (4, 4), 'radius': 2, 'area': 12}])
+    assert aoi['area'] == 12
+
+
+# ---------------------------------------------------------------------------
+# AOI Radius at reduced Processing Resolution: set in original-image pixels
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('scale, enclosing, expected', [
+    (1.0, 7.9, 12),          # full resolution: whole pixels, as always
+    (0.5, 7.9, 7.9 + 2.5),
+    (0.1, 0.7, 0.7 + 0.5),
+])
+def test_padded_circle_radius(algorithm_service, scale, enclosing, expected):
+    algorithm_service.set_scale_factor(scale)   # fixture: AOI Radius 5
+    assert algorithm_service.padded_circle_radius(enclosing) == pytest.approx(expected)
+
+
+def test_padded_circle_radius_thermal_is_native():
+    """Thermal AOIs are built on native radiometric pixels at any Processing Resolution."""
+    service = MockAlgorithmService('Thermal', (255, 0, 0), 1, 0, 5, False, {}, is_thermal=True)
+    service.set_scale_factor(0.25)
+    assert service.padded_circle_radius(7.9) == 12
+
+
+@pytest.mark.parametrize('combine', [False, True])
+def test_aoi_radius_padding_is_in_original_pixels(algorithm_service, combine):
+    """A 2x2 block at 10% has a 0.71-pixel enclosing circle (7 image pixels);
+    AOI Radius 5 must add 5 image pixels, not 5 analysed pixels (50)."""
+    algorithm_service.combine_aois = combine
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.1)
+    aois, _ = algorithm_service.identify_areas_of_interest((50, 50, 3), _block_contour(2, 2))
+    (aoi,) = algorithm_service.transform_aois_to_original_resolution(aois)
+    assert aoi['radius'] == 12
+
+
+def test_neighbours_merge_at_the_same_distance_at_every_resolution(algorithm_service):
+    """Two blocks 60 image pixels apart are separate AOIs at 100% with AOI
+    Radius 5; at 10% they used to merge, the padding acting like 50 px."""
+    algorithm_service.combine_aois = True
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.1)
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[20:22, 10:12] = 255
+    mask[20:22, 16:18] = 255   # 6 analysed pixels to the right: 60 image pixels
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    aois, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    assert len(aois) == 2
+
+
+def test_merged_circle_contains_each_unmerged_circle(algorithm_service):
+    """Below 100% the merged circle is computed from its members rather than
+    from their rasterisation, which is a whole analysed pixel coarse."""
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    algorithm_service.set_scale_factor(0.25)
+    mask = np.zeros((50, 50), dtype=np.uint8)
+    mask[20:22, 10:12] = 255
+    mask[20:22, 13:15] = 255
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    algorithm_service.combine_aois = False
+    members, _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+    algorithm_service.combine_aois = True
+    (merged,), _ = algorithm_service.identify_areas_of_interest(mask.shape, contours)
+
+    assert len(members) == 2
+    for member in members:
+        reach = np.hypot(member['center'][0] - merged['center'][0],
+                         member['center'][1] - merged['center'][1]) + member['radius']
+        assert reach <= merged['radius'] + 1e-9
+    # and no larger than it needs to be
+    assert merged['radius'] == pytest.approx(max(
+        np.hypot(m['center'][0] - merged['center'][0], m['center'][1] - merged['center'][1]) + m['radius']
+        for m in members))
+
+
+def test_full_resolution_circles_unchanged(algorithm_service):
+    """At 100% radii stay whole pixels: int(enclosing radius) + AOI Radius."""
+    algorithm_service.combine_aois = False
+    algorithm_service.min_area, algorithm_service.max_area = 1, 0
+    contours = _block_contour(10, 10)
+    (_, _), enclosing = cv2.minEnclosingCircle(contours[0])
+    (aoi,), _ = algorithm_service.identify_areas_of_interest((50, 50, 3), contours)
+    assert aoi['radius'] == int(enclosing) + 5
+    assert isinstance(aoi['radius'], int)
