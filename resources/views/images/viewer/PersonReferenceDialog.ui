@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>PersonReferenceDialog</class>
+ <widget class="QDialog" name="PersonReferenceDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>420</width>
+    <height>360</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>340</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Person Size Reference</string>
+  </property>
+  <property name="modal">
+   <bool>false</bool>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <widget class="QGroupBox" name="params_group">
+     <property name="title">
+      <string>Reference Person</string>
+     </property>
+     <layout class="QFormLayout" name="form">
+      <item row="0" column="0">
+       <widget class="QLabel" name="size_form_label">
+        <property name="text">
+         <string>Size:</string>
+        </property>
+        <property name="buddy">
+         <cstring>size_combo</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="size_combo"/>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="show_form_label">
+        <property name="text">
+         <string>Show:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <layout class="QHBoxLayout" name="poses_row">
+        <item>
+         <widget class="QCheckBox" name="standing_check">
+          <property name="text">
+           <string>Standing</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QCheckBox" name="recumbent_check">
+          <property name="text">
+           <string>Lying down</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QCheckBox" name="sitting_check">
+          <property name="text">
+           <string>Sitting</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="rotation_form_label">
+        <property name="text">
+         <string>Rotation:</string>
+        </property>
+        <property name="buddy">
+         <cstring>rotation_spin</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QSpinBox" name="rotation_spin">
+        <property name="toolTip">
+         <string>Rotate the person on the ground to line it up with an object</string>
+        </property>
+        <property name="wrapping">
+         <bool>true</bool>
+        </property>
+        <property name="suffix">
+         <string notr="true">°</string>
+        </property>
+        <property name="maximum">
+         <number>359</number>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QCheckBox" name="shadow_check">
+        <property name="text">
+         <string>Show shadows (from capture time)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QCheckBox" name="terrain_check">
+        <property name="text">
+         <string>Use terrain elevation (DEM)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="0">
+       <widget class="QLabel" name="color_form_label">
+        <property name="text">
+         <string>Color:</string>
+        </property>
+        <property name="buddy">
+         <cstring>color_button</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <layout class="QHBoxLayout" name="color_row">
+        <item>
+         <widget class="QPushButton" name="color_button">
+          <property name="minimumSize">
+           <size>
+            <width>60</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>60</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="toolTip">
+           <string>Click to choose overlay color</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="color_spacer">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="status_label">
+     <property name="styleSheet">
+      <string notr="true">QLabel { color: #d9822b; }</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="swap_row">
+     <item>
+      <widget class="QPushButton" name="trace_swap_button">
+       <property name="toolTip">
+        <string>The traced line fits the sun in both directions. Switch to the time of day it gives when read the other way round.</string>
+       </property>
+       <property name="text">
+        <string>Swap direction</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="swap_spacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="sun_label">
+     <property name="styleSheet">
+      <string notr="true">QLabel { color: gray; }</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="instructions_label">
+     <property name="styleSheet">
+      <string notr="true">QLabel { color: gray; }</string>
+     </property>
+     <property name="text">
+      <string>Drag the white handle to position the reference person. Silhouettes are drawn at true ground scale for this image's altitude and camera angle.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="button_row">
+     <item>
+      <widget class="QPushButton" name="recenter_button">
+       <property name="toolTip">
+        <string>Bring the reference person to the center of the current view</string>
+       </property>
+       <property name="text">
+        <string>Recenter</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="trace_shadow_button">
+       <property name="enabled">
+        <bool>false</bool>
+       </property>
+       <property name="toolTip">
+        <string>Derive the time of day from a real shadow: click the base of an object casting a shadow (rock, tree, post), then the tip of its shadow. The solved time drives the rendered shadows.</string>
+       </property>
+       <property name="text">
+        <string>Trace shadow...</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="adjust_clock_button">
+       <property name="text">
+        <string>Adjust camera clock...</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="flight_log_button">
+       <property name="toolTip">
+        <string>Attach a ForeFlight track log CSV to stamp true aircraft attitude (bank/pitch) and GPS-accurate capture times onto these images.</string>
+       </property>
+       <property name="text">
+        <string>Flight track log...</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="button_spacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="close_button">
+       <property name="text">
+        <string>Close</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <spacer name="bottom_spacer">
+     <property name="orientation">
+      <enum>Qt::Orientation::Vertical</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>0</width>
+       <height>0</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

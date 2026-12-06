@@ -25,13 +25,12 @@ import numpy as np
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
 from PySide6.QtGui import QPen, QColor, QBrush, QPainterPath, QPolygonF
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget,
-    QGroupBox, QComboBox, QSpinBox, QFormLayout, QCheckBox, QGraphicsPathItem,
-    QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QColorDialog,
-    QApplication,
+    QDialog, QGraphicsPathItem, QGraphicsEllipseItem, QGraphicsItem,
+    QGraphicsLineItem, QColorDialog, QApplication,
 )
 
 from helpers.TranslationMixin import TranslationMixin
+from core.views.images.viewer.ui.PersonReferenceDialog_ui import Ui_PersonReferenceDialog
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.LocationInfo import LocationInfo
 from core.services.SettingsService import SettingsService
@@ -318,7 +317,7 @@ class _RotationHandle(QGraphicsEllipseItem):
         return super().itemChange(change, value)
 
 
-class PersonReferenceDialog(TranslationMixin, QDialog):
+class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog):
     """Dialog for placing perspective-projected person silhouettes on the image."""
 
     def __init__(self, parent, image_viewer, image_service, image_path,
@@ -398,17 +397,17 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
 
     # ---------------- UI ----------------
     def _setup_ui(self):
-        self.setWindowTitle(self.tr("Person Size Reference"))
-        self.setModal(False)
+        """Build the layout from PersonReferenceDialog.ui, then the runtime state.
+
+        The .ui holds every static widget and string; what is left here is
+        what Designer cannot say: the window flag, the size list (whose
+        labels carry the operator's distance unit), the saved toggles, the
+        overlay colour, and which conditional buttons start hidden.
+        """
+        self.setupUi(self)
+        # Keep the tool above the viewer it annotates (no .ui property).
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
-        self.setMinimumWidth(340)
 
-        layout = QVBoxLayout(self)
-
-        params_group = QGroupBox(self.tr("Reference Person"))
-        form = QFormLayout()
-
-        self.size_combo = QComboBox()
         for key, label, height_in, weight_lb in SIZE_CLASSES:
             name = self._size_label(key, label)
             ft, inch = height_in // 12, height_in % 12
@@ -425,131 +424,35 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.size_key = self.size_combo.currentData()
 
         get_bool = self._settings_service.get_bool_setting
-        self.standing_check = QCheckBox(self.tr("Standing"))
         self.standing_check.setChecked(get_bool(SETTING_SHOW_STANDING, True))
-        self.recumbent_check = QCheckBox(self.tr("Lying down"))
         self.recumbent_check.setChecked(get_bool(SETTING_SHOW_RECUMBENT, True))
-        self.sitting_check = QCheckBox(self.tr("Sitting"))
         self.sitting_check.setChecked(get_bool(SETTING_SHOW_SITTING, False))
-        poses_row = QHBoxLayout()
-        poses_row.addWidget(self.standing_check)
-        poses_row.addWidget(self.recumbent_check)
-        poses_row.addWidget(self.sitting_check)
-        poses_widget = QWidget()
-        poses_widget.setLayout(poses_row)
-
-        self.shadow_check = QCheckBox(self.tr("Show shadows (from capture time)"))
         self.shadow_check.setChecked(get_bool(SETTING_SHOW_SHADOWS, True))
-
-        self.terrain_check = QCheckBox(self.tr("Use terrain elevation (DEM)"))
         self.terrain_check.setChecked(get_bool(SETTING_USE_TERRAIN, True))
 
-        # Ground rotation of the person, for lining a pose up with an object.
-        self.rotation_spin = QSpinBox()
-        self.rotation_spin.setRange(0, 359)
-        self.rotation_spin.setWrapping(True)
-        self.rotation_spin.setSuffix("°")
-        self.rotation_spin.setToolTip(
-            self.tr("Rotate the person on the ground to line it up with an object")
-        )
-
-        self.color_button = QPushButton()
-        self.color_button.setFixedWidth(60)
-        self.color_button.setToolTip(self.tr("Click to choose overlay color"))
         self._apply_color_button_style()
-        color_row = QHBoxLayout()
-        color_row.addWidget(self.color_button)
-        color_row.addStretch()
-        color_widget = QWidget()
-        color_widget.setLayout(color_row)
 
-        form.addRow(self.tr("Size:"), self.size_combo)
-        form.addRow(self.tr("Show:"), poses_widget)
-        form.addRow(self.tr("Rotation:"), self.rotation_spin)
-        form.addRow("", self.shadow_check)
-        form.addRow("", self.terrain_check)
-        form.addRow(self.tr("Color:"), color_widget)
-        params_group.setLayout(form)
-
-        self.status_label = QLabel()
-        self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("QLabel { color: #d9822b; }")
+        # Shown by _show_status when there is something to say.
         self.status_label.setVisible(False)
-
         # A traced line has two ends, and in summer both readings of it are
         # valid shadows for different times of day. Shown only while a trace
         # has such a second reading; sits under the status line that
         # explains it.
-        self.trace_swap_button = QPushButton(self.tr("Swap direction"))
-        self.trace_swap_button.setToolTip(self.tr(
-            "The traced line fits the sun in both directions. Switch to the "
-            "time of day it gives when read the other way round."))
         self.trace_swap_button.setVisible(False)
-        swap_row = QHBoxLayout()
-        swap_row.setContentsMargins(0, 0, 0, 0)
-        swap_row.addWidget(self.trace_swap_button)
-        swap_row.addStretch()
-
-        self.sun_label = QLabel()
-        self.sun_label.setWordWrap(True)
-        self.sun_label.setStyleSheet("QLabel { color: gray; }")
-
-        # WALDO imagery: the camera clock is corrected via stamped metadata;
-        # when the rendered shadow reveals a wrong correction, this is the
-        # place the operator notices - offer the amendment right here.
-        # (Visibility is decided in _update_sun_label, after the image loads.)
-        self.adjust_clock_button = QPushButton(self.tr("Adjust camera clock..."))
+        # WALDO imagery only: amend the camera-clock correction when the
+        # rendered shadow reveals a wrong one, and attach the pilot's
+        # ForeFlight track log for true bank/pitch and GPS-accurate capture
+        # times. Visibility is decided in _update_sun_label, after the image
+        # loads.
         self.adjust_clock_button.setVisible(False)
-
-        # WALDO imagery: attach the pilot's ForeFlight track log to stamp
-        # true per-image bank/pitch and GPS-accurate capture times.
-        self.flight_log_button = QPushButton(self.tr("Flight track log..."))
-        self.flight_log_button.setToolTip(self.tr(
-            "Attach a ForeFlight track log CSV to stamp true aircraft "
-            "attitude (bank/pitch) and GPS-accurate capture times onto "
-            "these images."))
         self.flight_log_button.setVisible(False)
 
-        # Trace a real shadow in the image to recover the true time of day
-        # (works even when the camera clock is wrong).
-        self.trace_shadow_button = QPushButton(self.tr("Trace shadow..."))
-        self.trace_shadow_button.setToolTip(self.tr(
-            "Derive the time of day from a real shadow: click the base of "
-            "an object casting a shadow (rock, tree, post), then the tip of "
-            "its shadow. The solved time drives the rendered shadows."))
-        self.trace_shadow_button.setEnabled(False)
-
-        instructions = QLabel(self.tr(
-            "Drag the white handle to position the reference person. "
-            "Silhouettes are drawn at true ground scale for this image's "
-            "altitude and camera angle."
-        ))
-        instructions.setWordWrap(True)
-        instructions.setStyleSheet("QLabel { color: gray; }")
-
-        button_row = QHBoxLayout()
-        self.recenter_button = QPushButton(self.tr("Recenter"))
-        self.recenter_button.setToolTip(self.tr(
-            "Bring the reference person to the center of the current view"))
-        self.close_button = QPushButton(self.tr("Close"))
-        button_row.addWidget(self.recenter_button)
-        button_row.addWidget(self.trace_shadow_button)
-        button_row.addWidget(self.adjust_clock_button)
-        button_row.addWidget(self.flight_log_button)
-        button_row.addStretch()
-        button_row.addWidget(self.close_button)
-
-        layout.addWidget(params_group)
-        layout.addWidget(self.status_label)
-        layout.addLayout(swap_row)
-        layout.addWidget(self.sun_label)
-        layout.addWidget(instructions)
-        layout.addLayout(button_row)
-        layout.addStretch()
-
     def _apply_translations(self):
-        # Static strings are set inline; this hook is kept for consistency
-        # with the other translatable dialogs.
+        # The .ui's retranslateUi sets the static strings (context
+        # "PersonReferenceDialog", the same one self.tr uses), and runtime
+        # strings go through self.tr where they are set. Re-translating
+        # every widget's already-translated text, as the mixin's default
+        # does, would only look each one up again as a source string.
         pass
 
     def _size_label(self, key, fallback=None):

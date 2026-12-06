@@ -4,14 +4,15 @@ import math
 from PySide6.QtCore import Qt, QPointF, Signal
 from helpers.TranslationMixin import TranslationMixin
 from PySide6.QtGui import QPen, QColor, QFont, QBrush
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QGroupBox, QCheckBox
+from PySide6.QtWidgets import QDialog
 from PySide6.QtWidgets import QGraphicsLineItem, QGraphicsEllipseItem, QGraphicsTextItem, QGraphicsPolygonItem
 from PySide6.QtGui import QPolygonF
 
 from core.services.shadow.ShadowHeightEstimator import ShadowHeightEstimator
+from core.views.images.viewer.ui.MeasureDialog_ui import Ui_MeasureDialog
 
 
-class MeasureDialog(TranslationMixin, QDialog):
+class MeasureDialog(TranslationMixin, QDialog, Ui_MeasureDialog):
     """Dialog for measuring distances on images using GSD (Ground Sample Distance)."""
 
     gsdChanged = Signal(float)
@@ -64,117 +65,32 @@ class MeasureDialog(TranslationMixin, QDialog):
         # Set once the viewer has been handed back (see _teardown).
         self._torn_down = False
 
-        self.setupUi()
+        self._setup_ui()
         self.connectSignals()
         self._apply_translations()
 
-    def setupUi(self):
-        """Set up the dialog UI."""
-        self.setWindowTitle(self.tr("Measure Distance"))
-        self.setModal(False)
+    def _setup_ui(self):
+        """Build the layout from MeasureDialog.ui, then the runtime state.
 
-        # Set window flags to keep dialog on top (especially important on macOS)
-        # Use WindowStaysOnTopHint to keep it visible when clicking on parent window
+        Not named ``setupUi``: that is the generated Ui_MeasureDialog method
+        this one calls, and defining it here would shadow it.
+        """
+        self.setupUi(self)
+
+        # Keep the dialog on top (especially important on macOS) when the
+        # operator clicks back on the viewer it measures; no .ui property.
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
 
-        self.setMinimumWidth(320)
-
-        # Main layout
-        layout = QVBoxLayout()
-
-        # Mode toggle — drives whether the two clicks measure a length or
-        # estimate an object's height from its shadow.
-        self.shadow_mode_checkbox = QCheckBox(self.tr("Measure Shadow"))
-        self.shadow_mode_checkbox.setToolTip(self.tr(
-            "When checked, the two clicks estimate the height of a vertical "
-            "object from its shadow. Click the base of the object first, "
-            "then the tip of its shadow."
-        ))
-        layout.addWidget(self.shadow_mode_checkbox)
-
-        # GSD input group
-        self.gsd_group = QGroupBox(self.tr("Ground Sample Distance"))
-        gsd_layout = QHBoxLayout()
-
-        gsd_label = QLabel(self.tr("GSD:"))
-        self.gsd_input = QLineEdit()
-        self.gsd_input.setPlaceholderText(self.tr("Enter GSD value"))
         if self.current_gsd:
             self.gsd_input.setText(str(self.current_gsd))
 
-        gsd_unit_label = QLabel(self.tr("cm/px"))
-
-        gsd_layout.addWidget(gsd_label)
-        gsd_layout.addWidget(self.gsd_input)
-        gsd_layout.addWidget(gsd_unit_label)
-        self.gsd_group.setLayout(gsd_layout)
-
-        # Distance display group
-        self.distance_group = QGroupBox(self.tr("Measurement"))
-        distance_layout = QHBoxLayout()
-
-        distance_label = QLabel(self.tr("Distance:"))
-        self.distance_display = QLabel(self.tr("--"))
-        self.distance_display.setStyleSheet("QLabel { font-weight: bold; font-size: 14pt; }")
-
-        distance_layout.addWidget(distance_label)
-        distance_layout.addWidget(self.distance_display)
-        distance_layout.addStretch()
-        self.distance_group.setLayout(distance_layout)
-
-        # Shadow-height result group (hidden until shadow mode is on)
-        self.shadow_group = QGroupBox(self.tr("Shadow Height Estimate"))
-        shadow_layout = QVBoxLayout()
-        self.shadow_height_display = QLabel(self.tr("--"))
-        self.shadow_height_display.setStyleSheet("QLabel { font-weight: bold; font-size: 14pt; }")
-        self.shadow_details = QLabel("")
-        self.shadow_details.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
-        self.shadow_details.setWordWrap(True)
-        self.shadow_warnings = QLabel("")
-        self.shadow_warnings.setStyleSheet("QLabel { color: #b8860b; font-size: 9pt; }")
-        self.shadow_warnings.setWordWrap(True)
-        # "Use anyway" override appears only on an azimuth-band rejection.
-        self.shadow_override_button = QPushButton(self.tr("Use Anyway"))
-        self.shadow_override_button.setToolTip(self.tr(
-            "Force the estimate with the current base/tip clicks even though "
-            "the drawn line doesn't match the expected shadow direction. "
-            "Use only when you're confident the geometry is correct."
-        ))
-        self.shadow_override_button.setVisible(False)
-        self.shadow_override_button.clicked.connect(self._on_shadow_override_clicked)
-        shadow_layout.addWidget(self.shadow_height_display)
-        shadow_layout.addWidget(self.shadow_details)
-        shadow_layout.addWidget(self.shadow_warnings)
-        shadow_layout.addWidget(self.shadow_override_button)
-        self.shadow_group.setLayout(shadow_layout)
+        # The shadow-height result group shows only in shadow mode, and its
+        # "Use anyway" override only on an azimuth-band rejection.
         self.shadow_group.setVisible(False)
+        self.shadow_override_button.setVisible(False)
 
         # Instructions — text swaps with mode.
-        self.instructions = QLabel("")
-        self.instructions.setWordWrap(True)
-        self.instructions.setStyleSheet("QLabel { color: gray; }")
         self._update_instructions_text()
-
-        # Buttons
-        button_layout = QHBoxLayout()
-        self.clear_button = QPushButton(self.tr("Clear"))
-        self.clear_button.clicked.connect(self.clearMeasurement)
-        self.close_button = QPushButton(self.tr("Close"))
-        self.close_button.clicked.connect(self.close)
-
-        button_layout.addWidget(self.clear_button)
-        button_layout.addStretch()
-        button_layout.addWidget(self.close_button)
-
-        # Add all to main layout
-        layout.addWidget(self.gsd_group)
-        layout.addWidget(self.distance_group)
-        layout.addWidget(self.shadow_group)
-        layout.addWidget(self.instructions)
-        layout.addLayout(button_layout)
-        layout.addStretch()
-
-        self.setLayout(layout)
 
     def _update_instructions_text(self):
         """Refresh the instruction copy for the active measurement mode."""
@@ -212,6 +128,11 @@ class MeasureDialog(TranslationMixin, QDialog):
 
         # Shadow-mode toggle
         self.shadow_mode_checkbox.toggled.connect(self._on_shadow_mode_toggled)
+        self.shadow_override_button.clicked.connect(self._on_shadow_override_clicked)
+
+        # Buttons
+        self.clear_button.clicked.connect(self.clearMeasurement)
+        self.close_button.clicked.connect(self.close)
 
         # Mouse tracking is already enabled in QtImageViewer
 
