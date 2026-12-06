@@ -154,8 +154,8 @@ def test_the_pipeline_rebuilds_the_person_overlay_after_the_zoom():
     person_at = source.index('_refresh_person_reference_dialog')
     button_at = source.index('_update_person_overlay_button_enabled')
 
-    # The GSD-dependent button state stays early (later steps read
-    # current_gsd_service); only the dialog rebuild moved to the tail.
+    # The GSD-dependent button state stays early, right after the GSD
+    # readout it reads; only the dialog rebuild moved to the tail.
     assert button_at < zoom_at < person_at
 
 

@@ -139,10 +139,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Person reference overlay state
         self.person_reference_dialog = None
         self.person_reference_dialog_open = False
-        # GSDService for the currently loaded image (rebuilt on each image load).
-        # Used by the person-size reference tool to scale silhouettes by
-        # *local* GSD so the size accounts for camera tilt across the frame.
-        self.current_gsd_service = None
 
         self.setupUi(self)
         self.setWindowTitle(
@@ -2204,63 +2200,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         except (ValueError, AttributeError):
             return None
 
-    def _refresh_current_gsd_service(self):
-        """Rebuild the GSDService for the active image so the person-size tool
-        can query *local* GSD (varies across the frame for tilted shots)."""
-        image_service = getattr(self, 'current_image_service', None)
-        if image_service is None or not hasattr(image_service, 'get_gsd_service'):
-            self.current_gsd_service = None
-            return
-        custom_alt = None
-        if hasattr(self, 'altitude_controller'):
-            try:
-                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
-            except Exception:
-                custom_alt = None
-        try:
-            self.current_gsd_service = image_service.get_gsd_service(custom_altitude_ft=custom_alt)
-        except Exception:
-            self.current_gsd_service = None
-
-    def _build_gsd_at_pixel_provider(self):
-        """Return a callable(col, row) -> GSD cm/px for the current image.
-
-        The callable uses ImageService.compute_gsd_at_pixel, which combines
-        the GSDService geometry with DEM-corrected effective AGL when the
-        terrain service is enabled (per the user's UseTerrainElevation
-        setting). Returns None when no image is loaded.
-        """
-        image_service = getattr(self, 'current_image_service', None)
-        if image_service is None or not hasattr(image_service, 'compute_gsd_at_pixel'):
-            return None
-
-        custom_alt = None
-        if hasattr(self, 'altitude_controller'):
-            try:
-                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
-            except Exception:
-                custom_alt = None
-
-        use_terrain = bool(getattr(self, 'use_terrain_elevation', True))
-
-        def _provider(col, row):
-            try:
-                return image_service.compute_gsd_at_pixel(
-                    col, row,
-                    use_terrain=use_terrain,
-                    custom_altitude_ft=custom_alt,
-                )
-            except Exception:
-                return None
-
-        return _provider
-
     def _update_person_overlay_button_enabled(self):
         """Enable the person reference button only when GSD is available."""
         if not hasattr(self, 'personOverlayButton'):
             return
-        # Refresh the per-pixel GSD service alongside the average GSD readout.
-        self._refresh_current_gsd_service()
         gsd = self._get_current_image_gsd()
         has_gsd = gsd is not None and gsd > 0
         self.personOverlayButton.setEnabled(has_gsd)
@@ -2308,10 +2251,22 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         return image_service, image_path
 
     def _person_reference_agl_override(self):
-        """Custom AGL altitude in metres for the person tool, or None."""
-        custom_ft = getattr(self, 'custom_agl_altitude_ft', None)
-        if custom_ft and custom_ft > 0:
-            return custom_ft * 0.3048
+        """AGL in metres the person tool must use instead of the metadata, or None.
+
+        The same per-image answer the GSD readout is computed with
+        (``AltitudeController.get_effective_altitude_for_current_image``):
+        the operator override, else a Wingtra per-image AGL. The readout
+        gates the tool, so the two must not disagree - an image whose GSD
+        exists only because of the override (negative RelativeAltitude) or
+        the geotags CSV (Wingtra has no RelativeAltitude) would otherwise
+        open a dialog with nothing to project.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is None:
+            return None
+        altitude_ft = controller.get_effective_altitude_for_current_image()
+        if altitude_ft and altitude_ft > 0:
+            return altitude_ft * 0.3048
         return None
 
     def _open_person_reference_dialog(self):
@@ -2347,6 +2302,25 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.person_reference_dialog_open = False
         self.person_reference_dialog = None
         self.ui_style_controller.update_person_overlay_button_style()
+
+    @property
+    def custom_agl_altitude_ft(self):
+        """The operator's AGL override in feet, or None when none is set.
+
+        The override is owned by ``AltitudeController``, but the viewer's
+        sub-controllers, map view and exports read it off the Viewer
+        (``self.parent.custom_agl_altitude_ft``). Nothing ever set it here,
+        so every one of those reads saw "no override" while the GSD readout
+        - which asks the controller - honoured it. Delegating keeps one
+        owner and makes the readers see what the operator entered.
+
+        Returns the *effective* value: the controller's "declined, do not
+        ask again" marker (-1) is not an altitude and reads as None.
+        """
+        controller = getattr(self, 'altitude_controller', None)
+        if controller is None:
+            return None
+        return controller.get_effective_altitude()
 
     def _prompt_for_custom_agl_altitude(self):
         """Prompt user for custom AGL altitude when negative altitude is detected."""

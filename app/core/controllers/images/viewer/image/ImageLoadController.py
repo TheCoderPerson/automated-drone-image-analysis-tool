@@ -137,7 +137,7 @@ class ImageLoadController(TranslationMixin):
             self._update_overlay(image_service)
 
             # Refresh tools that depend on GSD (e.g. person size reference).
-            # Stays here: later pipeline steps read current_gsd_service.
+            # Stays here, right after the GSD readout it reads.
             if hasattr(self.parent, '_update_person_overlay_button_enabled'):
                 self.parent._update_person_overlay_button_enabled()
 

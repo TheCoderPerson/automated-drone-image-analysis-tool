@@ -61,6 +61,8 @@ class MeasureDialog(TranslationMixin, QDialog):
         self.image_viewer.canZoom = False
         self.image_viewer.canPan = False
         self.image_viewer.regionZoomButton = None
+        # Set once the viewer has been handed back (see _teardown).
+        self._torn_down = False
 
         self.setupUi()
         self.connectSignals()
@@ -693,15 +695,28 @@ class MeasureDialog(TranslationMixin, QDialog):
             self.line_item.setPen(QPen(QColor(0, 255, 0), pen_width))
             self.image_viewer.scene.addItem(self.line_item)
 
-    def closeEvent(self, event):
-        """Handle dialog close event."""
-        # Disconnect signals
-        try:
-            self.image_viewer.leftMouseButtonPressed.disconnect(self.onImageClick)
-            self.image_viewer.mousePositionOnImageChanged.disconnect(self.onMouseMove)
-            self.image_viewer.zoomChanged.disconnect(self.onZoomChanged)
-        except Exception:
-            pass  # Already disconnected
+    def _teardown(self):
+        """Hand the image viewer back: signals, zoom/pan, measurement items.
+
+        Runs once. Closing a visible dialog reaches it from closeEvent and
+        again from the reject() closeEvent issues, and the second pass must
+        not disconnect twice or re-apply settings another tool may have
+        changed in between.
+        """
+        if self._torn_down:
+            return
+        self._torn_down = True
+
+        # Disconnect signals (each on its own: one that is already gone must
+        # not leave the others connected)
+        for signal, slot in (
+                (self.image_viewer.leftMouseButtonPressed, self.onImageClick),
+                (self.image_viewer.mousePositionOnImageChanged, self.onMouseMove),
+                (self.image_viewer.zoomChanged, self.onZoomChanged)):
+            try:
+                signal.disconnect(slot)
+            except Exception:
+                pass  # Already disconnected
 
         # Restore original viewer settings
         self.image_viewer.canZoom = self.original_can_zoom
@@ -711,4 +726,18 @@ class MeasureDialog(TranslationMixin, QDialog):
         # Clear measurement
         self.clearMeasurement()
 
+    def done(self, result):
+        """Finish the dialog, handing the viewer back first.
+
+        Escape reaches QDialog as reject(), which ends here without ever
+        producing a closeEvent. With the cleanup only in closeEvent, Escape
+        left the measurement drawn on the image and the viewer with zoom
+        and pan switched off for the rest of the session.
+        """
+        self._teardown()
+        super().done(result)
+
+    def closeEvent(self, event):
+        """Handle dialog close event."""
+        self._teardown()
         super().closeEvent(event)

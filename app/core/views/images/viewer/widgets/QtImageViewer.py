@@ -56,6 +56,12 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     # -------------------------- public signals --------------------------- #
     leftMouseButtonPressed = Signal(float, float, object)
     leftMouseButtonReleased = Signal(float, float)
+    # A left click taken by point-capture mode (see begin_point_capture).
+    # Deliberately its own signal: a captured click belongs to the tool that
+    # armed the capture, and must not also reach the ordinary click
+    # consumers on leftMouseButtonPressed (the Measure tool would plant a
+    # measurement point under every captured click).
+    pointCaptured = Signal(float, float, object)
     middleMouseButtonPressed = Signal(float, float)
     middleMouseButtonReleased = Signal(float, float)
     rightMouseButtonPressed = Signal(float, float)
@@ -126,9 +132,8 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         self.canPan = True
 
         # Point-capture mode: while active, a plain left click emits
-        # leftMouseButtonPressed instead of starting a region zoom (which
-        # normally consumes the press before the signal is reached). See
-        # begin_point_capture().
+        # pointCaptured instead of starting a region zoom or reaching the
+        # ordinary click consumers. See begin_point_capture().
         self._point_capture_active = False
 
         self.setMouseTracking(True)
@@ -840,14 +845,17 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     # -------------------------------------------------------------------- #
     # ------------------------- mousePressEvent -------------------------- #
     def begin_point_capture(self):
-        """Route plain left clicks to leftMouseButtonPressed.
+        """Route plain left clicks to pointCaptured.
 
         Used by tools that need the user to click points on the image (e.g.
         the Person Reference shadow trace). The left button normally starts
-        a region zoom, which consumes the press before the click signal is
-        reached - while capture is active the press is emitted and consumed
-        instead. Right-button pan, wheel zoom, and modifier clicks keep
-        working so the user can still navigate to the target.
+        a region zoom, which consumes the press before any click signal is
+        reached - while capture is active the press is emitted on
+        pointCaptured and consumed instead. It is not emitted on
+        leftMouseButtonPressed: another tool listening there (Measure) is
+        not the one that asked for the click. Right-button pan, wheel zoom,
+        and modifier clicks keep working so the user can still navigate to
+        the target.
         """
         self._point_capture_active = True
 
@@ -918,7 +926,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         # left-click behaviour while a tool is collecting clicks)
         if self._point_capture_active and ev.button() == Qt.LeftButton:
             scenePos = self.mapToScene(ev.position().toPoint())
-            self.leftMouseButtonPressed.emit(scenePos.x(), scenePos.y(), self)
+            self.pointCaptured.emit(scenePos.x(), scenePos.y(), self)
             ev.accept()
             return
 
@@ -994,11 +1002,9 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             # Standard scheme pans with the LEFT button, which is also how
             # movable scene items (person-tool handles) are dragged. A press
             # on such an item belongs to the item, not to the pan.
-            if self._control_scheme == 'standard':
-                item = self.itemAt(ev.position().toPoint())
-                if item is not None and (item.flags() & QGraphicsItem.ItemIsMovable):
-                    super().mousePressEvent(ev)
-                    return
+            if self._control_scheme == 'standard' and self._press_is_on_movable_item(ev):
+                super().mousePressEvent(ev)
+                return
             self._panStartPixel = ev.position().toPoint()
             self._panLastPixel = ev.position().toPoint()
             self.setDragMode(QGraphicsView.NoDrag)
@@ -1020,7 +1026,11 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         scenePos = self.mapToScene(ev.position().toPoint())
         if ev.button() == Qt.LeftButton:
-            if not self._is_destroyed:
+            # A press on a movable scene item starts a drag of that item; it
+            # is not a click on the image. Reached when a tool has switched
+            # zoom and pan off (Measure), where reporting it as a click made
+            # grabbing a person-tool handle also start a measurement.
+            if not self._is_destroyed and not self._press_is_on_movable_item(ev):
                 self.leftMouseButtonPressed.emit(scenePos.x(), scenePos.y(), self)
         elif ev.button() == Qt.MiddleButton:
             if not self._is_destroyed:
@@ -1031,6 +1041,15 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         super().mousePressEvent(ev)
 
+    def _press_is_on_movable_item(self, ev):
+        """Whether a mouse press landed on a draggable scene item.
+
+        Such a press belongs to the item (the person-tool handles): it must
+        neither start a pan nor be reported to click consumers.
+        """
+        item = self.itemAt(ev.position().toPoint())
+        return item is not None and bool(item.flags() & QGraphicsItem.ItemIsMovable)
+
     # ----------------------- mouseReleaseEvent -------------------------- #
     def mouseReleaseEvent(self, ev):
         if self._is_destroyed:
@@ -1038,9 +1057,9 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         # ---- point capture: the press never started a region zoom, so the
         # release must not run the zoom-finish logic against stale state.
+        # The press went out on pointCaptured, so there is no matching
+        # leftMouseButtonPressed for a release to pair with.
         if self._point_capture_active and ev.button() == Qt.LeftButton:
-            scenePos = self.mapToScene(ev.position().toPoint())
-            self.leftMouseButtonReleased.emit(scenePos.x(), scenePos.y())
             ev.accept()
             return
 

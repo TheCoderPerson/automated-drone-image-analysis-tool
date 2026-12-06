@@ -57,15 +57,28 @@ SETTING_SHOW_SHADOWS = 'PersonReferenceShowShadows'
 SETTING_USE_TERRAIN = 'PersonReferenceUseTerrain'
 DEFAULT_OVERLAY_COLOR = '#00ff00'  # bright green
 
-# On-screen span below which the reference person is effectively invisible
-# and the viewer auto-zooms to it. High-altitude fixed-wing imagery (e.g.
-# WALDO tiles at ~1500m AGL / ~13cm/px) renders a person only ~15 image px
-# tall, which fit zoom reduces to 2-3 screen px.
-MIN_LEGIBLE_SCREEN_PX = 28
-# After auto-zoom the viewport spans about this many person-heights.
+# On-screen length below which the reference person is effectively invisible
+# and the viewer auto-zooms to it. Measured on the person's own length lying
+# at the anchor, not on whichever silhouettes happen to be ticked, so it
+# means the same thing for every pose selection.
+#
+# The threshold separates two regimes, and has to sit between them:
+# - ordinary drone imagery at fit zoom draws a person some 15-45 screen px
+#   long (Mavic 3E wide camera at 40-120 m, 1500 px viewer). Small, but
+#   plainly there - and the view belongs to the operator, who opened the
+#   tool to compare against something they are looking at. At the previous
+#   value of 28 the tool replaced that view with a ~10x zoom on any such
+#   image flown above roughly 65 m.
+# - high-altitude fixed-wing imagery (WALDO tiles at ~1500 m AGL, ~13 cm/px)
+#   draws one 2-3 screen px long, which reads as the tool doing nothing.
+MIN_LEGIBLE_SCREEN_PX = 8
+# After auto-zoom the viewport spans about this many person-lengths.
 AUTO_ZOOM_VIEW_SPAN = 10
 
 # Reference size classes: key, label, standing height (inches), weight (lb).
+# The label here is the English source text; the dialog shows
+# PersonReferenceDialog._size_label(key), which carries the same strings as
+# translatable literals.
 SIZE_CLASSES = [
     ("large_adult", "Large adult",           6 * 12 + 2,  220),
     ("average_adult", "Average adult",       5 * 12 + 7,  185),
@@ -345,12 +358,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._trace_override_utc = None   # solved time from a traced shadow
         self._trace_active = False
         self._trace_connected = False     # click signal currently connected
+        self._trace_capturing = False     # this dialog armed viewer point capture
         self._trace_points = []           # image-pixel clicks, base first
         self._trace_items = []            # scene items visualising the trace
+        self._trace_solution = None       # reading of the traced line in use
+        self._trace_alternate = None      # the opposite reading, when valid
 
-        # DEM terrain state for the current image.
+        # DEM terrain state for the current image. terrain_ref_elev is the
+        # DEM elevation of the ground the camera altitude is measured above.
         self.terrain_service = None
-        self.terrain_nadir_elev = None
+        self.terrain_ref_elev = None
 
         # Overlay color (persisted so the user only sets it once).
         self._settings_service = SettingsService()
@@ -393,13 +410,14 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
 
         self.size_combo = QComboBox()
         for key, label, height_in, weight_lb in SIZE_CLASSES:
+            name = self._size_label(key, label)
             ft, inch = height_in // 12, height_in % 12
             if self.distance_unit == 'ft':
-                text = f"{self.tr(label)}  ({ft}'{inch}\", {weight_lb} lb)"
+                text = f"{name}  ({ft}'{inch}\", {weight_lb} lb)"
             else:
                 h_cm = round(height_in * CM_PER_INCH)
                 w_kg = round(weight_lb * 0.4536, 1)
-                text = f"{self.tr(label)}  ({h_cm} cm, {w_kg} kg)"
+                text = f"{name}  ({h_cm} cm, {w_kg} kg)"
             self.size_combo.addItem(text, key)
         saved_size = self._settings_service.get_setting(SETTING_SIZE_KEY)
         saved_idx = self.size_combo.findData(saved_size) if saved_size else -1
@@ -458,6 +476,20 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.status_label.setStyleSheet("QLabel { color: #d9822b; }")
         self.status_label.setVisible(False)
 
+        # A traced line has two ends, and in summer both readings of it are
+        # valid shadows for different times of day. Shown only while a trace
+        # has such a second reading; sits under the status line that
+        # explains it.
+        self.trace_swap_button = QPushButton(self.tr("Swap direction"))
+        self.trace_swap_button.setToolTip(self.tr(
+            "The traced line fits the sun in both directions. Switch to the "
+            "time of day it gives when read the other way round."))
+        self.trace_swap_button.setVisible(False)
+        swap_row = QHBoxLayout()
+        swap_row.setContentsMargins(0, 0, 0, 0)
+        swap_row.addWidget(self.trace_swap_button)
+        swap_row.addStretch()
+
         self.sun_label = QLabel()
         self.sun_label.setWordWrap(True)
         self.sun_label.setStyleSheet("QLabel { color: gray; }")
@@ -509,6 +541,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
 
         layout.addWidget(params_group)
         layout.addWidget(self.status_label)
+        layout.addLayout(swap_row)
         layout.addWidget(self.sun_label)
         layout.addWidget(instructions)
         layout.addLayout(button_row)
@@ -518,6 +551,32 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         # Static strings are set inline; this hook is kept for consistency
         # with the other translatable dialogs.
         pass
+
+    def _size_label(self, key, fallback=None):
+        """Translated display name of a reference size class.
+
+        The names are spelled out as literals on purpose. ``pyside6-lupdate``
+        extracts ``self.tr("...")`` calls syntactically, so ``self.tr(label)``
+        on a value read out of SIZE_CLASSES ran without complaint, left every
+        one of these names out of every catalog, and so showed them in
+        English in every language.
+
+        Args:
+            key (str): Size-class key from SIZE_CLASSES.
+            fallback (str, optional): Text for a key with no entry here.
+
+        Returns:
+            str: The translated name.
+        """
+        labels = {
+            "large_adult": self.tr("Large adult"),
+            "average_adult": self.tr("Average adult"),
+            "small_adult": self.tr("Small adult"),
+            "child": self.tr("Child"),
+            "small_child": self.tr("Small child / toddler"),
+            "infant": self.tr("Infant"),
+        }
+        return labels.get(key, fallback if fallback is not None else key)
 
     def _connect_signals(self):
         self.size_combo.currentIndexChanged.connect(self._on_params_changed)
@@ -532,6 +591,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.adjust_clock_button.clicked.connect(self._on_adjust_clock)
         self.flight_log_button.clicked.connect(self._on_flight_log)
         self.trace_shadow_button.clicked.connect(self._on_trace_shadow_clicked)
+        self.trace_swap_button.clicked.connect(self._on_trace_swap_clicked)
         self.close_button.clicked.connect(self.close)
 
     def _is_waldo_image(self) -> bool:
@@ -712,7 +772,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                 view (the navigation's zoom must not be hijacked).
         """
         self.image_path = image_path
-        self.camera = CameraModel.from_image_service(image_service, agl_override_m)
+        # The viewer's working altitude (ImageService.get_working_altitude_m):
+        # height above the ground being photographed, which is what image
+        # scale follows - not the takeoff-relative figure in the metadata.
+        # With terrain on, it is the value the GSD readout was computed with
+        # moments earlier in the load pipeline, served from the same
+        # ImageService's cache, so opening the tool or changing image makes
+        # no terrain request of its own.
+        self.camera = CameraModel.from_image_service(
+            image_service, agl_override_m,
+            use_terrain=self._terrain_preference_enabled())
         self._resolve_sun()
         self._resolve_terrain()
         self._build_overlay()
@@ -747,32 +816,65 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             bounds = rect if bounds is None else bounds.united(rect)
         return bounds
 
+    def _person_length_scene(self):
+        """Image-pixel length of the selected person lying at the anchor.
+
+        The person's height laid on the ground at the anchor, taken in
+        whichever of the two ground axes projects longer. It does not depend
+        on which poses are ticked or on the rotation: a near-nadir standing
+        figure is drawn as a shoulder-wide footprint, and measuring that
+        would call a perfectly visible person illegible.
+
+        Returns:
+            float | None: Length in image pixels, or None when the anchor
+            cannot be projected.
+        """
+        if self.camera is None:
+            return None
+        foot = self._foot_ned()
+        if foot is None:
+            return None
+        origin = self.camera.project(*foot)
+        if origin is None:
+            return None
+        height_m = self._selected_height_cm() / 100.0
+        longest = 0.0
+        for d_north, d_east in ((height_m, 0.0), (0.0, height_m)):
+            end = self.camera.project(foot[0] + d_north, foot[1] + d_east, foot[2])
+            if end is not None:
+                longest = max(longest, math.hypot(end[0] - origin[0],
+                                                  end[1] - origin[1]))
+        return longest if longest > 0.0 else None
+
     def _ensure_reference_visible(self):
         """Zoom the viewer to the reference person when it is sub-visible.
 
-        Drone imagery renders a person tens to hundreds of screen pixels
-        tall, but high-altitude fixed-wing imagery renders one a couple of
-        screen pixels tall at fit zoom, which reads as the tool doing nothing
-        at all. When the projected silhouette would be illegible on screen,
-        frame it in the viewer instead. Runs only on image load, so it never
-        fights manual zooming afterwards.
+        Drone imagery renders a person tens of screen pixels long, but
+        high-altitude fixed-wing imagery renders one a couple of screen
+        pixels long at fit zoom, which reads as the tool doing nothing at
+        all. Only in that second case is the person framed in the viewer;
+        anything the operator can already see is left in the view they
+        chose. Runs only on first open, so it never fights manual zooming
+        afterwards.
         """
         viewer = self.image_viewer
-        if self.camera is None or viewer is None:
+        if self.camera is None or viewer is None or self.anchor_item is None:
+            return
+        length = self._person_length_scene()
+        if length is None:
             return
         bounds = self._reference_bounds_scene()
-        if bounds is None:
-            return
+        centre = bounds.center() if bounds is not None else self.anchor_item.pos()
         try:
-            on_screen = viewer.mapFromScene(bounds).boundingRect()
-            screen_span = max(on_screen.width(), on_screen.height())
-            if screen_span >= MIN_LEGIBLE_SCREEN_PX:
+            probe = QRectF(0.0, 0.0, length, length)
+            probe.moveCenter(centre)
+            on_screen = viewer.mapFromScene(probe).boundingRect()
+            if max(on_screen.width(), on_screen.height()) >= MIN_LEGIBLE_SCREEN_PX:
                 return
-            span = max(bounds.width(), bounds.height()) * AUTO_ZOOM_VIEW_SPAN
             # Floor keeps a degenerate sub-pixel person from zooming absurdly
-            span = max(span, 80.0)
+            span = max(length * AUTO_ZOOM_VIEW_SPAN, 80.0)
             target = QRectF(0.0, 0.0, span, span)
-            target.moveCenter(bounds.center())
+            target.moveCenter(centre)
             viewer.zoomToRect(target)
         except Exception:
             # Zooming is a convenience; never let it break the overlay
@@ -827,6 +929,10 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.sun_error = None
         self.sun_time_source = None
         self._capture_utc = None
+        # The position belongs to one image: an image without GPS must not
+        # inherit the previous image's (the DEM lookups would sample there).
+        self.drone_lat = None
+        self.drone_lon = None
         if not self.image_path:
             self.sun_error = self.tr("no image loaded")
             return
@@ -974,10 +1080,24 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         return self.camera.pixel_to_ground(pos.x(), pos.y())
 
     # ---------------- DEM terrain ----------------
+    def _terrain_preference_enabled(self):
+        """The viewer's "use terrain elevation" preference (default on).
+
+        Read off the Viewer, like every other viewer tool, so the overlay
+        follows the same switch as the GSD readout and the AOI positions.
+        Falls back to the stored preference when there is no Viewer parent.
+        """
+        value = getattr(self._parent_viewer, 'use_terrain_elevation', None)
+        if value is None:
+            return self._settings_service.get_bool_setting('UseTerrainElevation', True)
+        return bool(value)
+
     def _resolve_terrain(self):
-        """Look up the terrain service and the nadir reference elevation."""
+        """Look up the terrain service and the camera's reference elevation."""
         self.terrain_service = None
-        self.terrain_nadir_elev = None
+        self.terrain_ref_elev = None
+        if not self._terrain_preference_enabled():
+            return
         try:
             from core.services.image.AOIService import _get_terrain_service
             service = _get_terrain_service()
@@ -986,17 +1106,40 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         if service is None or not getattr(service, 'enabled', False):
             return
         self.terrain_service = service
-        # Reference elevation: the terrain directly under the drone (nadir).
-        self.terrain_nadir_elev = self._terrain_elevation(0.0, 0.0)
+        self.terrain_ref_elev = self._camera_reference_elevation()
+
+    def _camera_reference_elevation(self):
+        """DEM elevation of the ground the camera altitude is measured above.
+
+        The camera altitude is the viewer's working altitude: height above
+        the ground the camera is *pointed at* (the image centre), which for
+        a tilted camera is not the ground under the drone. Referencing the
+        per-pixel terrain correction to that same point keeps
+        ``camera elevation = reference elevation + camera altitude`` exact,
+        so the height above any other ground point is a difference of two
+        DEM samples and no altitude datum enters.
+        """
+        if self.camera is None:
+            return None
+        centre = self.camera.pixel_to_ground(self.camera.cx, self.camera.cy)
+        if centre is None:
+            # Optical axis at or above the horizon: nothing to point at, so
+            # reference the ground under the drone instead.
+            centre = (0.0, 0.0, self.camera.agl_m)
+        return self._terrain_elevation(centre[0], centre[1])
 
     def _update_terrain_check(self):
         """Enable the terrain checkbox only when DEM data covers this image."""
         available = (self.terrain_service is not None
-                     and self.terrain_nadir_elev is not None)
+                     and self.terrain_ref_elev is not None)
         self.terrain_check.setEnabled(available)
         if available:
             self.terrain_check.setToolTip(self.tr(
                 "Place the person and shadow on the DEM terrain surface"
+            ))
+        elif not self._terrain_preference_enabled():
+            self.terrain_check.setToolTip(self.tr(
+                "Terrain elevation is turned off in Preferences"
             ))
         else:
             self.terrain_check.setToolTip(self.tr(
@@ -1007,7 +1150,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         """Whether terrain-aware placement is currently enabled and usable."""
         return (self.terrain_check.isChecked() and self.terrain_check.isEnabled()
                 and self.terrain_service is not None
-                and self.terrain_nadir_elev is not None)
+                and self.terrain_ref_elev is not None)
 
     def _ned_to_latlon(self, north, east):
         """Convert a camera-NED horizontal offset to a (lat, lon)."""
@@ -1023,7 +1166,11 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             return None
         lat, lon = self._ned_to_latlon(north, east)
         try:
-            result = self.terrain_service.get_elevation(lat, lon)
+            # Cached data only: this runs on every mouse move while a handle
+            # is dragged, and a display read must never block the UI on a
+            # tile download. A point whose tile is not local falls back to
+            # the flat plane at the camera altitude.
+            result = self.terrain_service.get_elevation(lat, lon, offline_only=True)
         except Exception:
             return None
         if (result is None or getattr(result, 'source', None) != 'terrain'
@@ -1034,9 +1181,9 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
     def _terrain_foot_ned(self, u, v):
         """Iteratively cast the pixel ray onto the DEM surface.
 
-        The camera AGL is taken as the height above the terrain at the nadir
-        point, so a point whose terrain is higher than the nadir is
-        correspondingly closer to the camera.
+        The camera altitude is its height above the reference ground (see
+        ``_camera_reference_elevation``), so a point whose terrain is higher
+        than the reference is correspondingly closer to the camera.
         """
         ray = self.camera.pixel_ray(u, v)
         if ray[2] <= 1e-9:
@@ -1047,7 +1194,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             elev = self._terrain_elevation(t * ray[0], t * ray[1])
             if elev is None:
                 break
-            new_down = self.camera.agl_m - (elev - self.terrain_nadir_elev)
+            new_down = self.camera.agl_m - (elev - self.terrain_ref_elev)
             if new_down <= 1.0:
                 break  # implausible - keep the previous estimate
             if abs(new_down - down) < 0.05:
@@ -1504,17 +1651,21 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._trace_points = []
         self._clear_trace_items()
         try:
-            self.image_viewer.leftMouseButtonPressed.connect(self._on_trace_click)
+            # pointCaptured, not leftMouseButtonPressed: the trace clicks are
+            # this tool's alone. On the shared click signal an open Measure
+            # dialog took each of them as a measurement point too.
+            self.image_viewer.pointCaptured.connect(self._on_trace_click)
         except Exception:
             return
         self._trace_connected = True
         # The main image's left button normally starts a region zoom, which
-        # consumes the press before leftMouseButtonPressed is emitted -
-        # point-capture mode routes plain left clicks to the signal instead.
+        # consumes the press before any click signal is emitted -
+        # point-capture mode routes plain left clicks to pointCaptured.
         begin_capture = getattr(self.image_viewer, 'begin_point_capture', None)
         if callable(begin_capture):
             try:
                 begin_capture()
+                self._trace_capturing = True
             except Exception:
                 pass
         self._trace_active = True
@@ -1531,15 +1682,19 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         if self._trace_connected:
             self._trace_connected = False
             try:
-                self.image_viewer.leftMouseButtonPressed.disconnect(self._on_trace_click)
+                self.image_viewer.pointCaptured.disconnect(self._on_trace_click)
             except Exception:
                 pass
-        end_capture = getattr(self.image_viewer, 'end_point_capture', None)
-        if callable(end_capture):
-            try:
-                end_capture()
-            except Exception:
-                pass
+        # Hand the left button back only if this dialog took it: this runs
+        # on every image change and again on close, armed or not.
+        if self._trace_capturing:
+            self._trace_capturing = False
+            end_capture = getattr(self.image_viewer, 'end_point_capture', None)
+            if callable(end_capture):
+                try:
+                    end_capture()
+                except Exception:
+                    pass
         if cancelled:
             self._trace_points = []
             self._clear_trace_items()
@@ -1550,6 +1705,9 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         """Drop the trace override and visuals (image change / clear / close)."""
         self._end_trace(cancelled=True)
         self._trace_override_utc = None
+        self._trace_solution = None
+        self._trace_alternate = None
+        self.trace_swap_button.setVisible(False)
         self.trace_shadow_button.setText(self.tr("Trace shadow..."))
 
     def _on_trace_click(self, x, y, _viewer=None):
@@ -1671,8 +1829,22 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                 "direction on the capture date. Check the traced direction "
                 "(base first, then shadow tip)."))
             return
+        self._apply_trace_solution(solution, solution.alternate)
+
+    def _apply_trace_solution(self, solution, alternate):
+        """Drive the sun from one reading of the traced line.
+
+        Args:
+            solution (ShadowTimeSolution): The reading to use.
+            alternate (ShadowTimeSolution | None): The opposite reading of
+                the same line, when it is a valid daylight shadow too. The
+                operator is told what it would give and can switch to it.
+        """
+        self._trace_solution = solution
+        self._trace_alternate = alternate
         self._trace_override_utc = solution.utc
         self.trace_shadow_button.setText(self.tr("Clear traced time"))
+        self.trace_swap_button.setVisible(alternate is not None)
         message = self.tr(
             "Time solved from the traced shadow: {time} "
             "(sun azimuth {az:.0f}°, {elev:.0f}° above horizon)."
@@ -1680,9 +1852,22 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                  az=solution.sun_azimuth_deg,
                  elev=solution.sun_elevation_deg)
         if solution.direction_flipped:
+            if alternate is None:
+                message += " " + self.tr(
+                    "The traced direction looked reversed and was interpreted "
+                    "tip-to-base.")
+            else:
+                message += " " + self.tr(
+                    "The traced line is being read tip-to-base.")
+        if alternate is not None:
+            # Both readings fit the sun, and nothing in the image metadata
+            # can pick between them (the camera clock is exactly what the
+            # trace exists to distrust). Say so rather than present one of
+            # two answers as the answer.
             message += " " + self.tr(
-                "The traced direction looked reversed and was interpreted "
-                "tip-to-base.")
+                "Read in the opposite direction the same line gives {time}. "
+                "Use \"Swap direction\" if the shadow runs the other way."
+            ).format(time=self._format_local_time(alternate.utc))
         if solution.ambiguous:
             message += " " + self.tr(
                 "Note: another time of day matches this direction almost "
@@ -1692,11 +1877,40 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._update_sun_label()
         self._on_params_changed()
 
+    def _on_trace_swap_clicked(self):
+        """Switch to the opposite reading of the traced line."""
+        if self._trace_solution is None or self._trace_alternate is None:
+            return
+        self._apply_trace_solution(self._trace_alternate, self._trace_solution)
+
     # ---------------- close ----------------
-    def closeEvent(self, event):
+    def _teardown(self):
+        """Give back everything the dialog holds on the image viewer.
+
+        The overlay items live in the viewer's scene and an armed trace
+        holds the viewer in point-capture mode, so both outlive the dialog
+        unless they are released here. Safe to run repeatedly: closing a
+        visible dialog reaches it from closeEvent and again from the
+        reject() that closeEvent issues.
+        """
         # A pending image-change rebuild must not fire into a closed dialog
         # (it would re-add overlay items that nothing would ever remove).
         self._pending_image = None
         self._reset_trace_state()
         self._clear_items()
+
+    def done(self, result):
+        """Finish the dialog, releasing the viewer first.
+
+        Escape reaches QDialog as reject(), which ends here without ever
+        producing a closeEvent. With the cleanup only in closeEvent, Escape
+        left the silhouettes and handles in the scene with nothing to remove
+        them, and - mid-trace - left the viewer in point-capture mode with
+        the left button dead for zooming.
+        """
+        self._teardown()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._teardown()
         super().closeEvent(event)

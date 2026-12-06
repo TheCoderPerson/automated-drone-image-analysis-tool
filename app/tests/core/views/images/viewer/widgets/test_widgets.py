@@ -1142,7 +1142,7 @@ def test_point_capture_routes_left_clicks_to_signal(app, qtbot):
     viewer = _viewer_with_image(qtbot)
     viewer.window.aoi_creation_mode = False
     clicks = []
-    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+    viewer.pointCaptured.connect(lambda x, y, v: clicks.append((x, y)))
 
     viewer.begin_point_capture()
     viewer.mousePressEvent(_mouse_event(
@@ -1162,3 +1162,67 @@ def test_point_capture_routes_left_clicks_to_signal(app, qtbot):
     assert getattr(viewer, '_isZooming', False) is True
     viewer.mouseReleaseEvent(_mouse_event(
         QEvent.Type.MouseButtonRelease, 60, 50, Qt.LeftButton, Qt.NoButton))
+
+
+def test_captured_click_does_not_reach_the_ordinary_click_signals(app, qtbot):
+    """A captured click belongs to the tool that armed the capture.
+
+    It used to go out on leftMouseButtonPressed, which the Measure tool
+    also listens to - so with Measure open every shadow-trace click placed
+    a measurement point as well.
+    """
+    viewer = _viewer_with_image(qtbot)
+    viewer.window.aoi_creation_mode = False
+    captured, presses, releases = [], [], []
+    viewer.pointCaptured.connect(lambda x, y, v: captured.append((x, y, v)))
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: presses.append((x, y)))
+    viewer.leftMouseButtonReleased.connect(lambda x, y: releases.append((x, y)))
+
+    viewer.begin_point_capture()
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, 50, 40, Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, 50, 40, Qt.LeftButton, Qt.NoButton))
+
+    assert len(captured) == 1
+    assert captured[0][2] is viewer
+    assert presses == []
+    assert releases == []    # no press went out for a release to pair with
+
+
+def test_press_on_a_movable_item_is_not_reported_as_a_click(app, qtbot):
+    """With zoom and pan switched off (the Measure tool does this) a left
+    press reaches the plain click path. On a draggable scene item it starts
+    a drag of that item and must not also be reported as an image click."""
+    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
+
+    viewer = _viewer_with_image(qtbot)
+    viewer.window.aoi_creation_mode = False
+    viewer.canZoom = False
+    viewer.canPan = False
+    viewer.regionZoomButton = None
+    handle = QGraphicsEllipseItem(-12, -12, 24, 24)
+    handle.setFlag(QGraphicsItem.ItemIsMovable, True)
+    handle.setPos(200, 150)
+    viewer.scene.addItem(handle)
+    presses = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: presses.append((x, y)))
+
+    on_handle = viewer.mapFromScene(handle.pos())
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.NoButton))
+    assert presses == []
+
+    # A fixed (non-movable) item is part of the picture: still a click.
+    handle.setFlag(QGraphicsItem.ItemIsMovable, False)
+    viewer.mousePressEvent(_mouse_event(
+        QEvent.Type.MouseButtonPress, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.LeftButton))
+    viewer.mouseReleaseEvent(_mouse_event(
+        QEvent.Type.MouseButtonRelease, on_handle.x(), on_handle.y(),
+        Qt.LeftButton, Qt.NoButton))
+    assert len(presses) == 1
