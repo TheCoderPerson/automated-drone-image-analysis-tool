@@ -5211,22 +5211,22 @@ Flag AOIs in the viewer, or check &apos;Include images without flagged AOIs&apos
         <translation>Vista orientada al norte (rotada {angle:.1f}°)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="559"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="562"/>
         <source>Original bearing: {bearing:.1f}° | Rotation applied: {rotation:.1f}°</source>
         <translation>Rumbo original: {bearing:.1f}° | Rotación aplicada: {rotation:.1f}°</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="569"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="572"/>
         <source>↑ NORTH</source>
         <translation>↑ NORTE</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="578"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="581"/>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="589"/>
+        <location filename="../app/core/controllers/images/viewer/CoordinateController.py" line="592"/>
         <source>Error: {error}</source>
         <translation>Error: {error}</translation>
     </message>
@@ -6776,24 +6776,24 @@ Esto descarga la altura del dosel Meta/WRI (1 m) y la establece como fuente de d
         <translation>Vista {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1497"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1501"/>
         <source>Update AOI Location?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1498"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1502"/>
         <source>Move this AOI to {lat:.6f}, {lon:.6f}?
 
 That is {dist:.1f} m from its previous position. The corrected location is saved with the results and used for exports.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1512"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1516"/>
         <source>AOI location updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1522"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1526"/>
         <source>AOI location reset to the computed estimate</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7185,22 +7185,22 @@ El deslizador se ha establecido en {recommended} procesos.</translation>
 <context>
     <name>GridReviewController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="151"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="180"/>
         <source>Grid review works in single-image mode — exit the gallery first.</source>
         <translation>La revisión por cuadrícula funciona en modo de imagen única; salga primero de la galería.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="275"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="304"/>
         <source>This image keeps its existing grid — the new size applies to unstarted images.</source>
         <translation>Esta imagen conserva su cuadrícula existente; el nuevo tamaño se aplicará a las imágenes no iniciadas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="322"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="351"/>
         <source>Apply Grid to All Images</source>
         <translation>Aplicar cuadrícula a todas las imágenes</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="324"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="353"/>
         <source>{n} image(s) already have review progress recorded at a different grid size.
 
 Reset their progress and apply {rows}×{cols} to them too?
@@ -7213,12 +7213,12 @@ Yes resets them; No keeps them at their current size.</source>
 Sí las restablece; No las mantiene en su tamaño actual.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="393"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="422"/>
         <source>Image fully reviewed — advancing</source>
         <translation>Imagen completamente revisada; avanzando</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="627"/>
+        <location filename="../app/core/controllers/images/viewer/grid/GridReviewController.py" line="656"/>
         <source>cell {cell}/{cells} — image {image}/{images} — run {percent}% reviewed</source>
         <translation>celda {cell}/{cells} — imagen {image}/{images} — conjunto {percent}% revisado</translation>
     </message>
@@ -8789,695 +8789,786 @@ Puede detectar sombras u objetos oscuros no deseados.</translation>
         <translation>Cerrar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="167"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="249"/>
         <source>→ (Right Arrow)</source>
         <translation>→ (Flecha derecha)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="167"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="249"/>
         <source>Next image (Gallery View: next AOI)</source>
         <translation>Imagen siguiente (vista de galería: AOI siguiente)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
         <source>← (Left Arrow)</source>
         <translation>← (Flecha izquierda)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="168"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
         <source>Previous image (Gallery View: previous AOI)</source>
         <translation>Imagen anterior (vista de galería: AOI anterior)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="169"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
         <source>↑ (Up Arrow) or U</source>
         <translation>↑ (Flecha arriba) o U</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="170"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
         <source>Unhide/show current image (Gallery View: ↑ opens the AOI in the row above; use U to unhide)</source>
         <translation>Volver a mostrar la imagen actual (vista de galería: ↑ abre el AOI de la fila superior; use U para volver a mostrarla)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="172"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="254"/>
         <source>↓ (Down Arrow) or P</source>
         <translation>↓ (Flecha abajo) o P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="173"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="255"/>
         <source>Hide current image (Gallery View: ↓ opens the AOI in the row below; use P to hide)</source>
         <translation>Ocultar la imagen actual (vista de galería: ↓ abre el AOI de la fila inferior; use P para ocultarla)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="256"/>
         <source>Shift + F</source>
         <translation>Mayús + F</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="174"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="256"/>
         <source>Select AOI at cursor position</source>
         <translation>Seleccionar el AOI bajo el cursor</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="175"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="257"/>
         <source>Flag/unflag currently selected AOI</source>
         <translation>Marcar/desmarcar el AOI seleccionado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="176"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="258"/>
         <source>Show north-oriented view of current image (rotated based on bearing)</source>
         <translation>Mostrar la imagen actual orientada al norte (girada según el rumbo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="177"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
         <source>Toggle highlight pixels of interest</source>
         <translation>Activar/desactivar el resaltado de píxeles de interés</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="178"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="260"/>
         <source>Open GPS map view</source>
         <translation>Abrir la vista del mapa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="179"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
         <source>Open the Align Image dialog to manually refine the image&apos;s FOV and GPS accuracy against satellite imagery</source>
         <translation>Abrir el diálogo Alinear imagen para ajustar a mano el campo de visión y la precisión GPS de la imagen con imágenes de satélite</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="181"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
         <source>Enter AOI creation mode</source>
         <translation>Entrar en el modo de creación de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="182"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="264"/>
         <source>Toggle between Gallery View (all images) and Single Image View</source>
         <translation>Alternar entre la vista de galería (todas las imágenes) y la vista de una sola imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="183"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="265"/>
         <source>Upscale currently visible portion of image</source>
         <translation>Escalar la parte visible de la imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="184"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
         <source>Track selected AOI across neighboring images (shows where AOI appears in flight path)</source>
         <translation>Seguir el AOI seleccionado en las imágenes vecinas (muestra dónde aparece el AOI en la ruta de vuelo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="186"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
         <source>Shift + Z</source>
         <translation>Mayús + Z</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="186"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
         <source>Find visually similar AOIs (ranks all other AOIs by color/size similarity to the selected AOI)</source>
         <translation>Buscar AOI visualmente similares (ordena los demás AOI por su parecido en color/tamaño con el AOI seleccionado)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="188"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="270"/>
         <source>Mark the selected AOI as a duplicate (another sighting) of a flagged AOI - pick it from the closest, most alike matches. Press D on a duplicate to remove the mark</source>
         <translation>Marcar el AOI seleccionado como duplicado (otro avistamiento) de un AOI marcado: elíjalo entre las coincidencias más cercanas y parecidas. Pulse D sobre un duplicado para quitar la marca</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="191"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="273"/>
         <source>Toggle Grid Review Mode — sweep the image cell by cell at a fixed zoom. While active: Space marks the cell reviewed and advances (rolling into the next image), arrow keys move without marking, X toggles the current cell, Backspace steps back, Esc exits. Reviewed cells are saved with the results. (The grid does not appear in the north-oriented R view.)</source>
         <translation>Activar/desactivar el modo de revisión por cuadrícula: recorra la imagen celda a celda con un zoom fijo. Mientras está activo: Espacio marca la celda como revisada y avanza (pasando a la imagen siguiente), las flechas se mueven sin marcar, X alterna la celda actual, Retroceso vuelve atrás y Esc sale. Las celdas revisadas se guardan con los resultados. (La cuadrícula no aparece en la vista orientada al norte R.)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
         <source>Shift + S</source>
         <translation>Mayús + S</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="196"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
         <source>Open Grid Review settings (grid size, auto-mark, 3×3 focus guide, GSD-based suggestion, and “apply this grid size to all images”)</source>
         <translation>Abrir la configuración de revisión por cuadrícula (tamaño de la cuadrícula, marcado automático, guía de enfoque 3×3, sugerencia basada en el GSD y “aplicar este tamaño de cuadrícula a todas las imágenes”)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="199"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="281"/>
         <source>Shift + O</source>
         <translation>Mayús + O</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="199"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="281"/>
         <source>Override altitude for all images (manually set the height above the ground being flown over, for GSD calculations)</source>
         <translation>Reemplazar la altitud de todas las imágenes (fijar a mano la altura sobre el terreno sobrevolado, para los cálculos de GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
         <source>Shift + W</source>
         <translation>Mayús + W</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="201"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
         <source>Load a Wingtra geotags CSV (camera orientation and altitude for Wingtra imagery). A CSV beside the source images is offered automatically when the results open</source>
         <translation>Cargar un CSV de geoetiquetas de Wingtra (orientación de la cámara y altitud de las imágenes Wingtra). Si hay un CSV junto a las imágenes de origen, se ofrece automáticamente al abrir los resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
         <source>Ctrl + H</source>
         <translation>Ctrl + H</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="204"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
         <source>Open image adjustments dialog</source>
         <translation>Abrir el diálogo de ajustes de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="205"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
         <source>Ctrl + M</source>
         <translation>Ctrl + M</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="205"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
         <source>Open measure tool</source>
         <translation>Abrir la herramienta de medición</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="206"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
         <source>Ctrl + P</source>
         <translation>Ctrl + P</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="206"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
         <source>Open person size reference tool (requires GSD)</source>
         <translation>Abrir la herramienta de referencia de tamaño de persona (requiere GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="207"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="262"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="136"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
         <source>Scroll Wheel</source>
         <translation>Rueda del ratón</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="207"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="289"/>
         <source>Zoom in/out on image</source>
         <translation>Acercar/alejar la imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="211"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="293"/>
         <source>View &amp; Analysis Controls</source>
         <translation>Controles de vista y análisis</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="213"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="295"/>
         <source>Gallery Mode</source>
         <translation>Modo galería</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="214"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="296"/>
         <source>Toggle Gallery layout (same as G key) to browse all AOIs in a grid.</source>
         <translation>Activa/desactiva la vista de galería (igual que la tecla G) para recorrer todos los AOI en una cuadrícula.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="253"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="335"/>
         <source>Show AOIs</source>
         <translation>Mostrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="215"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="297"/>
         <source>Show or hide AOI circles in the viewer.</source>
         <translation>Muestra u oculta los círculos de AOI en el visor.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="216"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="298"/>
         <source>Show POIs</source>
         <translation>Mostrar POI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="217"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="299"/>
         <source>Highlight pixels of interest on the main image (same as H key).</source>
         <translation>Resalta los píxeles de interés en la imagen principal (igual que la tecla H).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="218"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
         <source>GPS Map</source>
         <translation>Mapa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="219"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="301"/>
         <source>Open the interactive GPS map window to visualize image locations.</source>
         <translation>Abre la ventana del mapa GPS interactivo para ver la ubicación de las imágenes.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="220"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="302"/>
         <source>North View</source>
         <translation>Vista al norte</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="221"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="303"/>
         <source>View the image rotated to true north based on drone heading (same as R key).</source>
         <translation>Muestra la imagen girada hacia el norte verdadero según el rumbo del dron (igual que la tecla R).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="222"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="304"/>
         <source>Magnify</source>
         <translation>Lupa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="223"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="305"/>
         <source>Toggle the magnifying glass to inspect fine details at the cursor.</source>
         <translation>Activa/desactiva la lupa para examinar detalles finos bajo el cursor.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="224"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="306"/>
         <source>Adjustments</source>
         <translation>Ajustes</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="225"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
         <source>Open the image adjustments dialog (exposure, highlights, shadows, clarity).</source>
         <translation>Abre el diálogo de ajustes de imagen (exposición, luces, sombras, claridad).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="226"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="308"/>
         <source>Measure</source>
         <translation>Medir</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="226"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="308"/>
         <source>Open the measurement tool for distance measurements.</source>
         <translation>Abre la herramienta de medición para medir distancias.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="227"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="309"/>
         <source>Person Size Reference</source>
         <translation>Referencia de tamaño de persona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="228"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="310"/>
         <source>Drop a draggable, to-scale person silhouette on the image (standing/sitting/recumbent at adult/child/infant sizes). Requires GSD; disabled when GSD is unavailable.</source>
         <translation>Coloca en la imagen una silueta de persona a escala que se puede arrastrar (de pie/sentada/tumbada, en tamaño adulto/niño/bebé). Requiere GSD; se desactiva cuando no hay GSD.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="231"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="313"/>
         <source>Export &amp; Sharing</source>
         <translation>Exportar y compartir</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="233"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="315"/>
         <source>Map Export</source>
         <translation>Exportar mapa</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="234"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="316"/>
         <source>Open the export dialog to generate KML files or upload directly to CalTopo.</source>
         <translation>Abre el diálogo de exportación para generar archivos KML o subir directamente a CalTopo.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="235"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
         <source>PDF Export</source>
         <translation>Exportar PDF</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="235"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="317"/>
         <source>Create a PDF report with AOIs, comments, and imagery.</source>
         <translation>Crea un informe PDF con los AOI, los comentarios y las imágenes.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="236"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
         <source>ZIP Export</source>
         <translation>Exportar ZIP</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="237"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="319"/>
         <source>Export images, AOI cutouts, and metadata as a ZIP archive.</source>
         <translation>Exporta las imágenes, los recortes de AOI y los metadatos como archivo ZIP.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="239"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="321"/>
         <source>Navigation &amp; Filtering</source>
         <translation>Navegación y filtrado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="241"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="323"/>
         <source>Previous Image</source>
         <translation>Imagen anterior</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="242"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="324"/>
         <source>Navigate to the previous image (respects Skip Hidden).</source>
         <translation>Va a la imagen anterior (respeta Omitir ocultas).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="243"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
         <source>Next Image</source>
         <translation>Siguiente imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="243"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="325"/>
         <source>Navigate to the next image (respects Skip Hidden).</source>
         <translation>Va a la imagen siguiente (respeta Omitir ocultas).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="244"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="326"/>
         <source>Filter AOIs</source>
         <translation>Filtrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="245"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
         <source>Open the AOI filter dialog to show only AOIs that match specific criteria.</source>
         <translation>Abre el diálogo de filtro de AOI para mostrar solo los AOI que cumplen ciertos criterios.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
         <source>Show Overlay</source>
         <translation>Mostrar superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="250"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
         <source>Display compass, scale bar, and north arrow overlay on image</source>
         <translation>Muestra sobre la imagen la brújula, la barra de escala y la flecha del norte</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="251"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="333"/>
         <source>Highlight Pixels</source>
         <translation>Resaltar píxeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="252"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
         <source>Toggle drawing the highlight of pixels of interest (same as H key)</source>
         <translation>Activa/desactiva el resaltado de los píxeles de interés (igual que la tecla H)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="253"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="335"/>
         <source>Display Areas of Interest (AOIs) circles on the image</source>
         <translation>Muestra en la imagen los círculos de las áreas de interés (AOI)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="254"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
         <source>Skip Hidden</source>
         <translation>Omitir ocultas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="254"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
         <source>Skip hidden images when navigating with arrow keys</source>
         <translation>Omite las imágenes ocultas al navegar con las flechas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="255"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
         <source>Hide Image Toggle</source>
         <translation>Ocultar imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="255"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
         <source>Toggle current image hidden/visible state</source>
         <translation>Alterna la imagen actual entre oculta y visible</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="259"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="341"/>
         <source>Main Image Area</source>
         <translation>Área de la imagen principal</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="128"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="132"/>
         <source>Left Click + Drag</source>
         <translation>Clic izquierdo + arrastrar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="261"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="125"/>
         <source>Draw a rectangle to zoom to that section</source>
         <translation>Dibuja un rectángulo para ampliar esa zona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="262"/>
-        <source>Zoom in/out</source>
-        <translation>Acercar/alejar</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="145"/>
         <source>Middle Click</source>
         <translation>Clic central</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="263"/>
-        <source>Open magnifier</source>
-        <translation>Abrir la lupa</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="264"/>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="269"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="142"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
         <source>Right Click</source>
         <translation>Clic derecho</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="264"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="126"/>
         <source>Pan the image</source>
         <translation>Desplazar la imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="266"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="119"/>
+        <source>(in use)</source>
+        <translation>(en uso)</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="129"/>
+        <source>Right Click + Drag</source>
+        <translation>Clic derecho + arrastrar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="133"/>
+        <source>Shift + Left Click + Drag</source>
+        <translation>Mayús + clic izquierdo + arrastrar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="136"/>
+        <source>Zoom in/out toward the cursor</source>
+        <translation>Acercar o alejar hacia el cursor</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="137"/>
+        <source>+ / - keys</source>
+        <translation>Teclas + / -</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="137"/>
+        <source>Zoom in/out, centered on the cursor</source>
+        <translation>Acercar o alejar, centrando en el cursor</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="138"/>
+        <source>Double Click</source>
+        <translation>Doble clic</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="138"/>
+        <source>Reset the zoom to show the whole image</source>
+        <translation>Restablecer el zoom para mostrar la imagen completa</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="139"/>
+        <source>Shift + Scroll Wheel</source>
+        <translation>Mayús + rueda del ratón</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="139"/>
+        <source>Pan the zoomed image</source>
+        <translation>Desplazar la imagen ampliada</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="140"/>
+        <source>Space + Left Click + Drag</source>
+        <translation>Espacio + clic izquierdo + arrastrar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="141"/>
+        <source>Pan the image. In Grid Review mode Space moves to the next cell instead</source>
+        <translation>Desplazar la imagen. En el modo de revisión por cuadrícula, Espacio pasa en su lugar a la celda siguiente</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="143"/>
+        <source>Open the image menu: copy or show the GPS coordinates under the cursor, open that location in Google Maps, and zoom to fit, in or out</source>
+        <translation>Abrir el menú de la imagen: copiar o mostrar las coordenadas GPS bajo el cursor, abrir esa ubicación en Google Maps y ajustar a la vista, acercar o alejar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="145"/>
+        <source>Open or close the magnifier</source>
+        <translation>Abrir o cerrar la lupa</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="146"/>
+        <source>While measuring</source>
+        <translation>Durante la medición</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="147"/>
+        <source>With the Measure tool open, a click places a point (a quick second click places the next one) and every pan and zoom control above keeps working</source>
+        <translation>Con la herramienta de medición abierta, un clic coloca un punto (un segundo clic rápido coloca el siguiente) y todos los controles de desplazamiento y zoom anteriores siguen funcionando</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="151"/>
+        <source>The left and right buttons follow the Image Viewer Controls setting in Preferences. The Upscale and north-oriented image windows use the same controls.</source>
+        <translation>Los botones izquierdo y derecho siguen el ajuste «Controles del visor de imágenes» de Preferencias. Las ventanas de escalado y de imagen orientada al norte usan los mismos controles.</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="156"/>
+        <source>ADIAT classic controls</source>
+        <translation>Controles ADIAT clásico</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="157"/>
+        <source>Standard controls</source>
+        <translation>Controles estándar</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="158"/>
+        <source>Both control schemes</source>
+        <translation>Ambos esquemas de control</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="343"/>
         <source>AOI Thumbnail Panel</source>
         <translation>Panel de miniaturas de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="345"/>
         <source>Left Click</source>
         <translation>Clic izquierdo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="268"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="345"/>
         <source>Jump to that image</source>
         <translation>Ir a esa imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="269"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
         <source>Copy AOI Data (GPS coordinates, color, etc) to clipboard</source>
         <translation>Copiar los datos del AOI (coordenadas GPS, color, etc.) al portapapeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="274"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="351"/>
         <source>⬍ Sort Button</source>
         <translation>⬍ Botón Ordenar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="275"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="352"/>
         <source>Sort AOIs by various criteria (color, size, and distance). &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; places AOIs that look alike and are close together on the ground next to each other; pick it again to change its distance and similarity</source>
         <translation>Ordena los AOI según varios criterios (color, tamaño y distancia). &lt;b&gt;Similares y cercanos (grupos)&lt;/b&gt; coloca juntos los AOI que se parecen y están cerca en el terreno; elíjalo de nuevo para cambiar su distancia y similitud</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
         <source>⊙ Filter Button</source>
         <translation>⊙ Botón Filtrar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="278"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
         <source>Filter AOIs by status (flagged, color, and size range)</source>
         <translation>Filtra los AOI por estado (marcados, color y rango de tamaño)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="279"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
         <source>AOI List Item Click</source>
         <translation>Clic en un elemento de la lista de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="279"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
         <source>Select and view that AOI in the main image</source>
         <translation>Selecciona y muestra ese AOI en la imagen principal</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="283"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
         <source>GPS Coordinates Link</source>
         <translation>Enlace de coordenadas GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="284"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="361"/>
         <source>Click on GPS coordinates in status bar to:</source>
         <translation>Haga clic en las coordenadas GPS de la barra de estado para:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="285"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="362"/>
         <source>Copy coordinates to clipboard</source>
         <translation>Copiar las coordenadas al portapapeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="286"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="363"/>
         <source>Open in Google Maps</source>
         <translation>Abrir en Google Maps</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="287"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="364"/>
         <source>Open in CalTopo</source>
         <translation>Abrir en CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="288"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="365"/>
         <source>Show on GPS map</source>
         <translation>Mostrar en el mapa GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="367"/>
         <source>Jump To Field</source>
         <translation>Campo Ir a</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="290"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="367"/>
         <source>Enter image number and press Enter to jump directly to that image</source>
         <translation>Escriba el número de imagen y pulse Intro para ir directamente a esa imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="291"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="368"/>
         <source>Previous/Next Buttons</source>
         <translation>Botones Anterior/Siguiente</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="292"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="369"/>
         <source>Navigate to previous/next image (respects “Skip Hidden” setting)</source>
         <translation>Va a la imagen anterior/siguiente (respeta la opción “Omitir ocultas”)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="296"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="373"/>
         <source>&lt;b&gt;Altitude:&lt;/b&gt; The drone&apos;s altitude, followed by the reference plane it is measured from (&lt;b&gt;ATO&lt;/b&gt; or &lt;b&gt;AGL&lt;/b&gt;). ADIAT distinguishes three reference planes and never labels one as another:</source>
         <translation>&lt;b&gt;Altitud:&lt;/b&gt; la altitud del dron, seguida del plano de referencia desde el que se mide (&lt;b&gt;ATO&lt;/b&gt; o &lt;b&gt;AGL&lt;/b&gt;). ADIAT distingue tres planos de referencia y nunca etiqueta uno como otro:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="300"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="377"/>
         <source>&lt;b&gt;ATO&lt;/b&gt; (above takeoff) &amp;mdash; height above the point the drone took off from. This is what a DJI image records, and it does not change when the terrain below the aircraft rises.</source>
         <translation>&lt;b&gt;ATO&lt;/b&gt; (sobre el despegue) &amp;mdash; altura sobre el punto desde el que despegó el dron. Es lo que registra una imagen de DJI, y no cambia cuando el terreno bajo la aeronave sube.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="303"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="380"/>
         <source>&lt;b&gt;AGL&lt;/b&gt; (above ground level) &amp;mdash; height above the terrain directly beneath the aircraft. Equal to ATO over flat ground, and different from it by the full terrain change everywhere else. ADIAT derives this from a DEM for live telemetry and for WALDO-processed imagery.</source>
         <translation>&lt;b&gt;AGL&lt;/b&gt; (sobre el nivel del suelo) &amp;mdash; altura sobre el terreno situado justo debajo de la aeronave. Igual a ATO sobre terreno llano, y distinta de ella en todo el desnivel del terreno en cualquier otro caso. ADIAT la obtiene de un DEM para la telemetría en vivo y para las imágenes procesadas con WALDO.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="307"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="384"/>
         <source>&lt;b&gt;MSL&lt;/b&gt; (mean sea level) &amp;mdash; height above sea level, used for comparing against maps and other aircraft.</source>
         <translation>&lt;b&gt;MSL&lt;/b&gt; (nivel medio del mar) &amp;mdash; altura sobre el nivel del mar, que se usa para comparar con mapas y con otras aeronaves.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="310"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="387"/>
         <source>Exports spell out which plane a number is measured from, and the live telemetry overlay shows all three with a tooltip naming where its AGL came from.</source>
         <translation>Las exportaciones indican desde qué plano se mide cada número, y la superposición de telemetría en vivo muestra los tres con una información emergente que indica de dónde procede su AGL.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="314"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="391"/>
         <source>The bottom status bar displays:</source>
         <translation>La barra de estado inferior muestra:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="316"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="393"/>
         <source>&lt;b&gt;GPS Coordinates:&lt;/b&gt; Latitude and longitude of current image (clickable)</source>
         <translation>&lt;b&gt;Coordenadas GPS:&lt;/b&gt; latitud y longitud de la imagen actual (se puede hacer clic)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="318"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="395"/>
         <source>&lt;b&gt;Estimated Average GSD:&lt;/b&gt; The estimated Ground Sampling Distance (cm/px) calculated from the drone&apos;s relative altitude. WARNING, may not be accurate</source>
         <translation>&lt;b&gt;GSD medio estimado:&lt;/b&gt; la distancia de muestreo del suelo estimada (cm/px), calculada a partir de la altitud relativa del dron. ATENCIÓN: puede no ser exacta</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="320"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="397"/>
         <source>&lt;b&gt;Color Values:&lt;/b&gt; The RGB, HSV, or temperature pixel value at the current cursor position</source>
         <translation>&lt;b&gt;Valores de color:&lt;/b&gt; el valor RGB, HSV o de temperatura del píxel bajo el cursor</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="322"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="399"/>
         <source>&lt;b&gt;Drone Orientation:&lt;/b&gt; Drone bearing angle</source>
         <translation>&lt;b&gt;Orientación del dron:&lt;/b&gt; ángulo de rumbo del dron</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="327"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="404"/>
         <source>Use &lt;b&gt;Shift+F&lt;/b&gt; to quickly select AOIs without clicking on them precisely</source>
         <translation>Use &lt;b&gt;Mayús+F&lt;/b&gt; para seleccionar AOI rápidamente sin tener que hacer clic con precisión sobre ellos</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="328"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="405"/>
         <source>Press &lt;b&gt;F&lt;/b&gt; to flag important AOIs for quick filtering later</source>
         <translation>Pulse &lt;b&gt;F&lt;/b&gt; para marcar los AOI importantes y filtrarlos rápidamente más tarde</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="329"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="406"/>
         <source>Use the &lt;b&gt;magnifying glass&lt;/b&gt; to inspect fine details without zooming the entire view</source>
         <translation>Use la &lt;b&gt;lupa&lt;/b&gt; para examinar detalles finos sin ampliar toda la vista</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="330"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="407"/>
         <source>Left-click an AOI&apos;s document icon to add &lt;b&gt;comments&lt;/b&gt; for that AOI. Comments are exported in reports and CalTopo markers</source>
         <translation>Haga clic izquierdo en el icono de documento de un AOI para añadir &lt;b&gt;comentarios&lt;/b&gt; a ese AOI. Los comentarios se exportan en los informes y en los marcadores de CalTopo</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="332"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="409"/>
         <source>The &lt;b&gt;measure tool&lt;/b&gt; uses the estimated GSD for calculating measurements. WARNING it may not be accurate</source>
         <translation>La &lt;b&gt;herramienta de medición&lt;/b&gt; usa el GSD estimado para calcular las medidas. ATENCIÓN: puede no ser exacta</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="334"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="411"/>
         <source>Press &lt;b&gt;M&lt;/b&gt; to open the GPS map and see the spatial distribution of all images and selected AOI</source>
         <translation>Pulse &lt;b&gt;M&lt;/b&gt; para abrir el mapa GPS y ver la distribución espacial de todas las imágenes y del AOI seleccionado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="336"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="413"/>
         <source>Press &lt;b&gt;R&lt;/b&gt; to view images oriented to true north based on drone heading</source>
         <translation>Pulse &lt;b&gt;R&lt;/b&gt; para ver las imágenes orientadas al norte verdadero según el rumbo del dron</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="337"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="414"/>
         <source>Press &lt;b&gt;Z&lt;/b&gt; to track a selected AOI across neighboring images - useful for verifying if a detection appears in multiple overlapping shots</source>
         <translation>Pulse &lt;b&gt;Z&lt;/b&gt; para seguir un AOI seleccionado en las imágenes vecinas: útil para comprobar si una detección aparece en varias tomas superpuestas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="339"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="416"/>
         <source>Press &lt;b&gt;Shift+Z&lt;/b&gt; (or right-click an AOI thumbnail and choose &lt;b&gt;Find Similar AOIs&lt;/b&gt;) to rank all other AOIs by visual similarity - useful for finding other detections of the same object or material</source>
         <translation>Pulse &lt;b&gt;Mayús+Z&lt;/b&gt; (o haga clic derecho en una miniatura de AOI y elija &lt;b&gt;Buscar AOI similares&lt;/b&gt;) para ordenar los demás AOI por parecido visual: útil para encontrar otras detecciones del mismo objeto o material</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="342"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="419"/>
         <source>Sort by &lt;b&gt;Similar &amp;amp; Nearby (Groups)&lt;/b&gt; to review repeat detections of the same object (or the same kind of false positive) together</source>
         <translation>Ordene por &lt;b&gt;Similares y cercanos (grupos)&lt;/b&gt; para revisar juntas las detecciones repetidas del mismo objeto (o del mismo tipo de falso positivo)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="344"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="421"/>
         <source>In the similar-AOI results, &lt;b&gt;check thumbnails&lt;/b&gt; to select them, then use &lt;b&gt;Flag&lt;/b&gt;, &lt;b&gt;Unflag&lt;/b&gt;, or &lt;b&gt;Comment&lt;/b&gt; to update all checked AOIs at once</source>
         <translation>En los resultados de AOI similares, &lt;b&gt;marque las casillas de las miniaturas&lt;/b&gt; para seleccionarlas y use &lt;b&gt;Marcar&lt;/b&gt;, &lt;b&gt;Desmarcar&lt;/b&gt; o &lt;b&gt;Comentario&lt;/b&gt; para actualizar a la vez todos los AOI seleccionados</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="346"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="423"/>
         <source>When the same object shows up in several images, flag the best view and mark the others as &lt;b&gt;duplicates&lt;/b&gt;: press &lt;b&gt;D&lt;/b&gt; on each one, or use &lt;b&gt;Mark Duplicate&lt;/b&gt; in the Shift+Z results. Duplicates show a purple flag and “#46 &amp;rarr; #12” on their number. Reports list the object once, at the flagged AOI&apos;s position, with “Also seen in” naming every duplicate&apos;s image and AOI number. Check &lt;b&gt;Hide Duplicate AOIs&lt;/b&gt; in the filter to show only the originals</source>
         <translation>Cuando el mismo objeto aparece en varias imágenes, marque la mejor vista y señale las demás como &lt;b&gt;duplicados&lt;/b&gt;: pulse &lt;b&gt;D&lt;/b&gt; sobre cada una, o use &lt;b&gt;Marcar duplicado&lt;/b&gt; en los resultados de Mayús+Z. Los duplicados muestran una bandera morada y “#46 &amp;rarr; #12” en su número. Los informes incluyen el objeto una sola vez, en la posición del AOI marcado, con “Visto también en” indicando la imagen y el número de AOI de cada duplicado. Active &lt;b&gt;Ocultar AOI duplicados&lt;/b&gt; en el filtro para mostrar solo los originales</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="355"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="432"/>
         <source>ADIAT Image Viewer Help</source>
         <translation>Ayuda del visor de imágenes de ADIAT</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="356"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="433"/>
         <source>⌨️ Keyboard Shortcuts</source>
         <translation>⌨️ Atajos de teclado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="357"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="434"/>
         <source>Toolbar Buttons</source>
         <translation>Botones de la barra de herramientas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="358"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="435"/>
         <source>⚙️ Toggles and Checkboxes</source>
         <translation>⚙️ Interruptores y casillas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="359"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="436"/>
         <source>🖱️ Mouse Controls</source>
         <translation>🖱️ Controles del ratón</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="360"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="437"/>
         <source>🎯 AOI Management</source>
         <translation>🎯 Gestión de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="361"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="438"/>
         <source>📍 GPS and Navigation</source>
         <translation>📍 GPS y navegación</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="362"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="439"/>
         <source>📊 Status Bar Information</source>
         <translation>📊 Información de la barra de estado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="363"/>
+        <location filename="../app/core/views/images/viewer/dialogs/HelpDialog.py" line="440"/>
         <source>💡 Tips</source>
         <translation>💡 Consejos</translation>
     </message>
@@ -9858,37 +9949,37 @@ li.checked::marker { content: &quot;\2612&quot;; }
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="37"/>
         <source>Copy GPS coordinates</source>
-        <translation type="unfinished"></translation>
+        <translation>Copiar coordenadas GPS</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="38"/>
         <source>Show GPS coordinates...</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostrar coordenadas GPS...</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="39"/>
         <source>Open location in Google Maps</source>
-        <translation type="unfinished"></translation>
+        <translation>Abrir ubicación en Google Maps</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="44"/>
         <source>Zoom to fit</source>
-        <translation type="unfinished"></translation>
+        <translation>Ajustar a la vista</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="45"/>
         <source>Zoom in</source>
-        <translation type="unfinished"></translation>
+        <translation>Acercar</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="46"/>
         <source>Zoom out</source>
-        <translation type="unfinished"></translation>
+        <translation>Alejar</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/images/viewer/ImageContextMenuController.py" line="62"/>
         <source>Coordinates unavailable</source>
-        <translation type="unfinished">Coordenadas no disponibles</translation>
+        <translation>Coordenadas no disponibles</translation>
     </message>
 </context>
 <context>
@@ -13515,19 +13606,21 @@ Esta configuración afecta la visualización de coordenadas en el visor, exporta
     <message>
         <location filename="../resources/views/Preferences.ui" line="312"/>
         <source>Mouse controls for the results-viewer image display.</source>
-        <translation type="unfinished"></translation>
+        <translation>Controles del ratón para la imagen del Visor de resultados.</translation>
     </message>
     <message>
         <location filename="../resources/views/Preferences.ui" line="315"/>
         <source>Image Viewer Controls:</source>
-        <translation type="unfinished"></translation>
+        <translation>Controles del visor de imágenes:</translation>
     </message>
     <message>
         <location filename="../resources/views/Preferences.ui" line="327"/>
         <source>ADIAT classic: left-drag draws a zoom box, right-drag pans.
 Standard: left-drag pans, Shift+left-drag draws a zoom box, right-click opens a menu.
 The mouse wheel zooms and middle-click toggles the magnifier in both schemes.</source>
-        <translation type="unfinished"></translation>
+        <translation>ADIAT clásico: arrastrar con el botón izquierdo dibuja un recuadro de zoom; arrastrar con el derecho desplaza la imagen.
+Estándar: arrastrar con el botón izquierdo desplaza la imagen, Mayús+arrastrar con el izquierdo dibuja un recuadro de zoom y el clic derecho abre un menú.
+En ambos esquemas, la rueda del ratón hace zoom y el clic central muestra u oculta la lupa.</translation>
     </message>
     <message>
         <location filename="../resources/views/Preferences.ui" line="347"/>
@@ -13861,12 +13954,12 @@ Todos los cambios se guardan automáticamente al modificarse.</translation>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="277"/>
         <source>ADIAT classic (drag = box zoom, right-drag = pan)</source>
-        <translation type="unfinished"></translation>
+        <translation>ADIAT clásico (arrastrar = zoom de recuadro, arrastrar con el botón derecho = desplazar)</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="279"/>
         <source>Standard (drag = pan, Shift+drag = box zoom)</source>
-        <translation type="unfinished"></translation>
+        <translation>Estándar (arrastrar = desplazar, Mayús+arrastrar = zoom de recuadro)</translation>
     </message>
     <message>
         <location filename="../app/core/controllers/Preferences.py" line="340"/>
@@ -14002,7 +14095,7 @@ Esto requerirá volver a descargar los mosaicos cuando se use la elevación del 
 <context>
     <name>QtImageViewer</name>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/QtImageViewer.py" line="407"/>
+        <location filename="../app/core/views/images/viewer/widgets/QtImageViewer.py" line="560"/>
         <source>Open image</source>
         <translation>Abrir imagen</translation>
     </message>
@@ -15471,57 +15564,57 @@ Puede cambiarlo más tarde en Preferencias o haciendo clic en el nombre del revi
 <context>
     <name>StatusController</name>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="45"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="46"/>
         <source>GPS Coordinates</source>
         <translation>Coordenadas GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="48"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="49"/>
         <source>Altitude</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="49"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="50"/>
         <source>Gimbal Orientation</source>
         <translation>Orientación del gimbal</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="50"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="51"/>
         <source>Estimated Average GSD</source>
         <translation>GSD media estimada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="51"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="52"/>
         <source>Temperature</source>
         <translation>Temperatura</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="52"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="53"/>
         <source>Color Values</source>
         <translation>Valores de color</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="53"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="54"/>
         <source>Drone Orientation</source>
         <translation>Orientación del dron</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="54"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="55"/>
         <source>Grid Review</source>
         <translation>Revisión por cuadrícula</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="127"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="131"/>
         <source>Error Loading Images</source>
         <translation>Error al cargar las imágenes</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="133"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="137"/>
         <source>No active images available.</source>
         <translation>No hay imágenes activas disponibles.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="137"/>
+        <location filename="../app/core/controllers/images/viewer/status/StatusController.py" line="141"/>
         <source>No other images available.</source>
         <translation>No hay otras imágenes disponibles.</translation>
     </message>
@@ -18912,7 +19005,7 @@ Los productos GeoTIFF de EAC se escribieron igualmente junto a la exportación.<
     <name>UpscaleDialog</name>
     <message>
         <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="193"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="373"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="401"/>
         <source>Upscaled View - {level}x</source>
         <translation>Vista escalada - {level}x</translation>
     </message>
@@ -18937,68 +19030,78 @@ Los productos GeoTIFF de EAC se escribieron igualmente junto a la exportación.<
         <translation>Equilibrado (OpenCV EDSR)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="270"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="273"/>
         <source>Upres Again</source>
         <translation>Volver a escalar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="273"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="276"/>
         <source>Upscale the currently visible portion by {factor}x</source>
         <translation>Escalar la porción actualmente visible {factor}x</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="277"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="280"/>
         <source>Quit</source>
         <translation>Salir</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="280"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="283"/>
         <source>Close this upscale window</source>
         <translation>Cerrar esta ventana de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="307"/>
-        <source>Resolution: {width} × {height} pixels | Original: {orig_w} × {orig_h} pixels | Upscale: {level}x | Use mouse wheel to zoom, right-click to pan</source>
-        <translation>Resolución: {width} × {height} píxeles | Original: {orig_w} × {orig_h} píxeles | Ampliación: {level}x | Use la rueda del mouse para hacer zoom y el clic derecho para desplazar</translation>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="332"/>
+        <source>Resolution: {width} × {height} pixels | Original: {orig_w} × {orig_h} pixels | Upscale: {level}x</source>
+        <translation>Resolución: {width} × {height} píxeles | Original: {orig_w} × {orig_h} píxeles | Ampliación: {level}x</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="381"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="393"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="473"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="538"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="570"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="344"/>
+        <source>Scroll to zoom, drag to pan</source>
+        <translation>Use la rueda para hacer zoom y arrastre para desplazar la imagen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="346"/>
+        <source>Scroll to zoom, right-drag to pan</source>
+        <translation>Use la rueda para hacer zoom y arrastre con el botón derecho para desplazar la imagen</translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="409"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="421"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="501"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="566"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="598"/>
         <source>Upscale Error</source>
         <translation>Error de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="382"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="410"/>
         <source>Error during initial upscale: {error}</source>
         <translation>Error durante el escalado inicial: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="394"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="422"/>
         <source>Unable to extract visible image portion.</source>
         <translation>No se puede extraer la porción visible de la imagen.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="403"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="431"/>
         <source>Maximum Upscale Reached</source>
         <translation>Escalado máximo alcanzado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="404"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="432"/>
         <source>Maximum upscale level of {level}x has been reached.
 Further upscaling is not allowed to prevent memory issues.</source>
         <translation>Se ha alcanzado el nivel máximo de escalado de {level}x.
 No se permite más escalado para evitar problemas de memoria.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="419"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="447"/>
         <source>Image Too Large</source>
         <translation>Imagen demasiado grande</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="420"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="448"/>
         <source>Upscaling would result in an image of {width}×{height} pixels.
 Maximum allowed dimension is {max_dim} pixels.
 
@@ -19009,27 +19112,27 @@ La dimensión máxima permitida es {max_dim} píxeles.
 Intente ampliar a un área más pequeña antes de escalar.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="432"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="460"/>
         <source>Image Too Small</source>
         <translation>Imagen demasiado pequeña</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="433"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="461"/>
         <source>Visible portion is too small ({width}×{height} pixels).
 Please zoom in to a larger area before upscaling.</source>
         <translation>La porción visible es demasiado pequeña ({width}×{height} píxeles).
 Amplíe a un área más grande antes de escalar.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="474"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="571"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="502"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="599"/>
         <source>An error occurred during upscaling:
 {error}</source>
         <translation>Se produjo un error durante el escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="492"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="520"/>
         <source>Upscaling image with AI enhancement...
 From {width}×{height} to {new_width}×{new_height} pixels
 This may take a few seconds.</source>
@@ -19038,47 +19141,47 @@ De {width}×{height} a {new_width}×{new_height} píxeles
 Esto puede tardar unos segundos.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="505"/>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="777"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="533"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="805"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="510"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="538"/>
         <source>Upscaling (OpenCV EDSR)</source>
         <translation>Escalando (OpenCV EDSR)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="539"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="567"/>
         <source>Failed to start upscaling:
 {error}</source>
         <translation>Error al iniciar el escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="609"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="637"/>
         <source>Method Not Available</source>
         <translation>Método no disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="610"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="638"/>
         <source>Real-ESRGAN is not yet implemented.
 Falling back to Lanczos interpolation.</source>
         <translation>Real-ESRGAN aún no está implementado.
 Retrocediendo a la interpolación Lanczos.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="776"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="804"/>
         <source>Downloading {model_name} model...</source>
         <translation>Descargando modelo {model_name}...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="823"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="851"/>
         <source>AI Upscaling Unavailable Offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="824"/>
+        <location filename="../app/core/views/images/viewer/dialogs/UpscaleDialog.py" line="852"/>
         <source>The AI upscaling model has not been downloaded yet, and Offline Only mode is enabled.
 
 Using Lanczos interpolation instead. Turn off Offline Only mode in Preferences to download the model.</source>
@@ -19370,13 +19473,13 @@ Cuando está deshabilitada, muestra la imagen original sin procesar.
 Úselo para comparar la imagen original con los resultados de detección.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="574"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="580"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="205"/>
         <source>Show Overlay</source>
         <translation>Mostrar superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1505"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1534"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -19394,7 +19497,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>Mostrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1526"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1555"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Abrir histograma</translation>
@@ -19442,7 +19545,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2483"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2542"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Referencia de tamaño de persona (Ctrl+P)</translation>
@@ -19642,32 +19745,32 @@ Pick Color or Similar &amp; Nearby again to change its settings.</source>
         <translation>Abrir</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="160"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="166"/>
         <source>Automated Drone Image Analysis Tool v{version} - Sponsored by TEXSAR</source>
         <translation>Herramienta automatizada de análisis de imágenes de dron v{version} - Patrocinado por TEXSAR</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="173"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="179"/>
         <source>Reading result file...</source>
         <translation>Leyendo archivo de resultados...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="202"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="208"/>
         <source>Checking image dimensions ({n} images)...</source>
         <translation>Comprobando dimensiones de imagen ({n} imágenes)...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="212"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="218"/>
         <source>Validating image paths...</source>
         <translation>Validando rutas de imagen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="219"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="225"/>
         <source>Load Results Failed</source>
         <translation>Error al cargar los resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="220"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="226"/>
         <source>Cannot load results without valid image and mask locations.
 
 The viewer will now close.</source>
@@ -19676,60 +19779,60 @@ The viewer will now close.</source>
 El visor se cerrará ahora.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="233"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="239"/>
         <source>Scanning source folder for full flight...</source>
         <translation>Escaneando carpeta de origen para el vuelo completo...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="249"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="255"/>
         <source>Initialising controllers...</source>
         <translation>Inicializando controladores...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1444"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1893"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1473"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1952"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Omitir ocultas ({count}) </translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="290"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="296"/>
         <source>Loading detection results from {n} images...</source>
         <translation>Cargando resultados de detección de {n} imágenes...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="341"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="347"/>
         <source>Image metadata and information.
 Click on GPS Coordinates to copy, share, or open in mapping applications.</source>
         <translation>Metadatos e información de la imagen.
 Haga clic en las coordenadas GPS para copiar, compartir o abrir en aplicaciones de mapas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="382"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="388"/>
         <source>Loading first image...</source>
         <translation>Cargando primera imagen...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="397"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="403"/>
         <source>Preparing thumbnails...</source>
         <translation>Preparando miniaturas...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="796"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="802"/>
         <source>No Dataset</source>
         <translation>Sin conjunto de datos</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="797"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="803"/>
         <source>No dataset is currently loaded.</source>
         <translation>Actualmente no hay ningún conjunto de datos cargado.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="804"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="810"/>
         <source>Generate Cache</source>
         <translation>Generar caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="805"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="811"/>
         <source>This will regenerate thumbnail and color caches for all AOIs in this dataset.
 
 This may take a few minutes depending on the dataset size.
@@ -19742,39 +19845,39 @@ Esto puede tardar varios minutos según el tamaño del conjunto de datos.
 ¿Continuar?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="819"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="825"/>
         <source>Initializing cache generation...</source>
         <translation>Inicializando generación de caché...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="820"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="826"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="825"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="831"/>
         <source>Generating Cache</source>
         <translation>Generando caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="862"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="868"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="863"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="869"/>
         <source>Failed to start cache generation:
 {error}</source>
         <translation>Error al iniciar la generación de caché:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="881"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="887"/>
         <source>Cache Generated</source>
         <translation>Caché generada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="882"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="888"/>
         <source>Cache generation complete!
 
 Processed {images} images with {aois} AOIs.
@@ -19787,12 +19890,12 @@ Se procesaron {images} imágenes con {aois} AOI.
 El visor cargará ahora miniaturas y colores mucho más rápido.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="914"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="920"/>
         <source>Cache Generation Error</source>
         <translation>Error de generación de caché</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="915"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="921"/>
         <source>An error occurred during cache generation:
 
 {error}</source>
@@ -19801,12 +19904,12 @@ El visor cargará ahora miniaturas y colores mucho más rápido.</translation>
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1143"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1172"/>
         <source>AOI Not Visible</source>
         <translation>AOI no visible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1144"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1173"/>
         <source>The AOI at the cursor position cannot be selected because it is currently hidden due to active filters.
 
 To select this AOI, please clear or adjust your filters.</source>
@@ -19815,12 +19918,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Para seleccionar este AOI, borre o ajuste sus filtros.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1354"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1383"/>
         <source>Update Image Dimensions</source>
         <translation>Actualizar dimensiones de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1355"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1384"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -19829,61 +19932,61 @@ Would you like to read dimensions from the image files and update the results fi
 ¿Desea leer las dimensiones desde los archivos de imagen y actualizar el archivo de resultados?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1395"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1424"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Leyendo dimensiones de imagen ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1517"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1546"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostrar píxeles de interés (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1532"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1561"/>
         <source>Toggle AOI Circles</source>
         <translation>Alternar círculos de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1539"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1568"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostrar/ocultar regla de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2089"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2148"/>
         <source>Missing Dependency</source>
         <translation>Dependencia faltante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2090"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2149"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>El módulo qimage2ndarray es necesario para la función de escalado.
 Instálelo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2100"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2159"/>
         <source>Upscale Error</source>
         <translation>Error de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2101"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2160"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Se produjo un error al abrir el diálogo de escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2487"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2546"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>La referencia de tamaño de persona no está disponible: esta imagen no tiene GSD</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2620"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2679"/>
         <source>Unknown Reviewer</source>
         <translation>Revisor desconocido</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2683"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2742"/>
         <source>Loading gallery...</source>
         <translation>Cargando galería...</translation>
     </message>

@@ -79,6 +79,29 @@ class GridReviewController(TranslationMixin, QObject):
     # ------------------------------------------------------------------ #
     #  Keyboard handling
     # ------------------------------------------------------------------ #
+    def claims_key(self, e):
+        """Whether a key pressed on the image belongs to grid review.
+
+        The main image holds keyboard focus (every image load gives it
+        focus) and binds Space to hold-to-pan, so it would swallow the
+        advance/retreat keys before handle_key ever saw them. It asks here
+        first and forwards the press to the viewer when the answer is True.
+
+        Only the keys the image widget would otherwise keep need claiming;
+        it already forwards everything else. Must stay in step with the
+        Space bindings in handle_key.
+
+        Args:
+            e (QKeyEvent): The key event.
+
+        Returns:
+            bool: True when grid review is active and binds this key.
+        """
+        return bool(
+            self.active
+            and e.key() == Qt.Key_Space
+            and e.modifiers() in (Qt.NoModifier, Qt.ShiftModifier))
+
     def handle_key(self, e):
         """Handle a viewer key press.
 
@@ -105,6 +128,12 @@ class GridReviewController(TranslationMixin, QObject):
         if not self.active:
             return False
 
+        if key == Qt.Key_Space and modifiers in (Qt.NoModifier, Qt.ShiftModifier) and e.isAutoRepeat():
+            # One cell per press. A held Space would otherwise advance - and,
+            # with auto-mark on, mark reviewed - a cell per auto-repeat, many
+            # a second and on into the next images: coverage recorded for
+            # cells nobody looked at. Consumed, so it does not pan either.
+            return True
         if key == Qt.Key_Space and modifiers == Qt.ShiftModifier:
             self._retreat()
             return True

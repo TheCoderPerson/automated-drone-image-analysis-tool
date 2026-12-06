@@ -1294,7 +1294,11 @@ class GPSMapController(QObject):
         """Center the main image viewer on a pixel coordinate."""
         try:
             if self.parent.main_image and self.parent.main_image.hasImage():
-                current_zoom = self.parent.main_image.getZoom()
+                # zoomToArea takes magnification relative to the whole-image
+                # fit. getZoom() is screen pixels per image pixel (well under
+                # 1 for a fitted drone image), so feeding it in here always
+                # lost to the 2x floor and threw away a deeper zoom.
+                current_zoom = self.parent.main_image.getZoomRelativeToImage()
                 scale = max(current_zoom, 2.0)
                 self.parent.main_image.zoomToArea(pixel_xy, scale)
         except Exception as e:

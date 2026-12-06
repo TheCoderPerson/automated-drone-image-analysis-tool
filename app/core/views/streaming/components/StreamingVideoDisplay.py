@@ -231,13 +231,6 @@ class StreamingVideoDisplay(QtImageViewer):
             if scene_rect:
                 self.fitInView(scene_rect, self.aspectRatioMode)
 
-    def resizeEvent(self, ev):
-        # QtImageViewer.resizeEvent re-applies the zoom rect when zoomed; for
-        # the unzoomed case it is a no-op, so explicitly refit the full scene.
-        super().resizeEvent(ev)
-        if self._is_destroyed or not self.hasImage():
-            return
-        if not self.zoomStack and self.width() > 0 and self.height() > 0:
-            scene_rect = self._safe_scene_rect()
-            if scene_rect:
-                self.fitInView(scene_rect, self.aspectRatioMode)
+    # resizeEvent is inherited: QtImageViewer re-projects on every resize
+    # (a held zoom is re-applied, an un-zoomed frame is refit), which is the
+    # behaviour this class used to add for the un-zoomed case itself.

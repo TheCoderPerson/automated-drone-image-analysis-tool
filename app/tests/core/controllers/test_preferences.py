@@ -211,6 +211,54 @@ def test_control_scheme_change_persists_and_pushes_live(preferences):
     preferences.parent.viewer.apply_control_scheme.assert_called()
 
 
+class _OpenViewerWindow(QWidget):
+    """A top-level window that follows the control scheme, like Viewer."""
+
+    def __init__(self):
+        super().__init__()
+        self.applied = 0
+
+    def apply_control_scheme(self):
+        self.applied += 1
+
+
+def test_control_scheme_change_reaches_viewers_the_opener_does_not_own(preferences, qtbot):
+    """A batch viewer opened from the Review Coordinator is not
+    ``parent.viewer``; it used to keep the old scheme until reopened."""
+    batch_viewer = _OpenViewerWindow()
+    qtbot.addWidget(batch_viewer)
+    bystander = QWidget()                    # a window with no such method
+    qtbot.addWidget(bystander)
+
+    index = preferences.controlSchemeComboBox.findData('standard')
+    preferences.controlSchemeComboBox.setCurrentIndex(index)   # fires the handler
+
+    assert batch_viewer.applied == 1
+    preferences.parent.viewer.apply_control_scheme.assert_called_once_with()
+
+
+def test_control_scheme_change_applies_each_viewer_once(preferences, qtbot):
+    """The opener's own viewer is also a top-level window: no double apply."""
+    own_viewer = _OpenViewerWindow()
+    qtbot.addWidget(own_viewer)
+    preferences.parent.viewer = own_viewer
+
+    preferences._update_viewer_control_scheme()
+
+    assert own_viewer.applied == 1
+
+
+def test_control_scheme_change_without_any_open_viewer(preferences):
+    """Opened from a window with no viewer (streaming): persists, pushes nothing."""
+    preferences.parent.viewer = None
+
+    index = preferences.controlSchemeComboBox.findData('standard')
+    preferences.controlSchemeComboBox.setCurrentIndex(index)   # fires the handler
+
+    preferences.parent.settings_service.set_setting.assert_any_call(
+        'ViewerControlScheme', 'standard')
+
+
 # ---------------------------------------------------------------------------
 # AOI circle thickness
 # ---------------------------------------------------------------------------
@@ -257,6 +305,22 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+def test_control_scheme_change_survives_a_viewer_being_torn_down(preferences, qtbot):
+    """One window Qt has already deleted must not stop the others updating."""
+    class _DyingViewer(_OpenViewerWindow):
+        def apply_control_scheme(self):
+            raise RuntimeError("Internal C++ object already deleted")
+
+    dying = _DyingViewer()
+    qtbot.addWidget(dying)
+    healthy = _OpenViewerWindow()
+    qtbot.addWidget(healthy)
+
+    preferences._update_viewer_control_scheme()
+
+    assert healthy.applied == 1
 
 
 # ---------------------------------------------------------------------------
