@@ -7,14 +7,13 @@ class GSDService:
     Provides methods for computing GSD at specific pixels, average GSD,
     and ground distances accounting for camera tilt and altitude.
 
-    Camera model: the camera sits ``altitude`` metres above level ground,
-    pitched ``title_angle`` degrees up from nadir toward the TOP of the
-    frame - the way a gimbal pitches. Image rows grow downward, so on a
-    tilted frame the top rows look farther away and cover more ground per
-    pixel than the bottom rows. This is the same orientation as
-    ``PhotogrammetryHelper.build_camera_to_ned`` (the AOI geolocation
-    model); the two must agree or a length measured here disagrees with
-    where the same pixels are placed on the map.
+    Camera model: flat ground, a pinhole camera pitched ``tilt_angle`` from
+    nadir, image-up pointing away from the aircraft - so on a tilted frame the
+    top rows are the far edge, where a pixel covers the most ground. This is
+    the convention of ``PhotogrammetryHelper.build_camera_to_ned``, which AOI
+    geolocation ray-casts with. The camera frame used below has x right, y
+    up and the view along -z; image rows grow downward, so a row's camera y
+    is ``(cy - row)``. Taking ``(row - cy)`` mirrors the frame top to bottom.
 
     Attributes:
         pel_size: Pixel size in meters.
@@ -69,12 +68,12 @@ class GSDService:
         """
         tilt = np.radians(self.title_angle)
         x = (col - self.principalPoint[0]) * self.pel_size
-        y = (row - self.principalPoint[1]) * self.pel_size
+        y = (self.principalPoint[1] - row) * self.pel_size  # camera y is up; rows grow down
 
         # How steeply the ray through this point descends. Rows above the
-        # principal point (y < 0) look closer to the horizon on a tilted
+        # principal point (y > 0) look closer to the horizon on a tilted
         # frame, so they descend less and land farther away.
-        down = self.focal_length * np.cos(tilt) + y * np.sin(tilt)
+        down = self.focal_length * np.cos(tilt) - y * np.sin(tilt)
         if down < 1e-12:
             return None
 
@@ -83,7 +82,7 @@ class GSDService:
         if scale < 0:
             return None
 
-        forward = (self.focal_length * np.sin(tilt) - y * np.cos(tilt)) * scale
+        forward = (self.focal_length * np.sin(tilt) + y * np.cos(tilt)) * scale
         return (x * scale, forward)
 
     def compute_gsd(self, row, col, altitude_override=None):
@@ -154,9 +153,9 @@ class GSDService:
         cy = self.principalPoint[1]
 
         rows = np.arange(height)
-        y = (rows - cy) * self.pel_size
+        y = (cy - rows) * self.pel_size  # camera y is up; rows grow down (see class docstring)
 
-        denom = self.focal_length * cos_t + y * sin_t
+        denom = self.focal_length * cos_t - y * sin_t
         valid = denom > 1e-12
         scale = np.where(valid, self.altitude / denom, 0.0)
 
@@ -164,7 +163,7 @@ class GSDService:
         h_gsd = self.pel_size * scale * 100  # cm
 
         # Vertical GSD: ground distance between adjacent rows
-        ground_y = (self.focal_length * sin_t - y * cos_t) * scale
+        ground_y = (y * cos_t + self.focal_length * sin_t) * scale
         v_gsd = np.abs(np.diff(ground_y)) * 100  # cm
         v_gsd = np.append(v_gsd, v_gsd[-1] if len(v_gsd) > 0 else h_gsd[-1])
 
@@ -192,9 +191,9 @@ class GSDService:
         cy = self.principalPoint[1]
 
         rows = np.arange(height)
-        y = (rows - cy) * self.pel_size
+        y = (cy - rows) * self.pel_size  # camera y is up; rows grow down (see class docstring)
 
-        denom = self.focal_length * cos_t + y * sin_t
+        denom = self.focal_length * cos_t - y * sin_t
         valid = denom > 1e-12
         if not np.any(valid):
             return None
@@ -204,7 +203,7 @@ class GSDService:
         h_gsd = self.pel_size * scale * 100  # cm
 
         # Vertical GSD: ground distance between adjacent rows
-        ground_y = (self.focal_length * sin_t - y * cos_t) * scale
+        ground_y = (y * cos_t + self.focal_length * sin_t) * scale
         v_gsd = np.abs(np.diff(ground_y)) * 100  # cm
         v_gsd = np.append(v_gsd, v_gsd[-1] if len(v_gsd) > 0 else h_gsd[-1])
 
