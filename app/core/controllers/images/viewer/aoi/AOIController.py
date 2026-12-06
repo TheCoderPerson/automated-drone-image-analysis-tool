@@ -1273,17 +1273,20 @@ class AOIController(TranslationMixin):
 
             # Show popup using coordinate controller's method
             if hasattr(self.parent, 'coordinate_controller'):
-                # Store decimal coordinates for sharing (needed for coordinate controller methods)
-                self.parent.coordinate_controller.current_decimal_coords = (lat, lon)
-
                 # Build display text with elevation source
                 display_text = f"{coord_text} {source_icon}"
 
+                # The AOI's position travels with this popup only. It used to
+                # be written into the coordinate controller's viewer-level
+                # coordinates (the image's own position), where it stayed:
+                # the status-bar popup then showed the image's coordinates in
+                # its title and shared this AOI's.
                 self.parent.coordinate_controller.show_coordinates_popup(
                     display_text,
                     anchor_widget=anchor_widget,
                     anchor_point=anchor_point,
-                    tooltip=source_tooltip
+                    tooltip=source_tooltip,
+                    decimal_coords=(lat, lon)
                 )
             else:
                 # Fallback: show simple message with source

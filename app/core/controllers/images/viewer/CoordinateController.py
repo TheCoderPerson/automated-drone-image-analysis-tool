@@ -149,7 +149,9 @@ class CoordinateController(TranslationMixin):
             tooltip: Optional tooltip/subtitle text to show (e.g., elevation source info)
             decimal_coords: Optional (lat, lon) the share buttons should use.
                 Without it they fall back to the viewer-level coordinates
-                (image center), which is wrong for a cursor-position popup.
+                (image center), which is wrong for a cursor-position or AOI
+                popup. A popup for anything but the image itself must pass
+                its own position here and leave current_decimal_coords alone.
         """
         # Close any existing popup
         if self.current_coords_popup:
