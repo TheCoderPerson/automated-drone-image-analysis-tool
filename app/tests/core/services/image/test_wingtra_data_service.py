@@ -677,12 +677,32 @@ def test_attach_writes_bearing_and_agl_into_matching_images(tmp_path):
     images = [{'path': str(tmp_path / "A.JPG"), 'name': "[2] A.JPG"},
               {'path': str(tmp_path / "Z.JPG"), 'name': "[2] Z.JPG"}]
 
-    applied = attach_geotags(images, None, terrain_service=_Terrain(elevation_m=100.0))
+    applied = attach_geotags(images, None, terrain_service=_Terrain(elevation_m=100.0),
+                             geoid=lambda lat, lon: None)
 
     assert applied == csv_path
     assert images[0]['bearing'] == pytest.approx(270.0)
     assert images[0]['wingtra_agl_ft'] == pytest.approx(250.0 * METERS_TO_FEET)
     assert 'bearing' not in images[1]
+
+
+def test_attach_takes_the_geoid_off_with_the_bundled_grid(tmp_path):
+    """The CSV altitude is ellipsoidal. Off the UI thread the undulation is
+    read from the grid directly - PROJ's own lookup is not safe there - and
+    it is the value PROJ gives."""
+    from core.services.terrain import GeoidGrid
+    from core.services.terrain.GeoidService import GeoidService
+
+    _write(tmp_path, _row("A.JPG", alt=350.0))
+    images = [{'path': str(tmp_path / "A.JPG")}]
+    undulation = GeoidGrid.get_undulation(30.2672, -97.7431)
+
+    attach_geotags(images, None, terrain_service=_Terrain(elevation_m=100.0))
+
+    assert undulation == pytest.approx(-26.6, abs=0.5)
+    assert undulation == pytest.approx(
+        GeoidService().get_undulation(30.2672, -97.7431, offline_only=True), abs=1e-6)
+    assert images[0]['wingtra_agl_ft'] == pytest.approx((350.0 - undulation - 100.0) * METERS_TO_FEET)
 
 
 def test_attach_without_a_csv_changes_nothing(tmp_path):
@@ -714,9 +734,9 @@ def test_attach_keeps_the_good_rows_of_a_damaged_csv(tmp_path):
     assert 'bearing' not in images[1]
 
 
-def test_attach_builds_its_own_terrain_service_with_the_geoid(tmp_path, monkeypatch):
-    """Built on the calling thread, not shared, and with the geoid on: the
-    CSV altitude is ellipsoidal."""
+def test_attach_builds_its_own_terrain_service_without_proj_s_geoid(tmp_path, monkeypatch):
+    """Built on the calling thread, not shared, and without PROJ's geoid: a
+    collation runs this on a worker, beside the UI thread's own PROJ use."""
     import core.services.image.WingtraDataService as module
     built = []
 
@@ -730,4 +750,24 @@ def test_attach_builds_its_own_terrain_service_with_the_geoid(tmp_path, monkeypa
 
     attach_geotags([{'path': str(tmp_path / "A.JPG")}], None)
 
-    assert built == [{'settings_service': 'settings'}]
+    assert built == [{'enable_geoid': False, 'settings_service': 'settings'}]
+
+
+def test_compute_agl_prefers_the_terrain_services_own_geoid():
+    data = _parsed("A")
+
+    compute_agl(data, terrain_service=_Terrain(elevation_m=100.0, geoid_undulation_m=-25.0),
+                geoid=lambda lat, lon: -30.0)
+
+    assert data["A"].altitude_agl == pytest.approx(data["A"].altitude_asl + 25.0 - 100.0)
+
+
+def test_compute_agl_falls_back_to_the_given_geoid():
+    data = _parsed("A")
+    asked = []
+
+    compute_agl(data, terrain_service=_Terrain(elevation_m=100.0),
+                geoid=lambda lat, lon: asked.append((lat, lon)) or -30.0)
+
+    assert asked == [(data["A"].latitude, data["A"].longitude)]
+    assert data["A"].altitude_agl == pytest.approx(data["A"].altitude_asl + 30.0 - 100.0)

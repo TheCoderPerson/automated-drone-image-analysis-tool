@@ -29,6 +29,7 @@ from PIL import Image
 
 from core.services.LoggerService import LoggerService
 from core.services.SettingsService import SettingsService
+from core.services.terrain import GeoidGrid
 from core.services.terrain.TerrainService import TerrainService
 
 METERS_TO_FEET = 3.28084
@@ -409,7 +410,7 @@ def is_wingtra_image(image_path: str) -> bool:
 
 
 def compute_agl(image_data: Dict[str, WingtraImageData],
-                terrain_service=None, logger=None, offline_only=False) -> int:
+                terrain_service=None, logger=None, offline_only=False, geoid=None) -> int:
     """Fill in each image's AGL from the terrain beneath it, in place.
 
     ``AGL = orthometric absolute altitude - terrain elevation``. The CSV's
@@ -427,6 +428,10 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             worker has downloaded what the frames need
             (:func:`terrain_points`): the arithmetic still happens here,
             because the geoid it needs is PROJ state the UI thread owns.
+        geoid: ``(lat, lon) -> undulation or None``, for a terrain service
+            built without the geoid - off the UI thread, where PROJ must not
+            be used (:func:`GeoidGrid.get_undulation`). The terrain
+            service's own undulation is preferred when it gives one.
 
     Returns:
         int: How many images got an AGL. Zero is a normal outcome - no DEM
@@ -445,8 +450,11 @@ def compute_agl(image_data: Dict[str, WingtraImageData],
             result = terrain.get_elevation(data.latitude, data.longitude)
         if result.source == 'terrain' and result.elevation_m is not None:
             asl_orthometric = data.altitude_asl
-            if result.geoid_undulation_m is not None:
-                asl_orthometric = data.altitude_asl - result.geoid_undulation_m
+            undulation = result.geoid_undulation_m
+            if undulation is None and geoid is not None:
+                undulation = geoid(data.latitude, data.longitude)
+            if undulation is not None:
+                asl_orthometric = data.altitude_asl - undulation
 
             # Floored at 1 m: an aircraft cannot be below ground, and a small
             # negative is DEM resolution error rather than a subterranean
@@ -513,7 +521,7 @@ def resolve_geotags_csv(link: Optional[dict], image_paths: Sequence[str],
 
 
 def attach_geotags(images: Sequence[dict], link: Optional[dict],
-                   terrain_service=None, logger=None) -> Optional[str]:
+                   terrain_service=None, logger=None, geoid=None) -> Optional[str]:
     """Apply a results file's Wingtra geotags to its image dicts, unprompted.
 
     Wingtra imagery carries no altitude or heading of its own; the viewer
@@ -522,13 +530,22 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
     AOIs had no position but the camera's and its report had no GSD. Images
     are matched by file name, so dicts renamed for display still match.
 
+    It runs on a collation's worker thread, so the geoid the AGL needs is
+    not read through PROJ: GeoidService switches PROJ state process-wide,
+    and a pyproj transform on a worker beside the UI thread's own crashed a
+    real session (see TelemetryEnrichmentService._build_terrain_service).
+    The terrain service is built without it, and the undulation comes from
+    the bundled EGM96 grid read directly (:mod:`GeoidGrid`), which agrees
+    with PROJ to floating-point precision.
+
     Args:
         images: Result image dicts, updated in place.
         link: ``XmlService.get_wingtra_geotags()`` for the results, or None.
-        terrain_service: For the AGL lookups; one is built when None. Pass
-            one per thread - its geoid transformer is PROJ state, and PROJ
-            contexts are thread-affine (see TelemetryEnrichmentService).
+        terrain_service: For the AGL lookups; one is built, without the
+            geoid, when None. Pass one per thread.
         logger: Optional logger.
+        geoid: ``(lat, lon) -> undulation or None``; the bundled grid
+            (:func:`GeoidGrid.get_undulation`) when None.
 
     Returns:
         The CSV applied, or None when there was none or it was unusable.
@@ -555,11 +572,13 @@ def attach_geotags(images: Sequence[dict], link: Optional[dict],
         return None
 
     if terrain_service is None:
-        # Geoid kept on: the CSV altitude is ellipsoidal, and without the
-        # undulation the AGL is overstated - the one direction it must never
-        # err in. Built here so it lives on the calling thread.
-        terrain_service = TerrainService(settings_service=SettingsService())
-    computed = compute_agl(matched, terrain_service=terrain_service, logger=logger)
+        # Built here so it lives on the calling thread, and without PROJ's
+        # geoid (see above). The undulation still comes off: the CSV
+        # altitude is ellipsoidal, and without it the AGL is overstated -
+        # the one direction it must never err in.
+        terrain_service = TerrainService(enable_geoid=False, settings_service=SettingsService())
+    computed = compute_agl(matched, terrain_service=terrain_service, logger=logger,
+                           geoid=geoid or GeoidGrid.get_undulation)
 
     for image in images:
         data = matched.get(os.path.basename(image.get('path', '')))

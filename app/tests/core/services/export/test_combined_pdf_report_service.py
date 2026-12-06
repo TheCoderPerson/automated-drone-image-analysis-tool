@@ -287,7 +287,12 @@ def test_load_run_contexts_applies_wingtra_geotags(tmp_path, link_status):
 
     image = contexts[0].images[0]
     assert image['bearing'] == pytest.approx(270.0)
-    assert image['wingtra_agl_ft'] == pytest.approx(250.0 * 3.28084)
+    # 350 m ellipsoidal over 100 m of ground, less the geoid there: read
+    # from the bundled grid, since this runs off the UI thread.
+    from core.services.terrain import GeoidGrid
+    undulation = GeoidGrid.get_undulation(43.78, -110.72)
+    assert undulation == pytest.approx(-9.0, abs=1.0)
+    assert image['wingtra_agl_ft'] == pytest.approx((250.0 - undulation) * 3.28084)
 
 
 def test_load_run_contexts_respects_a_declined_link(tmp_path):
