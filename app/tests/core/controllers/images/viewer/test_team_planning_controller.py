@@ -283,3 +283,29 @@ def test_sync_team_colors_applies_colors(controller):
     controller._sync_team_colors()
     assert controller._aoi_entries[0]["team_color"] == "#ff0000"
     assert controller._aoi_entries[1]["team_color"] == "#00ff00"
+
+
+# ---------------------------------------------------------------------------
+# The operator's custom altitude reaches team planning
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize('custom, expected', [(400.0, 400.0), (None, None), (0, None)])
+def test_build_aoi_entries_passes_the_custom_altitude(custom, expected):
+    """Team planning positioned AOIs at the metadata altitude while every
+    other surface used the operator's override."""
+    from core.controllers.images.viewer.TeamPlanningController import TeamPlanningController
+    viewer = _viewer(
+        images=[{"path": "/path/a.jpg", "areas_of_interest": [{"id": 1, "area": 100}]}],
+        flagged_aois={0: {0}},
+    )
+    viewer.custom_agl_altitude_ft = custom
+    controller = TeamPlanningController(viewer)
+
+    with patch(
+        "core.controllers.images.viewer.TeamPlanningController.AOIService"
+    ) as MockService:
+        MockService.return_value.calculate_gps_with_custom_altitude.return_value = (40.0, -75.0)
+        controller._build_aoi_entries()
+        kwargs = MockService.return_value.calculate_gps_with_custom_altitude.call_args.kwargs
+
+    assert kwargs['custom_altitude_ft'] == expected

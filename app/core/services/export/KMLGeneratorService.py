@@ -227,7 +227,7 @@ class KMLGeneratorService:
             try:
                 # Metadata only: placemarks never need the decoded pixels
                 image_service = ImageService(image_path, image.get('mask_path', ''),
-                                             calculated_bearing=image.get('bearing'), defer_load=True)
+                                             defer_load=True, **ImageService.pose_kwargs(image))
 
                 # Get GPS from EXIF data as a dict (not formatted string)
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
@@ -360,7 +360,7 @@ class KMLGeneratorService:
             try:
                 # Metadata only: placemarks never need the decoded pixels
                 image_service = ImageService(image_path, image.get('mask_path', ''),
-                                             calculated_bearing=image.get('bearing'), defer_load=True)
+                                             defer_load=True, **ImageService.pose_kwargs(image))
 
                 # Get GPS from EXIF data
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)

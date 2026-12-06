@@ -25,12 +25,27 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing ImageServi
 # not persisted in ADIAT_Data.xml (only bearing / bearing_source / bearing_quality
 # are). So the persisted quality string is the actual confidence signal available
 # for track-interpolated ("calculated") yaw.
+#
+# 'measured' marks a yaw that was not interpolated at all but supplied per frame
+# by the aircraft's own orientation solution (a Wingtra geotags CSV). It reaches
+# ImageService through the same calculated-bearing slot, so it needs its own
+# rung here or it would be scored like a guess.
+BEARING_QUALITY_MEASURED = 'measured'
 BEARING_QUALITY_CONFIDENCE = {
+    BEARING_QUALITY_MEASURED: 1.0,
     'good': 0.9,
     'turn_inferred': 0.6,
     'gap': 0.4,
     'hover_estimate': 0.3,
 }
+# Image-dict keys an externally supplied per-frame pose is written to (a
+# Wingtra geotags CSV), beside the long-standing 'bearing'. ImageService reads
+# all three back through ``ImageService.pose_kwargs`` - one definition, so a
+# consumer that builds an ImageService from an image dict cannot keep the
+# heading and drop the tilt.
+GEOTAG_PITCH_KEY = 'geotag_pitch'
+GEOTAG_ROLL_KEY = 'geotag_roll'
+
 DEFAULT_CALCULATED_CONFIDENCE = 0.5   # 'calculated' yaw with unknown/absent quality
 NO_YAW_CONFIDENCE = 0.25              # no yaw metadata at all -> assumed 0 deg
 
@@ -41,7 +56,7 @@ class FrameGeometry:
 
     lat: float                                   # camera nadir point (EXIF GPS)
     lon: float
-    agl_m: float                                 # reported AGL (or custom override)
+    agl_m: float                                 # custom override, else per-image AGL, else reported
     yaw_deg: float                               # camera yaw, 0=N, 90=E
     pitch_deg: float                             # 0 = horizon, -90 = nadir
     roll_deg: float                              # gimbal roll; 0 when |roll|>90 (inverted-gimbal flag)
@@ -71,11 +86,13 @@ class FrameGeometry:
 
         Args:
             image_service: the source ImageService.
-            custom_altitude_ft: overrides XMP AGL when > 0 (feet).
+            custom_altitude_ft: the operator's custom altitude in feet; when > 0
+                it wins over everything, as it does on every other surface
+                (``WingtraDataService.resolve_altitude_ft``).
             bearing_quality: persisted ``bearing_quality`` string for the frame,
                 used to set confidence when yaw falls back to track interpolation.
-            agl_override_ft: highest-priority AGL override in feet (e.g. a
-                Wingtra per-image AGL); takes precedence over ``custom_altitude_ft``.
+            agl_override_ft: a per-image AGL in feet (e.g. a Wingtra geotag);
+                used when there is no custom altitude, ahead of the XMP AGL.
         """
         try:
             gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
@@ -169,11 +186,11 @@ class FrameGeometry:
 
     @staticmethod
     def _resolve_agl_m(image_service, custom_altitude_ft, agl_override_ft) -> Optional[float]:
-        """Reported AGL in meters by priority: override -> custom -> XMP AGL."""
-        if agl_override_ft is not None and agl_override_ft > 0:
-            return agl_override_ft / 3.28084
+        """AGL in meters by priority: operator custom -> per-image AGL -> XMP AGL."""
         if custom_altitude_ft is not None and custom_altitude_ft > 0:
             return custom_altitude_ft / 3.28084
+        if agl_override_ft is not None and agl_override_ft > 0:
+            return agl_override_ft / 3.28084
         return image_service.get_relative_altitude('m')
 
     @staticmethod

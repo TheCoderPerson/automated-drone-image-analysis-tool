@@ -195,8 +195,8 @@ class CombinedDetectionsService:
         try:
             # Pixels are decoded only if a position or color needs them
             image_service = ImageService(
-                source_path, image_dict['mask_path'], calculated_bearing=image.get('bearing'),
-                defer_load=True)
+                source_path, image_dict['mask_path'], defer_load=True,
+                **ImageService.pose_kwargs(image))
             aoi_service = AOIService(image_dict, image_service=image_service)
             camera_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
         except Exception as e:

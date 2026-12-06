@@ -13,6 +13,7 @@ from helpers.PhotogrammetryHelper import (
     build_camera_to_ned
 )
 from core.services.image.ImageService import ImageService
+from core.services.image.WingtraDataService import wingtra_agl_ft
 from core.services.LoggerService import LoggerService
 
 # Lazy import terrain service to avoid circular imports
@@ -105,8 +106,8 @@ class AOIService:
                 image['path'],
                 image.get('mask_path', ''),
                 img_array=img_array,
-                calculated_bearing=image.get('bearing'),
-                defer_load=True
+                defer_load=True,
+                **ImageService.pose_kwargs(image)
             )
 
     def _image_size(self):
@@ -190,9 +191,18 @@ class AOIService:
             # the historical yaw-axis behaviour for everything else
             roll_axis = self.image_service.get_roll_axis_azimuth() if roll else None
 
-            # Get altitude - use override or get from ImageService
+            # Get altitude: the operator's override, else a per-image AGL from
+            # a Wingtra geotags CSV (Wingtra imagery has no RelativeAltitude of
+            # its own), else the image's metadata - the one rule every surface
+            # shares (WingtraDataService.resolve_altitude_ft).
+            altitude_is_ato = True
             if agl_override_m and agl_override_m > 0:
                 reported_agl = agl_override_m
+            elif wingtra_agl_ft(image) is not None:
+                reported_agl = wingtra_agl_ft(image) / 3.28084
+                # Terrain-referenced, not takeoff-relative: the mission anchor
+                # (anchor + ATO) must not be applied to it.
+                altitude_is_ato = False
             else:
                 # Use ImageService method to get relative altitude (AGL) in meters
                 reported_agl = self.image_service.get_relative_altitude('m') or 0
@@ -293,7 +303,8 @@ class AOIService:
                     terrain_service,
                     absolute_alt,
                     geoid_undulation,
-                    roll_axis_azimuth_deg=roll_axis
+                    roll_axis_azimuth_deg=roll_axis,
+                    altitude_is_ato=altitude_is_ato
                 )
 
             # No terrain data - return flat terrain result
@@ -646,7 +657,8 @@ class AOIService:
         terrain_service,
         absolute_alt: Optional[float] = None,
         precomputed_geoid: Optional[float] = None,
-        roll_axis_azimuth_deg: Optional[float] = None
+        roll_axis_azimuth_deg: Optional[float] = None,
+        altitude_is_ato: bool = True
     ) -> AOIGPSResult:
         """
         Calculate AOI position using terrain elevation data with iterative refinement.
@@ -662,6 +674,9 @@ class AOIService:
             pitch: Camera pitch in degrees (-90=nadir, 0=horizontal)
             absolute_alt: GPS altitude (ellipsoidal) if available
             precomputed_geoid: Pre-computed geoid undulation if available
+            altitude_is_ato: False when ``reported_agl`` is already referenced
+                to the terrain (a Wingtra geotag AGL); the takeoff anchor only
+                applies to a takeoff-relative altitude.
         """
         current_lat = initial_lat
         current_lon = initial_lon
@@ -685,7 +700,7 @@ class AOIService:
         from core.services.image.AltitudeAnchorService import (
             mission_anchor_elevation)
         anchor_elev = mission_anchor_elevation(
-            offline_only=False, image_path=image.get('path'))
+            offline_only=False, image_path=image.get('path')) if altitude_is_ato else None
         altitude_anchored = anchor_elev is not None
         drone_absolute_elev = None
         if altitude_anchored:

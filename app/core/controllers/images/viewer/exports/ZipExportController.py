@@ -5,6 +5,7 @@ This controller manages the export of image files to ZIP format for
 easy distribution and archiving.
 """
 
+import copy
 import os
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ from core.services.export.AOIThumbnailService import AOIThumbnailService
 from core.services.export.ZipBundleService import ZipBundleService
 from core.services.LoggerService import LoggerService
 from core.services.XmlService import XmlService
+from core.services.image.WingtraDataService import GEOTAGS_LOADED, link_csv_paths
 from core.services.image.ImageService import (
     ImageService,
     DEFAULT_AOI_CIRCLE_THICKNESS,
@@ -235,11 +237,14 @@ class ZipExportController(TranslationMixin):
         images_root = os.path.join(staging_root, "images")
         os.makedirs(images_root, exist_ok=True)
 
-        # Load XML and settings
+        # Load XML and settings. The staged tree gets its image paths and
+        # geotags link rewritten, so it is a copy: the viewer's live XML
+        # service must keep pointing at the real files.
         xml_path = getattr(self.parent, 'xml_path', None)
-        xml_service = getattr(self.parent, 'xml_service', None)
-        if xml_service is None and xml_path:
-            xml_service = XmlService(xml_path)
+        live_service = getattr(self.parent, 'xml_service', None)
+        if live_service is None and xml_path:
+            live_service = XmlService(xml_path)
+        xml_service = self._staging_copy(live_service, xml_path)
 
         settings = {}
         if xml_service:
@@ -262,6 +267,75 @@ class ZipExportController(TranslationMixin):
             'results_root': os.path.join(staging_root, "ADIAT_Results")
         }
         os.makedirs(self._native_ctx['results_root'], exist_ok=True)
+
+    @staticmethod
+    def _staging_copy(live_service, xml_path):
+        """A detached copy of the live results XML for the bundle to rewrite.
+
+        A deep copy rather than a re-read, so unsaved in-memory state travels
+        exactly as the viewer shows it; a fresh parse when the tree cannot be
+        copied.
+        """
+        if live_service is None or getattr(live_service, 'xml', None) is None:
+            return None
+        staged = XmlService()
+        try:
+            staged.xml = copy.deepcopy(live_service.xml)
+        except Exception:  # noqa: BLE001 - fall back to the file on disk
+            if not xml_path or not os.path.exists(xml_path):
+                return None
+            staged = XmlService(xml_path)
+        staged.xml_path = getattr(live_service, 'xml_path', None) or xml_path
+        return staged
+
+    def _stage_geotags(self, xml_service, results_root, input_dir=None, images_root=None):
+        """Bundle the Wingtra geotags CSVs the results are linked to, and point
+        the staged XML at the copies with paths relative to it.
+
+        In a native export a CSV under the input folder travels beside the
+        images it describes (so a fresh search finds it too); anything else
+        goes to ``ADIAT_Results/geotags/``. A linked CSV missing at export
+        time keeps its absolute path, so the recipient's viewer searches.
+        """
+        if xml_service is None:
+            return
+        try:
+            link = xml_service.get_wingtra_geotags()
+        except Exception:  # noqa: BLE001 - nothing to bundle
+            return
+        if not link or link.get('status') != GEOTAGS_LOADED:
+            return
+        linked = link_csv_paths(link)
+        staged_links = []
+        used = set()
+        for path in linked:
+            if not os.path.isfile(path):
+                staged_links.append(path)
+                self.logger.warning(f"ZIP export: linked Wingtra geotags CSV not found: {path}")
+                continue
+            rel_link = None
+            if images_root and input_dir:
+                try:
+                    rel = os.path.relpath(path, input_dir)
+                except ValueError:
+                    rel = None
+                if rel is not None and not os.path.isabs(rel) and rel.split(os.sep)[0] != '..':
+                    dst = os.path.join(images_root, rel)
+                    rel_link = '../images/' + rel.replace(os.sep, '/')
+            if rel_link is None:
+                name = os.path.basename(path)
+                candidate = name
+                index = 1
+                while candidate.lower() in used:
+                    index += 1
+                    candidate = f"{index}_{name}"
+                used.add(candidate.lower())
+                dst = os.path.join(results_root, 'geotags', candidate)
+                rel_link = 'geotags/' + candidate
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(path, dst)
+            staged_links.append(rel_link)
+        xml_service.set_wingtra_geotags(staged_links, GEOTAGS_LOADED, relative=False)
 
     def _export_native_copy_one(self, img, staging_root):
         ctx = getattr(self, '_native_ctx', {})
@@ -325,6 +399,9 @@ class ZipExportController(TranslationMixin):
                                 shutil.copy2(src_mask, dst_mask)
                             except Exception:
                                 pass
+
+            self._stage_geotags(xml_service, results_root, input_dir=input_dir,
+                                images_root=ctx.get('images_root'))
 
             # Save updated XML into staging root
             try:
@@ -425,6 +502,8 @@ class ZipExportController(TranslationMixin):
             if mask_attr.replace('\\', '/') != rel:
                 image_xml.set('mask_path', rel)
 
+        self._stage_geotags(xml_service, results_root)
+
         try:
             xml_service.save_xml_file(xml_dst_path)
         except Exception:
@@ -483,8 +562,7 @@ class ZipExportController(TranslationMixin):
 
         # Load image and render augmentations
         try:
-            calculated_bearing = img.get('bearing', None)
-            image_service = ImageService(src_path, img.get('mask_path', ''), calculated_bearing=calculated_bearing)
+            image_service = ImageService(src_path, img.get('mask_path', ''), **ImageService.pose_kwargs(img))
             # Before any overlay is drawn, so the close-ups show the clean pixels.
             self._export_aoi_thumbnails(img, staging_root, image_service.img_array)
             augmented = image_service.img_array

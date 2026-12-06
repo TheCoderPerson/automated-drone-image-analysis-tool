@@ -1308,3 +1308,53 @@ def test_load_rgb_array_raises_on_an_undecodable_file(tmp_path):
     path.write_bytes(b"not an image")
     with pytest.raises(ValueError):
         ImageService.load_rgb_array(str(path))
+
+
+# ---------------------------------------------------------------------------
+# A pose supplied from outside the image (Wingtra geotags)
+# ---------------------------------------------------------------------------
+
+def test_pose_kwargs_carry_a_geotag_pose():
+    image = {'bearing': 12.0, 'geotag_pitch': -85.0, 'geotag_roll': 3.0}
+
+    assert ImageService.pose_kwargs(image) == {
+        'calculated_bearing': 12.0, 'calculated_pitch': -85.0, 'calculated_roll': 3.0}
+    assert ImageService.pose_kwargs({'bearing': 7.0}) == {
+        'calculated_bearing': 7.0, 'calculated_pitch': None, 'calculated_roll': None}
+    assert ImageService.pose_kwargs(None)['calculated_bearing'] is None
+
+
+def test_a_supplied_pitch_and_roll_stand_in_for_missing_metadata():
+    """Wingtra imagery records no gimbal angles; omega/phi used to be dropped
+    and every footprint drawn as a perfect nadir."""
+    service, tmp_path = _service_with_gimbal(b'WINGTRA', None, None, None)
+    try:
+        service.calculated_pitch = -84.0
+        service.calculated_roll = 2.5
+        assert service.get_camera_pitch() == pytest.approx(-84.0)
+        assert service.get_gimbal_roll() == pytest.approx(2.5)
+    finally:
+        os.unlink(tmp_path)
+
+
+def test_the_images_own_pitch_and_roll_win_over_a_supplied_one():
+    service, tmp_path = _service_with_gimbal('DJI', '-60.0', '1.0', '45.0')
+    try:
+        service.calculated_pitch = -84.0
+        service.calculated_roll = 2.5
+        assert service.get_camera_pitch() == pytest.approx(-60.0)
+        assert service.get_gimbal_roll() == pytest.approx(1.0)
+    finally:
+        os.unlink(tmp_path)
+
+
+def test_the_constructor_takes_the_pose_kwargs(tmp_path):
+    path = str(tmp_path / "x.jpg")
+    cv2.imwrite(path, np.zeros((10, 10, 3), dtype=np.uint8))
+
+    service = ImageService(path, defer_load=True, **ImageService.pose_kwargs(
+        {'bearing': 30.0, 'geotag_pitch': -88.0, 'geotag_roll': -1.0}))
+
+    assert service.calculated_bearing == 30.0
+    assert service.get_camera_pitch() == pytest.approx(-88.0)
+    assert service.get_gimbal_roll() == pytest.approx(-1.0)

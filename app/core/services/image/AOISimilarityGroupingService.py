@@ -67,8 +67,8 @@ def make_aoi_locator(custom_altitude_ft: Optional[float] = None,
             image_service = ImageService(
                 image['path'],
                 image.get('mask_path', ''),
-                calculated_bearing=image.get('bearing'),
-                defer_load=True
+                defer_load=True,
+                **ImageService.pose_kwargs(image)
             )
             aoi_service = AOIService(image, image_service=image_service)
         except Exception as e:

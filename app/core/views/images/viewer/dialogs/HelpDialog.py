@@ -270,9 +270,10 @@ class HelpDialog(TranslationMixin, QDialog):
                     </tr>
                     <tr>
                         <td>Shift + W</td>
-                        <td>Load a Wingtra geotags CSV (camera orientation and altitude for
-                            Wingtra imagery). A CSV beside the source images is offered
-                            automatically when the results open</td>
+                        <td>Load a Wingtra geotags CSV (each photo's heading, tilt and
+                            altitude for Wingtra imagery). CSVs beside the source images are
+                            offered automatically when the results open. Once geotags are
+                            loaded, Shift + W loads another flight's CSV or removes them</td>
                     </tr>
                     <tr>
                         <td>Ctrl + H</td>

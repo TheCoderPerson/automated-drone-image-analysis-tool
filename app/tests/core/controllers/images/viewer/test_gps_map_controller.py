@@ -265,3 +265,61 @@ def test_timestamp_absent_is_quiet():
 
     assert stamp is None
     logger.error.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Wingtra geotags reach every map entry
+# ---------------------------------------------------------------------------
+
+def test_gps_entries_carry_the_geotag_pose_and_agl():
+    """Frames without an AOI are drawn from source_images; their geotag
+    heading, AGL and tilt used to be dropped, so their footprints were
+    drawn north-up at the wrong scale."""
+    from core.controllers.images.viewer.GPSMapController import GPSMapController
+
+    parent = _Parent()
+    result = {'path': '/f/A.JPG', 'name': 'A.JPG', 'bearing': 10.0, 'wingtra_agl_ft': 300.0,
+              'geotag_pitch': -85.0, 'geotag_roll': 2.0, '_wingtra_saved': {}}
+    quiet = {'path': '/f/Q.JPG', 'name': 'Q.JPG', 'bearing': 20.0, 'wingtra_agl_ft': 310.0,
+             'geotag_pitch': -88.0, 'geotag_roll': -1.0, '_wingtra_saved': {}}
+    plain = {'path': '/f/P.JPG', 'name': 'P.JPG', 'bearing': 99.0}
+    parent.images = [result]
+    parent.source_images = [result, quiet, plain]
+
+    with patch('core.controllers.images.viewer.GPSMapController.AOIService'), \
+            patch('core.controllers.images.viewer.GPSMapController.MetaDataHelper.get_exif_data_piexif',
+                  return_value={}), \
+            patch('core.controllers.images.viewer.GPSMapController.LocationInfo.get_gps',
+                  return_value={'latitude': 30.0, 'longitude': -97.0}), \
+            patch('core.controllers.images.viewer.GPSMapController.WaldoMetadataService.is_waldo_image',
+                  return_value=None):
+        controller = GPSMapController(parent)
+        controller.extract_gps_data()
+
+    by_path = {entry['image_path']: entry for entry in controller.gps_data}
+    assert by_path['/f/A.JPG']['geotag_pitch'] == -85.0
+    assert by_path['/f/A.JPG']['geotag_roll'] == 2.0
+    assert by_path['/f/Q.JPG']['bearing'] == 20.0
+    assert by_path['/f/Q.JPG']['wingtra_agl_ft'] == 310.0
+    assert by_path['/f/Q.JPG']['geotag_pitch'] == -88.0
+    # A source-only bearing that is not a geotag is not trusted here.
+    assert by_path['/f/P.JPG']['bearing'] is None
+
+
+def test_the_marker_leaves_the_geotag_agl_to_aoi_service(make_controller):
+    """Passing the geotag AGL as a custom altitude made AOIService apply the
+    takeoff anchor to a terrain-referenced value."""
+    parent = _Parent(use_terrain=True)
+    parent.images[0]['wingtra_agl_ft'] = 300.0
+    recorded = []
+
+    class _Recording(_RecordingAOIService):
+        def get_aoi_gps_with_metadata(self, image, aoi, aoi_index, custom_alt_ft, use_terrain=True):
+            recorded.append(custom_alt_ft)
+            return {'latitude': 38.0, 'longitude': -121.0}
+
+    with patch('core.controllers.images.viewer.GPSMapController.AOIService', _Recording):
+        from core.controllers.images.viewer.GPSMapController import GPSMapController
+        GPSMapController(parent).get_current_aoi_gps()
+
+    assert recorded == [None]

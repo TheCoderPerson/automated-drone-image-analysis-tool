@@ -855,37 +855,118 @@ class XmlService:
                 team_xml.set('color', team['color'])
 
     def get_wingtra_geotags(self):
-        """The Wingtra geotags CSV these results are linked to, if any.
+        """The Wingtra geotags CSVs these results are linked to, if any.
+
+        Reads both forms: the original single ``csv_path`` attribute, and the
+        ``<csv>`` children that hold several CSVs (one per flight). A path
+        stored relative to this XML's folder is resolved against it first, so
+        the link survives the results folder moving or being zipped.
 
         Returns:
-            dict or None: ``{'csv_path': str, 'status': str}`` where status is
-            ``'loaded'`` (reload it on open) or ``'declined'`` (the operator
-            said no; do not ask again). None for results that were never
-            linked, including every file written before this block existed.
+            dict or None: ``{'status': str, 'csv_path': str, 'csv_paths':
+            [str, ...]}`` where status is ``'loaded'`` (reload them on open)
+            or ``'declined'`` (the operator said no; do not ask again), and
+            ``csv_path`` is the first of ``csv_paths`` ('' when none). None
+            for results that were never linked, including every file written
+            before this block existed.
         """
         geotags_xml = self.xml.getroot().find('wingtra_geotags')
         if geotags_xml is None:
             return None
+        paths = []
+        for csv_xml in geotags_xml.findall('csv'):
+            resolved = self._resolve_link_path(csv_xml.get('path', ''), csv_xml.get('absolute', ''))
+            if resolved:
+                paths.append(resolved)
+        if not paths:
+            single = self._resolve_link_path(geotags_xml.get('csv_path', ''), '')
+            if single:
+                paths.append(single)
         return {
-            'csv_path': geotags_xml.get('csv_path', ''),
+            'csv_path': paths[0] if paths else '',
+            'csv_paths': paths,
             'status': geotags_xml.get('status', ''),
         }
 
-    def set_wingtra_geotags(self, csv_path, status):
+    def set_wingtra_geotags(self, csv_paths, status, relative=True):
         """Record the Wingtra geotags link in a <wingtra_geotags> block,
         replacing any earlier one. The caller saves the file.
 
+        Each CSV is stored as a ``<csv>`` child carrying a path relative to
+        this XML's folder (when it can be expressed as one) and the absolute
+        path. The first CSV also goes in the ``csv_path`` attribute, which is
+        all a build predating several CSVs reads.
+
         Args:
-            csv_path: Path of the geotags CSV.
+            csv_paths: One path, or a list of paths, of geotags CSVs.
             status: ``'loaded'`` or ``'declined'``.
+            relative: False stores only the paths given, verbatim (they are
+                already relative, e.g. inside an export bundle).
         """
+        if isinstance(csv_paths, str) or csv_paths is None:
+            csv_paths = [csv_paths] if csv_paths else []
         root = self.xml.getroot()
         existing = root.find('wingtra_geotags')
         if existing is not None:
             root.remove(existing)
         geotags_xml = ET.SubElement(root, 'wingtra_geotags')
-        geotags_xml.set('csv_path', csv_path or '')
         geotags_xml.set('status', status)
+        first = ''
+        for path in csv_paths:
+            if not path:
+                continue
+            csv_xml = ET.SubElement(geotags_xml, 'csv')
+            if relative and os.path.isabs(path):
+                absolute = os.path.normpath(path)
+                stored = self._relative_link_path(absolute)
+                csv_xml.set('path', stored or absolute)
+                csv_xml.set('absolute', absolute)
+                first = first or absolute
+            elif relative:
+                # Not absolute on this platform (another OS's path, or already
+                # relative): kept verbatim; a relative one resolves against
+                # this XML's folder when read back.
+                csv_xml.set('path', path)
+                first = first or path
+            else:
+                csv_xml.set('path', path.replace('\\', '/'))
+                first = first or path.replace('\\', '/')
+        geotags_xml.set('csv_path', first)
+
+    def _xml_folder(self):
+        return os.path.dirname(os.path.abspath(self.xml_path)) if self.xml_path else None
+
+    def _relative_link_path(self, absolute):
+        """*absolute* relative to this XML's folder with '/' separators, or
+        None when it has none (another drive, or no XML path)."""
+        folder = self._xml_folder()
+        if not folder:
+            return None
+        try:
+            return os.path.relpath(absolute, folder).replace(os.sep, '/')
+        except ValueError:
+            return None
+
+    def _resolve_link_path(self, stored, absolute):
+        """The path a stored link entry names, preferring one that exists:
+        the stored path (resolved against this XML's folder when relative),
+        then the absolute fallback. When neither exists, the best guess, so
+        the caller can report it as missing."""
+        candidates = []
+        if stored:
+            if is_absolute_any_platform(stored):
+                candidates.append(stored)
+            elif self._xml_folder():
+                candidates.append(os.path.normpath(
+                    os.path.join(self._xml_folder(), stored.replace('/', os.sep))))
+            else:
+                candidates.append(stored)
+        if absolute:
+            candidates.append(absolute)
+        for candidate in candidates:
+            if os.path.isfile(candidate):
+                return candidate
+        return candidates[0] if candidates else ''
 
     def save_aoi_team(self, image_index, aoi_index, team_name, images):
         """Set (or clear) the team assignment for a single AOI and persist to XML.

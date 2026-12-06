@@ -16,6 +16,7 @@ import math
 from unittest.mock import patch, MagicMock, PropertyMock
 
 from core.services.image.AOINeighborService import AOINeighborService
+from core.services.image.ImageService import ImageService
 
 
 @pytest.fixture
@@ -954,3 +955,66 @@ def test_get_image_dimensions_reads_header_only(aoi_neighbor_service, tmp_path):
 
     assert aoi_neighbor_service._get_image_dimensions(str(path)) == (640, 480)
     assert aoi_neighbor_service._get_image_dimensions(str(tmp_path / 'missing.jpg')) is None
+
+
+# ---------------------------------------------------------------------------
+# Wingtra geotags: the inverse of AOIService honours the same altitude rule
+# ---------------------------------------------------------------------------
+
+def _coverage_with(service, image, agl_override_m=None, metadata_altitude=100.0):
+    with patch('core.services.image.AOINeighborService.ImageService') as MockImageService, \
+            patch('core.services.image.AOINeighborService.MetaDataHelper') as MockMetaData, \
+            patch('core.services.image.AOINeighborService.LocationInfo') as MockLocation:
+        MockMetaData.get_exif_data_piexif.return_value = {}
+        MockLocation.get_gps.return_value = {'latitude': 37.7749, 'longitude': -122.4194}
+        MockImageService.pose_kwargs.side_effect = ImageService.pose_kwargs
+        mock_service = MagicMock()
+        mock_service.get_camera_yaw.return_value = 90.0
+        mock_service.get_camera_pitch.return_value = -90.0
+        mock_service.get_gimbal_roll.return_value = None
+        mock_service.get_roll_axis_azimuth.return_value = None
+        mock_service.get_relative_altitude.return_value = metadata_altitude
+        mock_service.get_camera_intrinsics.return_value = {
+            'focal_length_mm': 24.0, 'sensor_width_mm': 23.5, 'sensor_height_mm': 15.6}
+        mock_service.img_array = np.zeros((1000, 1500, 3), dtype=np.uint8)
+        MockImageService.return_value = mock_service
+        result = service.get_image_coverage_info(image, agl_override_m=agl_override_m)
+        return result, MockImageService.call_args
+
+
+def test_coverage_uses_the_wingtra_agl_when_no_override_is_given(aoi_neighbor_service, sample_image):
+    image = dict(sample_image, wingtra_agl_ft=80.0 * 3.28084)
+
+    result, _ = _coverage_with(aoi_neighbor_service, image, metadata_altitude=0.0)
+
+    assert result['altitude'] == pytest.approx(80.0)
+
+
+def test_coverage_override_beats_the_wingtra_agl(aoi_neighbor_service, sample_image):
+    image = dict(sample_image, wingtra_agl_ft=80.0 * 3.28084)
+
+    result, _ = _coverage_with(aoi_neighbor_service, image, agl_override_m=150.0)
+
+    assert result['altitude'] == pytest.approx(150.0)
+
+
+def test_coverage_gets_the_geotag_pose(aoi_neighbor_service, sample_image):
+    image = dict(sample_image, geotag_pitch=-80.0, geotag_roll=4.0)
+
+    _, call = _coverage_with(aoi_neighbor_service, image)
+
+    assert call.kwargs['calculated_pitch'] == -80.0
+    assert call.kwargs['calculated_roll'] == 4.0
+
+
+def test_coverage_cache_sees_a_geotag_change(aoi_neighbor_service, sample_image):
+    """Loading or removing geotags changes the pose and AGL; a cached
+    footprint from before must not be served."""
+    image = dict(sample_image)
+    first, _ = _coverage_with(aoi_neighbor_service, image)
+    image['wingtra_agl_ft'] = 50.0 * 3.28084
+
+    second, _ = _coverage_with(aoi_neighbor_service, image)
+
+    assert first['altitude'] == pytest.approx(100.0)
+    assert second['altitude'] == pytest.approx(50.0)

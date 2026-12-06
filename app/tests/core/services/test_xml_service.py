@@ -602,15 +602,107 @@ def test_wingtra_geotags_link_survives_a_save_and_reload(sample_xml):
 
     reloaded = XmlService(sample_xml)
     assert reloaded.get_wingtra_geotags() == {
-        'csv_path': r"C:\flights\Flight 1 geotags.csv", 'status': 'loaded'}
+        'csv_path': r"C:\flights\Flight 1 geotags.csv",
+        'csv_paths': [r"C:\flights\Flight 1 geotags.csv"],
+        'status': 'loaded'}
     # The rest of the file is untouched.
     assert len(reloaded.get_images()) == 2
 
 
-def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
+def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml, tmp_path):
     service = XmlService(sample_xml)
-    service.set_wingtra_geotags("a.csv", "declined")
-    service.set_wingtra_geotags("b.csv", "loaded")
+    service.set_wingtra_geotags(str(tmp_path / "a.csv"), "declined")
+    service.set_wingtra_geotags(str(tmp_path / "b.csv"), "loaded")
 
-    assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
+    assert service.get_wingtra_geotags() == {
+        'csv_path': str(tmp_path / "b.csv"), 'csv_paths': [str(tmp_path / "b.csv")], 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+def test_a_link_written_by_an_earlier_build_still_reads(tmp_path):
+    """Earlier builds wrote one absolute path in a csv_path attribute."""
+    csv_path = tmp_path / "flight" / "geotags.csv"
+    csv_path.parent.mkdir()
+    csv_path.write_text("x")
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text(f'<data><images/><wingtra_geotags csv_path="{csv_path}" status="loaded"/></data>')
+
+    link = XmlService(str(xml_path)).get_wingtra_geotags()
+
+    assert link == {'csv_path': str(csv_path), 'csv_paths': [str(csv_path)], 'status': 'loaded'}
+
+
+def test_several_csvs_are_linked_relative_to_the_results(tmp_path):
+    """Stored relative, the link survives the results folder moving with its
+    imagery; the first CSV still goes in csv_path for older builds."""
+    import shutil
+
+    results = tmp_path / "mission"
+    (results / "flight1").mkdir(parents=True)
+    (results / "flight2").mkdir()
+    first = results / "flight1" / "g.csv"
+    second = results / "flight2" / "g.csv"
+    first.write_text("x")
+    second.write_text("x")
+    xml_path = results / "ADIAT_Data.xml"
+    xml_path.write_text("<data><images/></data>")
+    service = XmlService(str(xml_path))
+    service.set_wingtra_geotags([str(first), str(second)], "loaded")
+    service.save_xml_file(str(xml_path))
+
+    text = xml_path.read_text()
+    assert 'path="flight1/g.csv"' in text and 'path="flight2/g.csv"' in text
+    assert f'csv_path="{first}"' in text
+
+    moved = tmp_path / "moved"
+    shutil.move(str(results), str(moved))
+    link = XmlService(str(moved / "ADIAT_Data.xml")).get_wingtra_geotags()
+
+    assert link['csv_paths'] == [str(moved / "flight1" / "g.csv"), str(moved / "flight2" / "g.csv")]
+    assert link['csv_path'] == str(moved / "flight1" / "g.csv")
+
+
+def test_a_relative_link_that_no_longer_resolves_falls_back_to_the_absolute_path(tmp_path):
+    """Only the results file moved; the CSV stayed where it was."""
+    csv_path = tmp_path / "flight" / "g.csv"
+    csv_path.parent.mkdir()
+    csv_path.write_text("x")
+    results = tmp_path / "results"
+    results.mkdir()
+    xml_path = results / "ADIAT_Data.xml"
+    xml_path.write_text("<data><images/></data>")
+    service = XmlService(str(xml_path))
+    service.set_wingtra_geotags([str(csv_path)], "loaded")
+    service.save_xml_file(str(xml_path))
+
+    elsewhere = tmp_path / "elsewhere" / "deeper"
+    elsewhere.mkdir(parents=True)
+    os.replace(str(xml_path), str(elsewhere / "ADIAT_Data.xml"))
+
+    link = XmlService(str(elsewhere / "ADIAT_Data.xml")).get_wingtra_geotags()
+
+    assert link['csv_paths'] == [str(csv_path)]
+
+
+def test_an_already_relative_link_is_stored_verbatim(tmp_path):
+    """Export bundles store paths relative to the bundled XML."""
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text("<data><images/></data>")
+    (tmp_path / "geotags").mkdir()
+    (tmp_path / "geotags" / "g.csv").write_text("x")
+    service = XmlService(str(xml_path))
+
+    service.set_wingtra_geotags(["geotags\\g.csv"], "loaded", relative=False)
+
+    assert service.xml.getroot().find('wingtra_geotags/csv').get('path') == "geotags/g.csv"
+    assert service.get_wingtra_geotags()['csv_paths'] == [str(tmp_path / "geotags" / "g.csv")]
+
+
+def test_a_decline_stores_no_paths(tmp_path):
+    xml_path = tmp_path / "ADIAT_Data.xml"
+    xml_path.write_text("<data><images/></data>")
+    service = XmlService(str(xml_path))
+
+    service.set_wingtra_geotags([], "declined")
+
+    assert service.get_wingtra_geotags() == {'csv_path': '', 'csv_paths': [], 'status': 'declined'}

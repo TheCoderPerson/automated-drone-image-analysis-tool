@@ -4,6 +4,8 @@ Wingtra imagery has no RelativeAltitude, so without that fallback the
 measure tool and the person-size reference had no GSD for it."""
 
 from types import SimpleNamespace
+
+import pytest
 from unittest.mock import MagicMock
 
 from core.controllers.images.viewer.AltitudeController import AltitudeController
@@ -47,3 +49,22 @@ def test_other_imagery_keeps_its_own_altitude():
 
     stub.current_image_service.get_gsd_service.assert_called_once_with(
         custom_altitude_ft=None)
+
+
+def test_the_person_tool_uses_a_wingtra_agl():
+    """The person overlay was drawn at the metadata altitude - none at all
+    for Wingtra - while the GSD readout used the geotag AGL."""
+    stub = _stub({'name': 'W.JPG', 'wingtra_agl_ft': 328.084})
+
+    assert Viewer._person_reference_agl_override(stub) == pytest.approx(100.0, abs=1e-3)
+
+
+def test_the_person_tool_prefers_the_operators_override():
+    stub = _stub({'name': 'W.JPG', 'wingtra_agl_ft': 328.084})
+    stub.custom_agl_altitude_ft = 656.168
+
+    assert Viewer._person_reference_agl_override(stub) == pytest.approx(200.0, abs=1e-3)
+
+
+def test_the_person_tool_has_no_override_for_ordinary_imagery():
+    assert Viewer._person_reference_agl_override(_stub({'name': 'D.JPG'})) is None

@@ -103,15 +103,27 @@ def test_nonpositive_agl_returns_none():
 
 
 def test_agl_override_and_custom_priority():
+    """The operator's custom altitude wins, as on every other surface; a
+    per-image AGL (a Wingtra geotag) stands in only without one."""
     svc = _mock_image_service()
-    # agl_override_ft (e.g. wingtra) wins over custom and XMP.
     with _patch_gps():
-        fg = FrameGeometry.from_image_service(svc, custom_altitude_ft=400.0,
-                                              agl_override_ft=328.084)
+        fg = FrameGeometry.from_image_service(svc, custom_altitude_ft=328.084,
+                                              agl_override_ft=400.0)
     assert fg.agl_m == pytest.approx(100.0, abs=1e-3)   # 328.084 ft
     with _patch_gps():
-        fg2 = FrameGeometry.from_image_service(svc, custom_altitude_ft=328.084)
+        fg2 = FrameGeometry.from_image_service(svc, agl_override_ft=328.084)
     assert fg2.agl_m == pytest.approx(100.0, abs=1e-3)
+    with _patch_gps():
+        fg3 = FrameGeometry.from_image_service(svc, custom_altitude_ft=-1,
+                                               agl_override_ft=328.084)
+    assert fg3.agl_m == pytest.approx(100.0, abs=1e-3)
+
+
+def test_a_measured_bearing_is_full_confidence():
+    """A per-frame yaw from the aircraft's orientation solution arrives
+    through the calculated slot, but is not a guess."""
+    assert FrameGeometry._confidence_for('calculated', 'measured') == 1.0
+    assert FrameGeometry._confidence_for('calculated', 'good') < 1.0
 
 
 def test_roll_over_90_is_zeroed():

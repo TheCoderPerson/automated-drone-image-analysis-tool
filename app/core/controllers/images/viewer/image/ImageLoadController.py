@@ -80,15 +80,13 @@ class ImageLoadController(TranslationMixin):
             # Load image service
             image_path = image.get('path', '')
             mask_path = image.get('mask_path', '')
-            calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
-
             # Check if file exists
             if not os.path.exists(image_path):
                 self.logger.error(f"Image file does not exist: {image_path}")
                 return
 
             try:
-                image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+                image_service = ImageService(image_path, mask_path, **ImageService.pose_kwargs(image))
             except Exception:
                 raise
 
@@ -222,10 +220,8 @@ class ImageLoadController(TranslationMixin):
         image = self.parent.images[self.parent.current_image]
         image_path = image.get('path', '')
         mask_path = image.get('mask_path', '')
-        calculated_bearing = image.get('bearing', None)  # Get calculated bearing if available
-
         # Load and process the image
-        image_service = ImageService(image_path, mask_path, calculated_bearing=calculated_bearing)
+        image_service = ImageService(image_path, mask_path, **ImageService.pose_kwargs(image))
 
         # Update the cached image array
         self.parent.current_image_service = image_service

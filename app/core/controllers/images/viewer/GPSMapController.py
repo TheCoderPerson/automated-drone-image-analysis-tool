@@ -14,6 +14,8 @@ from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
 from core.services.image.AOINeighborService import AOINeighborService
+from core.services.image.FrameGeometry import GEOTAG_PITCH_KEY, GEOTAG_ROLL_KEY
+from core.services.image.WingtraDataService import has_geotag
 from core.services.waldo import WaldoMetadataService
 from core.views.images.viewer.dialogs.GPSMapDialog import GPSMapDialog
 import piexif
@@ -462,6 +464,8 @@ class GPSMapController(QObject):
                         'has_flagged': has_flagged,
                         'bearing': cached_bearing,
                         'wingtra_agl_ft': image.get('wingtra_agl_ft'),
+                        GEOTAG_PITCH_KEY: image.get(GEOTAG_PITCH_KEY),
+                        GEOTAG_ROLL_KEY: image.get(GEOTAG_ROLL_KEY),
                         'fov_alignment': image.get('fov_alignment'),
                         'width': image.get('width'),
                         'height': image.get('height'),
@@ -480,8 +484,12 @@ class GPSMapController(QObject):
                         'aoi_count': 0,
                         'hidden': False,
                         'has_flagged': False,
-                        'bearing': None,
-                        'wingtra_agl_ft': None,
+                        # A Wingtra geotag reaches source-only frames too;
+                        # nothing else gives them a heading here.
+                        'bearing': src_entry.get('bearing') if has_geotag(src_entry) else None,
+                        'wingtra_agl_ft': src_entry.get('wingtra_agl_ft'),
+                        GEOTAG_PITCH_KEY: src_entry.get(GEOTAG_PITCH_KEY),
+                        GEOTAG_ROLL_KEY: src_entry.get(GEOTAG_ROLL_KEY),
                         'image_path': path,
                         'is_source_only': True,
                     })
@@ -1164,9 +1172,8 @@ class GPSMapController(QObject):
                     self.parent.custom_agl_altitude_ft > 0):
                 custom_alt_ft = self.parent.custom_agl_altitude_ft
 
-            # Fall back to per-image AGL from Wingtra CSV data
-            if custom_alt_ft is None:
-                custom_alt_ft = current_image.get('wingtra_agl_ft')
+            # Without an override AOIService falls back to the image's Wingtra
+            # geotag AGL itself (as terrain-referenced, not takeoff-relative).
 
             # Honor the terrain-elevation preference so the map marker matches
             # the viewer's AOI label and the exports

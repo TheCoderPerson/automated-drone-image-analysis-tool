@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Optional
 
+from core.services.image.FrameGeometry import GEOTAG_PITCH_KEY, GEOTAG_ROLL_KEY
 from helpers.FormatHelper import FormatHelper
 from helpers.MetaDataHelper import MetaDataHelper, XMP_ALTITUDE_TYPE_TERRAIN
 from helpers.PickleHelper import PickleHelper
@@ -81,8 +82,14 @@ class AltitudeReadings:
 class ImageService:
     """Service to calculate various drone and image attributes based on metadata."""
 
+    # Externally supplied pose fallbacks (see __init__); class-level defaults
+    # so an instance built without __init__ still reads as "none supplied".
+    calculated_pitch = None
+    calculated_roll = None
+
     def __init__(self, path, mask_path=None, img_array=None, calculated_bearing=None,
-                 exif_data=None, xmp_data=None, defer_load=False):
+                 exif_data=None, xmp_data=None, defer_load=False,
+                 calculated_pitch=None, calculated_roll=None):
         """
         Initializes the ImageService by extracting Exif and XMP metadata.
 
@@ -101,6 +108,13 @@ class ImageService:
                                          is not read from disk until img_array is first
                                          accessed. Metadata-only callers use this to avoid
                                          decoding images whose pixels they may never need.
+            calculated_pitch (float, optional): Camera pitch (-90 = nadir) supplied from
+                                                outside the image (a geotags CSV). Used only
+                                                when the metadata has none.
+            calculated_roll (float, optional): Camera roll about the heading axis, likewise.
+
+        Callers building from a results image dict should pass
+        ``**ImageService.pose_kwargs(image)`` rather than picking keys by hand.
         """
         self.exif_data = exif_data if exif_data is not None else MetaDataHelper.get_exif_data_piexif(path)
         self.xmp_data = xmp_data if xmp_data is not None else MetaDataHelper.get_xmp_data_merged(path)
@@ -108,6 +122,8 @@ class ImageService:
         self.path = path
         self.mask_path = mask_path
         self.calculated_bearing = calculated_bearing
+        self.calculated_pitch = calculated_pitch
+        self.calculated_roll = calculated_roll
 
         # Use pre-loaded array if provided, otherwise load from disk (now,
         # or lazily on first img_array access when defer_load is set)
@@ -133,6 +149,24 @@ class ImageService:
         if img is None:
             raise ValueError(f"Could not load image: {path}")
         return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+    @staticmethod
+    def pose_kwargs(image):
+        """The pose keyword arguments for an ImageService built from a results
+        image dict: the recovered or geotag ``bearing`` and, when a geotags
+        CSV supplied them, its pitch and roll.
+
+        Every consumer that builds an ImageService from an image dict goes
+        through this, so a frame's tilt cannot be honoured on one surface and
+        dropped on another.
+        """
+        if not image:
+            return {'calculated_bearing': None, 'calculated_pitch': None, 'calculated_roll': None}
+        return {
+            'calculated_bearing': image.get('bearing'),
+            'calculated_pitch': image.get(GEOTAG_PITCH_KEY),
+            'calculated_roll': image.get(GEOTAG_ROLL_KEY),
+        }
 
     @property
     def img_array(self):
@@ -430,10 +464,22 @@ class ImageService:
         Get camera pitch angle (standard photogrammetry convention).
 
         Convention: -90° = nadir (straight down), 0° = horizontal, +90° = straight up.
+        The image's own metadata wins; a pitch supplied from outside it
+        (``calculated_pitch``, e.g. a Wingtra geotag) is the fallback.
 
         Returns:
             float or None: Camera pitch in degrees (-90 to +90), or None if unavailable.
         """
+        pitch = self._metadata_pitch()
+        if pitch is None and self.calculated_pitch is not None:
+            try:
+                pitch = float(self.calculated_pitch)
+            except (TypeError, ValueError):
+                return None
+        return pitch
+
+    def _metadata_pitch(self):
+        """The camera pitch recorded in the image's own XMP, or None."""
         if self.xmp_data is None or self.drone_make is None:
             return None
 
@@ -467,19 +513,24 @@ class ImageService:
         return pitch
 
     def get_gimbal_roll(self):
-        """Retrieve gimbal roll from XMP metadata.
+        """Retrieve gimbal roll from XMP metadata, else the roll supplied from
+        outside the image (``calculated_roll``, e.g. a Wingtra geotag).
 
         Returns:
             float or None: Roll in degrees, or None if unavailable.
         """
-        if self.xmp_data is None or self.drone_make is None:
-            return None
-
-        roll = MetaDataHelper.get_drone_xmp_attribute('Gimbal Roll', self.drone_make, self.xmp_data)
-        try:
-            return float(roll)
-        except (TypeError, ValueError):
-            return None
+        if self.xmp_data is not None and self.drone_make is not None:
+            roll = MetaDataHelper.get_drone_xmp_attribute('Gimbal Roll', self.drone_make, self.xmp_data)
+            try:
+                return float(roll)
+            except (TypeError, ValueError):
+                pass
+        if self.calculated_roll is not None:
+            try:
+                return float(self.calculated_roll)
+            except (TypeError, ValueError):
+                return None
+        return None
 
     def get_flight_yaw(self):
         """Retrieve the aircraft/drone flight heading from XMP metadata.

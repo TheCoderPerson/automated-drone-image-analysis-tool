@@ -51,6 +51,13 @@ class BearingRecoveryController:
             # self.logger.info("Bearing data found in XML, skipping recovery")
             return 0
 
+        # Wingtra imagery takes its headings from the geotags CSV, which is
+        # loaded (or offered) once the viewer is up. Asking for a track log
+        # first would put the wrong question in front of the right one, and
+        # write track-interpolated bearings the geotags then replace.
+        if self._geotags_will_supply_headings():
+            return 0
+
         # No XML bearings found - check if first image has bearing in EXIF data
         # Use the same logic as the "Gimbal Orientation" display in the viewer
         if len(images) > 0:
@@ -130,6 +137,18 @@ class BearingRecoveryController:
             pass
 
         return 0
+
+    def _geotags_will_supply_headings(self):
+        """True when the Wingtra controller will load or offer geotags."""
+        wingtra = getattr(self.parent, 'wingtra_controller', None)
+        if wingtra is None or not hasattr(wingtra, 'geotags_expected'):
+            return False
+        try:
+            # Strictly True: anything else (a stand-in parent) means "no".
+            return wingtra.geotags_expected() is True
+        except Exception as e:  # noqa: BLE001 - fall back to offering recovery
+            self.logger.warning(f"Could not check for Wingtra geotags: {e}")
+            return False
 
     def _discover_session_track(self, images_missing_bearings):
         """Best track-log candidate from the results-scan session, or None.

@@ -171,9 +171,8 @@ class UnifiedMapExportThread(QThread):
                     try:
                         # Metadata only, shared by this image's AOIs below:
                         # placemarks never need the decoded pixels
-                        calculated_bearing = image.get('bearing', None)
                         image_service = ImageService(image_path, image.get('mask_path', ''),
-                                                     calculated_bearing=calculated_bearing, defer_load=True)
+                                                     defer_load=True, **ImageService.pose_kwargs(image))
 
                         # Get GPS from EXIF data
                         image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
@@ -636,17 +635,18 @@ class UnifiedMapExportController(TranslationMixin):
         AOI.
 
         AOI images keep their richer dicts (bearing, mask, hidden, wingtra AGL)
-        so POD reuses any computed geometry hints; source-only captures become
-        minimal {path, name} entries (pose/GSD come from their EXIF/XMP). Falls
-        back to the AOI subset when the full set is unavailable (e.g. the source
-        folder is offline)."""
+        so POD reuses any computed geometry hints. Source-only captures keep
+        theirs too - copied, so POD cannot write into the viewer's list - since
+        a Wingtra geotag (heading, tilt, AGL) is applied to them as well and a
+        Wingtra frame has no pose of its own to fall back on. Falls back to the
+        AOI subset when the full set is unavailable (e.g. the source folder is
+        offline)."""
         source = getattr(self.parent, 'source_images', None)
         images = getattr(self.parent, 'images', None) or []
         if not source:
             return images
         by_path = {img.get('path'): img for img in images if img.get('path')}
-        return [by_path.get(e.get('path')) or {'path': e.get('path'), 'name': e.get('name')}
-                for e in source]
+        return [by_path.get(e.get('path')) or dict(e) for e in source]
 
     def _run_pod_export(self, output_dir, show_on_map):
         """Run the POD pass on the full flight capture set (see _pod_image_set),
