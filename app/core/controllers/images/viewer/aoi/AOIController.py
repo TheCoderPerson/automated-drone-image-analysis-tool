@@ -1291,14 +1291,16 @@ class AOIController(TranslationMixin):
             else:
                 # Fallback: show simple message with source
                 self.parent.status_controller.show_toast(
-                    f"AOI Location: {coord_text} {source_icon}",
+                    self.tr("AOI Location: {coordinates} {source}").format(
+                        coordinates=coord_text, source=source_icon),
                     5000,
                     color="#00C853"
                 )
 
         except Exception as e:
             self.logger.error(f"Error showing AOI location: {e}")
-            self.parent.status_controller.show_toast(f"Error calculating location: {str(e)}", 3000, color="#F44336")
+            self.parent.status_controller.show_toast(
+                self.tr("Error calculating location: {error}").format(error=str(e)), 3000, color="#F44336")
 
     def calculate_hue_distance(self, hue1, hue2):
         """Calculate the circular distance between two hue values.
@@ -1637,16 +1639,16 @@ class AOIController(TranslationMixin):
 
         # Define sort options with their display text, data, and icons
         sort_options = [
-            ("Default", None, qta.icon('fa6s.sort', color='#888888')),
-            ("Pixel Area (Smallest First)", 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
-            ("Pixel Area (Largest First)", 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
-            ("Confidence (Highest First)", 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
-            ("Confidence (Lowest First)", 'confidence_asc', qta.icon('fa6s.star-half-stroke', color='#FFD700')),
-            ("Temperature (Lowest First)", 'temperature_asc', qta.icon('fa6s.temperature-low', color='#2196F3')),
-            ("Temperature (Highest First)", 'temperature_desc', qta.icon('fa6s.temperature-high', color='#F44336')),
-            ("Color (Closest to Target)", 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
-            ("Left to Right", 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
-            ("Top to Bottom", 'y', qta.icon('fa6s.arrow-down', color='#2196F3')),
+            (self.tr("Default"), None, qta.icon('fa6s.sort', color='#888888')),
+            (self.tr("Pixel Area (Smallest First)"), 'area_asc', qta.icon('fa6s.arrow-up', color='#4CAF50')),
+            (self.tr("Pixel Area (Largest First)"), 'area_desc', qta.icon('fa6s.arrow-down', color='#4CAF50')),
+            (self.tr("Confidence (Highest First)"), 'confidence_desc', qta.icon('fa6s.star', color='#FFD700')),
+            (self.tr("Confidence (Lowest First)"), 'confidence_asc', qta.icon('fa6s.star-half-stroke', color='#FFD700')),
+            (self.tr("Temperature (Lowest First)"), 'temperature_asc', qta.icon('fa6s.temperature-low', color='#2196F3')),
+            (self.tr("Temperature (Highest First)"), 'temperature_desc', qta.icon('fa6s.temperature-high', color='#F44336')),
+            (self.tr("Color (Closest to Target)"), 'color', qta.icon('fa6s.palette', color='#CCCCCC')),
+            (self.tr("Left to Right"), 'x', qta.icon('fa6s.arrow-right', color='#2196F3')),
+            (self.tr("Top to Bottom"), 'y', qta.icon('fa6s.arrow-down', color='#2196F3')),
             (self.tr("Similar & Nearby (Groups)"), 'similarity_groups',
              qta.icon('fa6s.object-group', color='#9C27B0'))
         ]
@@ -2039,7 +2041,8 @@ class AOIController(TranslationMixin):
             hue_degrees = int(h * 360)
             if hasattr(self.parent, 'status_controller'):
                 self.parent.status_controller.show_toast(
-                    f"AOI created: Hue {hue_degrees}°, Area {aoi_area:.0f} px",
+                    self.tr("AOI created: Hue {hue}°, Area {area} px").format(
+                        hue=hue_degrees, area=f"{aoi_area:.0f}"),
                     3000,
                     color="#00C853"
                 )
@@ -2072,7 +2075,7 @@ class AOIController(TranslationMixin):
         # Show instruction toast
         if hasattr(self.parent, 'status_controller'):
             self.parent.status_controller.show_toast(
-                "AOI Creation Mode: Click and drag to draw circle",
+                self.tr("AOI Creation Mode: Click and drag to draw circle"),
                 3000,
                 color="#FFA500"
             )
@@ -2197,7 +2200,7 @@ class AOIController(TranslationMixin):
             # Show success message
             if hasattr(self.parent, 'status_controller'):
                 self.parent.status_controller.show_toast(
-                    "AOI deleted",
+                    self.tr("AOI deleted"),
                     2000,
                     color="#FFA726"
                 )

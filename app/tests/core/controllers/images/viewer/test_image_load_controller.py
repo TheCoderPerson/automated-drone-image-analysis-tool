@@ -512,3 +512,64 @@ def test_reload_redraws_the_image_when_the_file_is_there():
 
     parent.main_image.setImage.assert_called_once()
     assert parent.current_image_service is service
+
+
+# --------------------------------------------------------------------------- #
+#  refresh_display_preferences: a unit / coordinate-format change redisplays  #
+#  the current image's readouts without reloading or re-zooming it            #
+# --------------------------------------------------------------------------- #
+
+def _display_refresh_controller():
+    controller, parent = _controller()
+    parent.current_image = 0
+    parent.images = [{'areas_of_interest': []}]
+    calls = []
+    controller._update_metadata_displays = MagicMock(side_effect=lambda svc: calls.append('metadata'))
+    controller._update_overlay = MagicMock(side_effect=lambda svc: calls.append('scale bar'))
+    parent.aoi_controller.refresh_aoi_display.side_effect = lambda: calls.append('aoi list')
+    parent.aoi_overlay_controller.refresh.side_effect = lambda: calls.append('ruler')
+    return controller, parent, calls
+
+
+def test_display_refresh_updates_every_unit_dependent_readout():
+    controller, parent, calls = _display_refresh_controller()
+    service = _image_service()
+    parent.current_image_service = service
+
+    controller.refresh_display_preferences()
+
+    # The AOI list is rebuilt after the metadata pass because that pass
+    # re-reads the thermal data in the new temperature unit.
+    assert calls == ['metadata', 'aoi list', 'scale bar', 'ruler']
+    controller._update_metadata_displays.assert_called_once_with(service)
+    controller._update_overlay.assert_called_once_with(service)
+
+
+def test_display_refresh_does_not_reload_or_rezoom_the_image():
+    controller, parent, _ = _display_refresh_controller()
+    parent.current_image_service = _image_service()
+
+    controller.refresh_display_preferences()
+
+    parent.main_image.setImage.assert_not_called()
+    parent.main_image.resetZoom.assert_not_called()
+    parent._load_image.assert_not_called()
+
+
+def test_display_refresh_without_a_loaded_image_does_nothing():
+    controller, parent, calls = _display_refresh_controller()
+    parent.current_image_service = None
+
+    controller.refresh_display_preferences()
+
+    assert calls == []
+
+
+def test_display_refresh_before_any_image_is_selected_does_nothing():
+    controller, parent, calls = _display_refresh_controller()
+    parent.current_image_service = _image_service()
+    parent.current_image = None
+
+    controller.refresh_display_preferences()
+
+    assert calls == []

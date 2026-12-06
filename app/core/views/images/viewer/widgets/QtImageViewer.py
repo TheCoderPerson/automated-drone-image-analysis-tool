@@ -526,6 +526,35 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         self.zoomStack = [validated_rect]
         self.updateViewer()
 
+    def zoomToCircle(self, center_xy, radius, diameter_factor=1.5):
+        """Frame a circle so the view spans *diameter_factor* x its diameter.
+
+        A fixed zoom factor frames a small circle loosely and crops a large
+        one down to its interior; sizing the view from the circle keeps the
+        whole of it, plus a margin of context, on screen at any size. The
+        square window is fitted with the view's aspect-ratio mode, so the
+        stated span holds along the view's shorter side.
+
+        Near an image edge the window is shifted back inside the image rather
+        than cut down, which keeps the zoom level the same for a circle
+        wherever it sits.
+
+        Args:
+            center_xy: (x, y) centre of the circle in scene coordinates.
+            radius (float): Circle radius in scene units.
+            diameter_factor (float): View span as a multiple of the diameter.
+        """
+        if not self.hasImage() or self._recursion_guard or self._is_destroyed:
+            return
+        scene_rect = self._safe_scene_rect()
+        if not scene_rect:
+            return
+
+        side = max(2.0 * float(radius) * float(diameter_factor), MIN_ZOOM_RECT_SIZE)
+        rect = QRectF(0.0, 0.0, side, side)
+        rect.moveCenter(QPointF(*center_xy))
+        self.zoomToRect(self._clamp_rect_to_scene(rect, scene_rect))
+
     def _zoomInAtPos(self, scene_pos, factor=None):
         """Zoom in so that *scene_pos* stays centred on screen."""
         if not self.canZoom or self.thumbnail or not self.hasImage() or self._is_destroyed:

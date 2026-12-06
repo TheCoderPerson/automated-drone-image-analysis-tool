@@ -7,9 +7,8 @@ lazy loading and efficient rendering of large datasets.
 
 from PySide6.QtCore import QAbstractListModel, Qt, QModelIndex, QSize, QThread, Signal, Slot, QTimer
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QPixmap, QIcon, QImage, QColor
+from PySide6.QtGui import QPixmap, QIcon, QColor
 import numpy as np
-import qimage2ndarray
 from pathlib import Path
 from typing import Dict, Tuple, Optional
 from core.services import AOIDuplicateService
@@ -444,92 +443,6 @@ class AOIGalleryModel(QAbstractListModel):
                         xml_path=xml_path,
                         high_priority=high_priority
                     )
-
-    def _generate_thumbnail_fast(self, image_idx, aoi_idx, aoi_data, image_array):
-        """
-        Generate thumbnail quickly from an already-loaded image array.
-
-        Args:
-            image_idx: Index of the parent image
-            aoi_idx: Index of the AOI within the image
-            aoi_data: AOI dictionary
-            image_array: Pre-loaded numpy array
-
-        Returns:
-            QIcon or None
-        """
-        cache_key = (image_idx, aoi_idx)
-
-        try:
-            # Crop AOI region
-            thumbnail_array = self._crop_aoi_region(image_array, aoi_data)
-            if thumbnail_array is None:
-                return None
-
-            # Convert to QPixmap
-            qimage = qimage2ndarray.array2qimage(thumbnail_array, normalize=False)
-            pixmap = QPixmap.fromImage(qimage)
-
-            # Scale to thumbnail size (fast)
-            if pixmap.width() > self.thumbnail_size.width() or pixmap.height() > self.thumbnail_size.height():
-                pixmap = pixmap.scaled(
-                    self.thumbnail_size,
-                    Qt.KeepAspectRatio,
-                    Qt.FastTransformation  # Use fast scaling
-                )
-
-            icon = QIcon(pixmap)
-
-            # Cache the icon (with size limit)
-            if len(self.thumbnail_cache) >= self.max_cache_size:
-                # Remove oldest entries (simple FIFO)
-                keys_to_remove = list(self.thumbnail_cache.keys())[:200]
-                for key in keys_to_remove:
-                    del self.thumbnail_cache[key]
-
-            self.thumbnail_cache[cache_key] = icon
-            return icon
-
-        except Exception as e:
-            self.logger.error(f"Error generating thumbnail for image {image_idx}, AOI {aoi_idx}: {e}")
-            return None
-
-    def _crop_aoi_region(self, image_array, aoi_data):
-        """
-        Crop the AOI region from the image array.
-
-        Args:
-            image_array: Full image array (H, W, C)
-            aoi_data: AOI dictionary with 'center' and 'radius'
-
-        Returns:
-            Cropped array or None
-        """
-        try:
-            center = aoi_data.get('center')
-            radius = aoi_data.get('radius', 50)
-
-            if not center:
-                return None
-
-            cx, cy = center
-            crop_radius = radius + 10  # Add padding
-
-            # Calculate crop bounds
-            h, w = image_array.shape[:2]
-            sx = max(0, int(cx - crop_radius))
-            sy = max(0, int(cy - crop_radius))
-            ex = min(w, int(cx + crop_radius))
-            ey = min(h, int(cy + crop_radius))
-
-            # Crop the region
-            cropped = image_array[sy:ey, sx:ex]
-
-            return cropped
-
-        except Exception as e:
-            self.logger.error(f"Error cropping AOI region: {e}")
-            return None
 
     def _get_display_text(self, image_idx, aoi_idx, aoi_data):
         """Get display text for an AOI item."""

@@ -573,6 +573,15 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 if event.key() == Qt.Key_Left:
                     self.gallery_controller.navigate_gallery_aoi(-1)
                     return True
+                # Up/Down open the tile above/below. Left to QListView they
+                # only moved the highlight, leaving the main image on another
+                # AOI while F flagged the highlighted one.
+                if event.key() == Qt.Key_Down:
+                    self.gallery_controller.navigate_gallery_row(1)
+                    return True
+                if event.key() == Qt.Key_Up:
+                    self.gallery_controller.navigate_gallery_row(-1)
+                    return True
                 # Forward global Viewer shortcuts to the parent window so they
                 # fire even when the gallery has keyboard focus. Without this,
                 # QAbstractItemView's keyboard-search feature swallows letter
@@ -580,7 +589,7 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 global_shortcut_keys = {
                     Qt.Key_A, Qt.Key_D, Qt.Key_F, Qt.Key_G, Qt.Key_Z, Qt.Key_C, Qt.Key_R,
                     Qt.Key_H, Qt.Key_M, Qt.Key_E, Qt.Key_W, Qt.Key_O,
-                    Qt.Key_I,
+                    Qt.Key_I, Qt.Key_P, Qt.Key_U,
                 }
                 if event.key() in global_shortcut_keys:
                     window = self.gallery_view.window()
@@ -705,6 +714,26 @@ class GalleryUIComponent(TranslationMixin, QObject):
         except Exception:
             pass
         return super().eventFilter(obj, event)
+
+    def column_count(self):
+        """Return how many tiles the view currently lays out per row.
+
+        Read from the view's own layout rather than derived from widths, so
+        it stays right whatever the splitter, scroll bar and spacing do.
+
+        Returns:
+            int: Tiles per row, at least 1.
+        """
+        model = self.gallery_view.model() if self.gallery_view else None
+        if model is None or model.rowCount() == 0:
+            return 1
+        first_top = self.gallery_view.visualRect(model.index(0, 0)).top()
+        columns = 1
+        for row in range(1, model.rowCount()):
+            if self.gallery_view.visualRect(model.index(row, 0)).top() != first_top:
+                break
+            columns += 1
+        return columns
 
     def refresh_gallery(self):
         """Refresh the gallery display."""

@@ -69,6 +69,40 @@ def test_collect_aois_flattens_across_images(controller):
     assert result[2][0] == 1 and result[2][1] == 0
 
 
+def _hidden_and_visible_images():
+    return [
+        {"hidden": True, "areas_of_interest": [_aoi(number=1), _aoi(number=2)]},
+        {"hidden": False, "areas_of_interest": [_aoi(number=3)]},
+    ]
+
+
+def test_collect_aois_leaves_out_hidden_images_when_skip_hidden_is_on(controller):
+    """A hidden image is skipped by image navigation; its AOIs used to stay
+    in the gallery, so the reviewer kept being handed work they had set
+    aside. Indices still address the full image list."""
+    controller.parent.images = _hidden_and_visible_images()
+    controller.parent.show_hidden = False
+
+    result = controller._collect_all_aois()
+
+    assert [(img, aoi, data["number"]) for img, aoi, data in result] == [(1, 0, 3)]
+
+
+def test_collect_aois_keeps_hidden_images_when_skip_hidden_is_off(controller):
+    controller.parent.images = _hidden_and_visible_images()
+    controller.parent.show_hidden = True
+
+    assert len(controller._collect_all_aois()) == 3
+
+
+def test_collect_aois_shows_everything_when_the_viewer_has_no_preference(controller):
+    """A viewer stand-in without show_hidden keeps the old 'show all' result."""
+    from types import SimpleNamespace
+    controller.parent = SimpleNamespace(images=_hidden_and_visible_images())
+
+    assert len(controller._collect_all_aois()) == 3
+
+
 def test_collect_aois_skips_images_without_aois(controller):
     controller.parent.images = [
         {"areas_of_interest": []},
@@ -501,7 +535,7 @@ def test_zoom_happens_when_overlay_toggle_is_off(controller):
 
     controller._zoom_to_aoi(_aoi(center=(50, 50)))
 
-    parent.main_image.zoomToArea.assert_called_once_with((50, 50), 6)
+    parent.main_image.zoomToCircle.assert_called_once_with((50, 50), 10.0, 1.5)
     # The toggle was switched on and the handler told the new state.
     parent.showOverlayToggle.setChecked.assert_called_once_with(True)
     assert seen == [True]
@@ -516,7 +550,7 @@ def test_zoom_survives_a_failing_overlay_handler(controller):
 
     controller._zoom_to_aoi(_aoi(center=(12, 34)))
 
-    parent.main_image.zoomToArea.assert_called_once_with((12, 34), 6)
+    parent.main_image.zoomToCircle.assert_called_once_with((12, 34), 10.0, 1.5)
 
 
 def test_badge_survives_a_failing_overlay_handler(controller):
@@ -543,7 +577,7 @@ def test_overlay_handler_untouched_when_toggle_already_on(controller):
 
     controller._zoom_to_aoi(_aoi(center=(7, 8)))
 
-    parent.main_image.zoomToArea.assert_called_once_with((7, 8), 6)
+    parent.main_image.zoomToCircle.assert_called_once_with((7, 8), 10.0, 1.5)
     parent._show_overlay_change.assert_not_called()
     parent.showOverlayToggle.setChecked.assert_not_called()
 
@@ -680,3 +714,166 @@ def test_flag_toggle_on_plain_aoi_still_flags(controller):
 
     aoi_controller.save_flagged_aoi_to_xml.assert_called_once_with(1, 0, True)
     assert aoi_controller.flagged_aois == {1: {0}}
+
+
+# ---------------------------------------------------------------------------
+# _zoom_to_aoi frames the AOI from its own size
+# ---------------------------------------------------------------------------
+
+def test_zoom_frames_the_aoi_at_one_and_a_half_times_its_diameter(controller):
+    """A fixed 6x zoom showed the same window for every AOI, so a 400 px
+    radius detection opened cropped to its own interior. The view is now
+    1.5x the circle's diameter: 400 px radius -> a 1200 px view."""
+    from core.controllers.images.viewer.gallery.GalleryController import AOI_ZOOM_DIAMETER_FACTOR
+    parent = controller.parent
+    parent.showOverlayToggle.isChecked.return_value = True
+
+    controller._zoom_to_aoi({"center": (800, 600), "radius": 400})
+
+    parent.main_image.zoomToCircle.assert_called_once_with((800, 600), 400.0, 1.5)
+    parent.main_image.zoomToArea.assert_not_called()
+    assert AOI_ZOOM_DIAMETER_FACTOR == 1.5
+
+
+@pytest.mark.parametrize("radius", [None, 0, "", "not-a-number"])
+def test_zoom_falls_back_to_the_fixed_scale_without_a_usable_radius(controller, radius):
+    parent = controller.parent
+    parent.showOverlayToggle.isChecked.return_value = True
+
+    controller._zoom_to_aoi({"center": (5, 6), "radius": radius})
+
+    parent.main_image.zoomToArea.assert_called_once_with((5, 6), 6)
+    parent.main_image.zoomToCircle.assert_not_called()
+
+
+def test_zoom_falls_back_when_the_viewer_cannot_frame_a_circle(controller):
+    from types import SimpleNamespace
+    parent = controller.parent
+    parent.showOverlayToggle.isChecked.return_value = True
+    parent.main_image = SimpleNamespace(zoomToArea=MagicMock())
+
+    controller._zoom_to_aoi(_aoi(center=(5, 6)))
+
+    parent.main_image.zoomToArea.assert_called_once_with((5, 6), 6)
+
+
+# ---------------------------------------------------------------------------
+# navigate_gallery_row: Up / Down move by one row of tiles and open the AOI
+# ---------------------------------------------------------------------------
+
+def _grid(controller, tiles, columns, current_row):
+    """Lay the mocked gallery out as `tiles` tiles in `columns` columns."""
+    controller.model.rowCount.return_value = tiles
+    controller.ui_component.column_count.return_value = columns
+    current = controller.ui_component.gallery_view.currentIndex.return_value
+    current.isValid.return_value = current_row is not None
+    current.row.return_value = current_row
+    controller._select_and_activate_aoi = MagicMock()
+
+
+@pytest.mark.parametrize("current_row, direction, expected", [
+    (1, 1, 5),     # down one row, same column
+    (5, -1, 1),    # up one row, same column
+    (2, -1, None),  # already in the top row: stay
+    (6, 1, 9),     # no tile directly below, but a row exists: go to the last tile
+    (8, 1, None),  # in the last row: stay
+    (9, 1, None),  # on the last tile: stay
+], ids=["down", "up", "top-row", "ragged-last-row", "last-row", "last-tile"])
+def test_navigate_gallery_row(controller, current_row, direction, expected):
+    _grid(controller, tiles=10, columns=4, current_row=current_row)
+
+    controller.navigate_gallery_row(direction)
+
+    if expected is None:
+        controller._select_and_activate_aoi.assert_not_called()
+    else:
+        controller._select_and_activate_aoi.assert_called_once_with(expected)
+
+
+@pytest.mark.parametrize("direction, expected", [(1, 0), (-1, 9)])
+def test_navigate_gallery_row_without_a_current_tile(controller, direction, expected):
+    _grid(controller, tiles=10, columns=4, current_row=None)
+
+    controller.navigate_gallery_row(direction)
+
+    controller._select_and_activate_aoi.assert_called_once_with(expected)
+
+
+def test_navigate_gallery_row_in_an_empty_gallery(controller):
+    _grid(controller, tiles=0, columns=4, current_row=None)
+
+    controller.navigate_gallery_row(1)
+
+    controller._select_and_activate_aoi.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# refresh_gallery(activate_replacement=True) carries the review on past a
+# tile that left the gallery
+# ---------------------------------------------------------------------------
+
+def _gallery_rows(controller, before, after, current_row):
+    """Mock a gallery whose tiles are `before` and become `after` on reload."""
+    model = controller.model
+    model.aoi_items = list(before)
+    model.rowCount.side_effect = lambda *a: len(model.aoi_items)
+    model.index.side_effect = lambda row, col: ("index", row)
+    current = MagicMock()
+    current.isValid.return_value = current_row is not None
+    current.row.return_value = current_row
+    controller.ui_component.gallery_view.currentIndex.return_value = current
+    model.get_aoi_info.side_effect = (
+        lambda index: model.aoi_items[index.row()] if index.isValid() else None)
+
+    def reload():
+        model.aoi_items = list(after)
+
+    controller.load_all_aois = MagicMock(side_effect=reload)
+    controller._select_and_activate_aoi = MagicMock()
+
+
+def test_refresh_gallery_can_open_the_replacement_tile(controller):
+    """Hiding the selected AOI's image while reviewing in the gallery: the
+    neighbouring tile is opened, so the highlighted tile and the main image
+    keep showing the same AOI."""
+    a, b, c = _aoi(number=1), _aoi(number=2), _aoi(number=3)
+    _gallery_rows(
+        controller,
+        before=[(0, 0, a), (1, 0, b), (2, 0, c)],
+        after=[(0, 0, a), (2, 0, c)],
+        current_row=1)
+
+    assert controller.refresh_gallery(activate_replacement=True) is True
+
+    controller._select_and_activate_aoi.assert_called_once_with(1)
+
+
+def test_refresh_gallery_clamps_the_replacement_to_the_last_tile(controller):
+    a, b = _aoi(number=1), _aoi(number=2)
+    _gallery_rows(controller, before=[(0, 0, a), (0, 1, b)], after=[(0, 0, a)], current_row=1)
+
+    assert controller.refresh_gallery(activate_replacement=True) is True
+
+    controller._select_and_activate_aoi.assert_called_once_with(0)
+
+
+def test_refresh_gallery_opens_no_replacement_unless_asked(controller):
+    """A rebuild for any other reason (a comment saved, an AOI deleted)
+    leaves nothing selected when the selected AOI is gone."""
+    a, b, c = _aoi(number=1), _aoi(number=2), _aoi(number=3)
+    _gallery_rows(controller, before=[(0, 0, a), (1, 0, b), (2, 0, c)], after=[(0, 0, a), (2, 0, c)], current_row=1)
+
+    assert controller.refresh_gallery() is False
+
+    controller.ui_component.gallery_view.setCurrentIndex.assert_not_called()
+    controller._select_and_activate_aoi.assert_not_called()
+
+
+def test_refresh_gallery_leaves_an_emptied_gallery_without_a_selection(controller):
+    a = _aoi(number=1)
+    _gallery_rows(controller, before=[(0, 0, a)], after=[], current_row=0)
+
+    assert controller.refresh_gallery(activate_replacement=True) is False
+
+    controller.ui_component.gallery_view.setCurrentIndex.assert_not_called()
+    controller._select_and_activate_aoi.assert_not_called()

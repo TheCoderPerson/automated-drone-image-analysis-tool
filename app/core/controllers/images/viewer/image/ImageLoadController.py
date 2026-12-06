@@ -396,6 +396,36 @@ class ImageLoadController(TranslationMixin):
         if hasattr(self.parent, 'aoiListWidget') and aoi_scroll_pos > 0:
             self.parent.aoiListWidget.verticalScrollBar().setValue(aoi_scroll_pos)
 
+    def refresh_display_preferences(self):
+        """Redisplay the current image's unit- and format-dependent readouts.
+
+        For a distance unit, temperature unit or coordinate format changed in
+        Preferences while the viewer is open. Works from the image service
+        that is already loaded and leaves the image, the zoom and the AOI
+        selection alone: only the text changes, so the operator keeps their
+        place.
+        """
+        parent = self.parent
+        if getattr(parent, 'main_image', None) is None or getattr(parent, 'current_image', None) is None:
+            return
+        image_service = getattr(parent, 'current_image_service', None)
+        if image_service is None:
+            return
+
+        # Status bar altitude and coordinates. Thermal data is re-read in the
+        # new temperature unit here too, which the AOI list's average
+        # temperatures are built from - so the list is rebuilt after it.
+        self._update_metadata_displays(image_service)
+        aoi_controller = getattr(parent, 'aoi_controller', None)
+        if aoi_controller is not None:
+            aoi_controller.refresh_aoi_display()
+
+        # Scale bar, then the selected AOI's ruler.
+        self._update_overlay(image_service)
+        overlay = getattr(parent, 'aoi_overlay_controller', None)
+        if overlay is not None:
+            overlay.refresh()
+
     def _sync_thumbnail_state(self, image):
         """Sync the active thumbnail state."""
         if 'thumbnail' in image:
