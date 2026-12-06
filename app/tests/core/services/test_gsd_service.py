@@ -240,12 +240,56 @@ def _ray_cast_cm(col, row, dx, dy, tilt, width=WIDTH, height=HEIGHT):
     return 100.0 * float(np.linalg.norm(end - start))
 
 
+def _ray_cast_equal_area_cm(col, row, tilt, width=WIDTH, height=HEIGHT):
+    """Side, cm, of the square with the ground area of pixel (col, row)."""
+    origin = _ground_point(col, row, tilt, width, height)
+    across = _ground_point(col + 1, row, tilt, width, height) - origin
+    along = _ground_point(col, row + 1, tilt, width, height) - origin
+    return 100.0 * float(np.sqrt(abs(across[0] * along[1] - across[1] * along[0])))
+
+
+PIXELS = [(WIDTH // 2, 0), (WIDTH // 2, HEIGHT // 2), (WIDTH // 2, HEIGHT - 1), (100, 200), (WIDTH - 100, HEIGHT - 200)]
+
+
 @pytest.mark.parametrize('tilt', [15.0, 30.0, 45.0])
-@pytest.mark.parametrize('col, row', [(WIDTH // 2, 0), (WIDTH // 2, HEIGHT // 2), (WIDTH // 2, HEIGHT - 1),
-                                      (100, 200), (WIDTH - 100, HEIGHT - 200)])
-def test_compute_gsd_matches_the_geolocation_ray_cast(tilt, col, row):
+@pytest.mark.parametrize('col, row', PIXELS)
+def test_gsd_components_match_the_geolocation_ray_cast(tilt, col, row):
     """Regression: the frame was mirrored top to bottom, so each edge got the other's GSD."""
-    assert _tilted(tilt).compute_gsd(row, col) == pytest.approx(_ray_cast_cm(col, row, 1, 0, tilt), rel=1e-6)
+    across, along = _tilted(tilt).compute_gsd_components(row, col)
+    assert across == pytest.approx(_ray_cast_cm(col, row, 1, 0, tilt), rel=1e-6)
+    assert along == pytest.approx(_ray_cast_cm(col, row, 0, 1, tilt), rel=1e-6)
+
+
+@pytest.mark.parametrize('tilt', [15.0, 30.0, 45.0])
+@pytest.mark.parametrize('col, row', PIXELS)
+def test_compute_gsd_is_the_equal_area_side_of_the_ray_cast_pixel(tilt, col, row):
+    """Regression: compute_gsd measured only the step across the view, understating
+    a tilted pixel's ground by about 1 / sqrt(cos(tilt)) - 7% at 30 degrees."""
+    assert _tilted(tilt).compute_gsd(row, col) == pytest.approx(_ray_cast_equal_area_cm(col, row, tilt), rel=1e-6)
+
+
+@pytest.mark.parametrize('tilt', [15.0, 30.0, 45.0])
+def test_compute_gsd_is_constant_along_a_row(tilt):
+    """Flat ground: a pixel's ground area depends only on its row, so the GSD does too."""
+    service = _tilted(tilt)
+    for row in (0, HEIGHT // 2, HEIGHT - 1):
+        centre = service.compute_gsd(row, WIDTH // 2)
+        for col in (0, WIDTH // 4, WIDTH - 1):
+            assert service.compute_gsd(row, col) == pytest.approx(centre, rel=1e-3)
+
+
+def test_compute_gsd_at_the_centre_of_a_tilted_frame():
+    """Across the view a pixel covers pel H / (f cos t); along it, 1 / cos t more.
+
+    The one-pixel step differs from the derivative by about 1.5e-4 here.
+    """
+    tilt = 30.0
+    across = 100.0 * (SENSOR_MM[0] / WIDTH) * ALTITUDE_M / (FOCAL_MM * np.cos(np.radians(tilt)))
+    service = _tilted(tilt)
+    assert service.compute_gsd_components(HEIGHT // 2, WIDTH // 2) == pytest.approx(
+        (across, across / np.cos(np.radians(tilt))), rel=1e-3)
+    assert service.compute_gsd(HEIGHT // 2, WIDTH // 2) == pytest.approx(
+        across / np.sqrt(np.cos(np.radians(tilt))), rel=1e-3)
 
 
 def test_the_top_of_a_tilted_frame_is_the_far_coarse_edge():
@@ -258,8 +302,9 @@ def test_rows_beyond_the_horizon_have_no_gsd():
     """At 80 degrees from nadir the top of the frame is sky; the bottom still sees ground."""
     service = _tilted(80.0)
     assert service.compute_gsd(0, WIDTH // 2) is None
+    assert service.compute_gsd_components(0, WIDTH // 2) is None
     assert service.compute_gsd(HEIGHT - 1, WIDTH // 2) == pytest.approx(
-        _ray_cast_cm(WIDTH // 2, HEIGHT - 1, 1, 0, 80.0), rel=1e-6)
+        _ray_cast_equal_area_cm(WIDTH // 2, HEIGHT - 1, 80.0), rel=1e-6)
 
 
 def test_a_nadir_frame_is_unchanged_top_to_bottom():
@@ -267,6 +312,7 @@ def test_a_nadir_frame_is_unchanged_top_to_bottom():
     expected = 100.0 * (SENSOR_MM[0] / WIDTH) * ALTITUDE_M / FOCAL_MM
     for row in (0, HEIGHT // 2, HEIGHT - 1):
         assert service.compute_gsd(row, WIDTH // 2) == pytest.approx(expected, rel=1e-9)
+        assert service.compute_gsd_components(row, WIDTH // 2) == pytest.approx((expected, expected), rel=1e-9)
 
 
 # A tenth-size frame, same optics, so the full-frame grid stays small.
@@ -290,9 +336,48 @@ def test_the_per_row_grid_matches_the_geolocation_ray_cast(tilt):
     assert grid[0, 0] > grid[-1, 0]
 
 
+@pytest.mark.parametrize('tilt', [15.0, 30.0, 45.0])
+def test_compute_gsd_agrees_with_the_per_row_grid(tilt):
+    """One definition of GSD across the service: the per-pixel value is the grid's."""
+    service = _tilted(tilt, SMALL_WIDTH, SMALL_HEIGHT)
+    grid = service.compute_gsd_for_all_pixels()
+    for row in (0, SMALL_HEIGHT // 2, SMALL_HEIGHT - 2):
+        for col in (0, SMALL_WIDTH // 2, SMALL_WIDTH - 1):
+            assert service.compute_gsd(row, col) == pytest.approx(grid[row, col], rel=1e-3)
+
+
 @pytest.mark.parametrize('tilt', [0.0, 30.0, 45.0])
 def test_the_average_gsd_is_the_mean_of_the_ray_cast_rows(tilt):
     average = _tilted(tilt, SMALL_WIDTH, SMALL_HEIGHT).compute_average_gsd()
     rows = [_ray_cast_row_gsd_cm(row, tilt) for row in range(SMALL_HEIGHT - 1)]
     rows.append(rows[-1])  # the last row has no row below it and repeats the one above
     assert average == pytest.approx(float(np.mean(rows)), rel=1e-6)
+
+
+@pytest.mark.parametrize('tilt', [0.0, 30.0, 45.0])
+def test_ground_distance_is_the_projected_offset(tilt):
+    """Regression: both axes were scaled by the across-view GSD, so a separation
+    down the image of a tilted frame came out short by about 1 / cos(tilt)."""
+    service = _tilted(tilt)
+    centre_row, centre_col = HEIGHT // 2, WIDTH // 2
+    for d_col, d_row in ((150, 0), (0, 150), (-150, 0), (0, -150), (900, 1200)):
+        row, col = centre_row + d_row, centre_col + d_col
+        dist_x, dist_y = service.compute_ground_distance(centre_row, centre_col, row, col)
+        start = _ground_point(centre_col, centre_row, tilt, WIDTH, HEIGHT)
+        end = _ground_point(col, row, tilt, WIDTH, HEIGHT)
+        assert np.hypot(dist_x, dist_y) == pytest.approx(float(np.linalg.norm(end - start)), rel=1e-9)
+        assert np.hypot(dist_x, dist_y) == pytest.approx(
+            service.compute_ground_length(centre_row, centre_col, row, col), rel=1e-12)
+        assert np.sign(dist_x) == np.sign(d_col) and np.sign(dist_y) == np.sign(d_row)
+
+
+def test_ground_distance_at_nadir_is_pixels_times_gsd():
+    service = _tilted(0.0)
+    gsd_m = service.compute_gsd(HEIGHT // 2, WIDTH // 2) / 100.0
+    dist_x, dist_y = service.compute_ground_distance(HEIGHT // 2, WIDTH // 2, HEIGHT // 2 + 300, WIDTH // 2 - 200)
+    assert (dist_x, dist_y) == pytest.approx((-200 * gsd_m, 300 * gsd_m), rel=1e-9)
+
+
+def test_ground_distance_beyond_the_horizon_is_none():
+    service = _tilted(80.0)
+    assert service.compute_ground_distance(HEIGHT - 1, WIDTH // 2, 0, WIDTH // 2) is None
