@@ -965,6 +965,8 @@ class ImageService:
         :meth:`get_working_altitude_m` samples it - beneath the aircraft and
         where the camera points - and at the frame's corners, which the GPS
         map's footprint reaches, so a cache-only read afterwards answers.
+        (The map's footprint samples its whole edge; it asks for those
+        points itself, through FootprintService, when it is open.)
 
         Args:
             terrain_service: The calling thread's own TerrainService, built
@@ -1001,13 +1003,11 @@ class ImageService:
             LoggerService().debug(
                 f"Terrain prefetch: no camera ground points for {self.path}: {e}")
 
-        fetched = False
+        from core.services.image.FootprintService import CacheFirstTerrain
+        reader = CacheFirstTerrain(terrain_service)
         for lat, lon in points:
-            if terrain_service.get_elevation(lat, lon, offline_only=True).source == 'terrain':
-                continue
-            if terrain_service.get_elevation(lat, lon).source == 'terrain':
-                fetched = True
-        return fetched
+            reader.get_elevation(lat, lon)
+        return reader.downloaded
 
     def invalidate_terrain_results(self):
         """Forget the DEM-derived values cached on this instance.

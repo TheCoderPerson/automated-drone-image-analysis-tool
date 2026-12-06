@@ -162,3 +162,107 @@ def test_stop_drops_the_waiting_request_and_waits_for_the_running_one(
 def test_stop_with_nothing_running_is_safe(controller):
     controller.stop()
     assert not controller.is_busy()
+
+
+# --------------------------------------------------------------------------- #
+#  The GPS map's footprint                                                     #
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def footprints(monkeypatch):
+    """Stub the footprint download: records (plan, terrain) per call."""
+    calls = []
+    answers = {}
+
+    def fetch(plan, terrain):
+        calls.append((plan, terrain))
+        answer = answers.get(plan.image_path, True)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(
+        'core.services.image.FootprintService.fetch_footprint_terrain', fetch)
+    return SimpleNamespace(calls=calls, answers=answers)
+
+
+def _plan(path):
+    return SimpleNamespace(image_path=path)
+
+
+def test_a_footprint_is_downloaded_from_the_maps_plan(controller, fetches, footprints, qtbot):
+    arrived = _arrivals(controller)
+    plan = _plan('a.jpg')
+
+    controller.request_footprint(plan)
+    _settle(qtbot, controller)
+
+    (terrain,) = _Terrain.built
+    assert footprints.calls == [(plan, terrain)]
+    assert terrain.enable_geoid is False and terrain.closed
+    assert fetches.calls == []          # the readouts were not asked for
+    assert arrived == ['a.jpg']
+
+
+def test_the_readouts_and_the_map_asking_for_one_image_share_a_download(
+        controller, fetches, footprints, qtbot):
+    fetches.gates['busy.jpg'] = gate = threading.Event()
+    arrived = _arrivals(controller)
+    plan = _plan('a.jpg')
+
+    controller.request(_image('busy.jpg'))     # running
+    controller.request(_image('a.jpg'))        # waiting...
+    controller.request_footprint(plan)         # ...and merged into it
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert [path for path, _terrain in fetches.calls] == ['busy.jpg', 'a.jpg']
+    assert [p for p, _terrain in footprints.calls] == [plan]
+    # One terrain service and one announcement for both halves.
+    assert footprints.calls[0][1] is fetches.calls[1][1]
+    assert arrived == ['busy.jpg', 'a.jpg']
+
+
+def test_a_footprint_for_another_image_replaces_the_waiting_one(
+        controller, fetches, footprints, qtbot):
+    fetches.gates['busy.jpg'] = gate = threading.Event()
+
+    controller.request(_image('busy.jpg'))
+    controller.request(_image('a.jpg'))
+    controller.request_footprint(_plan('b.jpg'))
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert [path for path, _terrain in fetches.calls] == ['busy.jpg']
+    assert [plan.image_path for plan, _terrain in footprints.calls] == ['b.jpg']
+
+
+def test_only_a_footprint_download_still_announces(controller, fetches, footprints, qtbot):
+    """The readouts were cached; the map's edges were not."""
+    fetches.gates['busy.jpg'] = gate = threading.Event()
+    fetches.answers['busy.jpg'] = False
+    fetches.answers['a.jpg'] = False
+    arrived = _arrivals(controller)
+
+    controller.request(_image('busy.jpg'))
+    controller.request(_image('a.jpg'))
+    controller.request_footprint(_plan('a.jpg'))   # one job for a.jpg
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert arrived == ['a.jpg']
+
+
+def test_a_failed_footprint_leaves_the_readouts_download(controller, fetches, footprints, qtbot):
+    fetches.gates['busy.jpg'] = gate = threading.Event()
+    footprints.answers['a.jpg'] = OSError('timed out')
+    arrived = _arrivals(controller)
+
+    controller.request(_image('busy.jpg'))
+    controller.request(_image('a.jpg'))
+    controller.request_footprint(_plan('a.jpg'))
+    gate.set()
+    _settle(qtbot, controller)
+
+    assert arrived == ['busy.jpg', 'a.jpg']
+    assert 'timed out' in controller.logger.warning.call_args.args[0]

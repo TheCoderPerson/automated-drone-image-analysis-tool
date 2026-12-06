@@ -392,3 +392,65 @@ def test_timestamp_absent_is_quiet():
 
     assert stamp is None
     logger.error.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The footprint's DEM data: the map asks, the viewer's prefetch downloads
+# ---------------------------------------------------------------------------
+
+def _footprint_controller(offline_only=False, prefetch=True):
+    from core.controllers.images.viewer.GPSMapController import GPSMapController
+    parent = _Parent()
+    parent.settings_service = MagicMock()
+    parent.settings_service.get_bool_setting.side_effect = (
+        lambda name, default=False: offline_only if name == 'OfflineOnly' else default)
+    if prefetch:
+        parent.terrain_prefetch = MagicMock()
+    return GPSMapController(parent), parent
+
+
+def test_the_maps_missing_footprint_terrain_goes_to_the_viewers_prefetch():
+    controller, parent = _footprint_controller()
+    plan = object()
+
+    controller.on_footprint_terrain_wanted(plan)
+
+    parent.terrain_prefetch.request_footprint.assert_called_once_with(plan)
+
+
+def test_offline_only_downloads_nothing_for_the_footprint():
+    controller, parent = _footprint_controller(offline_only=True)
+
+    controller.on_footprint_terrain_wanted(object())
+
+    parent.terrain_prefetch.request_footprint.assert_not_called()
+
+
+def test_a_viewer_without_a_prefetch_ignores_the_request():
+    controller, _parent = _footprint_controller(prefetch=False)
+
+    controller.on_footprint_terrain_wanted(object())   # no error
+
+
+def test_a_new_map_repeats_the_request_made_while_it_was_built(monkeypatch):
+    """The dialog draws its first footprint in its constructor, before the
+    controller has connected to it; once connected the controller asks again."""
+    import core.controllers.images.viewer.GPSMapController as gmc
+
+    controller, _parent = _footprint_controller()
+    controller.parent.status_controller = MagicMock()
+    controller.extract_gps_data = lambda: None
+    controller.gps_data = [{'index': 0, 'latitude': 38.0, 'longitude': -121.0}]
+    controller._refresh_overlay_availability = MagicMock()
+    controller.update_aoi_on_map = MagicMock()
+    controller._maybe_prompt_canopy_download = MagicMock()
+    order = []
+
+    dialog = MagicMock()
+    dialog.footprint_terrain_wanted.connect.side_effect = lambda slot: order.append(('connect', slot))
+    dialog.request_missing_terrain.side_effect = lambda: order.append(('request',))
+    monkeypatch.setattr(gmc, 'GPSMapDialog', lambda *a, **k: dialog)
+
+    controller.show_map()
+
+    assert order == [('connect', controller.on_footprint_terrain_wanted), ('request',)]

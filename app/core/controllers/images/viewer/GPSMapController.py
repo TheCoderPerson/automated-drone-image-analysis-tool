@@ -167,6 +167,11 @@ class GPSMapController(QObject):
                 self.map_dialog.canopy_download_requested.connect(self.on_canopy_download_requested)
             if hasattr(self.map_dialog, 'pod_calculate_requested'):
                 self.map_dialog.pod_calculate_requested.connect(self.on_pod_calculate_requested)
+            if hasattr(self.map_dialog, 'footprint_terrain_wanted'):
+                self.map_dialog.footprint_terrain_wanted.connect(self.on_footprint_terrain_wanted)
+                # The first footprint was drawn while the dialog was built,
+                # before the connection above.
+                self.map_dialog.request_missing_terrain()
             # Connect to dialog close event to update button state
             self.map_dialog.finished.connect(self.on_map_dialog_closed)
         else:
@@ -1303,6 +1308,23 @@ class GPSMapController(QObject):
                 self.parent.main_image.zoomToArea(pixel_xy, scale)
         except Exception as e:
             self.logger.error(f"Error centering viewer: {e}")
+
+    def on_footprint_terrain_wanted(self, plan):
+        """Have the viewer download the DEM data the current footprint missed.
+
+        The map draws the footprint cache-only on the UI thread. The
+        viewer's terrain prefetch runs the same projection on its worker
+        with downloads allowed, and its arrival redraws the map
+        (``refresh_terrain_projection``). Nothing is downloaded in Offline
+        Only.
+
+        Args:
+            plan: The map's FootprintService.FootprintPlan.
+        """
+        prefetch = getattr(self.parent, 'terrain_prefetch', None)
+        if prefetch is None or self._is_offline_only():
+            return
+        prefetch.request_footprint(plan)
 
     def refresh_terrain_projection(self, source_changed=False):
         """Redraw what an open map projected through the terrain.
