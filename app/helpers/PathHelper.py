@@ -314,6 +314,54 @@ class FolderIndex(dict):
     truncated = False
 
 
+# Folders ADIAT writes itself. They never hold flight captures, so neither the
+# analysis nor the viewer's capture listing descends into them; the batch
+# folder scan (BatchAnalyzeService) skips the same names.
+ADIAT_GENERATED_DIR_NAMES = ('ADIAT_Results', '.thumbnails')
+
+
+def iter_input_files(input_dir, recursive=True, exclude_roots=()):
+    """Yield every file an analysis of *input_dir* collects, in a stable order.
+
+    The one definition of "the files in this flight folder", shared by
+    ``AnalyzeService`` (what gets analyzed) and ``Viewer._build_source_images``
+    (what the map, coverage and the WALDO pre-pass see afterwards). The two
+    walked the folder separately - the analysis recursively, the viewer only
+    its top level - so every capture in a subfolder was analyzed and then
+    missing from the review.
+
+    Args:
+        input_dir (str): The analysis input folder.
+        recursive (bool): Descend into subfolders (single-folder analysis).
+            Batch analysis passes False: each batch folder is analyzed on its
+            own and its subfolders are batches of their own.
+        exclude_roots (iterable[str]): Folders whose whole tree is skipped,
+            e.g. the analysis output folder when it sits inside the input.
+
+    Yields:
+        str: File paths, directories and names sorted at every level.
+    """
+    if not input_dir or not os.path.isdir(input_dir):
+        return
+    excluded = {os.path.normcase(os.path.abspath(r)) for r in exclude_roots if r}
+
+    def is_excluded(path):
+        key = os.path.normcase(os.path.abspath(path))
+        return any(key == root or key.startswith(root.rstrip(os.sep) + os.sep) for root in excluded)
+
+    for root, dirs, files in os.walk(input_dir):
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in ADIAT_GENERATED_DIR_NAMES and not is_excluded(os.path.join(root, d))
+        )
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            if os.path.isfile(path):
+                yield path
+        if not recursive:
+            break
+
+
 def index_folder_by_filename(folder, recursive=True, max_entries=200000):
     """Map normalized filename -> every path under *folder* bearing that name.
 

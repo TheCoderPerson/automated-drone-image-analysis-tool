@@ -19,7 +19,7 @@ from core.services.LoggerService import LoggerService
 from core.services.advancedFeatures.HistogramNormalizationService import HistogramNormalizationService
 from core.services.advancedFeatures.KMeansClustersService import KMeansClustersService
 from core.services.XmlService import XmlService
-from helpers.PathHelper import build_image_cache_identities, cross_platform_path_key
+from helpers.PathHelper import build_image_cache_identities, cross_platform_path_key, iter_input_files
 from helpers.WorkerProcessHelper import run_in_workers
 # Algorithm services imported lazily in process_file() to avoid worker startup overhead
 
@@ -126,6 +126,10 @@ class AnalyzeService(QObject):
                 max_area=self.max_area,
                 hist_ref_path=self.hist_ref_path,
                 kmeans_clusters=self.kmeans_clusters,
+                # Spelled out: add_settings_to_xml writes falsy values as "",
+                # and the viewer must tell a batch (non-recursive) result
+                # from a legacy file that predates the attribute.
+                recursive=str(bool(self.recursive)),
                 options=self.options
             )
 
@@ -133,18 +137,16 @@ class AnalyzeService(QObject):
 
             self._start_time = time.time()
             # In batch mode each folder is analyzed independently, so collection
-            # can be scoped to the input directory itself (no recursion).
-            if self.recursive:
-                walker = os.walk(self.input)
-            else:
-                walker = [(self.input, [], os.listdir(self.input))]
-            for subdir, dirs, files in walker:
-                for file in files:
-                    file_path = Path(file)
-                    if self.is_thermal and file_path.suffix != 'irg':
-                        image_files.append(os.path.join(subdir, file))
-                    elif not self.is_thermal:
-                        image_files.append(os.path.join(subdir, file))
+            # is scoped to the input directory itself (no recursion). The
+            # viewer enumerates the same files from the recorded 'recursive'
+            # setting, so both sides share iter_input_files.
+            for file in iter_input_files(self.input, recursive=self.recursive,
+                                         exclude_roots=(self.output,)):
+                file_path = Path(file)
+                if self.is_thermal and file_path.suffix != 'irg':
+                    image_files.append(file)
+                elif not self.is_thermal:
+                    image_files.append(file)
 
             self.ttl_images = len(image_files)
             self.sig_msg.emit(

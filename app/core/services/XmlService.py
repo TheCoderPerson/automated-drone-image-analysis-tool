@@ -73,6 +73,11 @@ class XmlService:
             settings['kmeans_clusters'] = safe_int(settings_xml.get('kmeans_clusters'), 0)
             settings['algorithm'] = settings_xml.get('algorithm', "default")
             settings['thermal'] = settings_xml.get('thermal', "False")
+            # Whether the analysis searched subfolders of input_dir. None for
+            # results written before the attribute existed; the viewer treats
+            # that as the single-folder default (recursive).
+            recursive = settings_xml.get('recursive')
+            settings['recursive'] = None if recursive in (None, "") else recursive.strip().lower() == "true"
 
             settings['options'] = {}
             options_xml = settings_xml.find('options')

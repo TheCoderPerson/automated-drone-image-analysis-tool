@@ -614,3 +614,23 @@ def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
 
     assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+@pytest.mark.parametrize('written, expected', [
+    ("True", True),
+    ("False", False),
+    (None, None),     # results written before the attribute existed
+])
+def test_recursive_setting_round_trip(tmp_path, written, expected):
+    """The viewer lists source captures the way the analysis collected them,
+    so whether it searched subfolders survives a save/reload; an absent
+    value stays distinguishable from False."""
+    service = XmlService()
+    settings = {'input_dir': str(tmp_path)}
+    if written is not None:
+        settings['recursive'] = written
+    service.add_settings_to_xml(**settings)
+    path = str(tmp_path / "ADIAT_Data.xml")
+    service.save_xml_file(path)
+    loaded, _ = XmlService(path).get_settings()
+    assert loaded['recursive'] is expected

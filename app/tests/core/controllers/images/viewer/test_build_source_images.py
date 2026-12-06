@@ -26,9 +26,9 @@ class _FakeViewer:
     would need a Qt window, a result file and a full controller graph.
     """
 
-    def __init__(self, images, input_dir):
+    def __init__(self, images, input_dir, **settings):
         self.images = images
-        self.settings = {'input_dir': input_dir}
+        self.settings = {'input_dir': input_dir, **settings}
         self.logger = _NullLogger()
 
     def build(self):
@@ -166,3 +166,64 @@ def test_non_image_files_in_the_source_folder_are_ignored(tmp_path):
     source_images = _FakeViewer(images, input_dir).build()
 
     assert [e['name'] for e in source_images] == ["DJI_0065.JPG"]
+
+
+# ---------------------------------------------------------------------------
+# Enumerated like the analysis: subfolders included unless it was a batch
+# ---------------------------------------------------------------------------
+
+def _nested_flight(tmp_path):
+    """input/ with a top-level capture, two sortie folders reusing one
+    basename (WALDO counters restart per sortie), and generated folders."""
+    input_dir = tmp_path / "input"
+    for rel in ("top.jpg",
+                "sortie1/0_000_00_022.jpg",
+                "sortie2/DCIM/0_000_00_022.jpg",
+                "ADIAT_Results/.thumbnails/thumb.jpg",
+                "ADIAT_Results/mask.tif",
+                ".thumbnails/other.jpg"):
+        target = input_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"\xff\xd8\xff")
+    return input_dir
+
+
+def _rel(entries, input_dir):
+    return sorted(os.path.relpath(e['path'], str(input_dir)).replace(os.sep, '/') for e in entries)
+
+
+def test_subfolder_captures_are_listed_for_a_recursive_analysis(tmp_path):
+    input_dir = _nested_flight(tmp_path)
+    aoi = {'path': str(input_dir / "sortie2" / "DCIM" / "0_000_00_022.jpg")}
+
+    source_images = _FakeViewer([aoi], str(input_dir), recursive=True).build()
+
+    assert _rel(source_images, input_dir) == [
+        "sortie1/0_000_00_022.jpg", "sortie2/DCIM/0_000_00_022.jpg", "top.jpg"]
+    # Duplicate basenames stay two captures; the AOI flag lands on the
+    # sortie that produced it.
+    flagged = [e for e in source_images if e['has_aoi']]
+    assert flagged == [aoi]
+    assert all(e['name'] == "0_000_00_022.jpg" for e in source_images if 'sortie' in e['path'])
+
+
+def test_results_without_the_setting_are_treated_as_recursive(tmp_path):
+    """Results predating the attribute came from single-folder analyses,
+    which always searched subfolders."""
+    input_dir = _nested_flight(tmp_path)
+    source_images = _FakeViewer([], str(input_dir)).build()
+    assert len(source_images) == 3
+
+
+def test_batch_results_list_only_their_own_folder(tmp_path):
+    """A batch analyzed its folder alone; its subfolders were other batches."""
+    input_dir = _nested_flight(tmp_path)
+    source_images = _FakeViewer([], str(input_dir), recursive=False).build()
+    assert _rel(source_images, input_dir) == ["top.jpg"]
+
+
+def test_output_folder_equal_to_input_still_lists_subfolders(tmp_path):
+    input_dir = _nested_flight(tmp_path)
+    source_images = _FakeViewer([], str(input_dir), recursive=True,
+                                output_dir=str(input_dir)).build()
+    assert len(source_images) == 3
