@@ -475,10 +475,9 @@ class RectilinearShapeService(AlgorithmService):
         separation_range = (max(1.0, (1.0 - tolerance) * short_min_px - _SIZE_SLACK_PX), max_len)
         rects = []
         if len(segments):
-            segment_hash = geometry.build_segment_hash(segments, max_len)
             join_px = max(3.0, 0.15 * short_min_px)
-            rects.extend(geometry.corner_hypotheses(segments, segment_hash, angle_tol, join_px, max_len))
-            rects.extend(geometry.parallel_hypotheses(segments, segment_hash, angle_tol, separation_range, max_len))
+            rects.extend(geometry.corner_hypotheses(segments, angle_tol, join_px, max_len))
+            rects.extend(geometry.parallel_hypotheses(segments, angle_tol, separation_range, max_len))
 
         fields = (scale, plan, lab, boxiness, decimation)
         scored_rects, scored = self._score_hypotheses(rects, fields, mag, ang, 1)

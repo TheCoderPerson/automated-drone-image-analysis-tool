@@ -24,6 +24,7 @@ from collections import namedtuple
 
 import cv2
 import numpy as np
+from scipy.spatial import cKDTree
 
 
 # A rotated rectangle in pixel coordinates. ``angle_deg`` is the direction of
@@ -66,12 +67,6 @@ def _make_rect(cx, cy, side_a, side_b, angle_a_deg):
 def rect_corners(rect):
     """Return the four corners of ``rect`` as a float32 (4, 2) array."""
     return cv2.boxPoints(((rect.cx, rect.cy), (rect.length, rect.width), rect.angle_deg)).astype(np.float32)
-
-
-def _axial_difference_deg(a_deg, b_deg):
-    """Smallest difference between two undirected line directions, in [0, 90]."""
-    diff = abs(a_deg - b_deg) % 180.0
-    return min(diff, 180.0 - diff)
 
 
 def compute_gradients(gray):
@@ -351,197 +346,205 @@ def detect_segments(gray, min_len_px, max_len_px, min_contrast, extra_channels=(
     return np.concatenate(found)
 
 
-class SegmentHash:
-    """Uniform spatial hash of segment midpoints.
+# Candidate pairs are filtered in blocks of this many, bounding the memory of
+# the per-pair intermediates on a frame with tens of thousands of segments.
+_PAIR_BLOCK = 1 << 20
 
-    Neighbour lookup is a handful of dictionary probes rather than a scan of
-    every segment, keeping hypothesis generation near-linear in segment count.
+
+def _segment_arrays(segments):
+    """Float64 copies of the per-segment quantities both pairings use.
+
+    Returns:
+        tuple: (segments (N, 4), undirected direction in degrees [0, 180),
+        midpoints (N, 2)).
     """
-
-    def __init__(self, segments, cell_px):
-        self.cell_px = max(1.0, float(cell_px))
-        self.midpoints = np.column_stack((
-            (segments[:, 0] + segments[:, 2]) * 0.5,
-            (segments[:, 1] + segments[:, 3]) * 0.5,
-        )) if len(segments) else np.zeros((0, 2), dtype=np.float32)
-        self.cells = {}
-        for index, (mx, my) in enumerate(self.midpoints):
-            key = (int(mx // self.cell_px), int(my // self.cell_px))
-            self.cells.setdefault(key, []).append(index)
-
-    def query(self, x, y, radius_px):
-        """Indices of segments whose midpoint may lie within ``radius_px`` of (x, y).
-
-        A superset: callers apply their own exact test.
-        """
-        reach = int(math.ceil(radius_px / self.cell_px))
-        cell_x = int(x // self.cell_px)
-        cell_y = int(y // self.cell_px)
-        found = []
-        for dy in range(-reach, reach + 1):
-            for dx in range(-reach, reach + 1):
-                bucket = self.cells.get((cell_x + dx, cell_y + dy))
-                if bucket:
-                    found.extend(bucket)
-        return found
+    seg = np.asarray(segments, dtype=np.float64).reshape(-1, 4)
+    directions = np.degrees(np.arctan2(seg[:, 3] - seg[:, 1], seg[:, 2] - seg[:, 0])) % 180.0
+    midpoints = np.column_stack(((seg[:, 0] + seg[:, 2]) * 0.5, (seg[:, 1] + seg[:, 3]) * 0.5))
+    return seg, directions, midpoints
 
 
-def build_segment_hash(segments, cell_px):
-    """Build a SegmentHash over ``segments`` with square cells of ``cell_px``."""
-    return SegmentHash(segments, cell_px)
+def _neighbour_pairs(midpoints, radius_px):
+    """Index pairs (i, j), i < j, whose midpoints lie within ``radius_px``.
+
+    A superset for both pairings: every pair they accept has its midpoints
+    closer than the radius each passes, and each test that follows is exact.
+
+    Yields:
+        tuple: (i, j) int arrays, in blocks of at most ``_PAIR_BLOCK`` pairs.
+    """
+    if len(midpoints) < 2:
+        return
+    pairs = cKDTree(midpoints).query_pairs(float(radius_px), output_type='ndarray')
+    for start in range(0, len(pairs), _PAIR_BLOCK):
+        block = pairs[start:start + _PAIR_BLOCK]
+        yield block[:, 0], block[:, 1]
 
 
-def _segment_direction_deg(segment):
-    """Undirected direction of a segment, degrees in [0, 180)."""
-    return math.degrees(math.atan2(segment[3] - segment[1], segment[2] - segment[0])) % 180.0
+def _axial_difference_array(a_deg, b_deg):
+    """Smallest difference between undirected line directions, in [0, 90], element-wise."""
+    diff = np.abs(a_deg - b_deg) % 180.0
+    return np.minimum(diff, 180.0 - diff)
 
 
-def _line_intersection(seg_a, seg_b):
-    """Intersection of the infinite lines through two segments, or None if parallel."""
-    x1, y1, x2, y2 = seg_a
-    x3, y3, x4, y4 = seg_b
-    denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
-    if abs(denom) < 1e-9:
-        return None
-    det_a = x1 * y2 - y1 * x2
-    det_b = x3 * y4 - y3 * x4
-    px = (det_a * (x3 - x4) - (x1 - x2) * det_b) / denom
-    py = (det_a * (y3 - y4) - (y1 - y2) * det_b) / denom
-    return px, py
+def _mean_axis_array(a_deg, b_deg):
+    """Mean of undirected directions that are already close (mod 180), element-wise."""
+    delta = ((b_deg - a_deg + 90.0) % 180.0) - 90.0
+    return (a_deg + delta * 0.5) % 180.0
 
 
-def _mean_axis_deg(angle_a_deg, angle_b_deg):
-    """Mean of two undirected directions that are already close (mod 180)."""
-    delta = ((angle_b_deg - angle_a_deg + 90.0) % 180.0) - 90.0
-    return (angle_a_deg + delta * 0.5) % 180.0
+def _rects_from_arrays(order, cx, cy, side_a, side_b, angle_a_deg):
+    """RotRects as :func:`_make_rect` builds them, element-wise, emitted in ascending ``order``."""
+    if not len(cx):
+        return []
+    sequence = np.argsort(order, kind='stable')
+    swap = side_a < side_b
+    length = np.where(swap, side_b, side_a)
+    width = np.where(swap, side_a, side_b)
+    angle = np.where(swap, angle_a_deg + 90.0, angle_a_deg) % 180.0
+    columns = (cx, cy, length, width, angle)
+    return [RotRect(*values) for values in zip(*(column[sequence].tolist() for column in columns))]
 
 
-def corner_hypotheses(segments, segment_hash, angle_tol_deg, join_px, max_len_px):
+def corner_hypotheses(segments, angle_tol_deg, join_px, max_len_px):
     """Rectangles implied by two perpendicular segments meeting at a corner.
 
     The corner is the intersection of the two lines; the far endpoints give
     the two side lengths. The parallelogram is snapped to a rectangle using
-    the mean orientation of the pair.
+    the mean orientation of the pair. Every pair is tested at once, as
+    arrays; for a pair (i, j), i < j, the rectangle is built from i's side.
 
     Args:
         segments (np.ndarray): (N, 4) segments.
-        segment_hash (SegmentHash): Hash over ``segments``.
         angle_tol_deg (float): Allowed deviation from 90 degrees.
         join_px (float): Maximum gap between the two nearest endpoints.
-        max_len_px (float): Longest segment present (bounds the hash query).
+        max_len_px (float): Longest segment present. Two segments whose
+            nearest endpoints are ``join_px`` apart have midpoints at most
+            this plus ``join_px`` apart, which bounds the neighbour search.
 
     Returns:
-        list[RotRect]
+        list[RotRect]: In order of (i, j).
     """
-    rects = []
-    for i in range(len(segments)):
-        seg_i = segments[i]
-        dir_i = _segment_direction_deg(seg_i)
-        mid_x, mid_y = segment_hash.midpoints[i]
-        length_i = math.hypot(seg_i[2] - seg_i[0], seg_i[3] - seg_i[1])
-        radius = length_i * 0.5 + max_len_px * 0.5 + join_px
-        for j in segment_hash.query(mid_x, mid_y, radius):
-            if j <= i:
-                continue
-            seg_j = segments[j]
-            dir_j = _segment_direction_deg(seg_j)
-            if abs(_axial_difference_deg(dir_i, dir_j) - 90.0) > angle_tol_deg:
-                continue
-            ends_i = ((seg_i[0], seg_i[1]), (seg_i[2], seg_i[3]))
-            ends_j = ((seg_j[0], seg_j[1]), (seg_j[2], seg_j[3]))
-            best = None
-            for a in range(2):
-                for b in range(2):
-                    gap = math.hypot(ends_i[a][0] - ends_j[b][0], ends_i[a][1] - ends_j[b][1])
-                    if best is None or gap < best[0]:
-                        best = (gap, a, b)
-            if best[0] > join_px:
-                continue
-            _, near_i, near_j = best
-            corner = _line_intersection(seg_i, seg_j)
-            near_point_i = ends_i[near_i]
-            near_point_j = ends_j[near_j]
-            if corner is None or math.hypot(corner[0] - near_point_i[0], corner[1] - near_point_i[1]) > 2.0 * join_px:
-                corner = ((near_point_i[0] + near_point_j[0]) * 0.5, (near_point_i[1] + near_point_j[1]) * 0.5)
-            far_i = ends_i[1 - near_i]
-            far_j = ends_j[1 - near_j]
+    seg, directions, midpoints = _segment_arrays(segments)
+    count = len(seg)
+    orders, parts = [], []
+    for i, j in _neighbour_pairs(midpoints, max_len_px + join_px):
+        perpendicular = np.abs(_axial_difference_array(directions[i], directions[j]) - 90.0) <= angle_tol_deg
+        i, j = i[perpendicular], j[perpendicular]
+        ends_i = seg[i].reshape(-1, 2, 2)
+        ends_j = seg[j].reshape(-1, 2, 2)
+        # Endpoint gaps in the order (0, 0), (0, 1), (1, 0), (1, 1); argmin
+        # takes the first of equal gaps, as a strict comparison in that
+        # order would.
+        offsets = ends_i[:, :, None, :] - ends_j[:, None, :, :]
+        gaps = np.hypot(offsets[..., 0], offsets[..., 1]).reshape(-1, 4)
+        best = np.argmin(gaps, axis=1)
+        joined = gaps[np.arange(len(best)), best] <= join_px
+        i, j, ends_i, ends_j, best = i[joined], j[joined], ends_i[joined], ends_j[joined], best[joined]
+        rows = np.arange(len(best))
+        near_i, near_j = best // 2, best % 2
+        near_point_i = ends_i[rows, near_i]
+        near_point_j = ends_j[rows, near_j]
+        far_i = ends_i[rows, 1 - near_i]
+        far_j = ends_j[rows, 1 - near_j]
 
-            theta = _mean_axis_deg(dir_i, (dir_j - 90.0) % 180.0)
-            ux, uy = math.cos(math.radians(theta)), math.sin(math.radians(theta))
-            vx, vy = -uy, ux
-            side_u = (far_i[0] - corner[0]) * ux + (far_i[1] - corner[1]) * uy
-            side_v = (far_j[0] - corner[0]) * vx + (far_j[1] - corner[1]) * vy
-            if abs(side_u) < 1.0 or abs(side_v) < 1.0:
-                continue
-            cx = corner[0] + (side_u * ux + side_v * vx) * 0.5
-            cy = corner[1] + (side_u * uy + side_v * vy) * 0.5
-            rects.append(_make_rect(cx, cy, abs(side_u), abs(side_v), theta))
-    return rects
+        # Intersection of the two infinite lines.
+        x1, y1, x2, y2 = seg[i].T
+        x3, y3, x4, y4 = seg[j].T
+        denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+        parallel = np.abs(denom) < 1e-9
+        safe = np.where(parallel, 1.0, denom)
+        det_a = x1 * y2 - y1 * x2
+        det_b = x3 * y4 - y3 * x4
+        corner_x = (det_a * (x3 - x4) - (x1 - x2) * det_b) / safe
+        corner_y = (det_a * (y3 - y4) - (y1 - y2) * det_b) / safe
+        # A near-parallel pair puts the intersection far away; the midpoint
+        # of the two near endpoints is the corner instead.
+        detached = parallel | (np.hypot(corner_x - near_point_i[:, 0], corner_y - near_point_i[:, 1]) > 2.0 * join_px)
+        corner_x = np.where(detached, (near_point_i[:, 0] + near_point_j[:, 0]) * 0.5, corner_x)
+        corner_y = np.where(detached, (near_point_i[:, 1] + near_point_j[:, 1]) * 0.5, corner_y)
+
+        theta = _mean_axis_array(directions[i], (directions[j] - 90.0) % 180.0)
+        ux, uy = np.cos(np.radians(theta)), np.sin(np.radians(theta))
+        vx, vy = -uy, ux
+        side_u = (far_i[:, 0] - corner_x) * ux + (far_i[:, 1] - corner_y) * uy
+        side_v = (far_j[:, 0] - corner_x) * vx + (far_j[:, 1] - corner_y) * vy
+        sized = (np.abs(side_u) >= 1.0) & (np.abs(side_v) >= 1.0)
+        side_u, side_v, ux, uy, vx, vy = side_u[sized], side_v[sized], ux[sized], uy[sized], vx[sized], vy[sized]
+        cx = corner_x[sized] + (side_u * ux + side_v * vx) * 0.5
+        cy = corner_y[sized] + (side_u * uy + side_v * vy) * 0.5
+        orders.append(i[sized].astype(np.int64) * count + j[sized])
+        parts.append((cx, cy, np.abs(side_u), np.abs(side_v), theta[sized]))
+    if not parts:
+        return []
+    return _rects_from_arrays(np.concatenate(orders), *(np.concatenate(column) for column in zip(*parts)))
 
 
-def parallel_hypotheses(segments, segment_hash, angle_tol_deg, sep_range_px, max_len_px):
+def parallel_hypotheses(segments, angle_tol_deg, sep_range_px, max_len_px):
     """Rectangles implied by two parallel segments at a plausible separation.
 
     The ends are closed at the overlap of the two projections. When the union
     of the projections is noticeably longer (one side fragmented by LSD), a
     second hypothesis closed at the union is emitted too; scoring decides.
+    Every pair is tested at once, as arrays; for a pair (i, j), i < j,
+    positions are measured from i's first endpoint.
 
     Args:
         segments (np.ndarray): (N, 4) segments.
-        segment_hash (SegmentHash): Hash over ``segments``.
         angle_tol_deg (float): Allowed deviation from parallel.
         sep_range_px (tuple): (min, max) perpendicular separation.
-        max_len_px (float): Longest segment present (bounds the hash query).
+        max_len_px (float): Longest segment present. Two segments whose
+            projections overlap are at most this apart along the axis, and
+            the separation bounds them across it, which bounds the
+            neighbour search.
 
     Returns:
-        list[RotRect]
+        list[RotRect]: In order of (i, j); a pair's union hypothesis follows
+        its overlap hypothesis.
     """
-    rects = []
+    seg, directions, midpoints = _segment_arrays(segments)
+    count = len(seg)
     sep_min, sep_max = sep_range_px
-    for i in range(len(segments)):
-        seg_i = segments[i]
-        dir_i = _segment_direction_deg(seg_i)
-        mid_x, mid_y = segment_hash.midpoints[i]
-        length_i = math.hypot(seg_i[2] - seg_i[0], seg_i[3] - seg_i[1])
-        radius = math.hypot(sep_max, (length_i + max_len_px) * 0.5)
-        for j in segment_hash.query(mid_x, mid_y, radius):
-            if j <= i:
-                continue
-            seg_j = segments[j]
-            dir_j = _segment_direction_deg(seg_j)
-            if _axial_difference_deg(dir_i, dir_j) > angle_tol_deg:
-                continue
-            theta = _mean_axis_deg(dir_i, dir_j)
-            ux, uy = math.cos(math.radians(theta)), math.sin(math.radians(theta))
-            vx, vy = -uy, ux
-            # Positions of each segment's endpoints along the shared axis (t)
-            # and across it (s), relative to segment i's first endpoint.
-            ox, oy = seg_i[0], seg_i[1]
-            t_i = sorted(((seg_i[0] - ox) * ux + (seg_i[1] - oy) * uy, (seg_i[2] - ox) * ux + (seg_i[3] - oy) * uy))
-            t_j = sorted(((seg_j[0] - ox) * ux + (seg_j[1] - oy) * uy, (seg_j[2] - ox) * ux + (seg_j[3] - oy) * uy))
-            s_i = ((seg_i[0] + seg_i[2]) * 0.5 - ox) * vx + ((seg_i[1] + seg_i[3]) * 0.5 - oy) * vy
-            s_j = ((seg_j[0] + seg_j[2]) * 0.5 - ox) * vx + ((seg_j[1] + seg_j[3]) * 0.5 - oy) * vy
-            separation = abs(s_j - s_i)
-            if separation < sep_min or separation > sep_max:
-                continue
-            overlap_lo = max(t_i[0], t_j[0])
-            overlap_hi = min(t_i[1], t_j[1])
-            overlap = overlap_hi - overlap_lo
-            shorter = min(t_i[1] - t_i[0], t_j[1] - t_j[0])
-            if shorter <= 0 or overlap < 0.5 * shorter:
-                continue
-            s_mid = (s_i + s_j) * 0.5
-            extents = [(overlap_lo, overlap_hi)]
-            union_lo = min(t_i[0], t_j[0])
-            union_hi = max(t_i[1], t_j[1])
-            if (union_hi - union_lo) > 1.15 * overlap:
-                extents.append((union_lo, union_hi))
-            for lo, hi in extents:
-                t_mid = (lo + hi) * 0.5
-                cx = ox + t_mid * ux + s_mid * vx
-                cy = oy + t_mid * uy + s_mid * vy
-                rects.append(_make_rect(cx, cy, hi - lo, separation, theta))
-    return rects
+    orders, parts = [], []
+    for i, j in _neighbour_pairs(midpoints, math.hypot(sep_max, max_len_px)):
+        aligned = _axial_difference_array(directions[i], directions[j]) <= angle_tol_deg
+        i, j = i[aligned], j[aligned]
+        theta = _mean_axis_array(directions[i], directions[j])
+        ux, uy = np.cos(np.radians(theta)), np.sin(np.radians(theta))
+        vx, vy = -uy, ux
+        # Positions of each segment's endpoints along the shared axis (t)
+        # and across it (s), relative to segment i's first endpoint.
+        seg_i, seg_j = seg[i], seg[j]
+        ox, oy = seg_i[:, 0], seg_i[:, 1]
+        t_i0 = (seg_i[:, 0] - ox) * ux + (seg_i[:, 1] - oy) * uy
+        t_i1 = (seg_i[:, 2] - ox) * ux + (seg_i[:, 3] - oy) * uy
+        t_j0 = (seg_j[:, 0] - ox) * ux + (seg_j[:, 1] - oy) * uy
+        t_j1 = (seg_j[:, 2] - ox) * ux + (seg_j[:, 3] - oy) * uy
+        lo_i, hi_i = np.minimum(t_i0, t_i1), np.maximum(t_i0, t_i1)
+        lo_j, hi_j = np.minimum(t_j0, t_j1), np.maximum(t_j0, t_j1)
+        s_i = ((seg_i[:, 0] + seg_i[:, 2]) * 0.5 - ox) * vx + ((seg_i[:, 1] + seg_i[:, 3]) * 0.5 - oy) * vy
+        s_j = ((seg_j[:, 0] + seg_j[:, 2]) * 0.5 - ox) * vx + ((seg_j[:, 1] + seg_j[:, 3]) * 0.5 - oy) * vy
+        separation = np.abs(s_j - s_i)
+        overlap_lo = np.maximum(lo_i, lo_j)
+        overlap_hi = np.minimum(hi_i, hi_j)
+        overlap = overlap_hi - overlap_lo
+        shorter = np.minimum(hi_i - lo_i, hi_j - lo_j)
+        keep = ((separation >= sep_min) & (separation <= sep_max)
+                & (shorter > 0) & (overlap >= 0.5 * shorter))
+        union_lo = np.minimum(lo_i, lo_j)
+        union_hi = np.maximum(hi_i, hi_j)
+        s_mid = (s_i + s_j) * 0.5
+        union = keep & ((union_hi - union_lo) > 1.15 * overlap)
+        pair_order = i.astype(np.int64) * count + j
+        for mask, lo, hi, kind in ((keep, overlap_lo, overlap_hi, 0), (union, union_lo, union_hi, 1)):
+            t_mid = (lo[mask] + hi[mask]) * 0.5
+            cx = ox[mask] + t_mid * ux[mask] + s_mid[mask] * vx[mask]
+            cy = oy[mask] + t_mid * uy[mask] + s_mid[mask] * vy[mask]
+            orders.append(pair_order[mask] * 2 + kind)
+            parts.append((cx, cy, hi[mask] - lo[mask], separation[mask], theta[mask]))
+    if not parts:
+        return []
+    return _rects_from_arrays(np.concatenate(orders), *(np.concatenate(column) for column in zip(*parts)))
 
 
 def _point_in_rect(x, y, rect):
