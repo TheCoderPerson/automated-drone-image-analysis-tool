@@ -5,6 +5,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from multiprocessing import freeze_support
 from helpers.PickleHelper import PickleHelper
+from helpers.FormatHelper import FormatHelper
 from helpers.TranslationHelper import install_translator
 from helpers.ThemeHelper import apply_theme
 from core.services.LoggerService import LoggerService, fatal_excepthook, install_qt_message_handler
@@ -124,12 +125,12 @@ def initialize_default_settings():
             # logger.info("initialize_default_settings: Setting DistanceUnit to 'Feet' (was None or empty)")
             settings_service.set_setting('DistanceUnit', 'Feet')
         elif isinstance(distance_unit, str):
-            # Check if it's a legacy value that needs migration
-            if distance_unit in ('ft', 'm'):
-                settings_service.set_setting('DistanceUnit', 'Feet' if distance_unit == 'ft' else 'Meters')
-            elif distance_unit not in ('Feet', 'Meters'):
-                # Invalid value - set default to 'Feet'
-                settings_service.set_setting('DistanceUnit', 'Feet')
+            # Migrate legacy spellings ('ft'/'m', and the es/it/nl labels a
+            # translated Preferences dialog used to store) to the stable key;
+            # anything unrecognisable falls back to 'Feet'.
+            normalized = FormatHelper.normalize_distance_unit(distance_unit) or 'Feet'
+            if normalized != distance_unit:
+                settings_service.set_setting('DistanceUnit', normalized)
         else:
             # Not a string (unexpected type) - set default to 'Feet'
             settings_service.set_setting('DistanceUnit', 'Feet')

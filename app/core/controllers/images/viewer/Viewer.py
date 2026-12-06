@@ -70,6 +70,8 @@ from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
 from core.views.images.viewer.ui.Viewer_ui import Ui_Viewer
 from core.views.components.Toggle import Toggle
 from helpers.TranslationMixin import TranslationMixin
+from helpers.FormatHelper import FormatHelper
+from core.services.image.MeasurementService import MeasureContext
 from PySide6.QtWidgets import (
     QDialog, QMainWindow, QMessageBox, QListWidgetItem, QFileDialog, QApplication, QLabel,
     QHBoxLayout, QWidget, QProgressDialog, QVBoxLayout, QSizePolicy
@@ -131,10 +133,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.messages = {}
         self.distance_unit = distance_unit
 
-        # Measure dialog state
+        # Measure dialog state. manual_gsd is only ever a GSD the operator
+        # typed into the tool (cm/px); each image's own scale is handed to
+        # the dialog per load and never stored here, so it cannot go stale.
         self.measure_dialog = None
         self.measure_dialog_open = False
-        self.current_gsd = None
+        self.manual_gsd = None
 
         # Person reference overlay state
         self.person_reference_dialog = None
@@ -287,7 +291,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.current_image_service = None  # Keep reference to ImageService
 
         self.temperature_unit = 'F' if temperature_unit == 'Fahrenheit' else 'C'
-        self.distance_unit = 'ft' if distance_unit == 'Feet' else 'm'
+        self.distance_unit = self._viewer_distance_unit(distance_unit)
         self.show_hidden = show_hidden
 
         # Terrain elevation preference for AOI positioning
@@ -1463,8 +1467,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.aoiJumpLine.editingFinished.connect(self._aoiJumpLine_changed)
             self.thumbnailScrollArea.horizontalScrollBar().valueChanged.connect(self.thumbnail_controller.on_thumbnail_scroll)
 
-            # Session variable to store GSD value
-            self.current_gsd = None
+            # Session variable: a GSD the operator typed into the Measure tool
+            self.manual_gsd = None
             self.measure_dialog = None
             self.help_dialog = None
 
@@ -1473,6 +1477,28 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.measure_dialog_open = False
             self.gps_map_open = False
             self.rotate_image_open = False
+
+    @staticmethod
+    def _viewer_distance_unit(stored):
+        """The viewer's 'ft'/'m' for any stored DistanceUnit spelling."""
+        normalized = FormatHelper.normalize_distance_unit(stored)
+        return 'ft' if normalized == FormatHelper.DISTANCE_UNIT_FEET else 'm'
+
+    def apply_distance_unit(self):
+        """Re-read the DistanceUnit setting and apply it to this viewer.
+
+        Pushed by the Preferences dialog when the user changes the unit
+        while this viewer is open. The open Measure tool and the scale bar
+        switch at once; status-bar readouts follow on the next image.
+        """
+        self.distance_unit = self._viewer_distance_unit(
+            self.settings_service.get_setting('DistanceUnit', FormatHelper.DISTANCE_UNIT_FEET))
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is not None:
+            dialog.set_distance_unit(self.distance_unit)
+        main_image = getattr(self, 'main_image', None)
+        if main_image is not None and hasattr(self, 'overlay'):
+            self._update_scale_bar(main_image.getZoom())
 
     def apply_control_scheme(self):
         """Re-read the ViewerControlScheme setting and apply it to the viewer.
@@ -2154,18 +2180,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Close help dialog if open to prevent blocking
         self._close_help_dialog_if_open()
 
-        # Try to get GSD from current image if we don't have a stored value
-        if self.current_gsd is None:
-            gsd_text = self.messages.get("Estimated Average GSD")  # e.g. '3.2cm/px'
-            if gsd_text:
-                try:
-                    self.current_gsd = float(gsd_text.replace("cm/px", "").strip())
-                except Exception:
-                    pass
-
         if self.measure_dialog is None or not self.measure_dialog.isVisible():
-            self.measure_dialog = MeasureDialog(self, self.main_image, self.current_gsd, self.distance_unit)
-            self.measure_dialog.gsdChanged.connect(self._on_gsd_changed)
+            self.measure_dialog = MeasureDialog(
+                self, self.main_image, self.manual_gsd, self.distance_unit,
+                context=self._build_measure_context())
+            self.measure_dialog.manualGsdChanged.connect(self._on_manual_gsd_changed)
 
             # Connect to dialog close event to update button state
             self.measure_dialog.finished.connect(self._on_measure_dialog_closed)
@@ -2176,18 +2195,66 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             self.measure_dialog.show()
 
-    def _on_gsd_changed(self, gsd_value):
-        """Updates the stored GSD value.
+    def _build_measure_context(self):
+        """What the Measure tool needs to know about the image on screen.
+
+        The image's camera model and average GSD come from the same
+        altitude chain as the status bar - operator override, else a
+        Wingtra per-image AGL, else the image's own metadata - so the tool
+        and the readout never disagree about scale.
+        """
+        image = None
+        images = getattr(self, 'images', None) or []
+        index = getattr(self, 'current_image', None)
+        if index is not None and 0 <= index < len(images):
+            image = images[index]
+
+        agl_override_m = None
+        altitude_controller = getattr(self, 'altitude_controller', None)
+        if altitude_controller is not None:
+            try:
+                altitude_ft = altitude_controller.get_effective_altitude_for_current_image()
+            except Exception:
+                altitude_ft = None
+            if altitude_ft is not None and altitude_ft > 0:
+                agl_override_m = altitude_ft / FormatHelper.METERS_TO_FEET
+
+        return MeasureContext(
+            image=image,
+            average_gsd_cm=self._get_current_image_gsd(),
+            gsd_service=getattr(self, 'current_gsd_service', None),
+            agl_override_m=agl_override_m,
+            use_terrain=bool(getattr(self, 'use_terrain_elevation', True)),
+        )
+
+    def _refresh_measure_dialog(self):
+        """Give an open Measure tool the scale of the image just loaded.
+
+        Called by the image load pipeline once the image's GSD and camera
+        model are known. Without it the tool kept measuring every image with
+        the GSD of the one it was opened on.
+        """
+        dialog = getattr(self, 'measure_dialog', None)
+        if dialog is None or not dialog.isVisible():
+            return
+        dialog.set_context(self._build_measure_context())
+
+    def _on_manual_gsd_changed(self, gsd_value):
+        """Remember the GSD the operator typed, or None after a reset.
 
         Args:
-            gsd_value (float): The new GSD value in cm/px.
+            gsd_value (float or None): GSD in cm/px.
         """
-        self.current_gsd = gsd_value
+        self.manual_gsd = gsd_value
 
     def _on_measure_dialog_closed(self):
         """Handle measure dialog close event."""
+        dialog = self.measure_dialog
         self.measure_dialog_open = False
         self.measure_dialog = None  # Clear reference for proper lifecycle
+        if dialog is not None:
+            # Closed dialogs are not re-shown; a new one is built next time.
+            dialog.deleteLater()
         self.ui_style_controller.update_measure_button_style()
 
     def _get_current_image_gsd(self):
@@ -2205,8 +2272,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             return None
 
     def _refresh_current_gsd_service(self):
-        """Rebuild the GSDService for the active image so the person-size tool
-        can query *local* GSD (varies across the frame for tilted shots)."""
+        """Rebuild the GSDService for the active image, so the Measure tool
+        and the person-size tool can query *local* scale (it varies across
+        the frame for tilted shots)."""
         image_service = getattr(self, 'current_image_service', None)
         if image_service is None or not hasattr(image_service, 'get_gsd_service'):
             self.current_gsd_service = None
@@ -2222,45 +2290,13 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         except Exception:
             self.current_gsd_service = None
 
-    def _build_gsd_at_pixel_provider(self):
-        """Return a callable(col, row) -> GSD cm/px for the current image.
-
-        The callable uses ImageService.compute_gsd_at_pixel, which combines
-        the GSDService geometry with DEM-corrected effective AGL when the
-        terrain service is enabled (per the user's UseTerrainElevation
-        setting). Returns None when no image is loaded.
-        """
-        image_service = getattr(self, 'current_image_service', None)
-        if image_service is None or not hasattr(image_service, 'compute_gsd_at_pixel'):
-            return None
-
-        custom_alt = None
-        if hasattr(self, 'altitude_controller'):
-            try:
-                custom_alt = self.altitude_controller.get_effective_altitude_for_current_image()
-            except Exception:
-                custom_alt = None
-
-        use_terrain = bool(getattr(self, 'use_terrain_elevation', True))
-
-        def _provider(col, row):
-            try:
-                return image_service.compute_gsd_at_pixel(
-                    col, row,
-                    use_terrain=use_terrain,
-                    custom_altitude_ft=custom_alt,
-                )
-            except Exception:
-                return None
-
-        return _provider
-
     def _update_person_overlay_button_enabled(self):
         """Enable the person reference button only when GSD is available."""
+        # Refresh the per-pixel GSD service alongside the average GSD readout.
+        # Before the button check: the Measure tool reads the service too.
+        self._refresh_current_gsd_service()
         if not hasattr(self, 'personOverlayButton'):
             return
-        # Refresh the per-pixel GSD service alongside the average GSD readout.
-        self._refresh_current_gsd_service()
         gsd = self._get_current_image_gsd()
         has_gsd = gsd is not None and gsd > 0
         self.personOverlayButton.setEnabled(has_gsd)

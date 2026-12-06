@@ -328,7 +328,7 @@ class HelpDialog(TranslationMixin, QDialog):
                     </tr>
                     <tr>
                         <td>{icon_html('measure')} Measure</td>
-                        <td>Open the measurement tool for distance/area measurements.</td>
+                        <td>Open the measurement tool for distance measurements.</td>
                     </tr>
                     <tr>
                         <td>{icon_html('person_overlay')} Person Size Reference</td>

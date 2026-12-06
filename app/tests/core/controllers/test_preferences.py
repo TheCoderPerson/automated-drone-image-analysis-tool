@@ -256,3 +256,72 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+# ---------------------------------------------------------------------------
+# Distance unit
+#
+# The combo used to be read and written by its displayed text. Under a
+# translated UI that stored "Pies"/"Metri"/"Voet": the viewer read anything
+# but 'Feet' as metres, and the next start reset anything but 'Feet' or
+# 'Meters' to 'Feet' - whichever unit the operator had picked.
+# ---------------------------------------------------------------------------
+
+def _preferences_with_unit(qtbot, stored):
+    parent = _make_parent()
+    base_get_setting = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored if key == 'DistanceUnit' else base_get_setting(key, default))
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def test_distance_combo_uses_stable_ids(preferences):
+    combo = preferences.distanceComboBox
+    assert [combo.itemData(i) for i in range(combo.count())] == ['Meters', 'Feet']
+    assert combo.currentData() == 'Feet'
+
+
+def test_distance_unit_is_stored_by_id_not_by_label(preferences):
+    combo = preferences.distanceComboBox
+    # What a Spanish UI shows.
+    combo.setItemText(combo.findData('Meters'), 'Metros')
+    combo.setItemText(combo.findData('Feet'), 'Pies')
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.settings_service.set_setting.assert_called_once_with('DistanceUnit', 'Meters')
+
+    combo.setCurrentIndex(combo.findData('Feet'))
+    preferences.parent.settings_service.set_setting.assert_called_with('DistanceUnit', 'Feet')
+
+
+def test_distance_unit_change_reaches_an_open_viewer(preferences):
+    combo = preferences.distanceComboBox
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.viewer.apply_distance_unit.assert_called_once_with()
+
+
+def test_distance_unit_change_tolerates_a_viewer_without_the_hook(preferences):
+    preferences.parent.viewer = MagicMock(spec=[])
+    combo = preferences.distanceComboBox
+    combo.setCurrentIndex(combo.findData('Meters'))
+    preferences.parent.settings_service.set_setting.assert_any_call('DistanceUnit', 'Meters')
+
+
+@pytest.mark.parametrize('stored, key', [
+    ('Feet', 'Feet'), ('Meters', 'Meters'),
+    ('ft', 'Feet'), ('m', 'Meters'),
+    ('Pies', 'Feet'), ('Piedi', 'Feet'), ('Voet', 'Feet'),
+    ('Metros', 'Meters'), ('Metri', 'Meters'), ('Meter', 'Meters'),
+])
+def test_stored_distance_units_load_and_migrate(qtbot, stored, key):
+    dialog = _preferences_with_unit(qtbot, stored)
+
+    assert dialog.distanceComboBox.currentData() == key
+    set_setting = dialog.parent.settings_service.set_setting
+    if stored == key:
+        assert ('DistanceUnit', key) not in [c.args for c in set_setting.call_args_list]
+    else:
+        set_setting.assert_any_call('DistanceUnit', key)

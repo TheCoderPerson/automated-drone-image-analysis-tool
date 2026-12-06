@@ -159,6 +159,20 @@ def test_the_pipeline_rebuilds_the_person_overlay_after_the_zoom():
     assert button_at < zoom_at < person_at
 
 
+def test_the_pipeline_hands_the_measure_tool_the_new_images_scale():
+    """An open Measure tool is refreshed after the image's GSD readout and
+    camera model are rebuilt - before that, it measured every image with
+    the GSD of the one it was opened on."""
+    import inspect
+
+    source = inspect.getsource(ImageLoadController.load_image)
+    metadata_at = source.index('self._update_metadata_displays(image_service)')
+    service_at = source.index('_update_person_overlay_button_enabled()')
+    measure_at = source.index('self.parent._refresh_measure_dialog()')
+
+    assert metadata_at < service_at < measure_at
+
+
 def test_a_viewer_without_the_refresh_hook_is_tolerated():
     """The hook is optional - other windows reuse this controller."""
     controller, parent = _controller()
