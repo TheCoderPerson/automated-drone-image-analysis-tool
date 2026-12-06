@@ -97,6 +97,14 @@
       "app/algorithms/images/MRMap/views"
     ],
     [
+      "resources/views/algorithms/RectilinearShape.ui",
+      "app/algorithms/images/RectilinearShape/views"
+    ],
+    [
+      "resources/views/algorithms/RectilinearShapeWizard.ui",
+      "app/algorithms/images/RectilinearShape/views"
+    ],
+    [
       "resources/views/algorithms/ColorRangeWizard.ui",
       "app/algorithms/images/ColorRange/views"
     ],
@@ -115,14 +123,6 @@
     [
       "resources/views/algorithms/ThermalRangeWizard.ui",
       "app/algorithms/images/ThermalRange/views"
-    ],
-    [
-      "resources/views/components/*.ui",
-      "app/core/views/components/"
-    ],
-    [
-      "resources/views/algorithms/MotionDetectionWizard.ui",
-      "app/algorithms/streaming/MotionDetection/views"
     ],
     [
       "resources/views/algorithms/ColorDetectionWizard.ui",
@@ -145,5 +145,5 @@
     "pyrcc": "pyside6-rcc",
     "pyrcc_options": "",
     "pyuic": "pyside6-uic",
-    "pyuic_options": "--from-import"
+    "pyuic_options": "--from-imports"
 }

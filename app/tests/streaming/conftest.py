@@ -1,9 +1,11 @@
 """Pytest fixtures for streaming algorithm tests."""
 
+import importlib
 import sys
 import os
 import pytest
 import numpy as np
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog
 from unittest.mock import Mock, MagicMock, patch
 
@@ -22,6 +24,65 @@ def qapp():
     if app is None:
         app = QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def isolated_stream_settings(tmp_path_factory, request, monkeypatch):
+    """Keep StreamViewerWindow's settings out of the user's real store.
+
+    On Windows ``QSettings("ADIAT", "StreamViewer")`` resolves to
+    ``HKCU\\Software\\ADIAT``, so any test that builds the window edits the
+    developer's own configuration - the recording panel persists its
+    options, and ``apply_wizard_data`` writes the recording directory. An
+    operator with a custom "Save to" folder would find it replaced by their
+    home directory after a test run.
+
+    Neither ``QSettings.setDefaultFormat`` nor ``setPath`` can prevent this:
+    the first does not apply to the ``(organization, application)``
+    constructor and the second does nothing for NativeFormat on Windows
+    (see the note at the top of ``app/tests/conftest.py``). The workable fix
+    is to intercept the constructor the module itself calls, before the
+    window is built - the recording panel reads settings inside
+    ``__init__``.
+
+    Autouse so a new streaming test cannot reintroduce the leak by
+    forgetting to ask for isolation.
+    """
+    # Both windows persist settings: the streaming window's recording
+    # panel, and each Flight Viewer tile's recording folder. Isolate every
+    # module that constructs QSettings for either.
+    modules = []
+    for name in (
+        "core.controllers.streaming.StreamViewerWindow",
+        "core.controllers.flight.FlightTileController",
+        # The recording library persists bundle paths; without isolation
+        # every recording test would write into the user's real registry.
+        "core.services.streaming.RecordingLibrary",
+    ):
+        try:
+            modules.append(importlib.import_module(name))
+        except Exception:  # deps absent - nothing to isolate for that one
+            continue
+    if not modules:
+        yield None
+        return
+
+    QSettings.setPath(
+        QSettings.IniFormat,
+        QSettings.UserScope,
+        str(tmp_path_factory.mktemp("qsettings")),
+    )
+    store = QSettings(
+        QSettings.IniFormat,
+        QSettings.UserScope,
+        "ADIAT-Tests",
+        request.node.name[:64],
+    )
+    for module in modules:
+        monkeypatch.setattr(module, "QSettings", lambda *a, **k: store)
+    yield store
+    store.clear()
+    store.sync()
 
 
 @pytest.fixture

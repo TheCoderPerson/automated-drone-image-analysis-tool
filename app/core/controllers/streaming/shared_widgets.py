@@ -12,6 +12,7 @@ core.views.streaming.components.StreamingVideoDisplay.
 
 import numpy as np
 import cv2
+import os
 import time
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any, Tuple
@@ -21,9 +22,17 @@ from PySide6.QtWidgets import (QWidget, QLabel, QHBoxLayout, QVBoxLayout, QGridL
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtCore import Qt, Signal, QObject, QThread
 from PySide6.QtWidgets import QApplication
-from core.services.streaming.RTMPStreamService import StreamType
+from core.services.streaming.RTMPStreamService import (
+    SOURCE_TYPE_ADIAT_FLIGHT,
+    SOURCE_TYPE_FILE,
+    SOURCE_TYPE_HDMI,
+    SOURCE_TYPE_RTMP,
+    StreamType,
+    stream_type_from_source_label,
+)
 from core.services.streaming.contracts import FocusTarget
 from core.services.LoggerService import LoggerService
+from helpers import FeatureFlags
 from helpers.TranslationMixin import TranslationMixin
 from helpers.WidgetHelper import hand_off_focus
 
@@ -131,6 +140,13 @@ class Track:
 
     # Frame resolution when detection was captured (for coordinate scaling)
     frame_resolution: Tuple[int, int] = (0, 0)  # (width, height)
+
+    # Top-left corner of the thumbnail crop within that frame. The crop is
+    # centered on the detection but clamped at the frame edges, so the
+    # detection is not necessarily at the thumbnail's center. Anything that
+    # re-projects the detection onto the saved thumbnail (the recording
+    # bundle's exported AOIs) needs this origin to place it correctly.
+    thumbnail_origin: Tuple[int, int] = (0, 0)  # (x, y)
 
     # Tracking state
     frames_seen: int = 1
@@ -514,6 +530,7 @@ class DetectionTracker(QObject):
                 first_frame_index=frame_index,
                 first_timestamp=timestamp,
                 frame_resolution=(frame_w, frame_h),  # Store resolution for coordinate scaling
+                thumbnail_origin=(x1, y1),  # Where the crop started, for AOI re-projection
                 detection_type=getattr(detection, 'detection_type', 'detection'),
                 confidence=det_confidence,
                 detection_color=det_color,
@@ -812,6 +829,10 @@ class StreamControlWidget(TranslationMixin, QWidget):
     """Shared stream connection and control widget with optional recording controls."""
 
     connectRequested = Signal(str, object, object)  # url, stream_type, hdmi_backend
+    # ADIAT Flight codes expire after 30 s of inactivity, so the code is not
+    # collected up-front — the owning window prompts for it at the moment of
+    # connecting and then emits ``connectRequested`` itself.
+    pairingRequested = Signal()
     disconnectRequested = Signal()
     startRecordingRequested = Signal(str)
     stopRecordingRequested = Signal()
@@ -827,6 +848,9 @@ class StreamControlWidget(TranslationMixin, QWidget):
         """
         super().__init__(parent)
         self.include_recording = include_recording
+        # The video path the current metadata file was chosen for, so a new
+        # video drops a metadata file that no longer belongs to it.
+        self._metadata_source_url = ""
         self.setup_ui()
         self.connect_signals()
 
@@ -837,24 +861,35 @@ class StreamControlWidget(TranslationMixin, QWidget):
         # Connection group
         connection_group = QGroupBox(self.tr("Stream Connection"))
         connection_group.setToolTip(
-            self.tr("Configure and connect to video source (file, HDMI capture, or RTMP stream)")
+            self.tr(
+                "Configure and connect to video source (file, HDMI capture, "
+                "RTMP stream, or ADIAT Flight)"
+            )
         )
         connection_layout = QGridLayout(connection_group)
 
         # Stream type (moved to row 0)
         connection_layout.addWidget(QLabel(self.tr("Stream Type:")), 0, 0)
         self.type_combo = QComboBox()
-        self.type_combo.addItem(self.tr("File"), "File")
-        self.type_combo.addItem(self.tr("HDMI Capture"), "HDMI Capture")
-        self.type_combo.addItem(self.tr("RTMP Stream"), "RTMP Stream")
-        self.type_combo.setToolTip(
+        self.type_combo.addItem(self.tr("File"), SOURCE_TYPE_FILE)
+        self.type_combo.addItem(self.tr("HDMI Capture"), SOURCE_TYPE_HDMI)
+        self.type_combo.addItem(self.tr("RTMP Stream"), SOURCE_TYPE_RTMP)
+        tooltip_lines = [
             self.tr(
                 "Select the type of video source:\n"
                 "• File: Pre-recorded video file with timeline controls\n"
                 "• HDMI Capture: Live capture from HDMI capture device\n"
                 "• RTMP Stream: Real-time streaming from RTMP/HTTP source"
             )
-        )
+        ]
+        # ADIAT Flight pairs over the same WebRTC stack as the Flight
+        # Viewer, so it ships behind the same flag.
+        if FeatureFlags.FLIGHT_VIEWER_ENABLED:
+            self.type_combo.addItem(self.tr("ADIAT Flight"), SOURCE_TYPE_ADIAT_FLIGHT)
+            tooltip_lines.append(
+                self.tr("• ADIAT Flight: Live feed paired with the ADIAT Flight app")
+            )
+        self.type_combo.setToolTip("\n".join(tooltip_lines))
         connection_layout.addWidget(self.type_combo, 0, 1)
 
         # Stream URL/Path (moved to row 1)
@@ -871,7 +906,8 @@ class StreamControlWidget(TranslationMixin, QWidget):
             self.tr(
                 "Enter or browse for the video source:\n"
                 "• File: Click to browse for video file (MP4, AVI, MOV, etc.)\n"
-                "• RTMP Stream: Enter RTMP URL (rtmp://server:port/app/stream)"
+                "• RTMP Stream: Enter RTMP URL (rtmp://server:port/app/stream)\n"
+                "• ADIAT Flight: Enter the 6-character pairing code shown in the app"
             )
         )
         url_layout.addWidget(self.url_input, 1)
@@ -901,6 +937,52 @@ class StreamControlWidget(TranslationMixin, QWidget):
         url_layout.addWidget(self.scan_button)
 
         connection_layout.addLayout(url_layout, 1, 1)
+
+        # Secondary metadata file (row 2). Only file sources can have one:
+        # a live feed either carries telemetry in-band or not at all. Kept
+        # optional — an SRT sidecar or an embedded track is found without
+        # any help, so this row is for the cases that need overriding.
+        # Wording is deliberately identical to the streaming wizard
+        # (resources/views/streaming/StreamingGuide.ui) and the image-analysis
+        # Video Parser (resources/views/images/VideoParser.ui). All three offer
+        # the same field, so all three must say the same thing about it — most
+        # notably that it is not needed. TestWordingIsConsistentAcrossSurfaces
+        # asserts the three stay identical.
+        #
+        # Spelled out as literals rather than shared constants because
+        # ``tr()`` extraction needs a literal argument: ``tr(CONSTANT)``
+        # compiles and runs but is invisible to lupdate, so the string would
+        # silently never be translatable (CLAUDE.md 2.8).
+        metadata_tooltip = self.tr(
+            "Optional. ADIAT already finds location data on its own, from:\n"
+            "• an .SRT file sitting next to the video\n"
+            "• telemetry embedded in the video (newer DJI aircraft)\n"
+            "\n"
+            "Choose a file here only to override that, or to supply location "
+            "data the video does not have. Supports DJI .SRT and .CSV flight "
+            "logs (Skydio and similar)."
+        )
+
+        self.metadata_label = QLabel(self.tr("Location Data (optional):"))
+        self.metadata_label.setToolTip(metadata_tooltip)
+        connection_layout.addWidget(self.metadata_label, 2, 0)
+
+        metadata_layout = QHBoxLayout()
+        self.metadata_input = QLineEdit()
+        self.metadata_input.setPlaceholderText(
+            self.tr("Optional - usually detected automatically")
+        )
+        self.metadata_input.setToolTip(metadata_tooltip)
+        metadata_layout.addWidget(self.metadata_input, 1)
+
+        self.metadata_browse_button = QPushButton(self.tr("Browse..."))
+        self.metadata_browse_button.setToolTip(self.tr(
+            "Browse for an SRT or CSV file with the flight's location data.\n"
+            "Not needed for most videos, which already carry it."
+        ))
+        metadata_layout.addWidget(self.metadata_browse_button)
+
+        connection_layout.addLayout(metadata_layout, 2, 1)
 
         # Connection buttons
         button_layout = QHBoxLayout()
@@ -1041,6 +1123,8 @@ class StreamControlWidget(TranslationMixin, QWidget):
         self.disconnect_button.clicked.connect(self.disconnectRequested.emit)
         self.type_combo.currentTextChanged.connect(self.on_stream_type_changed)
         self.browse_button.clicked.connect(self.browse_for_file)
+        self.url_input.textChanged.connect(self._on_url_changed)
+        self.metadata_browse_button.clicked.connect(self.browse_for_metadata_file)
         self.scan_button.clicked.connect(self._scan_hdmi_devices)
         self.hdmi_device_combo.currentIndexChanged.connect(self._on_hdmi_device_selected)
         self.url_input.mousePressEvent = self.on_url_input_clicked
@@ -1053,14 +1137,15 @@ class StreamControlWidget(TranslationMixin, QWidget):
     def on_stream_type_changed(self, stream_type: str):
         """Handle stream type selection changes."""
         stream_type_value = self.type_combo.currentData() or stream_type
-        if stream_type_value == "HDMI Capture":
+        self._set_metadata_row_visible(stream_type_value == SOURCE_TYPE_FILE)
+        if stream_type_value == SOURCE_TYPE_HDMI:
             # Show HDMI device combo, hide URL input
             self.url_input.setVisible(False)
             self.hdmi_device_combo.setVisible(True)
             self.browse_button.setVisible(False)
             self.scan_button.setVisible(True)
             # Don't auto-scan here - let user click Scan or wizard will set up devices
-        elif stream_type_value == "File":
+        elif stream_type_value == SOURCE_TYPE_FILE:
             # Show URL input, hide HDMI combo
             self.url_input.setVisible(True)
             self.hdmi_device_combo.setVisible(False)
@@ -1068,7 +1153,7 @@ class StreamControlWidget(TranslationMixin, QWidget):
             self.url_input.setText("")
             self.browse_button.setVisible(True)
             self.scan_button.setVisible(False)
-        elif stream_type_value == "RTMP Stream":
+        elif stream_type_value == SOURCE_TYPE_RTMP:
             # Show URL input, hide HDMI combo
             self.url_input.setVisible(True)
             self.hdmi_device_combo.setVisible(False)
@@ -1076,14 +1161,31 @@ class StreamControlWidget(TranslationMixin, QWidget):
             self.url_input.setText("")
             self.browse_button.setVisible(False)
             self.scan_button.setVisible(False)
+        elif stream_type_value == SOURCE_TYPE_ADIAT_FLIGHT:
+            # The code is NOT collected here. ADIAT Flight pairing codes are
+            # evicted after 30 s of inactivity, so asking for one before the
+            # operator is ready to connect all but guarantees it expires.
+            # The field is a read-only display; Connect prompts for the code.
+            self.url_input.setVisible(True)
+            self.url_input.setReadOnly(True)
+            self.hdmi_device_combo.setVisible(False)
+            self.url_input.setPlaceholderText(
+                self.tr("Click Connect to enter your pairing code")
+            )
+            self.url_input.setText("")
+            self.browse_button.setVisible(False)
+            self.scan_button.setVisible(False)
+        # Every other source types into this field directly.
+        if stream_type_value != SOURCE_TYPE_ADIAT_FLIGHT:
+            self.url_input.setReadOnly(False)
 
     def request_connect(self):
         """Request stream connection."""
-        combo_text = self.type_combo.currentData() or self.type_combo.currentText()
+        source_type = self.type_combo.currentData() or self.type_combo.currentText()
         hdmi_backend = None
 
         # Get URL from appropriate widget
-        if combo_text == "HDMI Capture":
+        if source_type == SOURCE_TYPE_HDMI:
             # Get device index from HDMI combo box
             device_index = self.hdmi_device_combo.currentData()
             if device_index is None:
@@ -1096,6 +1198,14 @@ class StreamControlWidget(TranslationMixin, QWidget):
             url = str(device_index)
             if hasattr(self, '_device_backends'):
                 hdmi_backend = self._device_backends.get(self.hdmi_device_combo.currentIndex())
+        elif source_type == SOURCE_TYPE_ADIAT_FLIGHT:
+            # Hand off to the owning window, which prompts for the code and
+            # drives the handshake immediately. Collecting it here would put
+            # minutes of wizard/setup time between the operator reading the
+            # code off the tablet and the code being used — and it only
+            # lives for 30 s.
+            self.pairingRequested.emit()
+            return
         else:
             # Get URL from text input
             url = self.url_input.text().strip()
@@ -1107,13 +1217,7 @@ class StreamControlWidget(TranslationMixin, QWidget):
                 )
                 return
 
-        # Map combo box text to StreamType enum
-        stream_type_map = {
-            "File": StreamType.FILE,
-            "HDMI Capture": StreamType.HDMI_CAPTURE,
-            "RTMP Stream": StreamType.RTMP
-        }
-        stream_type = stream_type_map.get(combo_text, StreamType.FILE)
+        stream_type = stream_type_from_source_label(source_type)
         self.connectRequested.emit(url, stream_type, hdmi_backend)
 
     def update_connection_status(self, connected: bool, message: str):
@@ -1139,6 +1243,8 @@ class StreamControlWidget(TranslationMixin, QWidget):
             self.scan_button.setEnabled(False)
             self.url_input.setEnabled(False)
             self.browse_button.setEnabled(False)
+            self.metadata_input.setEnabled(False)
+            self.metadata_browse_button.setEnabled(False)
         else:
             self.status_label.setText(
                 self.tr("Status: {message}").format(message=message)
@@ -1151,8 +1257,10 @@ class StreamControlWidget(TranslationMixin, QWidget):
             self.type_combo.setEnabled(True)
             self.url_input.setEnabled(True)
             self.browse_button.setEnabled(True)
+            self.metadata_input.setEnabled(True)
+            self.metadata_browse_button.setEnabled(True)
             # For HDMI, re-enable device combo and scan button
-            if self.type_combo.currentData() == "HDMI Capture":
+            if self.type_combo.currentData() == SOURCE_TYPE_HDMI:
                 self.hdmi_device_combo.setEnabled(True)
                 self.scan_button.setEnabled(True)
 
@@ -1377,11 +1485,96 @@ class StreamControlWidget(TranslationMixin, QWidget):
         if file_path:
             self.url_input.setText(file_path)
 
+    def browse_for_metadata_file(self):
+        """Open a file dialog to select an SRT or CSV metadata file.
+
+        Filter mirrors the image-analysis Video Parser so the two surfaces
+        accept the same set of files.
+        """
+        start_dir = ""
+        current = self.metadata_input.text().strip() or self.url_input.text().strip()
+        if current:
+            start_dir = os.path.dirname(current)
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr("Select a Metadata File"),
+            start_dir,
+            self.tr(
+                "Metadata Files (*.srt *.csv);;SRT Files (*.srt);;"
+                "CSV Flight Logs (*.csv);;All Files (*)"
+            )
+        )
+        if file_path:
+            self.metadata_input.setText(file_path)
+
+    def get_metadata_path(self) -> str:
+        """The selected metadata file, or "" when none applies.
+
+        Returns "" for every non-file source: a live feed's telemetry comes
+        in-band, and returning a stale path from a previous file selection
+        would send the resolver looking for a track that cannot exist.
+        """
+        if self.type_combo.currentData() != SOURCE_TYPE_FILE:
+            return ""
+        return self.metadata_input.text().strip()
+
+    def set_metadata_path(self, path: str):
+        """Pre-fill the metadata file field (used by the setup wizard)."""
+        # Bind it to whatever video is selected now, so it survives until
+        # that video changes.
+        self._metadata_source_url = self.url_input.text().strip()
+        self.metadata_input.setText(path or "")
+
+    def _on_url_changed(self, text: str):
+        """Drop a metadata file that belonged to the previous video.
+
+        A metadata file *overrides* the video's own embedded telemetry, so
+        carrying one across a video change is not a cosmetic leftover — it
+        geotags the new video with the old flight's positions. SRT cue times
+        are video-relative, so the result looks entirely plausible while
+        being completely wrong.
+        """
+        cleaned = text.strip()
+        if cleaned == self._metadata_source_url:
+            return
+        self._metadata_source_url = cleaned
+        if self.metadata_input.text():
+            self.metadata_input.clear()
+
+    def _set_metadata_row_visible(self, visible: bool):
+        """Show the metadata row, clearing it when it goes away.
+
+        Clearing matters: leaving a path behind while the row is hidden
+        means switching File -> RTMP -> File silently re-applies a metadata
+        file the operator can no longer see.
+        """
+        self.metadata_label.setVisible(visible)
+        self.metadata_input.setVisible(visible)
+        self.metadata_browse_button.setVisible(visible)
+        if not visible:
+            self.metadata_input.clear()
+
+    def set_paired_code(self, code: str):
+        """Show the code an ADIAT Flight session actually paired with.
+
+        The field is read-only for that source, so this is the only way it
+        gets populated — it tells the operator which drone they are on.
+        Callers are responsible for only invoking this for ADIAT Flight
+        sessions; gating on the combo here would silently blank the display
+        if the selection changed mid-pair.
+        """
+        self.url_input.setText(code or "")
+
     def on_url_input_clicked(self, event):
         """Handle clicks on URL input field."""
+        source_type = self.type_combo.currentData()
         # If file type is selected, open file browser on click
-        if self.type_combo.currentData() == "File":
+        if source_type == SOURCE_TYPE_FILE:
             self.browse_for_file()
+        elif source_type == SOURCE_TYPE_ADIAT_FLIGHT:
+            # The field is read-only; clicking it is a reasonable way to ask
+            # for the pairing prompt.
+            self.pairingRequested.emit()
         else:
             # Call the original mousePressEvent for normal behavior
             QLineEdit.mousePressEvent(self.url_input, event)

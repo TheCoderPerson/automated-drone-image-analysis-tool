@@ -6,6 +6,7 @@ import piexif
 import hashlib
 import platform
 import re
+import shutil
 import struct
 import xml.etree.ElementTree as ET
 import sys
@@ -21,6 +22,14 @@ _XMP_EXT_HDR = b"http://ns.adobe.com/xmp/extension/\x00"
 # writes them onto Canon imagery, and get_drone_xmp_attribute resolves them
 # for any make.
 DRONE_DJI_NS = "http://www.dji.com/drone-dji/1.0/"
+
+# Marker written into ``drone-dji:AltitudeType`` when the value in
+# ``drone-dji:RelativeAltitude`` is height above the **terrain** rather
+# than above the takeoff point. Only ADIAT's WALDO pre-pass computes such
+# a value, and until it started marking them nothing recorded which of the
+# two meanings a given image carried. Any other value - including an
+# absent tag, which is every DJI image ever shot - means takeoff-relative.
+XMP_ALTITUDE_TYPE_TERRAIN = "terrain"
 
 
 class MetaDataHelper:
@@ -74,6 +83,9 @@ class MetaDataHelper:
         """
         Returns the absolute path to the ExifTool binary for the current platform.
 
+        On macOS the build bundles ExifTool; running from source without that
+        copy, an installed one on PATH (e.g. Homebrew's) is used instead.
+
         Returns:
             str: Path to ExifTool executable.
         """
@@ -88,7 +100,8 @@ class MetaDataHelper:
         if platform.system() == 'Windows':
             return path.abspath(path.join(app_root, 'external/exiftool.exe'))
         elif platform.system() == 'Darwin':
-            return path.abspath(path.join(app_root, 'external/exiftool'))
+            bundled = path.abspath(path.join(app_root, 'external/exiftool'))
+            return bundled if path.isfile(bundled) else shutil.which('exiftool') or bundled
 
     @staticmethod
     def _transfer_exif_piexif(origin_file, destination_file):
@@ -243,7 +256,13 @@ class MetaDataHelper:
             file_path (str): Image path.
             lat (float): Latitude in decimal degrees.
             lng (float): Longitude in decimal degrees.
-            alt (float): Altitude in meters.
+            alt (float): Altitude above sea level in meters, or None to
+                leave the altitude tags off the image entirely. EXIF's
+                GPSAltitude is an absolute height, so a caller holding only
+                a takeoff-relative or terrain-relative figure has nothing
+                to put here and must pass None - a relative value written
+                into this tag reads back as a sea-level altitude, and every
+                consumer downstream believes it.
             rel_alt (float, optional): Relative altitude. Defaults to 0.
             timestamp (datetime, optional): Capture time to stamp in the same
                 pass, so a frame that needs both is only rewritten once.
@@ -336,7 +355,8 @@ class MetaDataHelper:
             exif_dict (dict): Mutable EXIF dictionary.
             lat (float): Latitude.
             lng (float): Longitude.
-            alt (float): Altitude.
+            alt (float): Altitude above sea level, or None to write the
+                position without altitude tags.
         """
         def to_deg(value, ref):
             if value < 0:
@@ -353,14 +373,19 @@ class MetaDataHelper:
         lat_deg, lat_ref = to_deg(lat, ["N", "S"])
         lng_deg, lng_ref = to_deg(lng, ["E", "W"])
 
-        exif_dict["GPS"] = {
+        gps = {
             piexif.GPSIFD.GPSLatitudeRef: lat_ref,
             piexif.GPSIFD.GPSLatitude: lat_deg,
             piexif.GPSIFD.GPSLongitudeRef: lng_ref,
             piexif.GPSIFD.GPSLongitude: lng_deg,
-            piexif.GPSIFD.GPSAltitudeRef: 0 if alt >= 0 else 1,
-            piexif.GPSIFD.GPSAltitude: (abs(int(alt * 100)), 100),
         }
+        # An absent tag is read as absent. A tag holding the wrong plane's
+        # figure is read as data, so a caller with no absolute altitude
+        # writes the position alone.
+        if alt is not None:
+            gps[piexif.GPSIFD.GPSAltitudeRef] = 0 if alt >= 0 else 1
+            gps[piexif.GPSIFD.GPSAltitude] = (abs(int(alt * 100)), 100)
+        exif_dict["GPS"] = gps
 
     @staticmethod
     def get_xmp_data_merged(file_path: str) -> dict:
@@ -638,9 +663,19 @@ class MetaDataHelper:
         Returns:
             str or None: Attribute value, if available.
         """
-        # Handle special cases for attribute names
+        # Handle special cases for attribute names.
+        #
+        # The ``'AGL'`` request key and the ``AGL`` row in ``xmp.csv`` are
+        # public identifiers on a user-installable, version-refreshed file
+        # (CLAUDE.md §2.7), so they keep their names. What they actually
+        # resolve to is ``drone-dji:RelativeAltitude``, which for DJI
+        # imagery is height above the **takeoff point** (ATO), not height
+        # above the terrain. ADIAT's WALDO pre-pass writes a genuine
+        # terrain-referenced AGL into the same tag and marks it with
+        # ``drone-dji:AltitudeType``; ``ImageService.get_altitude_reference``
+        # is what tells the two apart.
         attribute_map = {
-            'AGL': 'Relative Altitude',  # AGL (Above Ground Level) maps to Relative Altitude
+            'AGL': 'Relative Altitude',  # -> drone-dji:RelativeAltitude (ATO)
         }
         mapped_attribute = attribute_map.get(attribute, attribute)
 
@@ -692,6 +727,16 @@ class MetaDataHelper:
                     'RelativeAltitude',
                     'XMP:RelativeAltitude',
                     'XMP-drone-dji:RelativeAltitude',
+                ]
+            elif mapped_attribute == 'Altitude Type':
+                # Which plane RelativeAltitude is measured from. The row
+                # exists in xmp.csv but nothing requested it until the
+                # three references were split apart.
+                possible_keys = [
+                    'drone-dji:AltitudeType',
+                    'AltitudeType',
+                    'XMP:AltitudeType',
+                    'XMP-drone-dji:AltitudeType',
                 ]
             elif attribute == 'ImageSource':
                 possible_keys = [

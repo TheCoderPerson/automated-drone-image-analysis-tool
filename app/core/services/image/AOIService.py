@@ -4,6 +4,7 @@ import colorsys
 from dataclasses import dataclass
 from typing import Optional, Tuple, Dict, Any
 from pathlib import Path
+from helpers.AOIPixelHelper import sample_aoi_pixels
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.PhotogrammetryHelper import (
@@ -51,7 +52,7 @@ class AOIGPSResult:
     """Result of AOI GPS calculation with metadata."""
     latitude: float
     longitude: float
-    elevation_source: str  # 'terrain', 'flat', 'refined', 'refined_terrain', or 'error'
+    elevation_source: str  # 'terrain', 'flat', 'refined', 'refined_terrain', 'user', or 'error'
     terrain_elevation_m: Optional[float] = None
     effective_agl_m: Optional[float] = None
     geoid_correction_m: Optional[float] = None
@@ -98,12 +99,26 @@ class AOIService:
         if image_service is not None:
             self.image_service = image_service
         else:
+            # Pixels load on first use: most callers want an AOI's position,
+            # which needs metadata and the frame size, never a full decode.
             self.image_service = ImageService(
                 image['path'],
                 image.get('mask_path', ''),
                 img_array=img_array,
-                calculated_bearing=image.get('bearing')
+                calculated_bearing=image.get('bearing'),
+                defer_load=True
             )
+
+    def _image_size(self):
+        """(width, height) of the source image.
+
+        A metadata-only (deferred) ImageService answers from the file header,
+        so locating AOIs never decodes a full image just to learn its size.
+        """
+        if self.image_service.pixels_loaded:
+            height, width = self.image_service.img_array.shape[:2]
+            return width, height
+        return self.image_service.get_image_size()
 
     def estimate_aoi_gps(self, image, aoi, agl_override_m=None, use_terrain=True):
         """
@@ -122,6 +137,21 @@ class AOIService:
             AOIGPSResult or None: Result with coordinates and metadata, or None if not calculable.
         """
         try:
+            # --- User-corrected path: a hand-placed position wins outright ---
+            # The user dragged this AOI's marker to its true location on the
+            # map (satellite imagery), which overrides any computed estimate.
+            user_lat = aoi.get('user_latitude')
+            user_lon = aoi.get('user_longitude')
+            if user_lat is not None and user_lon is not None:
+                try:
+                    return AOIGPSResult(
+                        latitude=float(user_lat),
+                        longitude=float(user_lon),
+                        elevation_source='user',
+                    )
+                except (TypeError, ValueError):
+                    pass  # malformed override - fall through to the estimate
+
             # --- Refined path: user-aligned FOV corners bypass the metadata ---
             # When the user has manually aligned the image to satellite imagery,
             # the alignment is independent of the (possibly wrong) gimbal/GPS
@@ -171,8 +201,7 @@ class AOIService:
             absolute_alt = self.image_service.get_asl_altitude('m')
 
             # --- Step 2: Camera intrinsics ---
-            img_array = self.image_service.img_array
-            img_height, img_width = img_array.shape[:2]
+            img_width, img_height = self._image_size()
 
             intrinsics = self.image_service.get_camera_intrinsics()
             if intrinsics is None:
@@ -311,10 +340,7 @@ class AOIService:
             width = image.get('width')
             height = image.get('height')
             if not width or not height:
-                img_array = self.image_service.img_array
-                if img_array is None:
-                    return None
-                height, width = img_array.shape[:2]
+                width, height = self._image_size()
 
             tie_points = alignment.get('tie_points') or []
             u, v = aoi['center']
@@ -652,10 +678,22 @@ class AOIService:
         else:
             geoid_undulation = terrain_service.get_geoid_undulation(drone_lat, drone_lon)
 
-        # Calculate drone absolute elevation (orthometric)
+        # Calculate drone absolute elevation (orthometric). The mission
+        # anchor - takeoff elevation resolved once for the flight - wins:
+        # camera elevation is then anchor + ATO, barometric per-frame
+        # precision with no datum assumption on GPS altitude at all.
+        from core.services.image.AltitudeAnchorService import (
+            mission_anchor_elevation)
+        anchor_elev = mission_anchor_elevation(
+            offline_only=False, image_path=image.get('path'))
+        altitude_anchored = anchor_elev is not None
         drone_absolute_elev = None
-        if absolute_alt is not None and geoid_undulation is not None:
-            # Convert GPS altitude (ellipsoidal) to orthometric
+        if altitude_anchored:
+            drone_absolute_elev = anchor_elev + reported_agl
+        elif absolute_alt is not None and geoid_undulation is not None:
+            # Convert GPS altitude (assumed ellipsoidal) to orthometric.
+            # Per-airframe the datum is actually unknown, which is why this
+            # chain is only ever used cross-checked, and only anchorless.
             drone_absolute_elev = absolute_alt - geoid_undulation
         elif drone_terrain.source == 'terrain' and drone_terrain.elevation_m is not None:
             # Estimate from terrain + reported AGL
@@ -697,10 +735,17 @@ class AOIService:
             elif reported_agl and reported_agl > 0:
                 agl_rel = reported_agl
 
-            effective_agl = self._select_effective_agl(
-                agl_abs, agl_rel, reported_agl,
-                geoid_undulation, drone_terrain, terrain_elevation
-            )
+            if altitude_anchored and agl_abs is not None:
+                # Anchored: no cross-check. The nadir-relief estimate differs
+                # from the anchored one by the real takeoff-to-nadir relief;
+                # rejecting the anchor over real relief is exactly the trap
+                # the per-frame check exists to avoid from the other side.
+                effective_agl = agl_abs
+            else:
+                effective_agl = self._select_effective_agl(
+                    agl_abs, agl_rel, reported_agl,
+                    geoid_undulation, drone_terrain, terrain_elevation
+                )
 
             # Clamp to minimum positive value
             effective_agl = max(1.0, effective_agl)
@@ -793,6 +838,28 @@ class AOIService:
 
         return self.estimate_aoi_gps(image, aoi, agl_override_m, use_terrain)
 
+    def estimate_pixel_gps(self, image, x, y, custom_altitude_ft=None, use_terrain=True):
+        """
+        Estimate the GPS position of an arbitrary pixel in an image.
+
+        Resolves through the exact same path as AOI geolocation (the
+        fov_alignment homography when the image has one, else the
+        terrain-aware ray-cast), so a pixel and an AOI at the same spot
+        always agree.
+
+        Args:
+            image (dict): Image metadata dict
+            x (float): Pixel column
+            y (float): Pixel row
+            custom_altitude_ft (float, optional): Custom altitude override in feet
+            use_terrain (bool): Whether to use terrain elevation data
+
+        Returns:
+            AOIGPSResult or None
+        """
+        pixel_aoi = {'center': (int(round(x)), int(round(y)))}
+        return self.calculate_gps_with_metadata(image, pixel_aoi, custom_altitude_ft, use_terrain)
+
     def get_aoi_gps_with_metadata(self, image, aoi, aoi_index, custom_altitude_ft=None, use_terrain=True):
         """
         Calculate AOI GPS and return with metadata.
@@ -845,30 +912,13 @@ class AOIService:
         """
         try:
             img_array = self.image_service.img_array
-            height, width = img_array.shape[:2]
 
-            center = aoi.get('center', [0, 0])
-            radius = aoi.get('radius', 0)
-            cx, cy = center
+            # Detected pixels if the AOI has them, otherwise everything inside
+            # its circle. Shared with AlgorithmService's in-memory equivalent
+            # so the two cannot drift apart on bounds or malformed input.
+            colors = sample_aoi_pixels(img_array, aoi)
 
-            # Collect RGB values within the AOI
-            colors = []
-
-            # If we have detected pixels, use those
-            if 'detected_pixels' in aoi and aoi['detected_pixels']:
-                for pixel in aoi['detected_pixels']:
-                    if isinstance(pixel, (list, tuple)) and len(pixel) >= 2:
-                        px, py = int(pixel[0]), int(pixel[1])
-                        if 0 <= py < height and 0 <= px < width:
-                            colors.append(img_array[py, px])
-            # Otherwise sample within the circle
-            else:
-                for y in range(max(0, cy - radius), min(height, cy + radius + 1)):
-                    for x in range(max(0, cx - radius), min(width, cx + radius + 1)):
-                        if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2:
-                            colors.append(img_array[y, x])
-
-            if not colors:
+            if colors is None or len(colors) == 0:
                 return None
 
             # Calculate average RGB

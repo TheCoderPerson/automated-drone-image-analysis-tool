@@ -14,8 +14,9 @@ It provides:
 
 from PySide6.QtWidgets import (QMainWindow, QMessageBox, QLabel, QComboBox, QHBoxLayout,
                                QVBoxLayout, QPushButton, QLineEdit, QGroupBox, QWidget,
-                               QFileDialog, QApplication, QDialog, QTabWidget, QSpinBox)
-from PySide6.QtCore import Qt, QTimer, Slot, QSettings, QUrl, QThread, QObject
+                               QFileDialog, QApplication, QDialog, QTabWidget, QSpinBox,
+                               QSplitter, QCheckBox)
+from PySide6.QtCore import Qt, QTimer, Slot, QSettings, QUrl, QThread, QObject, QEvent
 from PySide6.QtGui import QAction, QDesktopServices
 from typing import Optional, Dict, Any, List, Callable, Tuple
 import numpy as np
@@ -39,17 +40,29 @@ from core.services.ConfigService import ConfigService
 from core.views.streaming.StreamViewerWindow_ui import Ui_StreamViewerWindow
 from core.services.LoggerService import LoggerService
 from helpers import BuildInfo
-from helpers.WidgetHelper import hand_off_focus, retire_widget
+from helpers.WidgetHelper import retire_widget
 from core.controllers.streaming.components import StreamCoordinator, DetectionRenderer, StreamStatistics
+from core.controllers.streaming.components import StreamTelemetryCoordinator
 from core.controllers.streaming.components.FrameProcessingWorker import FrameProcessingWorker
 from core.controllers.streaming.shared_widgets import DetectionThumbnailWidget, StreamControlWidget
+from core.views.components.FlightMapView import FlightMapView
+from core.views.flight.FlightPairingDialog import FlightPairingDialog
+from core.views.flight.TelemetryHud import TelemetryHud
+from core.services.streaming.FlightStreamService import ERROR_STATUS_PREFIX
 from core.views.streaming.components import PlaybackControlBar, StreamingVideoDisplay
 from core.views.streaming.components.TrackGalleryWidget import TrackGalleryWidget
 from core.controllers.streaming.base import StreamAlgorithmController
 from core.services.streaming.StreamAlgorithmService import StreamAlgorithmService
 from core.services.streaming.StreamAnalyzeService import StreamAnalyzeService
-from core.services.streaming.RTMPStreamService import StreamType
+from core.services.streaming.RTMPStreamService import (
+    SOURCE_TYPE_FILE,
+    SOURCE_TYPE_HDMI,
+    StreamType,
+    is_live_source,
+    stream_type_from_source_label,
+)
 from core.services.streaming.contracts import FocusTarget
+from core.services.streaming.RecordingSessionService import DetectionRecord
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -93,9 +106,20 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         self._initial_algorithm_name = algorithm_name if algorithm_name is not None else "ColorAnomalyAndMotionDetection"
         self._pending_auto_record = False
         self._pending_record_dir = None
+        # Bundle directory of the last finished recording, for the panel's
+        # "Open Recording Folder" button.
+        self._last_recording_bundle: Optional[str] = None
+        # The last finished recording's video, for the one-click Replay
+        # button (which opens the dedicated ReplayWindow - this window
+        # stays an analysis surface).
+        self._last_recording_video: Optional[str] = None
         self._pending_algorithm_options = None
         self._pending_processing_resolution = None  # Desired resolution from wizard (to be capped to native)
         self._active_stream_fps_limit: Optional[int] = None
+        # True once the active source has actually connected. Distinguishes a
+        # real disconnect from the pre-connection progress reports that
+        # WebRTC pairing and RTMP reconnect attempts emit as connected=False.
+        self._connection_established = False
 
         # Setup UI
         self.ui = Ui_StreamViewerWindow()
@@ -120,6 +144,9 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         # Core components
         self.stream_coordinator = StreamCoordinator(self.logger)
+        # Normalizes file-derived and live telemetry into one stream so the
+        # HUD and map have a single input regardless of source.
+        self.telemetry_coordinator = StreamTelemetryCoordinator(logger=self.logger)
         self.detection_renderer = DetectionRenderer()
         self.stream_statistics = StreamStatistics()
         self.algorithm_renders_frame = False
@@ -153,6 +180,14 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         # Store algorithm configs for session persistence (forgotten on close)
         self._algorithm_configs: Dict[str, Dict[str, Any]] = {}
+
+        # Map pin key -> gallery Track, so clicking a pin can select the
+        # matching gallery entry.
+        self._gallery_tracks_by_key: Dict[str, Any] = {}
+
+        # ADIAT Flight pairing prompt, open only while pairing.
+        self._pairing_dialog: Optional[FlightPairingDialog] = None
+        self._pairing_code: Optional[str] = None
 
         # Frame processing worker thread (moves algorithm processing off main thread)
         self._processing_thread: Optional[QThread] = None
@@ -203,6 +238,21 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         # window must NOT clear a pending gallery focus there, or a sought frame
         # that also changes resolution would lose its zoom. Focus is applied via
         # seekCompleted after the (reset) frame is shown.
+
+        # Telemetry HUD, overlaid on the bottom of the video rather than
+        # given its own row — the same treatment the Flight Viewer's tiles
+        # use, so the two surfaces look identical and the map below keeps
+        # the vertical space. Hidden until the first envelope arrives.
+        self.telemetry_hud = TelemetryHud(self.video_display)
+        self.telemetry_hud.move(0, 0)
+        self.telemetry_hud.setVisible(False)
+        # The display is a QGraphicsView that repaints on resize; keep the
+        # overlay pinned to its bottom edge.
+        self.video_display.installEventFilter(self)
+
+        # The video keeps the whole left pane. The map lives in the right
+        # column instead — the left pane is wide and short, which turns a
+        # map into an unusable letterbox strip.
         live_layout.addWidget(self.video_display)
 
         # Playback controls
@@ -224,6 +274,11 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         # Connect track_confirmed signal from tracker to gallery
         self.thumbnail_widget.tracker.track_confirmed.connect(self.gallery_widget.add_track)
+        # ...and pin it on the map at the aircraft's position for that frame.
+        self.thumbnail_widget.tracker.track_confirmed.connect(self._on_track_confirmed_for_map)
+        self.thumbnail_widget.tracker.track_confirmed.connect(
+            self._on_track_confirmed_for_recording
+        )
 
         # Replace the placeholder widgets with the tab widget
         # Get the left panel layout and replace videoLabel with tab widget
@@ -249,6 +304,23 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         )
         self.ui.streamControlPlaceholder.deleteLater()
 
+        # Map, in its own collapsible section between the stream and
+        # algorithm controls.
+        self.map_view = FlightMapView()
+        self.map_view.pinClicked.connect(self._on_map_pin_clicked)
+        self.map_view.setMinimumHeight(280)
+        self.ui.mapPlaceholder.parent().layout().replaceWidget(
+            self.ui.mapPlaceholder, self.map_view
+        )
+        self.ui.mapPlaceholder.deleteLater()
+        self._restore_section_states()
+        self.ui.streamControlGroup.collapsedChanged.connect(
+            lambda collapsed: self._save_section_state("stream_controls", collapsed)
+        )
+        self.ui.mapGroup.collapsedChanged.connect(
+            lambda collapsed: self._save_section_state("map", collapsed)
+        )
+
         # Setup recording widget in its own section
         self._setup_recording_widget()
 
@@ -262,10 +334,12 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         # Primary navigation menu
         primary_menu = menu_bar.addMenu(self.tr("Menu"))
+        self.action_open_recording = QAction(self.tr("Open Recording…"), self)
         self.action_streaming_guide = QAction(self.tr("Streaming Analysis Wizard"), self)
         self.action_image_analysis = QAction(self.tr("Image Analysis"), self)
         self.action_flight_viewer = QAction(self.tr("Flight Viewer"), self)
         self.action_preferences = QAction(self.tr("Preferences"), self)
+        primary_menu.addAction(self.action_open_recording)
         primary_menu.addAction(self.action_streaming_guide)
         primary_menu.addSeparator()
         primary_menu.addAction(self.action_image_analysis)
@@ -287,6 +361,7 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         help_menu.addAction(self.action_youtube)
 
         # Wire actions
+        self.action_open_recording.triggered.connect(self._open_recordings_dialog)
         self.action_streaming_guide.triggered.connect(self._open_streaming_guide)
         self.action_image_analysis.triggered.connect(self._open_image_analysis)
         self.action_flight_viewer.triggered.connect(self._open_flight_viewer)
@@ -304,21 +379,10 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         recording_layout.setContentsMargins(5, 5, 5, 5)
         recording_layout.setSpacing(5)
 
-        # Recording buttons
-        button_layout = QHBoxLayout()
-        self.start_recording_btn = QPushButton(self.tr("Start Recording"))
-        self.start_recording_btn.setStyleSheet("QPushButton { background-color: #ff4444; color: white; font-weight: bold; }")
-        self.start_recording_btn.setToolTip(
-            self.tr("Start recording the video stream with detection overlays.")
-        )
-        self.stop_recording_btn = QPushButton(self.tr("Stop Recording"))
-        self.stop_recording_btn.setEnabled(False)
-        self.stop_recording_btn.setToolTip(
-            self.tr("Stop the current recording and save to file.")
-        )
-
-        button_layout.addWidget(self.start_recording_btn)
-        button_layout.addWidget(self.stop_recording_btn)
+        # The record toggle lives INLINE with the play button (see
+        # PlaybackControlBar) - recording acts on the video, so its
+        # trigger sits with the video. The panel keeps everything about
+        # where and what to save.
 
         # Recording status
         self.recording_status = QLabel(self.tr("Status: Not Recording"))
@@ -350,10 +414,45 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         dir_layout.addWidget(self.recording_dir_edit, 1)
         dir_layout.addWidget(self.recording_dir_browse)
 
-        recording_layout.addLayout(button_layout)
+        # What gets saved beside the video. A recording is a folder, not a
+        # bare file: these decide whether the detections the operator was
+        # watching, and the flight the aircraft flew, are kept with it.
+        self.save_detections_check = QCheckBox(self.tr("Save detections"))
+        self.save_detections_check.setToolTip(
+            self.tr(
+                "Save each confirmed detection with the recording: a thumbnail, its "
+                "position, and a results file that opens in the Image Analysis window."
+            )
+        )
+        self.save_map_check = QCheckBox(self.tr("Save flight map"))
+        self.save_map_check.setToolTip(
+            self.tr(
+                "Save the flight path and detection locations as a map and a KML file. "
+                "Requires location data from the video or a live ADIAT Flight feed."
+            )
+        )
+
+        # Shown once a recording has been saved: watch it, or get to the
+        # files. Replay opens the dedicated ReplayWindow - watching a
+        # recording is its own experience, not an analysis session.
+        self.replay_recording_btn = QPushButton(self.tr("Replay"))
+        self.replay_recording_btn.setVisible(False)
+        self.replay_recording_btn.setToolTip(
+            self.tr("Watch this recording: video, detections, telemetry and map.")
+        )
+        self.open_recording_btn = QPushButton(self.tr("Open Recording Folder"))
+        self.open_recording_btn.setVisible(False)
+        self.open_recording_btn.setToolTip(
+            self.tr("Open the folder holding the last recording and its detections.")
+        )
+
         recording_layout.addWidget(self.recording_status)
         recording_layout.addWidget(self.recording_info)
         recording_layout.addLayout(dir_layout)
+        recording_layout.addWidget(self.save_detections_check)
+        recording_layout.addWidget(self.save_map_check)
+        recording_layout.addWidget(self.replay_recording_btn)
+        recording_layout.addWidget(self.open_recording_btn)
 
         # Replace placeholder with recording widget
         self.ui.recordingLayout.replaceWidget(self.ui.recordingPlaceholder, recording_widget)
@@ -378,17 +477,108 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             self.settings.sync()
         self.recording_dir_edit.setText(saved_dir)
 
+        # Both default on: an operator who records a search flight almost
+        # always wants the record of what was found with it. Restoring is not
+        # a user action, so the writes-back stay blocked for it.
+        for check, key in (
+            (self.save_detections_check, "recording/save_detections"),
+            (self.save_map_check, "recording/save_map"),
+        ):
+            was_blocked = check.blockSignals(True)
+            check.setChecked(self._settings_bool(key, True))
+            check.blockSignals(was_blocked)
+        self._update_map_option_hint()
+
         # Connect signals
-        self.start_recording_btn.clicked.connect(self._emit_start_recording)
-        self.stop_recording_btn.clicked.connect(self.on_stop_recording_requested)
+        self.playback_controls.record_btn.clicked.connect(self._on_record_toggle_clicked)
         self.recording_dir_browse.clicked.connect(self._browse_recording_directory)
         self.recording_dir_edit.textChanged.connect(self._on_recording_directory_changed)
+        self.save_detections_check.toggled.connect(
+            lambda checked: self.settings.setValue("recording/save_detections", checked)
+        )
+        self.save_map_check.toggled.connect(
+            lambda checked: self.settings.setValue("recording/save_map", checked)
+        )
+        self.open_recording_btn.clicked.connect(self._open_last_recording_folder)
+        self.replay_recording_btn.clicked.connect(self._replay_last_recording)
 
-    def _emit_start_recording(self):
-        """Emit start recording signal with directory."""
-        default_recording_dir = os.path.expanduser("~")
-        directory = self.recording_dir_edit.text().strip() or default_recording_dir
-        self.on_start_recording_requested(directory)
+    def _settings_bool(self, key: str, default: bool) -> bool:
+        """Read a boolean setting. QSettings returns strings on some platforms."""
+        value = self.settings.value(key, default)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes")
+        return bool(value)
+
+    def _update_map_option_hint(self) -> None:
+        """Say, in the flight-map option's tooltip, whether location data is here.
+
+        The option stays enabled whatever the source is doing. It is a
+        standing preference, not a live capability: a live ADIAT Flight feed
+        only counts as "available" once its first telemetry envelope lands,
+        so disabling the option - or reading its enabled state at recording
+        start - would silently drop the whole flight of a recording that
+        began a moment before that envelope arrived.
+
+        Whether a map is actually produced is decided at the end, from the
+        fixes that were captured (see
+        :func:`~core.services.streaming.RecordingBundleService.\
+finalize_bundle`).
+        """
+        if not hasattr(self, "save_map_check"):
+            return
+        if self.telemetry_coordinator.is_available:
+            self.save_map_check.setToolTip(
+                self.tr(
+                    "Save the flight path and detection locations as a map and a KML file. "
+                    "Location data is available for this source."
+                )
+            )
+        else:
+            self.save_map_check.setToolTip(
+                self.tr(
+                    "Save the flight path and detection locations as a map and a KML file. "
+                    "Nothing is saved unless location data arrives while recording."
+                )
+            )
+
+    def _open_last_recording_folder(self) -> None:
+        """Reveal the last saved recording bundle in the file manager."""
+        folder = getattr(self, "_last_recording_bundle", None)
+        if folder and os.path.isdir(folder):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def _replay_last_recording(self) -> None:
+        """Watch the recording that just finished, in the Replay window."""
+        video = getattr(self, "_last_recording_video", None)
+        if video and os.path.isfile(video):
+            self._open_replay_window(video)
+
+    def _open_recordings_dialog(self) -> None:
+        """Pick any known recording and replay it."""
+        from core.services.streaming.RecordingLibrary import RecordingLibrary
+        from core.views.streaming.RecordingsDialog import RecordingsDialog
+
+        dialog = RecordingsDialog(RecordingLibrary().recent(), parent=self)
+        if dialog.exec() == QDialog.Accepted and dialog.selected_video:
+            self._open_replay_window(dialog.selected_video)
+
+    def _open_replay_window(self, video_path: str) -> None:
+        """Hand a recording to the dedicated Replay window."""
+        try:
+            # Lazy import; the replay window composes streaming components.
+            from core.controllers.streaming.ReplayWindow import open_replay
+            open_replay(video_path)
+        except Exception as exc:  # noqa: BLE001 - never take this window down
+            self.logger.error(f"Could not open replay: {exc}")
+            self.ui.infoPanel.append(
+                self.tr("Could not open replay: {error}").format(error=exc)
+            )
+
+    def _on_record_toggle_clicked(self):
+        """One button, two meanings: start when idle, stop when recording."""
+        self.on_recording_toggled(not self.stream_coordinator.is_recording)
 
     def _browse_recording_directory(self):
         """Browse for recording directory."""
@@ -491,12 +681,29 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         self.stream_coordinator.frameReceived.connect(self.on_frame_received)
         self.stream_coordinator.recordingStateChanged.connect(self.on_recording_state_changed)
         self.stream_coordinator.recordingStatsUpdated.connect(self.on_recording_stats_updated)
+        self.stream_coordinator.recordingBundleReady.connect(self.on_recording_bundle_ready)
         self.stream_coordinator.errorOccurred.connect(self.on_error)
         self.stream_coordinator.streamInfoUpdated.connect(self.on_stream_info_updated)
         self.stream_coordinator.seekCompleted.connect(self._on_seek_completed)
+        # Live telemetry (ADIAT Flight) reaches the shared coordinator, which
+        # DEM-corrects it and re-emits alongside file-derived telemetry.
+        self.stream_coordinator.telemetryReceived.connect(
+            self.telemetry_coordinator.on_live_telemetry
+        )
+
+        # Telemetry -> HUD + map
+        self.telemetry_coordinator.telemetryUpdated.connect(self.on_telemetry_updated)
+        self.telemetry_coordinator.trackUpdated.connect(self._on_flight_path_updated)
+        self.telemetry_coordinator.telemetryStatus.connect(self._on_telemetry_status)
+        # A source with no location data cannot produce a flight map, so the
+        # option follows availability rather than being offered and ignored.
+        self.telemetry_coordinator.availabilityChanged.connect(
+            self._on_telemetry_availability_changed
+        )
 
         # Stream controls signals
         self.stream_controls.connectRequested.connect(self.on_connect_requested)
+        self.stream_controls.pairingRequested.connect(self.open_flight_pairing_dialog)
         self.stream_controls.disconnectRequested.connect(self.on_disconnect_requested)
 
         # Algorithm selection signal (from Algorithm Controls section)
@@ -514,14 +721,19 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         stream_type = wizard_data.get("stream_type")
         if stream_type:
-            idx = self.stream_controls.type_combo.findText(stream_type)
+            # Match on the combo's stable itemData, not its display text —
+            # the visible labels are translated (CLAUDE.md §2.8). findText is
+            # kept as a fallback for any combo built without itemData.
+            idx = self.stream_controls.type_combo.findData(stream_type)
+            if idx < 0:
+                idx = self.stream_controls.type_combo.findText(stream_type)
             if idx >= 0:
                 self.stream_controls.type_combo.setCurrentIndex(idx)
 
         stream_url = wizard_data.get("stream_url")
         if stream_url:
             # For HDMI Capture, set the device combo instead of URL input
-            if stream_type == "HDMI Capture":
+            if stream_type == SOURCE_TYPE_HDMI:
                 # The stream_url is the device index as a string (e.g., "1")
                 try:
                     device_index = int(stream_url)
@@ -552,6 +764,13 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
                     pass
             else:
                 self.stream_controls.url_input.setText(stream_url)
+
+        # Carry the wizard's metadata-file choice into the controls, which
+        # are the single source of truth for it at connect time (including
+        # the auto-connect below).
+        metadata_path = wizard_data.get("metadata_path")
+        if metadata_path and stream_type == SOURCE_TYPE_FILE:
+            self.stream_controls.set_metadata_path(metadata_path)
 
         default_recording_dir = os.path.expanduser("~")
         recording_dir = wizard_data.get("recording_dir") or default_recording_dir
@@ -652,17 +871,25 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         self._pending_auto_record = bool(wizard_data.get("auto_record"))
         self._pending_record_dir = recording_dir
 
-        if wizard_data.get("auto_connect") and stream_url:
-            combo_text = self.stream_controls.type_combo.currentText()
-            stream_type_map = {
-                "File": StreamType.FILE,
-                "HDMI Capture": StreamType.HDMI_CAPTURE,
-                "RTMP Stream": StreamType.RTMP,
-            }
-            selected_type = stream_type_map.get(combo_text, StreamType.FILE)
-            # Extract hdmi_backend if specified in wizard data
-            hdmi_backend = wizard_data.get("hdmi_backend")
-            self.on_connect_requested(stream_url, selected_type, hdmi_backend=hdmi_backend)
+        if wizard_data.get("auto_connect"):
+            # Resolve from the combo's stable itemData so a translated UI
+            # still auto-connects to the source the operator picked.
+            source_label = (
+                self.stream_controls.type_combo.currentData()
+                or self.stream_controls.type_combo.currentText()
+            )
+            selected_type = stream_type_from_source_label(source_label)
+            if selected_type == StreamType.WEBRTC:
+                # No code was collected in the wizard (they expire in ~30 s),
+                # so auto-connect means "prompt for one now" rather than
+                # "connect to a code chosen minutes ago".
+                self.open_flight_pairing_dialog()
+            elif stream_url:
+                # Extract hdmi_backend if specified in wizard data
+                hdmi_backend = wizard_data.get("hdmi_backend")
+                self.on_connect_requested(
+                    stream_url, selected_type, hdmi_backend=hdmi_backend
+                )
 
     def _apply_algorithm_options(self, options: dict):
         """Apply algorithm options from wizard to the current algorithm widget.
@@ -1326,7 +1553,10 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
                 # Record exactly what is displayed.
                 if self.stream_coordinator.is_recording:
-                    self.stream_coordinator.record_frame(rendered_frame, detections)
+                    self.stream_coordinator.record_frame(
+                        rendered_frame, detections,
+                        self._video_time_for_frame(video_frame_pos),
+                    )
             else:
                 self._discard_original_frame(timestamp)
 
@@ -1471,6 +1701,8 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         """Handle stream connection request."""
         fps_limit = self._get_target_fps_limit_from_widget()
         self._active_stream_fps_limit = fps_limit
+        # Clear the previous source's HUD/map before the new one attaches.
+        self._reset_telemetry_surfaces()
         connected = self.stream_coordinator.connect_stream(
             url,
             stream_type,
@@ -1479,6 +1711,125 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         )
         if not connected:
             self._active_stream_fps_limit = None
+            return
+
+        # Load location data for the new source. For files this uses the
+        # metadata file the operator selected, else a sidecar SRT, else the
+        # track embedded in the video; live sources become available on
+        # their first envelope.
+        try:
+            self.telemetry_coordinator.begin_source(
+                url, stream_type, self._selected_metadata_path()
+            )
+        except Exception as e:
+            self.logger.error(f"Error initializing telemetry for source: {e}")
+
+        # A paused video is not a dropped feed, so the "stale Ns" badge only
+        # applies to live sources.
+        self.telemetry_hud.set_staleness_tracking(stream_type != StreamType.FILE)
+
+    def _selected_metadata_path(self) -> str:
+        """The metadata file chosen in the controls, if any.
+
+        The controls own this value rather than it riding on
+        ``connectRequested``: the signal is also emitted by the wizard's
+        auto-connect path and by the pairing prompt, and widening it would
+        make every caller responsible for a field only one source uses.
+        Non-string results (a stubbed widget in tests) degrade to "".
+        """
+        try:
+            value = self.stream_controls.get_metadata_path()
+        except Exception:  # noqa: BLE001 - telemetry is never load-bearing
+            return ""
+        return value.strip() if isinstance(value, str) else ""
+
+    @Slot()
+    def open_flight_pairing_dialog(self):
+        """Prompt for an ADIAT Flight pairing code and connect immediately.
+
+        The code is deliberately *not* collected in the setup wizard: the
+        signaling Worker evicts a session after 30 s of inactivity, and a
+        pass through the wizard takes far longer than that, so a code
+        entered up-front would routinely be dead by the time it was used.
+        Prompting here puts a couple of seconds between the operator
+        reading the code off the tablet and the handshake.
+
+        Reuses the Flight Viewer's :class:`FlightPairingDialog` so both
+        surfaces show the same negotiating/failed states.
+        """
+        if self._pairing_dialog is not None:
+            self._pairing_dialog.raise_()
+            self._pairing_dialog.activateWindow()
+            return
+
+        dialog = FlightPairingDialog(self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        dialog.codeSubmitted.connect(self._on_pairing_code_submitted)
+        dialog.cancelled.connect(self._on_pairing_cancelled)
+        dialog.destroyed.connect(self._on_pairing_dialog_destroyed)
+        self._pairing_dialog = dialog
+        dialog.show()
+
+    def _on_pairing_code_submitted(self, code: str):
+        """Start the handshake for a submitted code."""
+        self._pairing_code = code
+        if self._pairing_dialog is not None:
+            self._pairing_dialog.show_negotiating(
+                self.tr("Connecting to {code}...").format(code=code)
+            )
+        self.on_connect_requested(code, StreamType.WEBRTC)
+
+    def _on_pairing_cancelled(self):
+        """Operator dismissed the prompt — abandon any in-flight attempt."""
+        if self.stream_coordinator.stream_manager is not None:
+            self.stream_coordinator.disconnect_stream()
+        self._pairing_code = None
+
+    def _on_pairing_dialog_destroyed(self, *_args):
+        self._pairing_dialog = None
+
+    def _close_pairing_dialog(self):
+        """Dismiss the prompt once a session is established."""
+        dialog = self._pairing_dialog
+        self._pairing_dialog = None
+        if dialog is not None:
+            dialog.accept()
+
+    def _report_pairing_progress(self, message: str) -> bool:
+        """Route a pre-connection status into the pairing prompt.
+
+        Returns True when the message was a failure, so the caller knows
+        the attempt is over rather than still in progress.
+        """
+        dialog = self._pairing_dialog
+        if dialog is None:
+            return False
+        if message.startswith(ERROR_STATUS_PREFIX):
+            dialog.show_failed(message[len(ERROR_STATUS_PREFIX):])
+            return True
+        if message:
+            dialog.show_negotiating(message)
+        return False
+
+    def _has_known_stream_resolution(self) -> bool:
+        """True once the source has reported a real frame size."""
+        resolution = (self.stream_coordinator.stream_info or {}).get('resolution')
+        try:
+            width, height = resolution
+            return int(width) > 0 and int(height) > 0
+        except (TypeError, ValueError):
+            return False
+
+    def _start_pending_auto_record(self) -> None:
+        """Fire the wizard's auto-record once, at a known resolution."""
+        self._pending_auto_record = False
+        default_recording_dir = os.path.expanduser("~")
+        record_dir = (
+            self._pending_record_dir
+            or self.recording_dir_edit.text().strip()
+            or default_recording_dir
+        )
+        self.on_start_recording_requested(record_dir)
 
     def _get_target_fps_limit_from_widget(self) -> Optional[int]:
         """Read target FPS from the loaded algorithm widget config."""
@@ -1514,6 +1865,13 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         # image + zoom) and drop any pending/highlight focus state.
         self.video_display.clear_display(self.tr("No Stream Connected"))
         self._reset_focus_state()
+        self._reset_telemetry_surfaces()
+        # The pairing code belonged to that session; a reconnect needs a
+        # fresh prompt (and, in practice, a fresh code from the tablet).
+        # Guarded so a File/RTMP disconnect never blanks its own URL field.
+        if self._pairing_code:
+            self._pairing_code = None
+            self.stream_controls.set_paired_code("")
 
         # Clear thumbnails
         if hasattr(self, 'thumbnail_widget'):
@@ -1521,17 +1879,43 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
     @Slot(bool, str)
     def on_connection_changed(self, connected: bool, message: str):
-        """Handle connection status change."""
+        """Handle connection status change.
+
+        ``connected=False`` covers two very different things: an actual
+        loss of a live stream, and *progress* reported while a connection
+        is still being established. A WebRTC pair emits several of the
+        latter ("Looking up pairing code...", "Connecting..."), and RTMP
+        emits "Reconnecting... (attempt N)". Treating those as
+        disconnections ran the full teardown mid-connect — which, among
+        other things, discarded the wizard's pending processing
+        resolution before the first frame could be capped with it.
+
+        Teardown is therefore edge-triggered on a real
+        connected -> disconnected transition.
+        """
+        was_connected = self._connection_established
+        self._connection_established = bool(connected)
+        # Only a genuine loss (or a hard failure of a live attempt) should
+        # tear the session down.
+        real_disconnect = was_connected and not connected
+
         # A new/replacement source or a connection loss invalidates any
         # gallery/thumbnail focus armed against the previous source, and starts
         # a new frame session so late async results from the old one are dropped.
-        self._frame_session += 1
-        self._reset_focus_state()
+        if connected or real_disconnect:
+            self._frame_session += 1
+            self._reset_focus_state()
 
-        # Update bottom status bar with connection state
+        # Update bottom status bar with connection state. Pre-connection
+        # progress is labelled as such rather than as "Disconnected".
+        if connected:
+            state = self.tr("Connected")
+        elif was_connected:
+            state = self.tr("Disconnected")
+        else:
+            state = self.tr("Connecting")
         status_text = self.tr("{state} - {message}").format(
-            state=self.tr("Connected") if connected else self.tr("Disconnected"),
-            message=message
+            state=state, message=message
         )
         self.ui.statusbar.showMessage(status_text)
         # Update stream controls status section
@@ -1539,6 +1923,12 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             self.stream_controls.update_connection_status(connected, message)
 
         if connected:
+            # Pairing succeeded — dismiss the prompt and show which drone
+            # this session is on.
+            self._close_pairing_dialog()
+            if self._pairing_code:
+                self.stream_controls.set_paired_code(self._pairing_code)
+
             if self._active_stream_fps_limit is None:
                 self._active_stream_fps_limit = self._get_target_fps_limit_from_widget()
             self.ui.infoPanel.append(
@@ -1551,11 +1941,13 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             if self.tab_widget.currentWidget() is self.gallery_widget:
                 self.tab_widget.setCurrentIndex(0)
 
-            # Show playback controls for file streams
+            # File streams get the full bar (timeline + recording); live
+            # streams get the record-only strip - a live feed has no
+            # timeline, but it is exactly what the operator records.
             if self.stream_coordinator.current_stream_type == StreamType.FILE:
                 self.playback_controls.show_for_file()
             else:
-                self.playback_controls.hide_for_stream()
+                self.playback_controls.show_for_live()
 
             # Notify algorithm
             if self.algorithm_widget:
@@ -1569,11 +1961,27 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             if self.algorithm_widget and not self._processing_worker:
                 self._setup_processing_worker()
 
+            # Auto-record sizes its writer from the stream resolution, and
+            # any mismatched frame is downscaled to it. File/RTMP report
+            # resolution before reporting "connected", but a WebRTC pair
+            # reports connected as soon as ICE completes — before any frame
+            # exists — so starting here would silently record a 4K ADIAT
+            # Flight feed at the 1280x720 fallback. Defer to the first frame
+            # when the resolution isn't known yet.
             if self._pending_auto_record:
-                default_recording_dir = os.path.expanduser("~")
-                record_dir = self._pending_record_dir or self.recording_dir_edit.text().strip() or default_recording_dir
-                self.on_start_recording_requested(record_dir)
-                self._pending_auto_record = False
+                if self._has_known_stream_resolution():
+                    self._start_pending_auto_record()
+        elif not real_disconnect:
+            # Still connecting — report progress without tearing anything
+            # down. The session has not started, so there is nothing to
+            # reset, and resetting here would discard state the pending
+            # connection still needs (e.g. the wizard's processing
+            # resolution, applied when the first frame arrives).
+            self._report_pairing_progress(message)
+            if message:
+                self.ui.infoPanel.append(
+                    self.tr("… {message}").format(message=message)
+                )
         else:
             self._active_stream_fps_limit = None
             self.ui.infoPanel.append(
@@ -1680,6 +2088,11 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         else:
             self._original_frame_for_thumbnails = None
 
+        # Auto-record deferred from connect because the source had not yet
+        # reported a resolution (WebRTC connects before the first frame).
+        if self._pending_auto_record and self._has_known_stream_resolution():
+            self._start_pending_auto_record()
+
         # Apply resolution capping on first frame (to prevent upscaling)
         if self._pending_processing_resolution is not None:
             # Get native video resolution from frame
@@ -1755,7 +2168,10 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
                     if self.stream_coordinator.is_recording and not self.algorithm_renders_frame:
                         if rendered_frame is None:
                             rendered_frame = frame
-                        self.stream_coordinator.record_frame(rendered_frame, detections)
+                        self.stream_coordinator.record_frame(
+                            rendered_frame, detections,
+                            self._video_time_for_frame(video_frame_pos),
+                        )
 
                 except Exception as e:
                     self.logger.error(f"Error processing frame: {str(e)}")
@@ -1770,7 +2186,9 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             self._present_frame(display_frame, video_frame_pos, 'raw')
             self._discard_original_frame(timestamp)
             if self.stream_coordinator.is_recording:
-                self.stream_coordinator.record_frame(display_frame, [])
+                self.stream_coordinator.record_frame(
+                    display_frame, [], self._video_time_for_frame(video_frame_pos)
+                )
 
     @Slot(np.ndarray)
     def on_algorithm_frame_processed(self, annotated_frame: np.ndarray):
@@ -1790,7 +2208,10 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         if self._present_frame(annotated_frame, self._current_video_frame_pos, 'custom'):
             if self.stream_coordinator.is_recording:
                 detections = getattr(self, "_latest_detections_for_rendering", [])
-                self.stream_coordinator.record_frame(annotated_frame, detections)
+                self.stream_coordinator.record_frame(
+                    annotated_frame, detections,
+                    self._video_time_for_frame(self._current_video_frame_pos),
+                )
 
     @Slot(list)
     def on_detections_ready(self, detections: list):
@@ -1841,7 +2262,89 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         output_dir = directory or default_recording_dir
         self.settings.setValue("recording/output_dir", output_dir)
         self.settings.sync()
-        self.stream_coordinator.start_recording(output_dir)
+        self.stream_coordinator.start_recording(output_dir, self._recording_metadata())
+
+    def _recording_metadata(self) -> Dict[str, Any]:
+        """Describe what this recording should capture, and in what context."""
+        # Deliberately not gated on telemetry being available *yet*: a live
+        # feed reports its first fix after the stream is up, so gating here
+        # would discard the flight of any recording started before it.
+        # Capturing costs nothing when no fix ever arrives.
+        save_map = (
+            not hasattr(self, "save_map_check")
+            or self.save_map_check.isChecked()
+        )
+        # StreamAlgorithmController's configuration accessor is get_config;
+        # recorded purely as provenance, so a controller that cannot report
+        # its settings costs the manifest a field, not the recording.
+        options: Dict[str, Any] = {}
+        if self.algorithm_widget is not None and hasattr(self.algorithm_widget, "get_config"):
+            try:
+                options = self.algorithm_widget.get_config() or {}
+            except Exception as exc:  # noqa: BLE001 - context is optional
+                self.logger.error(f"Could not read algorithm options for recording: {exc}")
+        return {
+            "save_detections": (
+                not hasattr(self, "save_detections_check")
+                or self.save_detections_check.isChecked()
+            ),
+            "save_flight_map": save_map,
+            "frame_level_detections": self._settings_bool(
+                "recording/frame_level_detections", False
+            ),
+            "algorithm": self.current_algorithm_name or "",
+            "algorithm_options": options,
+        }
+
+    @Slot(dict)
+    def on_recording_bundle_ready(self, result: dict):
+        """Report the finished recording bundle and offer to open it."""
+        if not isinstance(result, dict):
+            return
+        bundle_dir = result.get("bundle_dir")
+        if not bundle_dir:
+            return
+
+        self._last_recording_bundle = bundle_dir
+        if hasattr(self, "open_recording_btn"):
+            self.open_recording_btn.setVisible(True)
+        from core.services.streaming.RecordingLibrary import RecordingLibrary
+        video = RecordingLibrary.first_video_in(bundle_dir)
+        if video:
+            self._last_recording_video = video
+            if hasattr(self, "replay_recording_btn"):
+                self.replay_recording_btn.setVisible(True)
+
+        counts = result.get("counts") or {}
+        detections = int(counts.get("detections_stored") or 0)
+        fixes = int(counts.get("telemetry_fixes") or 0)
+        self.ui.infoPanel.append(
+            self.tr("Recording saved to {folder}").format(folder=bundle_dir)
+        )
+        self.ui.infoPanel.append(
+            self.tr("Stored {detections} detections and {fixes} location fixes.").format(
+                detections=detections, fixes=fixes
+            )
+        )
+        artifacts = result.get("artifacts") or {}
+        if artifacts.get("flight_map_html"):
+            self.ui.infoPanel.append(
+                self.tr("Flight map saved as {name}").format(
+                    name=artifacts["flight_map_html"]
+                )
+            )
+        for message in result.get("errors") or []:
+            self.logger.error(f"Recording bundle warning: {message}")
+            self.ui.infoPanel.append(
+                self.tr("Could not save part of the recording: {reason}").format(
+                    reason=message
+                )
+            )
+
+    @Slot(bool)
+    def _on_telemetry_availability_changed(self, available: bool):
+        """Follow telemetry availability with the flight-map option."""
+        self._update_map_option_hint()
 
     @Slot()
     def on_stop_recording_requested(self):
@@ -1888,26 +2391,24 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
                 self.algorithm_widget.on_recording_stopped(path)
 
     def _update_recording_state(self, recording: bool, path: str):
-        """Update recording widget UI state."""
-        if hasattr(self, 'start_recording_btn') and hasattr(self, 'stop_recording_btn'):
-            # Enable the successor, hand focus to it, then disable the button
-            # the user pressed - otherwise Qt picks the successor itself and
-            # focus leaves the recording controls.
-            if recording:
-                self.stop_recording_btn.setEnabled(True)
-                hand_off_focus(self.stop_recording_btn, self.start_recording_btn)
-                self.start_recording_btn.setEnabled(False)
-                self.recording_status.setText(
-                    self.tr("Status: Recording to {path}").format(path=path)
-                )
-                self.recording_status.setStyleSheet("QLabel { color: red; font-weight: bold; }")
-            else:
-                self.start_recording_btn.setEnabled(True)
-                hand_off_focus(self.start_recording_btn, self.stop_recording_btn)
-                self.stop_recording_btn.setEnabled(False)
-                self.recording_status.setText(self.tr("Status: Not Recording"))
-                self.recording_status.setStyleSheet("QLabel { color: gray; }")
-                self.recording_info.setText(self.tr("Duration: --"))
+        """Update recording widget UI state.
+
+        The single record toggle never disables, so - unlike the old
+        Start/Stop pair - no focus handoff is needed here: nothing gets
+        disabled under the user's focus, and the scroll area holds still.
+        """
+        self.playback_controls.set_recording_state(recording)
+        if not hasattr(self, 'recording_status'):
+            return
+        if recording:
+            self.recording_status.setText(
+                self.tr("Status: Recording to {path}").format(path=path)
+            )
+            self.recording_status.setStyleSheet("QLabel { color: red; font-weight: bold; }")
+        else:
+            self.recording_status.setText(self.tr("Status: Not Recording"))
+            self.recording_status.setStyleSheet("QLabel { color: gray; }")
+            self.recording_info.setText(self.tr("Duration: --"))
 
     @Slot(dict)
     def on_recording_stats_updated(self, stats: dict):
@@ -1999,9 +2500,16 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             # Switch to Live View tab
             self.tab_widget.setCurrentIndex(0)
 
-            # The 50 ms delay stays BEFORE the seek (to let pause settle). The
-            # zoom is applied later, only once the sought frame is displayed.
-            QTimer.singleShot(50, lambda g=generation: self._seek_to_track_frame(track, g))
+            # No delay before the seek: play_pause() flips _is_playing
+            # synchronously under the same _playback_lock that seek_to_frame
+            # and the capture loop take, and _awaiting_seek_frame lets the
+            # sought frame be decoded while paused. There was never anything
+            # to settle - and RTMPStreamService already documents the hazard
+            # of a frame interval longer than the delay was.
+            #
+            # The zoom still lands event-driven, on seekCompleted for this
+            # seek's request id.
+            self._seek_to_track_frame(track, generation)
         else:
             # Live stream - cannot seek, show info dialog
             QMessageBox.information(
@@ -2048,6 +2556,9 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
             self._pending_focus_seek_id = stream_mgr.last_seek_id if hasattr(stream_mgr, "last_seek_id") else 0
             self._pending_focus_positions = {int(resolved), int(resolved) + 1}
             self._pending_focus_generation = generation
+            # 2.9: bounded give-up guard, not a settle wait. The real
+            # completion event is seekCompleted, correlated by request id and
+            # consumed above; this only fires if the seek never ends.
             QTimer.singleShot(
                 self._FOCUS_TIMEOUT_MS,
                 lambda g=generation: self._on_focus_timeout(g),
@@ -2256,9 +2767,193 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         if self.stream_coordinator.current_stream_type == StreamType.FILE:
             if 'current_time' in stream_info and 'total_time' in stream_info:
                 self.playback_controls.update_time(stream_info['current_time'], stream_info['total_time'])
+                # Drive file-derived telemetry from the playhead so the HUD
+                # and map track the video, including while scrubbing.
+                self.telemetry_coordinator.on_position_changed(stream_info['current_time'])
             if 'is_playing' in stream_info:
                 is_playing = stream_info['is_playing']
                 self.playback_controls.update_play_state(is_playing)
+
+    @Slot(dict)
+    def on_telemetry_updated(self, envelope: dict):
+        """Render a telemetry envelope into the HUD and move the aircraft."""
+        if not isinstance(envelope, dict):
+            return
+
+        self.telemetry_hud.apply_envelope(envelope)
+        if not self.telemetry_hud.isVisible():
+            self.telemetry_hud.setVisible(True)
+        self._reposition_telemetry_hud()
+
+        # For a file we replace the whole trail from ``trackUpdated`` (so
+        # seeking backwards shortens it); for a live feed there is no track
+        # to recompute, so each fix extends the path.
+        is_live = self.stream_coordinator.current_stream_type != StreamType.FILE
+        self.map_view.update_aircraft(envelope, extend_track=is_live)
+
+        # An active recording gets the same fixes, which is what bounds its
+        # flight map to the window that was actually recorded.
+        self.stream_coordinator.append_telemetry(envelope)
+
+    @Slot(list)
+    def _on_flight_path_updated(self, path: list):
+        """Replace the plotted flight path (file playback)."""
+        self.map_view.set_track(path)
+
+    @Slot(str)
+    def _on_telemetry_status(self, message: str):
+        """Report where location data came from, or that there is none."""
+        if message:
+            self.ui.infoPanel.append(message)
+
+    def _resolve_track_position(self, track) -> Optional[Tuple[float, float]]:
+        """``(lat, lon)`` for a confirmed detection, or None when unknown.
+
+        Detections carry no coordinates of their own — the aircraft's
+        position when the detection was captured is the best available
+        geotag, which is the same approximation the image-analysis AOI
+        pipeline starts from.
+
+        Single source of truth on purpose: the live map pin and the stored
+        detection record must agree about where a detection was, so both
+        ask this rather than each resolving a position of their own.
+        """
+        if track is None or not self.telemetry_coordinator.is_available:
+            return None
+
+        position = None
+        # For a file we can look up the exact frame time; for a live feed the
+        # most recent fix is the closest we can get.
+        if self.stream_coordinator.current_stream_type == StreamType.FILE:
+            seconds = self._video_time_for_frame(getattr(track, "first_frame_index", None))
+            if seconds is not None:
+                position = self.telemetry_coordinator.position_at(seconds)
+        if position is None:
+            position = self.telemetry_coordinator.current_position()
+        return position
+
+    def _on_track_confirmed_for_map(self, track):
+        """Pin a confirmed detection at the aircraft position of its frame.
+
+        Silently skipped when the source has no location data, so
+        non-telemetry videos behave exactly as before.
+        """
+        position = self._resolve_track_position(track)
+        if position is None:
+            return
+
+        key = f"track-{getattr(track, 'track_id', id(track))}"
+        self._gallery_tracks_by_key[key] = track
+        self.map_view.add_detection({
+            "track_key": key,
+            "location": {"lat": position[0], "lon": position[1]},
+            "class_name": getattr(track, "detection_type", "detection"),
+            "confidence": getattr(track, "confidence", 0.0),
+        })
+
+    def _on_track_confirmed_for_recording(self, track):
+        """Store a confirmed detection in the active recording's bundle.
+
+        The confirmed track is the unit of record: it is what the Detection
+        Gallery shows and what the operator reviews, where a per-frame log
+        would mostly re-report the same blob. Nothing happens when no
+        recording is running.
+        """
+        if track is None or not self.stream_coordinator.is_recording:
+            return
+
+        position = self._resolve_track_position(track)
+        thumbnail = getattr(track, "thumbnail", None)
+        record = DetectionRecord(
+            track_id=int(getattr(track, "track_id", 0) or 0),
+            bbox=tuple(getattr(track, "bbox", (0, 0, 0, 0)) or (0, 0, 0, 0)),
+            centroid=getattr(track, "centroid", None),
+            confidence=float(getattr(track, "confidence", 0.0) or 0.0),
+            detection_type=str(getattr(track, "detection_type", "detection") or "detection"),
+            pixel_area=float(getattr(track, "pixel_area", 0.0) or 0.0),
+            frame_resolution=tuple(getattr(track, "frame_resolution", (0, 0)) or (0, 0)),
+            first_frame_index=getattr(track, "first_frame_index", None),
+            # Derived from the frame index, NOT from Track.first_timestamp:
+            # that field carries the frame's time.perf_counter() reading,
+            # which is an arbitrary origin rather than a position in the
+            # video. Using it produced clock times that meant nothing and
+            # could not be joined against telemetry.csv.
+            video_time_seconds=self._video_time_for_frame(
+                getattr(track, "first_frame_index", None)
+            ),
+            recorded_frame_index=self.stream_coordinator.recorded_frame_index(),
+            latitude=position[0] if position else None,
+            longitude=position[1] if position else None,
+            detection_color=getattr(track, "detection_color", None),
+            # The tracker already holds a private copy of this crop, but it
+            # stays alive in the gallery for the whole session - copy so the
+            # writer thread can never see it mutated or freed.
+            thumbnail=thumbnail.copy() if thumbnail is not None and thumbnail.size else None,
+            thumbnail_origin=tuple(getattr(track, "thumbnail_origin", (0, 0)) or (0, 0)),
+        )
+        self.stream_coordinator.append_detection_record(record)
+
+    def _video_time_for_frame(self, frame_index) -> Optional[float]:
+        """Convert a video frame index to seconds using the source FPS."""
+        if not isinstance(frame_index, int) or frame_index < 0:
+            return None
+        info = self.stream_coordinator.stream_info or {}
+        fps = info.get("source_fps") or info.get("fps") or 0
+        try:
+            fps = float(fps)
+        except (TypeError, ValueError):
+            return None
+        if fps <= 0:
+            return None
+        return frame_index / fps
+
+    def _on_map_pin_clicked(self, track_key: str):
+        """Select the gallery track behind a clicked map pin."""
+        track = self._gallery_tracks_by_key.get(track_key)
+        if track is not None:
+            self._on_gallery_track_clicked(track)
+
+    def _reposition_telemetry_hud(self):
+        """Anchor the HUD to the bottom edge of the video pane."""
+        if not self.telemetry_hud.isVisible():
+            return
+        rect = self.video_display.rect()
+        height = self.telemetry_hud.sizeHint().height()
+        self.telemetry_hud.setGeometry(
+            0,
+            max(0, rect.height() - height),
+            max(120, rect.width()),
+            height,
+        )
+
+    def eventFilter(self, watched, event):
+        """Keep the telemetry overlay pinned as the video pane resizes."""
+        if watched is self.video_display and event.type() == QEvent.Resize:
+            self._reposition_telemetry_hud()
+        return super().eventFilter(watched, event)
+
+    def _reset_telemetry_surfaces(self):
+        """Clear HUD, aircraft marker, flight path, and detection pins."""
+        self.telemetry_coordinator.reset()
+        self.telemetry_hud.setVisible(False)
+        self.map_view.reset()
+        self._gallery_tracks_by_key.clear()
+
+    def _restore_section_states(self):
+        """Restore which right-panel sections were folded away last time."""
+        for key, section in (
+            ("stream_controls", self.ui.streamControlGroup),
+            ("map", self.ui.mapGroup),
+        ):
+            saved = self.settings.value(f"panel/{key}_collapsed")
+            if saved is None:
+                continue
+            # QSettings round-trips booleans as strings on some backends.
+            collapsed = saved if isinstance(saved, bool) else str(saved).lower() == "true"
+            section.setCollapsed(collapsed)
+
+    def _save_section_state(self, key: str, collapsed: bool):
+        self.settings.setValue(f"panel/{key}_collapsed", bool(collapsed))
 
     def update_statistics_display(self):
         """Update statistics display."""
@@ -2332,7 +3027,7 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
         stream_type = self.stream_coordinator.current_stream_type if self.stream_coordinator else None
         if stream_type == StreamType.FILE:
             return float(source_fps or 0.0)
-        if stream_type in (StreamType.HDMI_CAPTURE, StreamType.RTMP):
+        if is_live_source(stream_type):
             if source_fps and source_fps > 0:
                 return min(float(source_fps), 60.0)
             return 60.0
@@ -2385,6 +3080,9 @@ class StreamViewerWindow(TranslationMixin, QMainWindow):
 
         # Disconnect stream first - this stops frame delivery and signals stream to stop
         self.stream_coordinator.cleanup()
+
+        # Stop the DEM lookup worker thread before the window goes away.
+        self.telemetry_coordinator.cleanup()
 
         # Then cleanup processing worker (should be quick since no frames coming)
         self._cleanup_processing_worker()

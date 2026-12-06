@@ -1,8 +1,10 @@
 import simplekml
+from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService
+from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_agl_ft
 
 
 class KMLGeneratorService:
@@ -20,7 +22,7 @@ class KMLGeneratorService:
         self.custom_altitude_ft = custom_altitude_ft
         self.use_terrain = use_terrain
 
-    def add_aoi_placemark(self, name, lat, lon, description, color_rgb=None):
+    def add_aoi_placemark(self, name, lat, lon, description, color_rgb=None, folder=None):
         """
         Adds an AOI placemark to the KML document with optional color.
 
@@ -30,8 +32,11 @@ class KMLGeneratorService:
             lon (float): Longitude of the point.
             description (str): Description text for the placemark.
             color_rgb (tuple): Optional RGB color tuple (R, G, B) for the icon.
+            folder: Optional simplekml Folder (from ``self.kml.newfolder``) to
+                place the point in; the document root when None.
         """
-        pnt = self.kml.newpoint(name=name, coords=[(lon, lat)])
+        container = folder if folder is not None else self.kml
+        pnt = container.newpoint(name=name, coords=[(lon, lat)])
         pnt.description = description
 
         # Set icon color if provided using StyleMap for proper normal/highlight states
@@ -91,6 +96,55 @@ class KMLGeneratorService:
 
         # Assign StyleMap to placemark
         pnt.stylemap = style_map
+
+    def add_flight_path(self, coordinates, name="Flight Path", description=None,
+                        color_rgb=(0, 229, 255), width=3, mark_endpoints=True):
+        """
+        Adds the aircraft's flight path as a LineString.
+
+        Used by streaming recording bundles to record where the aircraft
+        actually flew while a recording was running, so the detections in
+        the same document can be read against the track that produced them.
+
+        Args:
+            coordinates (list): Ordered ``(lat, lon)`` fixes. Fewer than two
+                usable points draws nothing - a single fix is a position,
+                not a path.
+            name (str): Name shown in the KML tree.
+            description (str): Optional description text.
+            color_rgb (tuple): RGB line color, defaulting to the same cyan
+                the live map draws the track in.
+            width (int): Line width in pixels.
+            mark_endpoints (bool): Also drop Start/End placemarks, so the
+                direction of travel is readable without animating the path.
+
+        Returns:
+            The created LineString, or None when there was nothing to draw.
+        """
+        points = [
+            (float(lon), float(lat))
+            for lat, lon in (coordinates or [])
+            if isinstance(lat, (int, float)) and isinstance(lon, (int, float))
+        ]
+        if len(points) < 2:
+            return None
+
+        line = self.kml.newlinestring(name=name, coords=points)
+        if description:
+            line.description = description
+        r, g, b = color_rgb
+        # KML colors are ABGR hex, not RGB.
+        line.style.linestyle.color = f'ff{b:02x}{g:02x}{r:02x}'
+        line.style.linestyle.width = width
+        line.tessellate = 1
+
+        if mark_endpoints:
+            start_lon, start_lat = points[0]
+            end_lon, end_lat = points[-1]
+            self.kml.newpoint(name=f'{name} - Start', coords=[(start_lon, start_lat)])
+            self.kml.newpoint(name=f'{name} - End', coords=[(end_lon, end_lat)])
+
+        return line
 
     def add_pod_overlay(self, image_path, box, name="POD Coverage",
                         description=None, packed=False, href=None):
@@ -171,18 +225,15 @@ class KMLGeneratorService:
 
             # Get image GPS coordinates and metadata
             try:
-                # Create ImageService to extract EXIF data
-                image_service = ImageService(image_path, image.get('mask_path', ''), calculated_bearing=image.get('bearing'))
+                # Metadata only: placemarks never need the decoded pixels
+                image_service = ImageService(image_path, image.get('mask_path', ''),
+                                             calculated_bearing=image.get('bearing'), defer_load=True)
 
                 # Get GPS from EXIF data as a dict (not formatted string)
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
 
                 if not image_gps:
                     continue
-
-                # Get image dimensions and metadata
-                img_array = image_service.img_array
-                height, width = img_array.shape[:2]
 
             except Exception:
                 continue
@@ -219,10 +270,14 @@ class KMLGeneratorService:
 
                 # Try to calculate precise AOI GPS using AOIService
                 try:
-                    aoi_service = AOIService(image)
+                    # Reuse this image's service: built bare, AOIService
+                    # would decode the full frame again for every AOI.
+                    aoi_service = AOIService(image, image_service=image_service)
 
-                    # Use custom altitude if one was set during initialization
-                    custom_alt_ft = self.custom_altitude_ft
+                    # The custom altitude set at initialization, else this
+                    # image's Wingtra AGL - the same order the GPS map uses,
+                    # so the exported AOI lands where the map shows it.
+                    custom_alt_ft = resolve_altitude_ft(image, self.custom_altitude_ft)
 
                     # Calculate AOI GPS coordinates using the convenience method
                     result = aoi_service.calculate_gps_with_custom_altitude(image, aoi, custom_alt_ft, self.use_terrain)
@@ -303,8 +358,9 @@ class KMLGeneratorService:
 
             # Get image GPS coordinates
             try:
-                # Create ImageService to extract EXIF data
-                image_service = ImageService(image_path, image.get('mask_path', ''), calculated_bearing=image.get('bearing'))
+                # Metadata only: placemarks never need the decoded pixels
+                image_service = ImageService(image_path, image.get('mask_path', ''),
+                                             calculated_bearing=image.get('bearing'), defer_load=True)
 
                 # Get GPS from EXIF data
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
@@ -312,12 +368,22 @@ class KMLGeneratorService:
                 if not image_gps:
                     continue
 
-                # Get additional metadata for description
-                # Use custom altitude if provided, otherwise get from EXIF
-                if self.custom_altitude_ft is not None and self.custom_altitude_ft > 0:
-                    altitude = self.custom_altitude_ft
-                else:
-                    altitude = image_service.get_relative_altitude(distance_unit='ft')
+                # Get additional metadata for description.
+                # Use custom altitude if provided, otherwise get from EXIF.
+                # The reference plane travels with the value: an operator
+                # override is a height above the ground being flown over,
+                # a WALDO-prepassed image carries a terrain-referenced AGL,
+                # and a DJI image carries height above the takeoff point.
+                # All three used to be exported as "AGL".
+                # Every reference plane this image has, resolved by the
+                # service: the operator's override, or the image's own
+                # figure plus the DEM-derived AGL beside it. A reader in
+                # CalTopo or Google Earth has no tooltip to ask with.
+                readings = image_service.get_altitude_readings(
+                    'ft', use_terrain=self.use_terrain,
+                    custom_altitude_ft=self.custom_altitude_ft,
+                    offline_only=False,
+                    terrain_agl_ft=wingtra_agl_ft(image))
 
                 gimbal_pitch = image_service.get_camera_pitch()
                 gimbal_yaw = image_service.get_camera_yaw()
@@ -336,8 +402,8 @@ class KMLGeneratorService:
                 description += f"Image: {image_name}\n"
                 description += f"GPS: {image_gps['latitude']:.6f}, {image_gps['longitude']:.6f}\n"
 
-                if altitude:
-                    description += f"Altitude: {altitude:.1f} ft AGL\n"
+                for line in FormatHelper.altitude_lines(readings):
+                    description += f"{line}\n"
                 if gimbal_pitch is not None:
                     description += f"Gimbal Pitch: {gimbal_pitch:.1f}°\n"
                 if gimbal_yaw is not None:

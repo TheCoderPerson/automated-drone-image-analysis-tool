@@ -7,6 +7,8 @@ and generates boolean masks used to filter or highlight pixels in the viewer.
 
 import numpy as np
 
+from helpers.AOIPixelHelper import in_bounds_coordinates
+
 
 class ThermalHistogramService:
     """Business logic for thermal histogram visualization."""
@@ -117,16 +119,14 @@ class ThermalHistogramService:
         if not areas_of_interest:
             return mask
 
-        max_y, max_x = mask.shape
-        for aoi in areas_of_interest:
-            for pixel in aoi.get('detected_pixels', []) or []:
-                if not isinstance(pixel, (list, tuple)) or len(pixel) < 2:
-                    continue
-
-                x = int(pixel[0])
-                y = int(pixel[1])
-                if 0 <= x < max_x and 0 <= y < max_y:
-                    mask[y, x] = True
+        all_pixels = [
+            p
+            for aoi in areas_of_interest
+            for p in (aoi.get('detected_pixels', []) or [])
+        ]
+        xs, ys = in_bounds_coordinates(all_pixels, mask.shape)
+        if xs is not None:
+            mask[ys, xs] = True
 
         return mask
 

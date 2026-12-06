@@ -1,13 +1,4 @@
 # Set environment variable to avoid numpy._core issues - MUST be first
-from algorithms.images.ThermalAnomaly.controllers.ThermalAnomalyController import ThermalAnomalyController
-from algorithms.images.ThermalResidualAnomaly.controllers.ThermalResidualAnomalyController import ThermalResidualAnomalyController
-from algorithms.images.ThermalRange.controllers.ThermalRangeController import ThermalRangeController
-from algorithms.images.HSVColorRange.controllers.HSVColorRangeController import HSVColorRangeController
-from algorithms.images.AIPersonDetector.controllers.AIPersonDetectorController import AIPersonDetectorController
-from algorithms.images.MRMap.controllers.MRMapController import MRMapController
-from algorithms.images.MatchedFilter.controllers.MatchedFilterController import MatchedFilterController
-from algorithms.images.RXAnomaly.controllers.RXAnomalyController import RXAnomalyController
-from algorithms.images.ColorRange.controllers.ColorRangeController import ColorRangeController
 from core.services.ConfigService import ConfigService
 from core.services.XmlService import XmlService
 from core.services.SettingsService import SettingsService
@@ -15,6 +6,7 @@ from core.services.AnalyzeService import AnalyzeService
 from core.services.BatchAnalyzeService import BatchAnalyzeService
 from core.services.LoggerService import LoggerService
 from core.services.ResultsScannerService import ResultsScannerService
+from core.services.RecoverySessionService import RecoverySession
 from core.controllers.UpdateController import UpdateController
 from core.controllers.coordinator.CoordinatorWindow import CoordinatorWindow
 from helpers import FeatureFlags
@@ -47,8 +39,13 @@ import xml.etree.ElementTree as ET
 os.environ['NUMPY_EXPERIMENTAL_DTYPE_API'] = '0'
 
 
-"""****Import Algorithm Controllers****"""
-"""****End Algorithm Import****"""
+# Algorithm controllers are NOT imported here. They are resolved from
+# algorithms.conf at selection time by
+# ConfigService.resolve_image_algorithm_class, so adding an algorithm is a
+# config change rather than a config change plus an import plus a globals()
+# lookup. PyInstaller still bundles them: app.spec's
+# collect_algorithm_modules walks app/algorithms/ and hidden-imports every
+# module, which test_packaging_spec.py asserts.
 
 
 class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
@@ -165,7 +162,9 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         if hasattr(self, 'actionYouTube_Channel'):
             self.actionYouTube_Channel.triggered.connect(self._open_youtube_channel)
 
-        self.algorithmComboBox.currentTextChanged.connect(self._algorithmComboBox_changed)
+        # currentIndexChanged, not currentTextChanged: the identity now
+        # lives in the item's data, and the text is free to be translated.
+        self.algorithmComboBox.currentIndexChanged.connect(self._algorithmComboBox_changed)
         self._algorithmComboBox_changed()
         # The swap tolerates a label that matches no algorithm (a group header,
         # stale combobox text) because that is a recoverable runtime event. At
@@ -259,7 +258,11 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             if system in algorithm['platforms']:
                 if algorithm['type'] not in algorithm_list:
                     algorithm_list[algorithm['type']] = []
-                algorithm_list[algorithm['type']].append(algorithm['label'])
+                # (display text, stable identity). The name is what the
+                # swap, the results XML and the wizard handoff all key on;
+                # the label is only ever read by the operator.
+                algorithm_list[algorithm['type']].append(
+                    (algorithm['label'], algorithm['name']))
 
         self._replace_algorithmComboBox()
         for key, algos in algorithm_list.items():
@@ -439,20 +442,27 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             if os.name == 'nt':
                 self.histogramLine.setText(filename.replace('/', '\\'))
 
-    def _algorithmComboBox_changed(self):
+    def _algorithmComboBox_changed(self, *_):
         """
         Loads the selected algorithm's widget and sets UI elements based on the algorithm's requirements.
+
+        Keyed on the item's data - the algorithms.conf ``name`` - not on its
+        display text. A group header carries no data, and a translated label
+        would match no algorithm at all.
+
+        Accepts and ignores the index ``currentIndexChanged`` passes, because
+        __init__ also calls this bare to load the startup algorithm.
         """
+        selected_name = self.algorithmComboBox.currentData()
         selected = next(
-            (x for x in self.algorithms if x['label'] == self.algorithmComboBox.currentText()),
-            None)
+            (x for x in self.algorithms if x['name'] == selected_name), None)
         if selected is None:
-            # A group header or stale text must not tear down the current
-            # widget (the old unguarded next() raised StopIteration here,
-            # leaving the swap half-done).
+            # A group header (no data) or a stale selection must not tear
+            # down the current widget (the old unguarded next() raised
+            # StopIteration here, leaving the swap half-done).
             self.logger.error(
-                f"Algorithm swap skipped: no algorithm labelled "
-                f"'{self.algorithmComboBox.currentText()}'")
+                f"Algorithm swap skipped: no algorithm named "
+                f"'{selected_name}'")
             return
 
         # retire_widget hides before queueing the delete; see WidgetHelper for
@@ -461,7 +471,8 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         retire_widget(self.algorithmWidget, self.verticalLayout_2)
 
         self.activeAlgorithm = selected
-        cls = globals()[self.activeAlgorithm['controller']]
+        cls = ConfigService.resolve_image_algorithm_class(
+            self.activeAlgorithm, 'controller')
         self.algorithmWidget = cls(self.activeAlgorithm, self.settings_service.get_setting('Theme'))
         self.verticalLayout_2.addWidget(self.algorithmWidget)
         self.AdvancedFeaturesWidget.setVisible(not self.algorithmWidget.is_thermal)
@@ -660,8 +671,10 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self.settings_service.set_setting('MaxProcesses', self.maxProcessesSpinBox.value())
             self.settings_service.set_setting('ProcessingResolution', self.processingResolutionCombo.currentText())
 
-            max_aois = self.settings_service.get_setting('MaxAOIs')
-            aoi_radius = self.settings_service.get_setting('AOIRadius')
+            # QSettings on Linux returns numeric preferences as strings (e.g. after
+            # migration); coerce before passing to AnalyzeService.
+            max_aois = int(self.settings_service.get_setting('MaxAOIs', 100))
+            aoi_radius = int(self.settings_service.get_setting('AOIRadius', 15))
 
             # Get processing resolution percentage from combo box
             resolution_text = self.processingResolutionCombo.currentText()
@@ -696,6 +709,12 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
 
             thread.started.connect(self.analyzeService.process_files)
             thread.start()
+
+            # Terrain rides along with the pass: nothing in analysis reads the
+            # DEM, so the network is idle for exactly as long as the CPU is
+            # busy - and terrain is wanted the moment the run ends, by AOI
+            # geolocation, the map and every export.
+            self._start_terrain_acquisition(self.inputFolderLine.text())
 
             self._set_CancelButton(True)
         except Exception as e:
@@ -820,7 +839,39 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self.batchService.process_cancel()
         elif hasattr(self, 'analyzeService'):
             self.analyzeService.process_cancel()
+        # A download must not outlive the run that started it.
+        self._cancel_terrain_acquisition()
         self._set_CancelButton(False)
+
+    def _start_terrain_acquisition(self, input_folder):
+        """Stock elevation data for this run's area.
+
+        One of three standardized triggers (analysis, viewer open, export);
+        the service decides whether anything is needed and which source to
+        fetch. Quiet and cancellable - see TerrainAcquisitionController.
+        """
+        try:
+            from core.controllers.images.TerrainAcquisitionController import (
+                TerrainAcquisitionController)
+            from core.services.terrain.TerrainAcquisitionService import (
+                TRIGGER_ANALYSIS)
+            controller = TerrainAcquisitionController(
+                parent=self, settings_service=self.settings_service,
+                logger=self.logger)
+            controller.message.connect(self._on_worker_msg)
+            if controller.ensure(input_folder=input_folder,
+                                 trigger=TRIGGER_ANALYSIS):
+                self._terrain_acquisition = controller
+        except Exception as e:
+            # Terrain is an enhancement; starting an analysis must not depend
+            # on it.
+            self.logger.warning(f"Could not start terrain acquisition: {e}")
+
+    def _cancel_terrain_acquisition(self):
+        """Abandon an in-flight terrain download. Safe when none is running."""
+        controller = getattr(self, '_terrain_acquisition', None)
+        if controller is not None:
+            controller.cancel()
 
     def _viewResultsButton_clicked(self):
         """
@@ -838,6 +889,9 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             position_format = self.settings_service.get_setting('PositionFormat')
             temperature_unit = self.settings_service.get_setting('TemperatureUnit')
             distance_unit = self.settings_service.get_setting('DistanceUnit')
+            # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
+            if getattr(self, 'viewer', None) is not None:
+                self.viewer.close()
             self.viewer = Viewer(file, position_format, temperature_unit, distance_unit, False,
                                  self.settings_service.get_setting('Theme'))
             self.viewer.show()
@@ -1145,6 +1199,14 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             # Save the selected folder for next time
             self.settings_service.set_setting('LastResultsFolder', folder)
 
+            # Reuse the recovery session (and its cached folder indexes) when
+            # the user re-scans the same root; a new root starts fresh. Every
+            # viewer opened from this scan gets the session so missing images
+            # resolve from the scanned tree without prompting.
+            existing_session = getattr(self, '_recovery_session', None)
+            if existing_session is None or not existing_session.matches_root(folder):
+                self._recovery_session = RecoverySession(folder)
+
             # Show progress dialog
             self._scan_progress = ScanProgressDialog(self)
             self._scan_progress.show()
@@ -1200,7 +1262,9 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 self,
                 results,
                 theme,
-                self._open_viewer_from_path
+                self._open_viewer_from_path,
+                load_settings_callback=self._load_settings_from_path,
+                export_combined_callback=self._export_combined
             )
             dialog.exec()
 
@@ -1248,13 +1312,17 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             distance_unit = self.settings_service.get_setting('DistanceUnit')
             theme = self.settings_service.get_setting('Theme')
 
+            # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
+            if getattr(self, 'viewer', None) is not None:
+                self.viewer.close()
             self.viewer = Viewer(
                 xml_path,
                 position_format,
                 temperature_unit,
                 distance_unit,
                 False,  # show_hidden
-                theme
+                theme,
+                recovery_session=getattr(self, '_recovery_session', None)
             )
             self.viewer.show()
 
@@ -1265,6 +1333,47 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             )
         finally:
             QApplication.restoreOverrideCursor()
+
+    def _export_combined(self, results):
+        """
+        Export the scanned results together: a combined PDF report, a KML of
+        the detections and/or the detections on a CalTopo map.
+        Called from ResultsFolderDialog's Export Combined Results button.
+
+        Args:
+            results: List of ResultsScanResult from the folder scan
+        """
+        try:
+            from core.controllers.images.exports.CombinedExportController import (
+                CombinedExportController,
+            )
+            controller = CombinedExportController(self, self.logger)
+            controller.export(
+                results,
+                recovery_session=getattr(self, '_recovery_session', None))
+        except Exception as e:
+            self.logger.error(f"Error starting combined export: {e}")
+            self._show_error(
+                self.tr("Failed to export combined results: {error}").format(error=str(e))
+            )
+
+    def _load_settings_from_path(self, xml_path):
+        """
+        Load a scanned run's settings into the main window.
+        Called from ResultsFolderDialog's Settings column.
+
+        Args:
+            xml_path: Full path to the ADIAT_DATA.XML file
+        """
+        try:
+            # Same flow as File > Open: hydrates every settings field,
+            # records the file in recents, and enables View Results.
+            self._process_xml_file(xml_path)
+        except Exception as e:
+            self.logger.error(f"Error loading settings from {xml_path}: {e}")
+            self._show_error(
+                self.tr("Failed to load settings: {error}").format(error=str(e))
+            )
 
     def _process_xml_file(self, full_path):
         """
@@ -1353,9 +1462,29 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 self.histogramCheckbox.setChecked(True)
                 self.histogramLine.setText(settings['hist_ref_path'])
         if 'algorithm' in settings:
-            self.activeAlgorithm = next(x for x in self.algorithms if x['name'] == settings['algorithm'])
-            self.algorithmComboBox.setCurrentText(self.activeAlgorithm['label'])
-            self.algorithmWidget.load_options(settings['options'])
+            # Select through the combobox and let _algorithmComboBox_changed
+            # derive activeAlgorithm from it, for the same reason the wizard
+            # handoff below does: assigning it here drifts activeAlgorithm
+            # away from the widget that was actually built.
+            #
+            # findData rather than an unguarded next(): a results file can
+            # name something this combobox has no entry for - "FlightViewer"
+            # (MissionGalleryController), a streaming algorithm name
+            # (RecordingBundleService), or an algorithm filtered out on this
+            # platform. That used to raise StopIteration into the caller's
+            # broad except, silently abandoning the rest of the restore
+            # including the thermal flag below.
+            requested = settings['algorithm']
+            index = self.algorithmComboBox.findData(requested)
+            if index == -1:
+                self.logger.error(
+                    f"Results file names algorithm '{requested}', which is not "
+                    f"selectable here; keeping "
+                    f"'{self.activeAlgorithm['name'] if self.activeAlgorithm else None}'. "
+                    f"Its options were not applied.")
+            else:
+                self.algorithmComboBox.setCurrentIndex(index)
+                self.algorithmWidget.load_options(settings['options'])
         if 'thermal' in settings:
             self.algorithmWidget.is_thermal = (settings['thermal'] == 'True')
         return image_count
@@ -1437,31 +1566,49 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         # The combobox is the single source of truth: _algorithmComboBox_changed
         # derives activeAlgorithm from it, so activeAlgorithm and algorithmWidget
         # can never disagree. Assigning activeAlgorithm here instead would break
-        # that whenever setCurrentText does not take - the combobox holds only
-        # the labels for THIS platform (_load_algorithms filters on
+        # that whenever the selection does not take - the combobox holds only
+        # the entries for THIS platform (_load_algorithms filters on
         # algorithm['platforms']) while self.algorithms holds them all, so
         # wizard data naming e.g. a Windows-only Temperature algorithm on macOS
-        # silently no-ops on the non-editable combobox. Options would then load
-        # into the previous algorithm's widget and auto-start would run one
-        # algorithm with another's parameters.
+        # cannot be selected. Options would then load into the previous
+        # algorithm's widget and auto-start would run one algorithm with
+        # another's parameters.
+        #
+        # findData == -1 says so explicitly. The old check compared display
+        # text before and after setCurrentText and inferred the failure from
+        # a silent no-op on a non-editable combobox - true, but only while
+        # the identity and the display text were the same string.
         if wizard_data.get('algorithm'):
-            algorithm_label = wizard_data['algorithm']
-            self.algorithmComboBox.setCurrentText(algorithm_label)
+            requested = wizard_data['algorithm']
+            # Name or label: the wizard stores names now, but a payload
+            # built before that switch - or by an external caller - carries
+            # a label. Same dual match BatchCLI._resolve_algorithm makes.
+            match = next(
+                (a for a in self.algorithms
+                 if requested in (a.get('name'), a.get('label'))), None)
+            index = (self.algorithmComboBox.findData(match['name'])
+                     if match else -1)
 
-            if self.algorithmComboBox.currentText() != algorithm_label:
-                # Not selectable on this platform (or an unknown label): leave
+            if index == -1:
+                # Not selectable on this platform (or an unknown name): leave
                 # the current algorithm intact rather than half-applying the
                 # wizard, and do not load its options into the wrong widget.
                 self.logger.error(
-                    f"Wizard algorithm '{algorithm_label}' is not available on this "
-                    f"platform; keeping '{self.algorithmComboBox.currentText()}'. "
+                    f"Wizard algorithm '{requested}' is not available on this "
+                    f"platform; keeping "
+                    f"'{self.activeAlgorithm['name'] if self.activeAlgorithm else None}'. "
                     f"Its parameters were not applied.")
-            elif wizard_data.get('algorithm_options'):
-                # Load algorithm options if available. processEvents lets the
-                # freshly constructed widget finish initializing.
-                QApplication.processEvents()
-                if self.algorithmWidget:
-                    self.algorithmWidget.load_options(wizard_data['algorithm_options'])
+            else:
+                # Select first, unconditionally: the wizard chose this
+                # algorithm whether or not it also carries options for it.
+                self.algorithmComboBox.setCurrentIndex(index)
+                if wizard_data.get('algorithm_options'):
+                    # processEvents lets the freshly constructed widget
+                    # finish initializing before options land in it.
+                    QApplication.processEvents()
+                    if self.algorithmWidget:
+                        self.algorithmWidget.load_options(
+                            wizard_data['algorithm_options'])
 
         # Mark for auto-start if requested (will execute in showEvent after window is visible)
         self._auto_start_requested = wizard_data.get('auto_start', False)
@@ -1689,10 +1836,15 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
 
     def closeEvent(self, event):
         """
-        Closes all top-level windows when the main window is closed.
+        Closes all top-level windows when the main window is closed, and
+        stops its terrain downloads.
         """
         for window in QApplication.topLevelWidgets():
             window.close()
+        # Qt aborts the process if it deletes a running thread along with this window.
+        from core.controllers.images.TerrainAcquisitionController import (
+            TerrainAcquisitionController)
+        TerrainAcquisitionController.stop_all(self)
 
     def _set_StartButton(self, enabled):
         """

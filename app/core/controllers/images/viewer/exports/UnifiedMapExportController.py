@@ -8,6 +8,7 @@ flagged AOIs, and coverage extent into a single export to either KML file or Cal
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog, QApplication
 from core.views.images.viewer.dialogs.MapExportDialog import MapExportDialog
 from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgressDialog
+from core.services import AOIDuplicateService
 from core.services.export.KMLGeneratorService import KMLGeneratorService
 from core.services.image.CoverageExtentService import CoverageExtentService
 from core.services.LoggerService import LoggerService
@@ -148,6 +149,7 @@ class UnifiedMapExportThread(QThread):
 
                 total_aois = sum(len(aois) for aois in self.flagged_aois.values())
                 current_aoi = 0
+                duplicate_sightings = AOIDuplicateService.sightings_by_primary(self.images)
 
                 for img_idx, aoi_indices in self.flagged_aois.items():
                     if self.is_cancelled():
@@ -167,9 +169,11 @@ class UnifiedMapExportThread(QThread):
                     image_path = image.get('path', '')
 
                     try:
-                        # Create ImageService to extract EXIF data
+                        # Metadata only, shared by this image's AOIs below:
+                        # placemarks never need the decoded pixels
                         calculated_bearing = image.get('bearing', None)
-                        image_service = ImageService(image_path, image.get('mask_path', ''), calculated_bearing=calculated_bearing)
+                        image_service = ImageService(image_path, image.get('mask_path', ''),
+                                                     calculated_bearing=calculated_bearing, defer_load=True)
 
                         # Get GPS from EXIF data
                         image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
@@ -207,8 +211,8 @@ class UnifiedMapExportThread(QThread):
                             gps_note = ""
 
                             # Try to calculate precise AOI GPS
+                            aoi_service = AOIService(image, image_service=image_service)
                             try:
-                                aoi_service = AOIService(image)
                                 result = aoi_service.calculate_gps_with_custom_altitude(
                                     image, aoi, self.custom_altitude_ft, self.use_terrain
                                 )
@@ -225,7 +229,6 @@ class UnifiedMapExportThread(QThread):
                             color_info = ""
                             marker_rgb = None
                             try:
-                                aoi_service = AOIService(image)
                                 color_result = aoi_service.get_cached_or_representative_color(aoi)
                                 if color_result:
                                     marker_rgb = color_result['rgb']
@@ -260,6 +263,9 @@ class UnifiedMapExportThread(QThread):
                                 f"{confidence_info}"
                                 f"{color_info}"
                             )
+                            sightings_line = AOIDuplicateService.sightings_line(aoi, duplicate_sightings)
+                            if sightings_line:
+                                description += f"{sightings_line}\n"
 
                             # Add placemark to KML
                             self.kml_service.add_aoi_placemark(

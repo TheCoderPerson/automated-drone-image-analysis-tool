@@ -48,6 +48,23 @@ def _build_dialog(qtbot, *, review=True, flight=True):
     return dialog
 
 
+def test_selection_buttons_ordered_review_first(qtbot):
+    """Review Results leads the launcher: reviewing a completed analysis is
+    the most common entry, so its button comes before Image Analysis and
+    Stream Analysis (field request)."""
+    with patch.object(selection_module, "UpdateController"), \
+            patch.object(selection_module, "SettingsService"):
+        dialog = SelectionDialog("Dark")
+        qtbot.addWidget(dialog)
+
+    layout = dialog.horizontalLayout_2
+    # The layout can also hold non-widget items (spacers); order only the
+    # actual selection panels.
+    widgets = [layout.itemAt(i).widget() for i in range(layout.count())]
+    order = [w.objectName() for w in widgets if w is not None]
+    assert order[:3] == ['resultsWidget', 'imageWidget', 'streamWidget']
+
+
 def test_flight_viewer_button_hidden_when_feature_disabled(qtbot):
     """Flight Viewer visibility is gated: when
     FeatureFlags.FLIGHT_VIEWER_ENABLED is False the Selection dialog must
@@ -79,14 +96,15 @@ def test_flight_viewer_button_shown_when_feature_enabled(qtbot):
     assert dialog.width() == 770
 
 
-def test_flight_viewer_disabled_by_default():
-    """Flight Viewer is held back from the current release build.
+def test_flight_viewer_enabled_by_default():
+    """Flight Viewer ships enabled on this branch.
 
-    This guards the shipping default in the same way the previous assertion
-    guarded the enabled state: it catches an accidental flip, so re-enabling
-    has to be a deliberate edit here and in helpers/FeatureFlags.py.
+    The flag also gates ADIAT Flight as a streaming source — the two share
+    the WebRTC pairing stack. This guards the shipping default so a flip in
+    either direction has to be a deliberate edit here and in
+    helpers/FeatureFlags.py.
     """
-    assert selection_module.FeatureFlags.FLIGHT_VIEWER_ENABLED is False
+    assert selection_module.FeatureFlags.FLIGHT_VIEWER_ENABLED is True
 
 
 def test_review_results_tile_hidden_when_feature_disabled(qtbot):
