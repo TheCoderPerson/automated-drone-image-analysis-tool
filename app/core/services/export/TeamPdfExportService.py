@@ -21,7 +21,7 @@ from reportlab.platypus import (
 from PySide6.QtGui import QPixmap
 from PySide6.QtCore import QBuffer
 
-from core.services.export.PdfGeneratorService import PdfGeneratorService, PDFDocTemplate
+from core.services.export.PdfGeneratorService import PdfGeneratorService, PDFDocTemplate, markup
 from core.services.LoggerService import LoggerService
 
 
@@ -166,10 +166,10 @@ class TeamPdfExportService(PdfGeneratorService):
                 entries = [e for e in all_entries if e.get('team') == t['name']]
                 if not entries:
                     continue
-                self.story.append(Paragraph(f"{t['name']} ({len(entries)} AOIs)", self.h2))
+                self.story.append(Paragraph(f"{markup(t['name'])} ({len(entries)} AOIs)", self.h2))
                 for e in entries:
                     self.story.append(Paragraph(
-                        f"&bull; AOI #{e['aoi_index'] + 1} — {e['image_name']} "
+                        f"&bull; AOI #{e['aoi_index'] + 1} — {markup(e['image_name'])} "
                         f"(Lat {e['latitude']:.6f}, Lon {e['longitude']:.6f})",
                         self.styles['Normal'],
                     ))
@@ -183,7 +183,7 @@ class TeamPdfExportService(PdfGeneratorService):
                 ))
                 for e in unassigned_entries:
                     self.story.append(Paragraph(
-                        f"&bull; AOI #{e['aoi_index'] + 1} — {e['image_name']} "
+                        f"&bull; AOI #{e['aoi_index'] + 1} — {markup(e['image_name'])} "
                         f"(Lat {e['latitude']:.6f}, Lon {e['longitude']:.6f})",
                         self.styles['Normal'],
                     ))
@@ -219,16 +219,18 @@ class TeamPdfExportService(PdfGeneratorService):
         self.story.append(Spacer(1, 12))
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        heading_parts = [title]
+        heading_parts = [markup(title)]
         if subtitle:
-            heading_parts.append(f"<b>{subtitle}</b>")
+            # A team name is operator-typed text, not markup
+            heading_parts.append(f"<b>{markup(subtitle)}</b>")
         heading_parts.append(now)
         self.story.append(Paragraph("<br/>".join(heading_parts), self.h1))
         self.story.append(Spacer(1, 12))
 
         if extra_lines:
             for line in extra_lines:
-                self.story.append(Paragraph(line, self.styles['Normal']))
+                self.story.append(Paragraph(markup(line), self.styles['Normal']))
+        self._add_provenance()
         self.story.append(PageBreak())
 
     def _add_team_table(self, all_entries, teams):

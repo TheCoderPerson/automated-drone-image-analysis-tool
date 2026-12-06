@@ -8,16 +8,28 @@ import pytest
 from unittest.mock import patch, MagicMock
 from PySide6.QtCore import QSettings
 from core.services.export.CalTopoCredentialHelper import CalTopoCredentialHelper
+from core.services.export.CalTopoSecretStore import MemorySecretStore
+
+
+class PersistentFakeStore(MemorySecretStore):
+    """Stands in for the OS credential store."""
+
+    persistent = True
 
 
 @pytest.fixture
-def credential_helper(isolated_qsettings):
-    """A credential helper backed by throwaway settings.
+def secret_store():
+    return PersistentFakeStore()
+
+
+@pytest.fixture
+def credential_helper(isolated_qsettings, secret_store):
+    """A credential helper backed by throwaway settings and a fake keychain.
 
     These tests call save_credentials(); against the default backing store
     that overwrites the developer's real CalTopo API credentials.
     """
-    return CalTopoCredentialHelper(settings=isolated_qsettings)
+    return CalTopoCredentialHelper(settings=isolated_qsettings, secret_store=secret_store)
 
 
 @pytest.fixture
@@ -99,15 +111,16 @@ def test_save_credentials(credential_helper, sample_credentials):
         sample_credentials['credential_secret']
     )
 
-    # Verify credentials were saved
+    # Identifiers in the settings; the secret only in the credential store
     team_id = credential_helper.settings.value("team_id")
     credential_id = credential_helper.settings.value("credential_id")
-    encrypted_secret = credential_helper.settings.value("credential_secret_encrypted")
 
     assert team_id == sample_credentials['team_id']
     assert credential_id == sample_credentials['credential_id']
-    assert encrypted_secret is not None
-    assert encrypted_secret != sample_credentials['credential_secret']  # Should be encrypted
+    assert credential_helper.settings.value("credential_secret_encrypted") is None
+    assert credential_helper.secret_store.get("credential_secret") == sample_credentials['credential_secret']
+    assert sample_credentials['credential_secret'] not in str(
+        [credential_helper.settings.value(key) for key in credential_helper.settings.allKeys()])
 
 
 def test_get_credentials(credential_helper, sample_credentials):
@@ -237,7 +250,7 @@ def test_has_credentials_true_for_valid_base64_secret(credential_helper):
     assert credential_helper.has_credentials() is True
 
 
-def test_has_credentials_false_when_secret_decrypts_empty(credential_helper):
+def test_has_credentials_false_when_secret_decrypts_empty(credential_helper):  # legacy format
     """A corrupt stored blob decrypts to "" and must not count as present."""
     credential_helper.clear_credentials()
     credential_helper.settings.setValue("team_id", 'ABC123')
@@ -273,3 +286,84 @@ def test_save_and_retrieve_multiple_times(credential_helper, sample_credentials)
     assert cred_id2 == "cred_id_456"
     assert cred_secret2 == "different_secret"
     assert team_id2 != team_id1
+
+
+# ---------------------------------------------------------------------------
+# The secret leaves the settings: credential store, migration, fallback
+# ---------------------------------------------------------------------------
+
+def _write_legacy(helper, team_id, credential_id, secret):
+    """The settings exactly as an earlier version left them."""
+    helper.settings.setValue("team_id", team_id)
+    helper.settings.setValue("credential_id", credential_id)
+    helper.settings.setValue("credential_secret_encrypted", helper._simple_encrypt(secret))
+    helper.settings.sync()
+
+
+def test_a_legacy_secret_is_read_and_moved_to_the_credential_store(credential_helper, secret_store):
+    _write_legacy(credential_helper, 'ABC123', 'cred_id_123', 'legacy_secret')
+
+    assert credential_helper.get_credentials() == ('ABC123', 'cred_id_123', 'legacy_secret')
+
+    assert secret_store.get("credential_secret") == 'legacy_secret'
+    assert credential_helper.settings.value("credential_secret_encrypted") is None
+    # ...and it keeps working from the new location
+    assert credential_helper.get_credentials() == ('ABC123', 'cred_id_123', 'legacy_secret')
+
+
+def test_without_a_credential_store_a_legacy_secret_is_kept_not_lost(isolated_qsettings):
+    """Deleting it with nowhere better to put it would lock the operator out
+    at the next restart."""
+    helper = CalTopoCredentialHelper(settings=isolated_qsettings, secret_store=MemorySecretStore())
+    _write_legacy(helper, 'ABC123', 'cred_id_123', 'legacy_secret')
+
+    assert helper.get_credentials() == ('ABC123', 'cred_id_123', 'legacy_secret')
+    assert helper.settings.value("credential_secret_encrypted") is not None
+
+
+def test_saving_replaces_a_legacy_secret(credential_helper, secret_store):
+    _write_legacy(credential_helper, 'ABC123', 'cred_id_123', 'legacy_secret')
+
+    assert credential_helper.save_credentials('ABC123', 'cred_id_123', 'new_secret') is True
+
+    assert credential_helper.settings.value("credential_secret_encrypted") is None
+    assert credential_helper.get_credentials()[2] == 'new_secret'
+
+
+def test_without_a_credential_store_the_secret_is_kept_for_the_session_only(isolated_qsettings):
+    helper = CalTopoCredentialHelper(settings=isolated_qsettings, secret_store=MemorySecretStore())
+
+    assert helper.save_credentials('ABC123', 'cred_id_123', 'secret') is False
+    assert helper.is_secret_persistent() is False
+    assert helper.get_credentials() == ('ABC123', 'cred_id_123', 'secret')
+    assert helper.settings.value("credential_secret_encrypted") is None
+
+
+def test_a_failing_credential_store_falls_back_to_the_session(isolated_qsettings):
+    class RefusingStore(PersistentFakeStore):
+        def set(self, name, value):
+            raise RuntimeError("keychain locked")
+
+    helper = CalTopoCredentialHelper(settings=isolated_qsettings, secret_store=RefusingStore())
+
+    assert helper.save_credentials('ABC123', 'cred_id_123', 'secret') is False
+    assert helper.get_credentials() == ('ABC123', 'cred_id_123', 'secret')
+    assert helper.settings.value("credential_secret_encrypted") is None
+
+
+def test_clearing_forgets_the_secret_everywhere(credential_helper, secret_store):
+    _write_legacy(credential_helper, 'ABC123', 'cred_id_123', 'legacy_secret')
+    secret_store.set("credential_secret", 'stored_secret')
+
+    assert credential_helper.clear_credentials() is True
+
+    assert secret_store.get("credential_secret") is None
+    assert credential_helper.settings.value("credential_secret_encrypted") is None
+    assert credential_helper.get_credentials() == (None, None, None)
+
+
+def test_the_default_store_is_never_the_real_keychain_in_tests(isolated_qsettings):
+    """conftest swaps the default for memory; a test saving fixture
+    credentials must not reach the developer's own keychain."""
+    helper = CalTopoCredentialHelper(settings=isolated_qsettings)
+    assert isinstance(helper.secret_store, MemorySecretStore)

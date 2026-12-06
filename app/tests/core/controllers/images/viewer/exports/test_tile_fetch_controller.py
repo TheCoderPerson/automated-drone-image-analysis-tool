@@ -470,9 +470,10 @@ def test_on_error_handles_no_progress_dialog(app):
 
 # --- _on_cancelled ---------------------------------------------------------
 
-def test_on_cancelled_terminates_thread_rejects_and_warns(app):
-    """Cancel tears down the transfer AND says nothing was registered —
-    a silently closing dialog was being read as a successful download."""
+def test_on_cancelled_releases_thread_without_killing_it_rejects_and_warns(app):
+    """Cancel never kills or waits on the worker - it has already stopped at a
+    safe point and is cleaning up - and says nothing was registered: a
+    silently closing dialog was being read as a successful download."""
     from unittest.mock import patch
 
     ctrl = TileFetchController(MagicMock(), MagicMock())
@@ -481,11 +482,13 @@ def test_on_cancelled_terminates_thread_rejects_and_warns(app):
     ctrl.progress_dialog = MagicMock()
     ctrl.progress_dialog.isVisible.return_value = True
 
-    with patch(f"{_MODULE}.QMessageBox") as mb:
+    with patch(f"{_MODULE}.QMessageBox") as mb, \
+            patch(f"{_MODULE}.release_when_finished") as release:
         ctrl._on_cancelled()
 
-    ctrl.thread.terminate.assert_called_once()
-    ctrl.thread.wait.assert_called_once()
+    ctrl.thread.terminate.assert_not_called()
+    ctrl.thread.wait.assert_not_called()
+    release.assert_called_once_with(ctrl.thread)
     ctrl.progress_dialog.reject.assert_called_once()
     mb.warning.assert_called_once()
     assert "Cancelled" in mb.warning.call_args.args[1]
@@ -1040,3 +1043,137 @@ def test_coverage_probes_none_when_unregistered(app):
                return_value=None):
         probes = ctrl._get_coverage_probes()
     assert probes == {'dem': None, 'canopy': None}
+
+
+# --- worker thread lifetime ----------------------------------------------------
+
+def test_on_finished_and_on_error_release_the_worker(app):
+    """Both outcomes are emitted from inside run(): the thread may still be
+    returning when the slot runs, so it is parked rather than dropped."""
+    from unittest.mock import patch
+
+    for handler, arg in (("_on_finished", {}), ("_on_error", "boom")):
+        ctrl = TileFetchController(MagicMock(), MagicMock())
+        ctrl.thread = MagicMock()
+        ctrl.progress_dialog = None
+        with patch(f"{_MODULE}.QMessageBox"), \
+                patch(f"{_MODULE}.release_when_finished") as release:
+            getattr(ctrl, handler)(arg)
+        release.assert_called_once_with(ctrl.thread)
+
+
+def test_run_fetch_releases_the_previous_download_before_replacing_it(app):
+    from unittest.mock import patch
+    from PySide6.QtWidgets import QDialog
+
+    ctrl = TileFetchController(MagicMock(), MagicMock())
+    previous = MagicMock(name="previous download")
+    ctrl.thread = previous
+    with patch(f"{_MODULE}.TileFetchDialog") as MockDlg, \
+         patch(f"{_MODULE}.TileFetchService"), \
+         patch(f"{_MODULE}.ExportProgressDialog") as MockProg, \
+         patch(f"{_MODULE}.TileFetchThread") as MockThread, \
+         patch(f"{_MODULE}.QApplication"), \
+         patch(f"{_MODULE}.QMessageBox"), \
+         patch(f"{_MODULE}.release_when_finished") as release:
+        dlg = _accepted_dialog_mock(MockDlg)
+        dlg.get_bounds.return_value = (-120.5, 38.7, -120.4, 38.8)
+        dlg.get_output_dir.return_value = "/out"
+        dlg.want_dem.return_value = True
+        dlg.want_canopy.return_value = False
+        MockProg.return_value.exec.return_value = QDialog.Accepted
+
+        ctrl.run_fetch()
+
+    release.assert_any_call(previous)
+    assert ctrl.thread is MockThread.return_value
+
+
+def test_run_fetch_progress_text_is_translation_ready(app):
+    from unittest.mock import patch
+    from PySide6.QtWidgets import QDialog
+
+    ctrl = TileFetchController(MagicMock(), MagicMock())
+    with patch(f"{_MODULE}.TileFetchDialog") as MockDlg, \
+         patch(f"{_MODULE}.TileFetchService"), \
+         patch(f"{_MODULE}.ExportProgressDialog") as MockProg, \
+         patch(f"{_MODULE}.TileFetchThread"), \
+         patch(f"{_MODULE}.QApplication"), \
+         patch(f"{_MODULE}.QMessageBox"), \
+         patch.object(TileFetchController, "tr", side_effect=lambda text: f"<{text}>"):
+        dlg = _accepted_dialog_mock(MockDlg)
+        dlg.get_bounds.return_value = (-120.5, 38.7, -120.4, 38.8)
+        dlg.get_output_dir.return_value = "/out"
+        dlg.want_dem.return_value = True
+        dlg.want_canopy.return_value = False
+        MockProg.return_value.exec.return_value = QDialog.Accepted
+
+        ctrl.run_fetch()
+
+    assert MockProg.call_args.kwargs["title"] == "<Downloading Coverage Data>"
+    MockProg.return_value.set_title.assert_called_once_with("<Downloading tiles...>")
+
+
+class _CancellableService:
+    """A download that runs until told to stop, then deletes its partial file."""
+
+    def __init__(self, tmp_path):
+        self.partial = tmp_path / "tile.part"
+        self.cleaned_up = False
+
+    def fetch_3dep_dem(self, bounds, out_dir, progress_callback=None, cancel_check=None):
+        import time
+        self.partial.write_bytes(b"half a tile")
+        while not cancel_check():
+            time.sleep(0.01)
+        self.partial.unlink()
+        self.cleaned_up = True
+        return FetchResult("usgs_3dep_dem", out_dir, None, cancelled=True)
+
+
+def test_cancelled_download_cleans_up_and_survives_the_controller_going_away(app, qtbot, tmp_path):
+    """The real cancel path: the worker finishes its own cleanup, nothing is
+    terminated, and dropping the controller (Preferences builds one per
+    click) while the thread is still returning does not abort the process."""
+    import gc
+    import threading
+    from unittest.mock import patch
+    from PySide6.QtCore import Qt
+    from helpers import ThreadHelper
+
+    service = _CancellableService(tmp_path)
+    holder = {'ctrl': TileFetchController(MagicMock(), MagicMock())}
+    holder['ctrl'].progress_dialog = None
+    thread = TileFetchThread(service, (0, 0, 1, 1), str(tmp_path), True, False)
+    holder['ctrl'].thread = thread
+    thread_id = id(thread)
+    still_returning = threading.Event()
+    state = {}
+
+    def handle_cancel_then_drop_controller():
+        # What the Preferences caller does: the controller - the thread's only
+        # owner - goes away as soon as the dialog closes.
+        ctrl = holder.pop('ctrl')
+        ctrl._on_cancelled()
+        state['running_when_dropped'] = ctrl.thread.isRunning()
+        state['parked'] = thread_id in ThreadHelper._retired
+        del ctrl
+        gc.collect()
+        still_returning.set()
+
+    thread.canceled.connect(handle_cancel_then_drop_controller)
+    # Hold run() open after it reports until the controller is gone, so the
+    # drop provably happens while the thread is still running.
+    thread.canceled.connect(lambda: still_returning.wait(5), Qt.DirectConnection)
+
+    with patch(f"{_MODULE}.QMessageBox") as mb:
+        thread.start()
+        qtbot.waitUntil(lambda: service.partial.exists(), timeout=5000)
+        thread.cancel()
+        del thread
+        qtbot.waitUntil(lambda: 'parked' in state, timeout=5000)
+
+    assert service.cleaned_up and not service.partial.exists()
+    assert state == {'running_when_dropped': True, 'parked': True}
+    mb.warning.assert_called_once()
+    qtbot.waitUntil(lambda: thread_id not in ThreadHelper._retired, timeout=5000)

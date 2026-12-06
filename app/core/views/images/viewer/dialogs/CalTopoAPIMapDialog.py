@@ -7,28 +7,29 @@ similar to the actual CalTopo interface.
 
 import json
 
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QTreeWidget, QTreeWidgetItem, QLineEdit,
-                               QMessageBox, QHeaderView, QApplication)
+from PySide6.QtWidgets import (QDialog, QTreeWidgetItem, QMessageBox, QHeaderView,
+                               QApplication)
 from PySide6.QtCore import Qt, Signal
 from helpers.TranslationMixin import TranslationMixin
-from PySide6.QtGui import QFont, QIcon
 from datetime import datetime
 from core.views.images.viewer.dialogs.CalTopoCredentialDialog import CalTopoCredentialDialog
+from core.views.images.viewer.ui.CalTopoAPIMapDialog_ui import Ui_CalTopoAPIMapDialog
 from core.services.LoggerService import LoggerService
 
 
-class CalTopoAPIMapDialog(TranslationMixin, QDialog):
+class CalTopoAPIMapDialog(TranslationMixin, QDialog, Ui_CalTopoAPIMapDialog):
     """
     Dialog for selecting a CalTopo map from a nested folder structure.
 
     Displays maps and folders in a tree view similar to CalTopo's interface.
+    The layout lives in resources/views/images/viewer/CalTopoAPIMapDialog.ui.
     """
 
     # Signal emitted when map is selected
     map_selected = Signal(dict)  # Emits selected map dictionary with 'id', 'title', 'team_id'
 
-    def __init__(self, parent=None, account_data=None, credential_helper=None, api_service=None):
+    def __init__(self, parent=None, account_data=None, credential_helper=None, api_service=None,
+                 credentials=None):
         """
         Initialize the map selection dialog.
 
@@ -37,95 +38,42 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
             account_data: Account data dictionary from CalTopo API
             credential_helper: CalTopoCredentialHelper instance for updating credentials
             api_service: CalTopoAPIService instance for refreshing account data
+            credentials: The (team_id, credential_id, credential_secret) that
+                produced ``account_data``. Read back with get_credentials()
+                after the dialog closes: "Update Credentials" can replace them.
         """
         super().__init__(parent)
-        self.setWindowTitle(self.tr("Select CalTopo Map"))
-        self.setModal(True)
-        self.resize(700, 600)
 
         self.account_data = account_data or {}
         self.selected_map = None
         self.credential_helper = credential_helper
         self.api_service = api_service
+        self.credentials = tuple(credentials) if credentials else None
         self.logger = LoggerService()
 
-        self.setup_ui()
+        self.setupUi(self)
+        self._connect_ui()
         self._apply_translations()
         self.populate_tree()
 
-    def setup_ui(self):
-        """
-        Set up the dialog UI.
-
-        Creates and arranges all UI elements including search box, tree widget,
-        and action buttons.
-        """
-        layout = QVBoxLayout()
-        layout.setSpacing(10)
-        layout.setContentsMargins(15, 15, 15, 15)
-
-        # Title
-        title_label = QLabel(self.tr("Select a CalTopo map:"))
-        title_font = QFont()
-        title_font.setPointSize(12)
-        title_font.setBold(True)
-        title_label.setFont(title_font)
-        layout.addWidget(title_label)
-
-        # Search box
-        search_layout = QHBoxLayout()
-        search_label = QLabel(self.tr("Search:"))
-        self.search_box = QLineEdit()
-        self.search_box.setPlaceholderText(self.tr("Filter maps by name..."))
+    def _connect_ui(self):
+        """Wire the widgets built by setupUi() to this dialog's behaviour."""
         self.search_box.textChanged.connect(self.filter_tree)
-        search_layout.addWidget(search_label)
-        search_layout.addWidget(self.search_box)
-        layout.addLayout(search_layout)
-
-        # Tree widget
-        self.tree_widget = QTreeWidget()
-        self.tree_widget.setHeaderLabels(["Name", "Type", "Last Updated"])
-        self.tree_widget.setRootIsDecorated(True)
         self.tree_widget.itemDoubleClicked.connect(self.on_item_double_clicked)
         self.tree_widget.itemClicked.connect(self.on_item_clicked)
-        self.tree_widget.setSelectionMode(QTreeWidget.SingleSelection)
 
-        # Set column widths
         header = self.tree_widget.header()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
 
-        layout.addWidget(self.tree_widget)
-
-        # Info label
-        self.info_label = QLabel("")
-        self.info_label.setStyleSheet("color: gray; padding: 5px;")
-        layout.addWidget(self.info_label)
-
-        # Buttons
-        button_layout = QHBoxLayout()
-
-        # Update Credentials button (only show if credential_helper is provided)
+        # Credentials can only be replaced when there is somewhere to save them.
         if self.credential_helper:
-            self.update_credentials_button = QPushButton(self.tr("Update Credentials"))
             self.update_credentials_button.clicked.connect(self.on_update_credentials_clicked)
-            button_layout.addWidget(self.update_credentials_button)
+        else:
+            self.update_credentials_button.hide()
 
-        button_layout.addStretch()
-
-        self.select_button = QPushButton(self.tr("Select Map"))
         self.select_button.clicked.connect(self.on_select_clicked)
-        self.select_button.setEnabled(False)
-
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-        self.cancel_button.clicked.connect(self.reject)
-
-        button_layout.addWidget(self.select_button)
-        button_layout.addWidget(self.cancel_button)
-        layout.addLayout(button_layout)
-
-        self.setLayout(layout)
 
     def showEvent(self, event):
         """Override showEvent to ensure dialog receives focus on macOS."""
@@ -472,13 +420,31 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
                 self.selected_map = data
                 self.on_select_clicked()
 
+    def get_credentials(self):
+        """The credentials behind the map list now on screen.
+
+        The export must publish with these. "Update Credentials" used to
+        refresh the list with the new credentials while the export went on
+        to publish with the old ones - to a map the old credentials may not
+        even be able to see.
+
+        Returns:
+            tuple or None: (team_id, credential_id, credential_secret).
+        """
+        return self.credentials
+
     def on_update_credentials_clicked(self):
-        """Handle Update Credentials button click."""
+        """Handle Update Credentials button click.
+
+        New credentials are tried against CalTopo first and saved only when
+        CalTopo accepts them. Saving first replaced working credentials with
+        a mistyped secret, and the next export failed before it could ask.
+        """
         if not self.credential_helper:
             return
 
         # Get existing credentials
-        existing_credentials = self.credential_helper.get_credentials()
+        existing_credentials = self.credentials or self.credential_helper.get_credentials()
 
         # Show credential dialog
         credential_dialog = CalTopoCredentialDialog(
@@ -496,52 +462,84 @@ class CalTopoAPIMapDialog(TranslationMixin, QDialog):
 
         team_id, credential_id, credential_secret = credentials
 
-        # Save new credentials
-        self.credential_helper.save_credentials(team_id, credential_id, credential_secret)
-
-        # Refresh account data if API service is available
-        if self.api_service:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
-            try:
-                success, account_data = self.api_service.get_account_data(
-                    team_id, credential_id, credential_secret
-                )
-
-                if success and account_data:
-                    self.account_data = account_data
-                    self.populate_tree()
-                    QMessageBox.information(
-                        self,
-                        self.tr("Credentials Updated"),
-                        self.tr("Credentials have been updated and the map list has been refreshed.")
-                    )
-                else:
-                    QMessageBox.warning(
-                        self,
-                        self.tr("Update Failed"),
-                        self.tr(
-                            "Failed to refresh account data with new credentials.\n\n"
-                            "Please check your credentials and try again."
-                        )
-                    )
-            except Exception as e:
-                QMessageBox.critical(
-                    self,
-                    self.tr("Update Error"),
-                    self.tr("An error occurred while updating credentials:\n\n{error}").format(
-                        error=str(e)
-                    )
-                )
-            finally:
-                QApplication.restoreOverrideCursor()
-        else:
+        if not self.api_service:
+            # Nothing to check them with: keep them, and say the list is stale.
+            remembered = self.credential_helper.save_credentials(
+                team_id, credential_id, credential_secret)
+            self.credentials = tuple(credentials)
             QMessageBox.information(
                 self,
                 self.tr("Credentials Updated"),
-                self.tr(
-                    "Credentials have been updated. Please close and reopen this dialog to refresh the map list."
+                self._with_session_only_note(
+                    self.tr(
+                        "Credentials have been updated. Please close and reopen this dialog to refresh the map list."
+                    ),
+                    remembered)
+            )
+            return
+
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            success, account_data = self.api_service.get_account_data(
+                team_id, credential_id, credential_secret
+            )
+        except Exception as e:
+            self.logger.error(f"CalTopo credential update: account data request failed: {e}")
+            QMessageBox.critical(
+                self,
+                self.tr("Update Error"),
+                self.tr("An error occurred while updating credentials:\n\n{error}").format(
+                    error=str(e)
                 )
             )
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+
+        if not (success and account_data):
+            QMessageBox.warning(
+                self,
+                self.tr("Update Failed"),
+                self.tr(
+                    "CalTopo did not accept the new credentials, so they were not saved. "
+                    "The previous credentials are still in use.\n\n"
+                    "Please check your credentials and try again."
+                )
+            )
+            return
+
+        remembered = self.credential_helper.save_credentials(
+            team_id, credential_id, credential_secret)
+        self.credentials = tuple(credentials)
+        self.account_data = account_data
+        # The selection belonged to the old account's list.
+        self.selected_map = None
+        self.select_button.setEnabled(False)
+        self.populate_tree()
+        QMessageBox.information(
+            self,
+            self.tr("Credentials Updated"),
+            self._with_session_only_note(
+                self.tr("Credentials have been updated and the map list has been refreshed."),
+                remembered)
+        )
+
+    def _with_session_only_note(self, message, remembered):
+        """Append the session-only notice to *message* when the secret will not survive a restart.
+
+        Args:
+            message (str): The translated confirmation.
+            remembered (bool): What ``save_credentials`` returned.
+
+        Returns:
+            str: The text to show.
+        """
+        if remembered:
+            return message
+        return message + "\n\n" + self.tr(
+            "This computer has no system credential store ADIAT can use, so these "
+            "credentials will be remembered only until ADIAT is closed."
+        )
 
     def on_select_clicked(self):
         """

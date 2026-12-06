@@ -43,11 +43,16 @@ class CalTopoService:
     UPLOAD_TIMEOUT = 120
     DEFAULT_TIMEOUT = 30
 
+    # Settings key under which earlier versions kept the session cookies, in
+    # plain text. Only ever removed now.
+    LEGACY_SESSION_KEY = "session_cookies"
+
     def __init__(self, logger=None, settings=None):
         """
         Initialize the CalTopo service.
 
-        Sets up the HTTP session and loads any previously saved session cookies.
+        Sets up the HTTP session and removes any session cookies an earlier
+        version left in the settings.
 
         Args:
             logger: Optional LoggerService for diagnostics.
@@ -61,7 +66,7 @@ class CalTopoService:
         self._csrf_tokens = {}
         self._creator_ids = {}
         self._account_id = None
-        self._load_session()
+        self._forget_persisted_session()
 
     def _serialize_cookies(self):
         """
@@ -138,28 +143,21 @@ class CalTopoService:
             except (KeyError, Exception):
                 continue
 
-    def _persist_session_cookies(self):
-        """
-        Persist the current cookie jar to settings.
+    def _forget_persisted_session(self):
+        """Remove session cookies an earlier version wrote to the settings.
 
-        Saves the serialized cookies to QSettings for later retrieval.
+        They were stored in plain text, and the CalTopo session cookie is a
+        bearer token for the operator's account. They are not needed either:
+        every browser export captures a fresh session from the login window,
+        whose own profile keeps the operator signed in.
         """
-        serialized = self._serialize_cookies()
-        self.settings.setValue("session_cookies", json.dumps(serialized))
-
-    def _load_session(self):
-        """
-        Load saved session cookies from settings.
-
-        Attempts to restore previously saved session cookies from QSettings.
-        """
-        cookies_json = self.settings.value("session_cookies", "")
-        if cookies_json:
-            try:
-                cookies = json.loads(cookies_json)
-                self._deserialize_cookies(cookies)
-            except json.JSONDecodeError:
-                pass
+        try:
+            if self.settings.contains(self.LEGACY_SESSION_KEY):
+                self.settings.remove(self.LEGACY_SESSION_KEY)
+                self.settings.sync()
+                self.logger.info("Removed CalTopo session cookies left in the settings by an earlier version.")
+        except Exception as e:
+            self.logger.warning(f"Could not remove stored CalTopo session cookies: {e}")
 
     def _normalize_cookies(self, cookies_payload: Union[Dict[str, Any], List[Dict[str, Any]]]):
         """
@@ -212,7 +210,9 @@ class CalTopoService:
     SESSION_COOKIE_NAME = "SESSION"
 
     def save_session(self, cookies_payload: Union[Dict[str, Any], List[Dict[str, Any]]]):
-        """Persist cookies captured from the CalTopo web view.
+        """Use cookies captured from the CalTopo web view for this session.
+
+        They are held in memory only - never written to the settings.
 
         A capture that lacks the session cookie authenticates as nobody, so it
         is refused rather than written over a session that still works.
@@ -233,7 +233,6 @@ class CalTopoService:
 
         # Load cookies into the current session so new requests use them immediately
         self._deserialize_cookies(cookies_list)
-        self._persist_session_cookies()
 
     def set_account_id(self, account_id):
         """Record the signed-in CalTopo account, used to attribute media.
@@ -248,10 +247,13 @@ class CalTopoService:
         """
         Clear stored session data.
 
-        Removes saved cookies from settings and clears the current session.
+        Clears the current session and anything an earlier version stored.
         """
-        self.settings.remove("session_cookies")
         self.session.cookies.clear()
+        self._account_id = None
+        self._csrf_tokens = {}
+        self._creator_ids = {}
+        self._forget_persisted_session()
 
     def is_authenticated(self):
         """

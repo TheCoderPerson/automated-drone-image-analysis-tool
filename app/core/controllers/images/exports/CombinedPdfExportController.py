@@ -13,6 +13,7 @@ from core.services.LoggerService import LoggerService
 from core.services.SettingsService import SettingsService
 from core.services.export.CombinedPdfReportService import CombinedPdfReportService
 from core.views.images.viewer.dialogs.ExportProgressDialog import ExportProgressDialog
+from helpers.ThreadHelper import release_when_finished
 from helpers.TranslationMixin import TranslationMixin
 
 
@@ -51,9 +52,15 @@ class CombinedPdfGenerationThread(QThread):
             else:
                 self.success.emit()
         except Exception as e:
-            self.errorOccurred.emit(str(e))
+            if self._is_canceled:
+                LoggerService().warning(
+                    f"Combined PDF generation for {self.output_path} failed after a cancel: {e}")
+                self.canceled.emit()
+            else:
+                self.errorOccurred.emit(str(e))
 
     def cancel(self):
+        """Ask the build to stop; ``canceled`` follows once it has."""
         self._is_canceled = True
 
 
@@ -71,6 +78,8 @@ class CombinedPdfExportController(TranslationMixin):
         self.pdf_thread = None
         self.progress_dialog = None
         self._recovery_session = None
+        # 'finished', 'cancelled' or 'error' once the current build reported
+        self._outcome = None
 
     def generate_combined_pdf(self, output_path, xml_paths, options, recovery_session=None):
         """Build one PDF from the scanned results, behind a progress dialog.
@@ -100,6 +109,9 @@ class CombinedPdfExportController(TranslationMixin):
                 total_items=100)
             self.progress_dialog.set_title(self.tr("Preparing combined report..."))
 
+            # A previous build may still be unwinding; dropping the last
+            # reference to a running QThread aborts the process.
+            release_when_finished(self.pdf_thread)
             self.pdf_thread = CombinedPdfGenerationThread(service, output_path, xml_paths)
             self.pdf_thread.success.connect(self._on_success)
             self.pdf_thread.errorOccurred.connect(self._on_error)
@@ -107,10 +119,13 @@ class CombinedPdfExportController(TranslationMixin):
             self.pdf_thread.canceled.connect(self._on_cancelled)
             self.progress_dialog.cancel_requested.connect(self.pdf_thread.cancel)
 
+            self._outcome = None
             self.pdf_thread.start()
             self.progress_dialog.show()
             QApplication.processEvents()
-            if self.progress_dialog.exec() == QDialog.Rejected:
+            # A build that already reported during processEvents() has closed
+            # the dialog; exec() would reopen it with nothing to close it.
+            if self._outcome is None and self.progress_dialog.exec() == QDialog.Rejected:
                 self.pdf_thread.cancel()
             return True
 
@@ -147,6 +162,7 @@ class CombinedPdfExportController(TranslationMixin):
             QApplication.processEvents()
 
     def _on_success(self):
+        self._outcome = 'finished'
         if self.progress_dialog:
             self.progress_dialog.accept()
         QMessageBox.information(
@@ -155,6 +171,7 @@ class CombinedPdfExportController(TranslationMixin):
             self.tr("The combined PDF report was created."))
 
     def _on_error(self, error_message):
+        self._outcome = 'error'
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()
         QMessageBox.critical(
@@ -164,5 +181,6 @@ class CombinedPdfExportController(TranslationMixin):
                 error=error_message))
 
     def _on_cancelled(self):
+        self._outcome = 'cancelled'
         if self.progress_dialog and self.progress_dialog.isVisible():
             self.progress_dialog.reject()

@@ -136,3 +136,50 @@ def test_build_service_reads_preferences(app):
     assert service.distance_unit == 'm'
     assert service.position_format == 'UTM'
     assert service.use_terrain_elevation is False
+
+
+def test_thread_error_after_a_cancel_is_reported_as_the_cancel(app):
+    service = MagicMock()
+    thread = CombinedPdfGenerationThread(service, "/out.pdf", ["/a.xml"])
+
+    def generate(*args, **kwargs):
+        thread.cancel()
+        raise RuntimeError("interrupted")
+
+    service.generate_combined_report.side_effect = generate
+    outcomes = []
+    thread.canceled.connect(lambda: outcomes.append('canceled'))
+    thread.errorOccurred.connect(lambda m: outcomes.append('error'))
+
+    thread.run()
+
+    assert outcomes == ['canceled']
+
+
+def test_generate_does_not_reopen_a_dialog_the_build_already_closed(app):
+    controller = CombinedPdfExportController(None)
+    with patch(f"{_MODULE}.ExportProgressDialog") as MockProgress, \
+            patch(f"{_MODULE}.CombinedPdfGenerationThread") as MockThread, \
+            patch(f"{_MODULE}.SettingsService"), \
+            patch(f"{_MODULE}.QMessageBox"), \
+            patch(f"{_MODULE}.CombinedPdfReportService"):
+        MockThread.return_value.start.side_effect = controller._on_success
+        assert controller.generate_combined_pdf("/out.pdf", ["/a.xml"], MagicMock()) is True
+
+    MockProgress.return_value.exec.assert_not_called()
+
+
+def test_generate_releases_a_previous_build_instead_of_dropping_it(app):
+    controller = CombinedPdfExportController(None)
+    previous = MagicMock()
+    controller.pdf_thread = previous
+    with patch(f"{_MODULE}.ExportProgressDialog") as MockProgress, \
+            patch(f"{_MODULE}.CombinedPdfGenerationThread"), \
+            patch(f"{_MODULE}.SettingsService"), \
+            patch(f"{_MODULE}.CombinedPdfReportService"), \
+            patch(f"{_MODULE}.release_when_finished") as release:
+        MockProgress.return_value.exec.return_value = QDialog.Accepted
+        controller.generate_combined_pdf("/out.pdf", ["/a.xml"], MagicMock())
+
+    release.assert_called_once_with(previous)
+    previous.terminate.assert_not_called()

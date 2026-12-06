@@ -3,14 +3,18 @@ ExportProgressDialog - Generic progress dialog for export operations.
 
 Shows progress bar, status message, and cancel button during export operations.
 Can be used for PDF exports, KML exports, and other export operations.
+
+Layout lives in resources/views/images/viewer/ExportProgressDialog.ui.
 """
 
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar, QWidget
+from PySide6.QtWidgets import QDialog, QWidget
 from PySide6.QtCore import Qt, Signal
+
+from core.views.images.viewer.ui.ExportProgressDialog_ui import Ui_ExportProgressDialog
 from helpers.TranslationMixin import TranslationMixin
 
 
-class ExportProgressDialog(TranslationMixin, QDialog):
+class ExportProgressDialog(TranslationMixin, QDialog, Ui_ExportProgressDialog):
     """
     Generic progress dialog for export operations.
 
@@ -43,10 +47,9 @@ class ExportProgressDialog(TranslationMixin, QDialog):
                 parent = None
 
         super().__init__(parent)
+        self.setupUi(self)
         self.setWindowTitle(title)
-        self.setModal(True)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.setFixedSize(400, 150)
 
         self.total_items = total_items
         self.cancelled = False
@@ -58,38 +61,8 @@ class ExportProgressDialog(TranslationMixin, QDialog):
         # left exec() re-showing a dialog nothing would ever close again.
         self._completed_result = None
 
-        # Layout
-        layout = QVBoxLayout()
-
-        # Title label
-        self.title_label = QLabel(self.tr("Processing..."))
-        self.title_label.setAlignment(Qt.AlignCenter)
-        font = self.title_label.font()
-        font.setBold(True)
-        self.title_label.setFont(font)
-
-        # Progress bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setMinimum(0)
         self.progress_bar.setMaximum(total_items if total_items > 0 else 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(True)
 
-        # Status label
-        self.status_label = QLabel(self.tr("Starting..."))
-        self.status_label.setAlignment(Qt.AlignCenter)
-
-        # Cancel button
-        self.cancel_button = QPushButton(self.tr("Cancel"))
-
-        # Add widgets to layout
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.progress_bar)
-        layout.addWidget(self.status_label)
-        layout.addStretch()
-        layout.addWidget(self.cancel_button, alignment=Qt.AlignCenter)
-
-        self.setLayout(layout)
         self._apply_translations()
 
         # Connect signal after layout is set to ensure widget hierarchy is established
@@ -128,6 +101,45 @@ class ExportProgressDialog(TranslationMixin, QDialog):
             return self._completed_result
         return super().exec()
 
+    def keyPressEvent(self, event):
+        """Treat Esc as Cancel rather than as "close the window".
+
+        QDialog's default Esc handling rejects the dialog without telling
+        anyone: the window vanished while the worker carried on (an upload
+        kept publishing to CalTopo after the user thought it was stopped) and
+        the caller then blocked the GUI thread waiting for it.
+
+        Args:
+            event: The key event.
+        """
+        if event.key() == Qt.Key_Escape:
+            event.accept()
+            self.request_cancel()
+            return
+        super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        """Treat the window's close button as Cancel while work is running.
+
+        accept()/reject() hide the dialog without a close event, so this only
+        sees the title-bar X (or an explicit close()). Until the operation has
+        reported an outcome the dialog stays up, showing that cancellation is
+        in progress, and closes when the worker confirms it has stopped.
+
+        Args:
+            event: The close event.
+        """
+        if self._completed_result is None:
+            event.ignore()
+            self.request_cancel()
+            return
+        super().closeEvent(event)
+
+    def request_cancel(self):
+        """Ask the running operation to stop; safe to call more than once."""
+        if not self.cancelled:
+            self.on_cancel_clicked()
+
     def on_cancel_clicked(self):
         """Handle cancel button click."""
         self.cancelled = True
@@ -151,7 +163,8 @@ class ExportProgressDialog(TranslationMixin, QDialog):
         if status_message:
             self.status_label.setText(status_message)
         else:
-            self.status_label.setText(f"Processing item {current} of {total}...")
+            self.status_label.setText(
+                self.tr("Processing item {current} of {total}...").format(current=current, total=total))
 
     def set_status(self, message):
         """
