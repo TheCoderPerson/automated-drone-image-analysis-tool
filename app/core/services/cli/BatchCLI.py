@@ -147,6 +147,9 @@ def _build_parser():
                         help='Name for the generated Search Coordinator project.')
     parser.add_argument('--coordinator-name', default='',
                         help='Name recorded as the project creator.')
+    parser.add_argument('--skip-waldo-prepass', action='store_true',
+                        help='Do not write synthesized WALDO metadata (altitude, attitude) '
+                             'into WALDO input images before analysis.')
     return parser
 
 
@@ -243,6 +246,22 @@ def _build_analysis_config(args):
     }
 
 
+def _run_waldo_pre_pass(input_dir, output_dir):
+    """Stamp WALDO captures before the batch reads them.
+
+    WALDO cameras record no altitude; without the pre-pass, algorithms that
+    size objects from GSD find none. The GUI runs it interactively at
+    analysis start; here only the synthesis runs (see WaldoHeadlessPrePass).
+    Never fatal: an unstamped image is still analyzed.
+    """
+    try:
+        from core.services.waldo.WaldoHeadlessPrePass import run_headless_pre_pass
+        run_headless_pre_pass(input_dir, exclude_roots=(output_dir,),
+                              message_cb=lambda text: print(text, flush=True))
+    except Exception as e:
+        print(f"Warning: WALDO pre-pass failed for {input_dir}: {e}", file=sys.stderr)
+
+
 def run_batch_cli(argv):
     """Run ADIAT batch processing from the command line.
 
@@ -270,6 +289,9 @@ def run_batch_cli(argv):
     # A QCoreApplication backs the QObject-based services for a headless run.
     from PySide6.QtCore import QCoreApplication
     QCoreApplication.instance() or QCoreApplication([])
+
+    if not args.skip_waldo_prepass:
+        _run_waldo_pre_pass(input_dir, output_dir)
 
     service = BatchAnalyzeService(
         input_dir,

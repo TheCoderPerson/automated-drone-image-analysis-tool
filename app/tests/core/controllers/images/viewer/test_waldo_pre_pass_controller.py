@@ -5,6 +5,7 @@ import json
 import os
 
 from core.services.waldo import ClockCorrectionProposal, WaldoMetadataService, WaldoProcessResult
+from core.services.waldo import WaldoClockDecisions, WaldoFlightLogDecisions
 
 controller_module = importlib.import_module(
     "core.controllers.images.viewer.WaldoPrePassController")
@@ -91,6 +92,9 @@ def _make_controller(monkeypatch):
     monkeypatch.setattr(controller_module, 'WaldoClockCorrectionDialog', _FakeDialog)
     _FakeDialog.instances = []
     _FakeDialog.script = {}
+    # "Not Now" lasts for the process; each test is a fresh ADIAT run.
+    WaldoClockDecisions.forget_dismissals()
+    WaldoFlightLogDecisions.forget_dismissals()
     controller = WaldoPrePassController(parent_viewer=None)
     controller.settings_service = _FakeSettings()
     return controller
@@ -117,16 +121,39 @@ def test_accept_with_remember_persists_decision(monkeypatch, tmp_path):
     assert _FakeDialog.instances[0].camera_label == WaldoMetadataService.camera_label(0)
 
 
-def test_not_now_is_never_stored_and_asks_again(monkeypatch, tmp_path):
+def test_not_now_is_never_stored_and_asks_again_next_run(monkeypatch, tmp_path):
     """#6: "Not Now" with the (default-checked) remember box used to store a
-    permanent refusal with no way back."""
+    permanent refusal with no way back. #15: it holds for this run of ADIAT
+    (the offer at analysis start and the viewer opening after it are one
+    sitting), and is never written to settings."""
     controller = _make_controller(monkeypatch)
     _FakeDialog.script = {'declined': True, 'remember': True}
     paths = [str(tmp_path / "0_a.jpg")]
-    controller._offer_clock_correction(paths, _proposal(), service=_StubService())
-    controller._offer_clock_correction(paths, _proposal(), service=_StubService())
-    assert len(_FakeDialog.instances) == 2
+    controller._offer_clock_correction(paths, _proposal(), service=_StubService(), camera=0)
+    controller._offer_clock_correction(paths, _proposal(), service=_StubService(), camera=0)
+    assert len(_FakeDialog.instances) == 1
     assert CLOCK_DECISIONS_SETTING not in controller.settings_service.values
+
+    # The other camera's clock is its own question.
+    controller._offer_clock_correction([str(tmp_path / "1_a.jpg")], _proposal(),
+                                       service=_StubService(), camera=1)
+    assert len(_FakeDialog.instances) == 2
+
+    WaldoClockDecisions.forget_dismissals()  # ADIAT restarted
+    controller._offer_clock_correction(paths, _proposal(), service=_StubService(), camera=0)
+    assert len(_FakeDialog.instances) == 3
+
+
+def test_not_now_does_not_hold_back_a_remembered_auto_apply(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    paths = [str(tmp_path / "0_a.jpg")]
+    WaldoClockDecisions.dismiss_for(paths, 0)
+    WaldoClockDecisions.store_for(paths, {'decision': 'accepted', 'face_shift_h': -12,
+                                          'tz_text': 'America/Los_Angeles'},
+                                  0, controller.settings_service)
+    controller._offer_clock_correction(paths, None, service=_StubService(), camera=0)
+    assert len(_FakeDialog.instances) == 1
+    assert _FakeDialog.instances[0].auto_apply is True
 
 
 def test_dont_ask_again_suppresses_future_offers(monkeypatch, tmp_path):
@@ -388,8 +415,12 @@ def test_flight_log_not_now_is_not_stored(monkeypatch, tmp_path):
     paths = [str(tmp_path / "0_a.jpg")]
     controller._offer_flight_log(paths, service=_StubService())
     controller._offer_flight_log(paths, service=_StubService())
-    assert len(_FakeFlightDialog.instances) == 2
+    assert len(_FakeFlightDialog.instances) == 1
     assert FLIGHTLOG_DECISIONS_SETTING not in controller.settings_service.values
+
+    WaldoFlightLogDecisions.forget_dismissals()  # ADIAT restarted
+    controller._offer_flight_log(paths, service=_StubService())
+    assert len(_FakeFlightDialog.instances) == 2
 
 
 def test_flight_log_offered_per_sortie_folder(monkeypatch, tmp_path):
@@ -470,3 +501,43 @@ def test_session_kml_candidates_from_real_session(monkeypatch, tmp_path):
 def test_session_kml_candidates_without_session_is_empty(monkeypatch):
     controller = _make_controller(monkeypatch)  # parent is None
     assert controller._session_kml_candidates() == []
+
+
+# --------------------------------------------------------------------------
+# #15: the pre-pass runs at analysis start, over the analysis input
+# --------------------------------------------------------------------------
+
+def test_run_for_input_folder_enumerates_like_the_analysis(monkeypatch, tmp_path):
+    (tmp_path / "s1").mkdir()
+    (tmp_path / "s1" / "0_a.jpg").write_bytes(b"x")
+    (tmp_path / "0_b.jpg").write_bytes(b"x")
+    (tmp_path / "ADIAT_Results").mkdir()
+    (tmp_path / "ADIAT_Results" / "0_c.jpg").write_bytes(b"x")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "0_d.jpg").write_bytes(b"x")
+
+    seen = []
+    controller = _make_controller(monkeypatch)
+    monkeypatch.setattr(controller, 'run_pre_pass_if_needed',
+                        lambda images: seen.extend(i['path'] for i in images) or None)
+    controller.run_for_input_folder(str(tmp_path), recursive=True, exclude_roots=(str(out),))
+    assert sorted(os.path.relpath(p, tmp_path) for p in seen) == sorted(
+        ["0_b.jpg", os.path.join("s1", "0_a.jpg")])
+
+
+def test_pre_pass_without_waldo_images_returns_none(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    assert controller.run_pre_pass_if_needed([{'path': str(tmp_path / "DJI_0001.JPG")}]) is None
+
+
+def test_pre_pass_with_nothing_pending_reports_current(monkeypatch, tmp_path):
+    controller = _make_controller(monkeypatch)
+    paths = [str(tmp_path / "0_a.jpg"), str(tmp_path / "0_b.jpg")]
+    monkeypatch.setattr(WaldoMetadataService, 'waldo_capture_paths', classmethod(lambda cls, p: list(p)))
+    monkeypatch.setattr(WaldoMetadataService, 'synthesis_pending', lambda self, p: False)
+    monkeypatch.setattr(controller, '_detect_clock_faults', lambda service, p: {})
+    monkeypatch.setattr(controller, '_offer_clock_corrections', lambda *a, **k: None)
+    monkeypatch.setattr(controller, '_offer_flight_logs', lambda *a, **k: None)
+    result = controller.run_pre_pass_if_needed([{'path': p} for p in paths])
+    assert (result.processed, result.already_current) == (0, 2)

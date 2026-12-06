@@ -6,7 +6,7 @@ from a --config template, and the missing-input exit path.
 """
 
 import pytest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from core.services.cli.BatchCLI import (
     _build_parser, _build_analysis_config, _resolve_algorithm,
@@ -174,3 +174,28 @@ def test_run_batch_cli_missing_input(tmp_path):
         '--algorithm', 'ColorRange'
     ])
     assert code == 1
+
+
+def _run_with_fake_batch(tmp_path, extra_args):
+    """run_batch_cli against a stub batch service; returns the pre-pass calls."""
+    calls = []
+    (tmp_path / 'in').mkdir(exist_ok=True)
+    service = MagicMock()
+    with patch('core.services.cli.BatchCLI.BatchAnalyzeService', return_value=service), \
+            patch('core.services.waldo.WaldoHeadlessPrePass.run_headless_pre_pass',
+                  side_effect=lambda input_dir, exclude_roots=(), message_cb=None: calls.append(
+                      (input_dir, tuple(exclude_roots)))):
+        run_batch_cli(['--input', str(tmp_path / 'in'), '--output', str(tmp_path / 'out'),
+                       '--algorithm', 'ColorRange'] + extra_args)
+    assert service.process_batches.called
+    return calls
+
+
+def test_run_batch_cli_stamps_waldo_images_first(tmp_path):
+    """#15: a headless batch synthesises WALDO metadata before analysing."""
+    calls = _run_with_fake_batch(tmp_path, [])
+    assert calls == [(str(tmp_path / 'in'), (str(tmp_path / 'out'),))]
+
+
+def test_run_batch_cli_skip_waldo_prepass(tmp_path):
+    assert _run_with_fake_batch(tmp_path, ['--skip-waldo-prepass']) == []

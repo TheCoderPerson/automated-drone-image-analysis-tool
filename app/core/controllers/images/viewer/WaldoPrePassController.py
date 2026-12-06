@@ -1,7 +1,10 @@
 """
 WaldoPrePassController - Orchestrates the one-time WALDO metadata synthesis pass.
 
-Hooks into the viewer's image-load sequence: detects WALDO folders by filename
+Runs when analysis starts (MainWindow, over the input tree, so GSD-based
+algorithms read the synthesised altitude on the first analysis) and again in
+the viewer's image-load sequence (results analysed elsewhere or before the
+images were stamped): detects WALDO folders by filename
 prefix plus EXIF camera maker, builds a TerrainService configured against the user's preferred DEM
 provider, opens a modal WaldoPrePassDialog and blocks until the synthesis
 finishes (or the user cancels). After this returns, the standard ImageService
@@ -16,7 +19,7 @@ offered per sortie folder (see WaldoDecisionStore for the scoping rules).
 """
 
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 from core.services.LoggerService import LoggerService
 from core.services.RecoverySessionService import RecoverySession
@@ -26,6 +29,8 @@ from core.services.waldo import WaldoClockDecisions
 from core.services.waldo import WaldoFlightLogDecisions
 from core.services.waldo.WaldoClockDecisions import CLOCK_DECISIONS_SETTING  # noqa: F401  (re-exported for tests)
 from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
+from core.services.waldo import WaldoProcessResult
+from helpers.PathHelper import iter_input_files
 from core.views.images.viewer.dialogs.WaldoPrePassDialog import WaldoPrePassDialog
 from core.views.images.viewer.dialogs.WaldoClockCorrectionDialog import WaldoClockCorrectionDialog
 from core.views.images.viewer.dialogs.WaldoFlightLogDialog import WaldoFlightLogDialog
@@ -98,17 +103,30 @@ class WaldoPrePassController:
                 return True
         return False
 
-    def run_pre_pass_if_needed(self, images: List[dict]):
+    def run_for_input_folder(self, input_dir: str, recursive: bool = True,
+                             exclude_roots: Sequence[str] = ()) -> Optional[WaldoProcessResult]:
+        """Pre-pass over an analysis input, enumerated as AnalyzeService will.
+
+        Called before analysis starts, so the images the algorithms read
+        already carry the synthesised altitude and attitude (#15: a GSD
+        algorithm otherwise found no altitude on a folder's first run).
+        """
+        paths = list(iter_input_files(input_dir, recursive=recursive,
+                                      exclude_roots=exclude_roots))
+        return self.run_pre_pass_if_needed([{'path': p} for p in paths])
+
+    def run_pre_pass_if_needed(self, images: List[dict]) -> Optional[WaldoProcessResult]:
         """Open the modal pre-pass dialog if any WALDO image needs synthesis.
 
         Returns silently (after the clock / flight-log offers) when every
         WALDO image already carries a current stamp made from the current
-        inputs.
+        inputs. Returns the synthesis result (an empty one when nothing
+        needed writing), or None when the images hold no WALDO capture.
         """
         waldo_paths: List[str] = WaldoMetadataService.waldo_capture_paths(
             [img.get('path') or '' for img in images or []])
         if not waldo_paths:
-            return
+            return None
 
         # Does any image need (re)synthesis? Not only "unstamped": a stamp
         # made with another DEM provider, or before a trigger log was found,
@@ -134,7 +152,7 @@ class WaldoPrePassController:
             # Strictly after the clock offer: the flight-log fit reads the
             # corrected capture times the offer may just have stamped.
             self._offer_flight_logs(waldo_paths, service=detect_service)
-            return
+            return WaldoProcessResult(already_current=len(waldo_paths))
 
         # Build a TerrainService that respects the configured provider preference.
         try:
@@ -157,6 +175,7 @@ class WaldoPrePassController:
         if not result.cancelled:
             self._offer_clock_corrections(waldo_paths, proposals, service=service)
             self._offer_flight_logs(waldo_paths, service=service)
+        return result
 
     def _detect_clock_faults(self, service, waldo_paths: List[str]) -> Dict[int, object]:
         """Per-camera clock-fault proposals ({cam_idx: proposal or None}).
@@ -201,8 +220,9 @@ class WaldoPrePassController:
         clock change retriggers the restamp on the next open.
 
         A remembered acceptance re-applies silently (auto mode); a stored
-        "Don't ask again" suppresses the offer; "Not Now" is not stored, so
-        the offer returns on the next open. With no memory, only a candidate
+        "Don't ask again" suppresses the offer; "Not Now" is held for this
+        run of ADIAT only (never stored), so the viewer opening right after
+        an analysis-start offer does not ask again. With no memory, only a candidate
         whose clock-offset fit actually matches these images opens the
         dialog. ``waldo_paths`` is one sortie folder's images.
         """
@@ -219,6 +239,8 @@ class WaldoPrePassController:
             if remembered_path and os.path.isfile(remembered_path):
                 candidates.append(remembered_path)
             auto = bool(decision and decision.get('decision') == 'accepted' and candidates)
+            if not auto and WaldoFlightLogDecisions.dismissed(waldo_paths):
+                return
             if not candidates:
                 candidates = flight_service.candidate_files(os.path.dirname(waldo_paths[0]))
             if not candidates:
@@ -244,6 +266,8 @@ class WaldoPrePassController:
             elif dialog.declined and getattr(dialog, 'never_ask', False):
                 WaldoFlightLogDecisions.store_for(
                     waldo_paths, {'decision': 'declined'}, self.settings_service)
+            elif dialog.declined:
+                WaldoFlightLogDecisions.dismiss_for(waldo_paths)
 
             result = dialog.result_data
             self.logger.info(
@@ -302,7 +326,8 @@ class WaldoPrePassController:
            sample used to be the first three files, which were the already
            corrected ones, so new images never received the correction.
         3. A stored "Don't ask again" suppresses the offer.
-        4. Otherwise a detected fault is offered. "Not Now" is not stored.
+        4. Otherwise a detected fault is offered. "Not Now" holds the offer
+           back for this run of ADIAT only (never stored).
         """
         if not waldo_paths:
             return
@@ -344,6 +369,8 @@ class WaldoPrePassController:
                 return
             elif proposal is None:
                 return
+            if not auto and WaldoClockDecisions.dismissed(waldo_paths, camera):
+                return
 
             dialog = WaldoClockCorrectionDialog(
                 self.parent, service, target_paths, proposal, auto_apply=auto,
@@ -365,6 +392,8 @@ class WaldoPrePassController:
             elif dialog.declined and getattr(dialog, 'never_ask', False):
                 WaldoClockDecisions.store_for(
                     waldo_paths, {'decision': 'declined'}, camera, self.settings_service)
+            elif dialog.declined:
+                WaldoClockDecisions.dismiss_for(waldo_paths, camera)
 
             result = dialog.result_data
             self.logger.info(

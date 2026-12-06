@@ -66,6 +66,19 @@ def clear_for(paths: Iterable[str], camera: Optional[int] = None,
     _STORE.clear_for(paths, camera, settings_service)
 
 
+def dismiss_for(paths: Iterable[str], camera: Optional[int] = None):
+    """"Not Now" for a camera's images: not offered again until ADIAT restarts."""
+    _STORE.dismiss_for(paths, camera)
+
+
+def dismissed(paths: Iterable[str], camera: Optional[int] = None) -> bool:
+    return _STORE.dismissed(paths, camera)
+
+
+def forget_dismissals():
+    _STORE.forget_dismissals()
+
+
 def clear_all(settings_service: Optional[SettingsService] = None) -> int:
     """Forget every remembered clock choice; returns how many there were."""
     return _STORE.clear_all(settings_service)

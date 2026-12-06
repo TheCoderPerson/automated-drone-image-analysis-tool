@@ -84,3 +84,24 @@ def test_corrupt_setting_reads_as_empty(tmp_path):
     settings = _Settings()
     settings.values[WaldoFlightLogDecisions.FLIGHTLOG_DECISIONS_SETTING] = "{not json"
     assert WaldoFlightLogDecisions.lookup([str(tmp_path / "0_a.jpg")], settings) is None
+
+
+def test_not_now_lasts_for_the_session_only(tmp_path):
+    """#15: the offer at analysis start and the viewer opening after it are
+    one sitting; a dismissal answers both and is never written to settings."""
+    settings, p = _Settings(), _paths(tmp_path)
+    WaldoClockDecisions.forget_dismissals()
+    WaldoClockDecisions.dismiss_for([p['s1_cam0']], 0)
+    assert WaldoClockDecisions.dismissed([p['s1_cam0']], 0)
+    assert not WaldoClockDecisions.dismissed([p['s1_cam1']], 1)
+    # A sortie folder added since brings the offer back.
+    assert not WaldoClockDecisions.dismissed([p['s1_cam0'], p['s2_cam0']], 0)
+    assert settings.values == {}
+
+    WaldoFlightLogDecisions.dismiss_for([p['s1_cam0']])
+    assert WaldoFlightLogDecisions.dismissed([p['s1_cam1']])  # flight logs are per folder
+    # Forgetting every choice (Preferences) also forgets the dismissals.
+    WaldoClockDecisions.clear_all(settings)
+    WaldoFlightLogDecisions.clear_all(settings)
+    assert not WaldoClockDecisions.dismissed([p['s1_cam0']], 0)
+    assert not WaldoFlightLogDecisions.dismissed([p['s1_cam0']])

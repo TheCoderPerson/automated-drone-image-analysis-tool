@@ -55,6 +55,11 @@ Coordinator" button. State persists via `settings_service` key `BatchMode`.
   flags → `--option`.
 - `--no-coordinator`, `--project-name`, `--coordinator-name` control the
   Search Coordinator project.
+- WALDO captures in the input are stamped with synthesized altitude/attitude
+  before analysis (as the GUI does at analysis start), so GSD-based
+  algorithms see them on the first run. A camera whose clock shows an
+  unanswered fault is left unstamped until it is reviewed in ADIAT.
+  `--skip-waldo-prepass` leaves the input images untouched.
 
 ### Supporting change
 `AnalyzeService.__init__` gained a `recursive=True` flag. Batch mode passes

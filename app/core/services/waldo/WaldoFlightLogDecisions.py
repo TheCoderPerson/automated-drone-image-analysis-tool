@@ -67,6 +67,19 @@ def clear_for(paths: Iterable[str],
     _STORE.clear_for(paths, None, settings_service)
 
 
+def dismiss_for(paths: Iterable[str]):
+    """"Not Now" for a folder's images: not offered again until ADIAT restarts."""
+    _STORE.dismiss_for(paths, None)
+
+
+def dismissed(paths: Iterable[str]) -> bool:
+    return _STORE.dismissed(paths, None)
+
+
+def forget_dismissals():
+    _STORE.forget_dismissals()
+
+
 def clear_all(settings_service: Optional[SettingsService] = None) -> int:
     """Forget every remembered flight-log choice; returns how many there were."""
     return _STORE.clear_all(settings_service)

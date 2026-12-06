@@ -11,7 +11,7 @@ fields are never modified). Sun/shadow features prefer the corrected time.
 Can also run in auto mode (no confirmation page) to re-apply a previously
 accepted correction to images that were added since.
 
-"Not Now" only dismisses the offer for this session; it is never stored.
+"Not Now" only dismisses the offer until ADIAT restarts; it is never stored.
 Only "Don't Ask Again" records a standing refusal, and Preferences can
 forget either kind of remembered choice.
 """
@@ -175,7 +175,8 @@ class WaldoClockCorrectionDialog(WaldoWorkerDialog):
         self._apply_button.setDefault(True)
         button_row.addWidget(self._apply_button)
         self._decline_button = QPushButton(self.tr("Not Now"))
-        self._decline_button.setToolTip(self.tr("Ask again the next time these images are opened."))
+        self._decline_button.setToolTip(self.tr(
+            "Not offered again for these images until ADIAT is restarted."))
         self._decline_button.clicked.connect(self._on_decline)
         button_row.addWidget(self._decline_button)
         self._never_button = QPushButton(self.tr("Don't Ask Again"))

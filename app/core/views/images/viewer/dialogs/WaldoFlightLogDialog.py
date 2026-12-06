@@ -13,7 +13,7 @@ Two-phase modal mirroring WaldoClockCorrectionDialog:
    refined capture time. In auto mode (remembered acceptance) the
    confirmation page is skipped and a silent re-apply runs with progress.
 
-"Not Now" only dismisses the offer for this session; it is never stored.
+"Not Now" only dismisses the offer until ADIAT restarts; it is never stored.
 Only "Don't Ask Again" records a standing refusal, and Preferences can
 forget either kind of remembered choice.
 """
@@ -195,7 +195,8 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._apply_button.setVisible(False)
         button_row.addWidget(self._apply_button)
         self._decline_button = QPushButton(self.tr("Not Now"))
-        self._decline_button.setToolTip(self.tr("Ask again the next time these images are opened."))
+        self._decline_button.setToolTip(self.tr(
+            "Not offered again for these images until ADIAT is restarted."))
         self._decline_button.clicked.connect(self._on_decline)
         self._decline_button.setVisible(False)
         button_row.addWidget(self._decline_button)

@@ -661,6 +661,10 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self._set_ViewResultsButton(False)
             self._add_log_entry(self.tr("--- Starting image processing ---"))
 
+            # Before the workers read the images: WALDO captures carry no
+            # altitude until the pre-pass synthesises it.
+            self._run_waldo_pre_pass(self.inputFolderLine.text(), self.outputFolderLine.text())
+
             options = self.algorithmWidget.get_options()
             hist_ref_path = self.histogramLine.text() if self.histogramCheckbox.isChecked() else None
             kmeans_clusters = None  # K-Means clustering UI removed; feature disabled in MainWindow
@@ -719,6 +723,40 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self._set_CancelButton(True)
         except Exception as e:
             self.logger.error(e)
+
+    def _run_waldo_pre_pass(self, input_dir, output_dir):
+        """Synthesise WALDO metadata for the input before analysis reads it.
+
+        WALDO cameras record no altitude or attitude; the pre-pass writes
+        them. It used to run only when the viewer opened the results, so an
+        algorithm that sizes objects from GSD found no altitude on a
+        folder's first analysis. Running it here, interactively, also keeps
+        the clock-fault check ahead of the stamping (which destroys its
+        file-time evidence). Covers batch mode too: the whole input tree is
+        enumerated. Never blocks the analysis: a cancelled or failed pass
+        leaves those images to the algorithms' own fallbacks.
+        """
+        try:
+            from core.controllers.images.viewer.WaldoPrePassController import (
+                WaldoPrePassController)
+            result = WaldoPrePassController(self).run_for_input_folder(
+                input_dir, recursive=True, exclude_roots=(output_dir,) if output_dir else ())
+        except Exception as e:
+            self.logger.warning(f"WALDO pre-pass before analysis failed for {input_dir}: {e}")
+            return
+        if result is None:
+            return
+        if result.processed:
+            self._add_log_entry(self.tr(
+                "WALDO metadata synthesized for {count} image(s).").format(count=result.processed))
+        if result.errors:
+            self._add_log_entry(self.tr(
+                "WALDO metadata could not be synthesized for {count} image(s); they are "
+                "analyzed without WALDO altitude.").format(count=len(result.errors)))
+        if result.cancelled:
+            self._add_log_entry(self.tr(
+                "WALDO pre-pass cancelled: images it did not reach are analyzed "
+                "without WALDO altitude."))
 
     def _start_batch_processing(self, identifier_color, options, hist_ref_path,
                                 kmeans_clusters, max_aois, aoi_radius, processing_resolution):
