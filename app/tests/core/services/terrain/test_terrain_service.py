@@ -607,6 +607,23 @@ class TestDegradationNotice:
                 "only the first failure notifies"
 
 
+def test_provider_id_is_exposed_and_follows_set_provider(tmp_path):
+    """WALDO stamps record the DEM provider they were synthesised against
+    (waldo:SynthesisInputs), so the service must say which one it uses."""
+    from core.services.terrain import DEFAULT_PROVIDER_ID
+    from core.services.terrain.TerrainService import TerrainService as _Real
+
+    service = TerrainService(cache_dir=str(tmp_path), enable_geoid=False)
+    assert service.provider_id == DEFAULT_PROVIDER_ID
+
+    class _Settings:
+        def get_setting(self, key, default=None):
+            return {'TerrainProviderId': 'usgs_3dep_local'}.get(key, default)
+
+    assert _Real.configured_provider_id(_Settings()) == 'usgs_3dep_local'
+    assert _Real.configured_provider_id(None) == DEFAULT_PROVIDER_ID
+
+
 # ---------------------------------------------------------------------------
 # close(): the shared instance is closed when a change of DEM source
 # replaces it (AOIService._get_terrain_service)

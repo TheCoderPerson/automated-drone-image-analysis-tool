@@ -390,6 +390,10 @@ class AltitudeAnchorService:
         Frames whose altitude is an explicit override are excluded: an
         override is a true AGL, not a height above takeoff, so it cannot
         inform the anchor (and such frames bypass it downstream anyway).
+        So are frames whose own altitude is already terrain-referenced
+        (WALDO): read as ATO, a terrain AGL makes a low pass over high
+        ground look like a near-ground launch frame, and the "anchor" it
+        yields is the DEM under that pass.
         """
         frames = []
         for image in self.sample(images):
@@ -401,6 +405,8 @@ class AltitudeAnchorService:
             except Exception:  # noqa: BLE001 - one bad frame is not a mission
                 continue
             if fg is None or not fg.agl_m or fg.agl_m <= 0:
+                continue
+            if getattr(fg, 'agl_terrain_referenced', False):
                 continue
             frames.append(fg)
         return frames
@@ -422,10 +428,15 @@ class AltitudeAnchorService:
         flight, so it becomes a singleton segment: it will anchor nothing
         and fall back, rather than borrow another flight's launch site.
 
+        An image whose altitude is already terrain-referenced (WALDO) is in
+        NO segment: it needs no anchor, must never be given one (anchor +
+        terrain AGL double-counts the relief), and is excluded as evidence.
+
         Args:
             images (list[dict]): Records carrying ``path``.
             metadata_fn (callable, optional): ``image -> (serial, datetime)``
-                for tests; None reads EXIF/XMP with the cheap parsers.
+                or ``(serial, datetime, agl_is_terrain)`` for tests; None
+                reads EXIF/XMP with the cheap parsers.
 
         Returns:
             list[list[dict]]: Segments, each a list of image records.
@@ -435,9 +446,12 @@ class AltitudeAnchorService:
         loners = []
         for image in images:
             try:
-                serial, stamp = reader(image)
+                meta = reader(image)
             except Exception:  # noqa: BLE001 - unreadable == unassignable
-                serial, stamp = None, None
+                meta = (None, None)
+            serial, stamp = meta[0], meta[1]
+            if len(meta) > 2 and meta[2]:
+                continue
             if stamp is None:
                 loners.append(image)
             else:
@@ -465,7 +479,7 @@ class AltitudeAnchorService:
 
     @staticmethod
     def _segment_metadata(image):
-        """``(aircraft serial, capture time)`` for one image, cheaply.
+        """``(aircraft serial, capture time, agl_is_terrain)`` for one image, cheaply.
 
         The serial prefers the XMP drone serial (per-aircraft), then the
         EXIF body serial (per-camera - still separates two aircraft). Both
@@ -475,13 +489,15 @@ class AltitudeAnchorService:
         from helpers.MetaDataHelper import MetaDataHelper
         path = image.get('path', '')
         if not path:
-            return None, None
+            return None, None, False
         exif_data = MetaDataHelper.get_exif_data_piexif(path)
         stamp = MetaDataHelper.get_exif_timestamp(exif_data)
 
         serial = None
+        terrain = False
         try:
             xmp_data = MetaDataHelper.get_xmp_data_direct(path)
+            terrain = xmp_agl_is_terrain(xmp_data)
             make = MetaDataHelper.get_drone_make(exif_data)
             if xmp_data and make:
                 serial = MetaDataHelper.get_drone_xmp_attribute(
@@ -494,7 +510,7 @@ class AltitudeAnchorService:
                 serial = raw.decode('utf-8', 'replace').strip().rstrip('\x00')
             elif isinstance(raw, str):
                 serial = raw.strip()
-        return (serial or None), stamp
+        return (serial or None), stamp, terrain
 
     @staticmethod
     def sample(images):
@@ -601,6 +617,26 @@ class AltitudeAnchorService:
             return None
         self._geoid_memo[key] = float(value)
         return self._geoid_memo[key]
+
+
+def xmp_agl_is_terrain(xmp_data) -> bool:
+    """Whether raw XMP says RelativeAltitude is height above TERRAIN.
+
+    Mirrors ``ImageService.agl_is_terrain_referenced`` on a raw XMP dict:
+    the ``AltitudeType`` marker, or any WALDO synthesis stamp (every pre-pass
+    version wrote a DEM-referenced AGL, including those predating the marker).
+    """
+    if not xmp_data:
+        return False
+    from helpers.MetaDataHelper import XMP_ALTITUDE_TYPE_TERRAIN
+    for key in ('drone-dji:AltitudeType', 'AltitudeType', 'XMP:AltitudeType',
+                'XMP-drone-dji:AltitudeType'):
+        value = xmp_data.get(key)
+        if isinstance(value, str) and value.strip().lower() == XMP_ALTITUDE_TYPE_TERRAIN:
+            return True
+    return any(xmp_data.get(key) not in (None, '')
+               for key in ('waldo:ProcessorVersion', 'ProcessorVersion',
+                           'XMP-waldo:ProcessorVersion'))
 
 
 # Deferred-decode placeholder for _build_frame_geometry; module level so the

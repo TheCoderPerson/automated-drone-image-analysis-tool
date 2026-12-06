@@ -302,6 +302,9 @@ class _FakeImageService:
     def get_asl_altitude(self, unit='m'):
         return None
 
+    def get_gps_altitude(self, unit='m'):
+        return None
+
 
 @pytest.fixture
 def fake_metadata(monkeypatch):

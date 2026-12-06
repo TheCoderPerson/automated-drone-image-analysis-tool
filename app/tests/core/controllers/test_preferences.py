@@ -681,6 +681,44 @@ def test_open_viewers_are_sent_the_key_not_the_translated_label(preferences, coo
 
 
 # ---------------------------------------------------------------------------
+# Forget WALDO choices (#6: "Don't ask again" had no way back)
+# ---------------------------------------------------------------------------
+
+def test_forget_waldo_choices_clears_both_stores(qtbot, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QMessageBox
+    from core.services.waldo.WaldoClockDecisions import CLOCK_DECISIONS_SETTING
+    from core.services.waldo.WaldoFlightLogDecisions import FLIGHTLOG_DECISIONS_SETTING
+
+    store = {
+        CLOCK_DECISIONS_SETTING: json.dumps({'/f|cam0': {'decision': 'declined'}}),
+        FLIGHTLOG_DECISIONS_SETTING: json.dumps({'/f': {'decision': 'declined'},
+                                                 '/g': {'decision': 'declined'}}),
+    }
+    parent = _make_parent()
+    base_get = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: store[key] if key in store else base_get(key, default))
+    parent.settings_service.set_setting.side_effect = lambda key, value: store.__setitem__(key, value)
+
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    assert dialog.waldoDecisionsCountLabel.text() == "3 remembered"
+    assert dialog.forgetWaldoDecisionsButton.isEnabled()
+
+    monkeypatch.setattr(QMessageBox, 'question', staticmethod(lambda *a, **k: QMessageBox.No))
+    dialog.forgetWaldoDecisionsButton.click()
+    assert json.loads(store[CLOCK_DECISIONS_SETTING]) != {}      # declined the confirmation
+
+    monkeypatch.setattr(QMessageBox, 'question', staticmethod(lambda *a, **k: QMessageBox.Yes))
+    dialog.forgetWaldoDecisionsButton.click()
+    assert json.loads(store[CLOCK_DECISIONS_SETTING]) == {}
+    assert json.loads(store[FLIGHTLOG_DECISIONS_SETTING]) == {}
+    assert dialog.waldoDecisionsCountLabel.text() == "None remembered"
+    assert not dialog.forgetWaldoDecisionsButton.isEnabled()
+
+
+# ---------------------------------------------------------------------------
 # "Use terrain elevation" reaches what the viewer actually uses
 # ---------------------------------------------------------------------------
 

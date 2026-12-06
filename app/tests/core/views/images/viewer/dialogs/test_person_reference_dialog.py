@@ -588,6 +588,49 @@ def test_pending_image_change_dropped_on_close(app, qtbot, isolated_settings):
 
 
 # ---------------------------------------------------------------------------
+# WALDO image set (#9): the same set and scope the folder-open flow uses
+# ---------------------------------------------------------------------------
+
+class _WaldoSelf:
+    def __init__(self, image_path, viewer):
+        self.image_path = image_path
+        self._viewer = viewer
+
+    def parent(self):
+        return self._viewer
+
+
+def _waldo_jpeg(path):
+    from tests.core.services.waldo.waldo_fixtures import make_jpeg
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return make_jpeg(path, 39.0, -120.0, 2000.0)
+
+
+def test_waldo_set_comes_from_the_viewer_across_sortie_folders(tmp_path):
+    from types import SimpleNamespace
+    from core.views.images.viewer.dialogs.PersonReferenceDialog import PersonReferenceDialog
+    a = _waldo_jpeg(tmp_path / "s1" / "0_000_00_001.JPG")
+    b = _waldo_jpeg(tmp_path / "s2" / "0_000_00_001.jpg")
+    c = _waldo_jpeg(tmp_path / "s2" / "1_000_00_001.jpg")
+    viewer = SimpleNamespace(source_images=[{'path': a}, {'path': b}, {'path': c},
+                                            {'path': str(tmp_path / "DJI_0001.JPG")}])
+    fake = _WaldoSelf(b, viewer)
+    assert PersonReferenceDialog._waldo_set_paths(fake) == [a, b, c]
+    fake._waldo_set_paths = lambda: PersonReferenceDialog._waldo_set_paths(fake)
+    assert PersonReferenceDialog._waldo_folder_paths(fake) == [b, c]
+
+
+def test_waldo_set_without_a_viewer_lists_any_jpeg_case(tmp_path):
+    from core.views.images.viewer.dialogs.PersonReferenceDialog import PersonReferenceDialog
+    upper = _waldo_jpeg(tmp_path / "0_000_00_001.JPG")
+    lower = _waldo_jpeg(tmp_path / "0_000_00_002.jpg")
+    fake = _WaldoSelf(lower, None)
+    # The old lowercase '*.jpg' glob missed WALDO's '.JPG' files on
+    # case-sensitive file systems.
+    assert PersonReferenceDialog._waldo_set_paths(fake) == [upper, lower]
+
+
+# ---------------------------------------------------------------------------
 # Altitude plane: the person is scaled from the viewer's working altitude
 # ---------------------------------------------------------------------------
 

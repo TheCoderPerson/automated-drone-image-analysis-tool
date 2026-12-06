@@ -62,8 +62,13 @@ def test_compute_corrected_utc_no_timezone_raises():
 # propose_clock_correction
 # --------------------------------------------------------------------------
 
+# WALDO captures are recognised by filename prefix AND camera maker.
+_CANON = {piexif.ImageIFD.Make: b'Canon', piexif.ImageIFD.Model: b'Canon EOS 5DS R'}
+
+
 def _fault_exif(face="2026:07:23 18:49:37", offset="-06:00"):
     return {
+        '0th': dict(_CANON),
         'Exif': {
             piexif.ExifIFD.DateTimeOriginal: face.encode(),
             piexif.ExifIFD.OffsetTimeOriginal: offset.encode(),
@@ -264,7 +269,8 @@ def test_amendment_repro_resolved_time_follows_the_new_clock(monkeypatch):
     from helpers.MetaDataHelper import MetaDataHelper
     from core.services.shadow.SolarPosition import resolve_capture_utc
 
-    exif = {'Exif': {piexif.ExifIFD.DateTimeOriginal: b'2026:08:07 12:00:00'},
+    exif = {'0th': dict(_CANON),
+            'Exif': {piexif.ExifIFD.DateTimeOriginal: b'2026:08:07 12:00:00'},
             'GPS': {}}
     xmp = {'waldo:CaptureUtcCorrected': '2026-08-07T12:00:00+00:00',
            'waldo:CaptureUtcRefined': '2026-08-07T12:00:17+00:00',
@@ -297,7 +303,7 @@ def test_apply_skips_non_waldo_and_reports_missing_exif(tmp_path, monkeypatch):
     waldo = _make_image(tmp_path, name="0_000_02_035.jpg")
     other = _make_image(tmp_path, name="DJI_0001.jpg")
     monkeypatch.setattr(waldo_module.MetaDataHelper, 'get_exif_data_piexif',
-                        staticmethod(lambda p: {'Exif': {}, 'GPS': {}}))
+                        staticmethod(lambda p: {'0th': dict(_CANON), 'Exif': {}, 'GPS': {}}))
     monkeypatch.setattr(WaldoMetadataService, 'get_corrected_utc_stamp',
                         staticmethod(lambda p: None))
 
@@ -431,3 +437,70 @@ def test_suspect_quiet_without_stamp(tmp_path, monkeypatch):
                         staticmethod(lambda p: None))
     svc = WaldoMetadataService(terrain_service=None)
     assert svc.stamped_correction_suspect([path]) is None
+
+
+# --------------------------------------------------------------------------
+# One time-zone parser (#8) and remembered values
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize('text, expected', [
+    ("America/Denver", ("America/Denver", None)),
+    ("UTC", ("UTC", None)),
+    ("-6", (None, -6.0)),
+    ("-6.0", (None, -6.0)),
+    ("UTC-6", (None, -6.0)),          # what the dialog stamped and stored
+    ("UTC-6.0", (None, -6.0)),
+    ("utc+5:30", (None, 5.5)),
+    ("GMT+05:45", (None, 5.75)),
+    ("+9.5", (None, 9.5)),
+    ("Z", (None, 0.0)),
+    ("UTC+15", (None, None)),          # beyond any real zone
+    ("-6:75", (None, None)),
+    ("Not/AZone", (None, None)),
+    ("garbage", (None, None)),
+    ("", (None, None)),
+    (None, (None, None)),
+])
+def test_parse_timezone_text(text, expected):
+    assert WaldoMetadataService.parse_timezone_text(text) == expected
+
+
+def test_every_zone_the_service_stamps_parses_back():
+    """apply_clock_correction writes 'UTC-6.0' for a fixed offset; the
+    remembered text and the amendment must read the same string."""
+    for offset in (-6.0, -7.5, 5.75, 0.0):
+        stamped = f"UTC{offset:+.1f}"
+        assert WaldoMetadataService.parse_timezone_text(stamped) == (None, pytest.approx(offset, abs=0.05))
+
+
+def test_proposal_from_values_uses_the_remembered_fixed_offset(fault_setup):
+    svc = WaldoMetadataService(terrain_service=None)
+    proposal = svc.proposal_from_values([fault_setup], -12, "UTC-6")
+    assert proposal is not None
+    assert (proposal.tz_name, proposal.fixed_offset_h, proposal.face_shift_h) == (None, -6.0, -12)
+    # 18:49:37 - 12 h = 06:49:37 at UTC-6 -> 12:49:37 UTC
+    assert proposal.sample_corrected_utc == "2026-07-23 12:49:37 UTC"
+    assert svc.proposal_from_values([fault_setup], -12, "nonsense") is None
+
+
+def test_detection_samples_past_already_corrected_images(tmp_path, fault_setup, monkeypatch):
+    """#7: images added to a corrected folder sit after the stamped ones;
+    the sample used to be the first three files, all stamped, so the new
+    images were never examined."""
+    stamped = [_make_image(tmp_path, name=f"0_000_00_{i:03d}.jpg") for i in range(5)]
+    fresh = _make_image(tmp_path, name="0_000_09_000.jpg")
+    monkeypatch.setattr(WaldoMetadataService, 'get_corrected_utc_stamp',
+                        staticmethod(lambda p: None if p == fresh else "2026-07-23T13:49:37+00:00"))
+    svc = WaldoMetadataService(terrain_service=None)
+    proposal = svc.propose_clock_correction(stamped + [fresh])
+    assert proposal is not None and proposal.sample_name == os.path.basename(fresh)
+    assert svc.paths_without_clock_stamp(stamped + [fresh]) == [fresh]
+
+
+def test_group_by_camera_and_folder(tmp_path):
+    a = str(tmp_path / "s1" / "0_000_00_001.jpg")
+    b = str(tmp_path / "s1" / "1_000_00_001.jpg")
+    c = str(tmp_path / "s2" / "0_000_00_001.jpg")
+    assert WaldoMetadataService.group_by_camera([b, a, c]) == {0: [a, c], 1: [b]}
+    folders = WaldoMetadataService.group_by_folder([c, a, b])
+    assert list(folders.values()) == [[a, b], [c]]

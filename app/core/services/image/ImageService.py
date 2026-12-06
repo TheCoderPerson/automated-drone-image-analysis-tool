@@ -205,9 +205,10 @@ class ImageService:
         shot - means takeoff-relative, which is also the safe assumption
         for any value ADIAT did not write.
 
-        This is for labelling and diagnostics only: no GSD, AOI
-        geolocation or coverage calculation branches on it. Making one do
-        so would move numeric output and belongs in its own change.
+        This is for labelling and diagnostics. The one arithmetic decision
+        that depends on the reference - keeping a terrain AGL out of the
+        takeoff-altitude anchor - goes through
+        :meth:`agl_is_terrain_referenced`.
 
         Returns:
             str: ``FormatHelper.ALTITUDE_REFERENCE_TERRAIN`` or
@@ -223,6 +224,25 @@ class ImageService:
                 and altitude_type.strip().lower() == XMP_ALTITUDE_TYPE_TERRAIN):
             return FormatHelper.ALTITUDE_REFERENCE_TERRAIN
         return FormatHelper.ALTITUDE_REFERENCE_TAKEOFF
+
+    def agl_is_terrain_referenced(self):
+        """True when :meth:`get_relative_altitude` is already height above terrain.
+
+        The arithmetic counterpart of :meth:`get_altitude_reference`, for
+        the one decision that must not treat such a value as ATO: the
+        takeoff-altitude anchor (``camera_elevation = anchor + ATO``).
+        Anchoring a terrain-referenced AGL adds the takeoff-to-nadir relief
+        a second time, and a WALDO frame flown low over high ground would
+        even pass as a near-ground launch frame and anchor the whole flight.
+
+        Besides the ``AltitudeType`` marker, any WALDO-synthesised image
+        counts: every pre-pass version wrote a DEM-referenced AGL into
+        RelativeAltitude, and stamps made before the marker existed are
+        still in the field.
+        """
+        if self.get_altitude_reference() == FormatHelper.ALTITUDE_REFERENCE_TERRAIN:
+            return True
+        return self.get_waldo_processor_version() is not None
 
     def get_altitude_readings(self, distance_unit='m', use_terrain=True,
                               custom_altitude_ft=None, offline_only=True,
@@ -339,14 +359,19 @@ class ImageService:
         return round(agl_m * METERS_TO_FEET, 2) if distance_unit == 'ft' else agl_m
 
     def get_asl_altitude(self, distance_unit):
-        """Retrieve the drone's altitude above sea level from EXIF data.
+        """The aircraft's best-known height above sea level, for DISPLAY.
 
         WALDO imagery (waldo:ProcessorVersion stamped) prefers the
         pre-pass's drone-dji:AbsoluteAltitude: the synthesis computed a
         true orthometric ASL there (GPS ellipsoidal minus geoid
         undulation), while the raw EXIF GPSAltitude on these cameras is
-        WGS84-ellipsoidal - tens of meters off as "sea level". Non-WALDO
-        behaviour is unchanged.
+        WGS84-ellipsoidal - tens of meters off as "sea level". Everything
+        else returns the raw EXIF GPSAltitude (:meth:`get_gps_altitude`).
+
+        Geometry MUST NOT use this: it would subtract the geoid from an
+        already-orthometric WALDO value and put the camera ~|N| too high.
+        Arithmetic that converts to orthometric by subtracting a geoid
+        undulation starts from :meth:`get_gps_altitude` instead.
 
         Args:
             distance_unit (str): Unit to return altitude in ("ft" or "m").
@@ -366,6 +391,25 @@ class ImageService:
                         return round(asl_m * METERS_TO_FEET, 2) if distance_unit == 'ft' else asl_m
                     except (TypeError, ValueError):
                         break
+
+        return self.get_gps_altitude(distance_unit)
+
+    def get_gps_altitude(self, distance_unit):
+        """The EXIF GPSAltitude exactly as the camera recorded it.
+
+        Its datum is per-airframe and undetermined (CLAUDE.md 2.11); the
+        geometry chains treat it as ellipsoidal and subtract the geoid
+        undulation, only ever as a cross-checked fallback. This is the
+        input those chains need - never :meth:`get_asl_altitude`, which is
+        already orthometric for WALDO imagery.
+
+        Args:
+            distance_unit (str): Unit to return altitude in ("ft" or "m").
+
+        Returns:
+            float or None: Altitude in the requested unit, or None if unavailable.
+        """
+        METERS_TO_FEET = 3.28084
 
         if self.exif_data is None:
             return None

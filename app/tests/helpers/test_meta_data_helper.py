@@ -296,6 +296,26 @@ def test_add_xmp_fields_multi_namespace_round_trip():
             os.unlink(tmp_path)
 
 
+def test_add_xmp_fields_none_removes_the_tag(tmp_path):
+    """A restamp must be able to retire a field, not leave '' or a stale value."""
+    drone_ns = "http://www.dji.com/drone-dji/1.0/"
+    path = str(tmp_path / "x.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+    MetaDataHelper.add_xmp_fields(path, [
+        (drone_ns, "FlightRollDegree", "+12.0000"),
+        (drone_ns, "FlightPitchDegree", "+3.0000"),
+        (drone_ns, "GimbalRollDegree", "-22.5000"),
+    ])
+    MetaDataHelper.add_xmp_fields(path, [
+        (drone_ns, "FlightRollDegree", None),
+        (drone_ns, "FlightPitchDegree", None),
+        (drone_ns, "Absent", None),
+    ])
+    xmp = MetaDataHelper.get_xmp_data_merged(path)
+    assert 'FlightRollDegree' not in xmp and 'FlightPitchDegree' not in xmp
+    assert xmp.get('GimbalRollDegree') == "-22.5000"
+
+
 def test_get_xmp_data_direct_delegates_to_parse_xmp_direct():
     """The public get_xmp_data_direct wrapper must delegate straight to
     _parse_xmp_direct and return its result unchanged -- no extra processing,
@@ -474,3 +494,44 @@ def test_metadata_edit_does_not_touch_the_image_data(tmp_path):
         assert [list(t) for t in after.quantization.values()] == before_tables
         # Byte-identical, not merely similar - two edits later.
         assert after.convert('RGB').tobytes() == before_pixels
+
+
+def test_xmp_write_failure_leaves_the_original_intact(tmp_path, monkeypatch):
+    """The writers rewrite operators' ORIGINAL images: an interrupted write
+    must leave the old bytes, never a truncated JPEG, and no temp litter."""
+    import app.helpers.MetaDataHelper as mdh_module
+    path = str(tmp_path / "orig.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+    before = open(path, 'rb').read()
+
+    def boom(_fd):
+        raise OSError("disk full")
+    monkeypatch.setattr(mdh_module.os, 'fsync', boom)
+    with pytest.raises(OSError):
+        MetaDataHelper.add_xmp_fields(path, [("http://adiat.io/ns/waldo/1.0/", "Processed", "true")])
+
+    assert open(path, 'rb').read() == before
+    assert os.listdir(tmp_path) == ["orig.jpg"]
+
+
+def test_concurrent_xmp_writers_do_not_lose_fields(tmp_path):
+    """Two threads stamping one file (a cancelled stage finishing while the
+    next one starts) must not drop each other's fields."""
+    import threading
+    ns = "http://adiat.io/ns/waldo/1.0/"
+    path = str(tmp_path / "shared.jpg")
+    Image.new("RGB", (16, 16), color=(128, 128, 128)).save(path, "JPEG")
+
+    def writer(prefix):
+        for i in range(15):
+            MetaDataHelper.add_xmp_fields(path, [(ns, f"{prefix}{i}", str(i))])
+
+    threads = [threading.Thread(target=writer, args=(p,)) for p in ("A", "B")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    xmp = MetaDataHelper.get_xmp_data_merged(path)
+    for prefix in ("A", "B"):
+        for i in range(15):
+            assert xmp.get(f"{prefix}{i}") == str(i), f"{prefix}{i} lost"

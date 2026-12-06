@@ -107,6 +107,13 @@ not compared.
   warning. Unfinished results are redone without asking.
 - `--no-coordinator`, `--project-name`, `--coordinator-name` control the
   Search Coordinator project.
+- WALDO captures in the input are stamped with synthesized altitude/attitude
+  before analysis (as the GUI does at analysis start), so GSD-based
+  algorithms see them on the first run. Stamping rewrites the image files, so
+  it happens only once the existing-results check has let the run go ahead.
+  A camera whose clock shows an unanswered fault is left unstamped until it
+  is reviewed in ADIAT. `--skip-waldo-prepass` leaves the input images
+  untouched.
 - **Exit code** 0 only when at least one folder was found, every folder
   completed, every image was analyzed, and the run was neither cancelled nor
   stopped by an error; 1 otherwise.

@@ -67,7 +67,7 @@ from core.views.images.viewer.widgets.ScaleBarWidget import ScaleBarWidget
 from core.views.images.viewer.dialogs.ImageAdjustmentDialog import ImageAdjustmentDialog
 from core.controllers.images.viewer.status.StatusDict import StatusDict
 from helpers.IconHelper import IconHelper
-from helpers.PathHelper import path_match_key
+from helpers.PathHelper import iter_input_files, path_match_key
 from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
 from core.views.images.viewer.ui.Viewer_ui import Ui_Viewer
 from core.views.components.Toggle import Toggle
@@ -1304,6 +1304,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
         Captures with no detections have no viewer dict, so they keep the
         minimal {'path', 'name', 'has_aoi'} shape.
+
+        The folder is enumerated exactly as the analysis enumerated it
+        (``iter_input_files``): recursively for a single-folder analysis,
+        top level only for a batch folder (settings['recursive']). Listing
+        only the top level dropped every capture in a subfolder - a
+        ``DCIM/100MEDIA`` layout, or one folder per sortie - from the map,
+        the coverage extent and the WALDO pre-pass. Results written before
+        the setting existed were single-folder analyses unless batch, so an
+        absent value means recursive.
         """
         IMAGE_EXTS = ('.jpg', '.jpeg', '.tif', '.tiff', '.png', '.dng')
         # Keyed, not raw strings: the XML stores paths relative to the result
@@ -1332,19 +1341,23 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 )
             return aoi_subset_only()
 
+        recursive = (self.settings or {}).get('recursive')
+        recursive = True if recursive is None else bool(recursive)
+
+        # iter_input_files never enters ADIAT_Results / .thumbnails, so an
+        # output folder inside the input (or equal to it) contributes none of
+        # its thumbnails or masks as captures.
         source_images = []
         try:
-            entries = sorted(os.listdir(input_dir))
+            entries = list(iter_input_files(input_dir, recursive=recursive))
         except OSError as e:
             self.logger.warning(f"Cannot list source folder {input_dir}: {e}")
             return aoi_subset_only()
 
         matched_keys = set()
-        for name in entries:
+        for full_path in entries:
+            name = os.path.basename(full_path)
             if not name.lower().endswith(IMAGE_EXTS):
-                continue
-            full_path = os.path.join(input_dir, name)
-            if not os.path.isfile(full_path):
                 continue
             key = path_match_key(full_path)
             viewer_image = aoi_by_key.get(key)

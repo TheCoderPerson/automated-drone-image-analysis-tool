@@ -6,6 +6,13 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
+# app_debug.spec runs this file with ADIAT_DEBUG_BUILD = True: the same
+# bundle with a console window, under its own name. Every bundling rule
+# lives here, so the debug build cannot drift from the release build (it
+# had: no tzdata, no geoid grid, and pickles that no longer exist).
+DEBUG_BUILD = bool(globals().get('ADIAT_DEBUG_BUILD', False))
+BUILD_NAME = 'ADIAT_Debug' if DEBUG_BUILD else 'ADIAT'
+
 try:
     spec_dir = os.path.abspath(os.path.dirname(__file__))
 except NameError:
@@ -210,11 +217,11 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(pyz,
           a.scripts,
           exclude_binaries=True,
-          name='ADIAT',
+          name=BUILD_NAME,
           debug=False,
           strip=False,
           upx=True,
-          console=False,
+          console=DEBUG_BUILD,
           icon='resources/icons/ADIAT.ico')
 
 coll = COLLECT(exe,
@@ -223,9 +230,12 @@ coll = COLLECT(exe,
                a.datas,
                strip=False,
                upx=True,
-               name='ADIAT')
+               name=BUILD_NAME)
 
-app = BUNDLE(coll,
-             name='ADIAT.app',
-             icon='resources/icons/ADIAT.ico',
-             bundle_identifier=None)
+# The debug build stays a plain folder: a console window only shows when the
+# executable is started from a terminal, not from inside a .app bundle.
+if not DEBUG_BUILD:
+    app = BUNDLE(coll,
+                 name='ADIAT.app',
+                 icon='resources/icons/ADIAT.ico',
+                 bundle_identifier=None)

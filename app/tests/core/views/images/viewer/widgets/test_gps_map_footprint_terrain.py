@@ -63,6 +63,10 @@ class _Metadata:
     def get_asl_altitude(self, unit='m'):
         return 420.0
 
+    def get_gps_altitude(self, unit='m'):
+        # The footprint plan starts its geoid chain from the raw EXIF value.
+        return 420.0
+
     def invalidate_terrain_results(self):
         pass
 

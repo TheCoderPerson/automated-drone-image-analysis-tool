@@ -950,6 +950,48 @@ def test_assign_aoi_numbers_handles_empty_and_missing_aois():
     assert images_with_aois[1]["aois"][0]["number"] == 1
 
 
+def _analysis_of(tmp_path, recursive):
+    """An AnalyzeService over input/ holding a top-level capture, a nested
+    sortie folder, and a stale ADIAT_Results folder from an earlier run."""
+    input_dir = tmp_path / 'input'
+    (input_dir / 'sortie2' / 'DCIM').mkdir(parents=True)
+    (input_dir / 'ADIAT_Results' / '.thumbnails').mkdir(parents=True)
+    for rel in ('top.jpg', 'sortie2/DCIM/nested.jpg', 'ADIAT_Results/.thumbnails/thumb.jpg'):
+        PILImage.new('RGB', (8, 8)).save(str(input_dir / rel))
+    service = AnalyzeService(
+        id=1, algorithm={'name': 'ColorRange', 'type': 'RGB', 'service': 'ColorRangeService'},
+        input=str(input_dir), output=str(tmp_path / 'output'), identifier_color=(0, 0, 0),
+        min_area=10, num_processes=1, max_aois=100, aoi_radius=5,
+        histogram_reference_path=None, kmeans_clusters=None, options={}, max_area=1000,
+        recursive=recursive)
+    return service, input_dir
+
+
+@pytest.mark.parametrize('recursive, expected', [
+    (True, ['sortie2/DCIM/nested.jpg', 'top.jpg']),
+    (False, ['top.jpg']),
+])
+def test_process_files_collection_and_recorded_recursion(tmp_path, recursive, expected):
+    """The files analyzed, and the 'recursive' setting the viewer reads back
+    to list the same captures (it listed only the top level before)."""
+    service, input_dir = _analysis_of(tmp_path, recursive)
+    queued = []
+
+    def fake_workers(tasks, *args, **kwargs):
+        queued.extend(task[0] for task in tasks)
+        yield from ()     # a generator, like the real pool: it gets close()d
+
+    with patch('core.services.AnalyzeService.run_in_workers', fake_workers):
+        service.process_files()
+
+    rel = sorted(os.path.relpath(p, str(input_dir)).replace(os.sep, '/') for p in queued)
+    assert rel == expected, 'ADIAT_Results is never analyzed as flight imagery'
+
+    from core.services.XmlService import XmlService
+    settings, _ = XmlService(str(tmp_path / 'output' / 'ADIAT_Results' / 'ADIAT_Data.xml')).get_settings()
+    assert settings['recursive'] is recursive
+
+
 # ---------------------------------------------------------------------------
 # Min/Max Area at reduced Processing Resolution
 # ---------------------------------------------------------------------------

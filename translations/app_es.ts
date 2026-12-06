@@ -1901,67 +1901,67 @@ Cada tirador de esquina tiene el mismo color que una esquina de la foto del dron
         <translation>Con una Resolución de procesamiento del {percent}%, cada píxel analizado cubre {footprint} píxeles de la imagen, por lo que el Área máx. del objeto ({max_area} px) excluye todas las detecciones.</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="200"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="202"/>
         <source>Processing {count} files</source>
         <translation>Procesando {count} archivos</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="257"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="259"/>
         <source>Skipping {file} :: File is not an image</source>
         <translation>Omitiendo {file} :: El archivo no es una imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="269"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="271"/>
         <source>All {count} images queued, processing started...</source>
         <translation>Las {count} imágenes se han puesto en una fila, procesamiento iniciado...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="319"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="321"/>
         <source>{images} images with {aois} areas of interest identified</source>
         <translation>{images} imágenes con {aois} áreas de interés identificadas</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="325"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="327"/>
         <source>Total Processing Time: {seconds} seconds</source>
         <translation>Tiempo total de procesamiento: {seconds} segundos</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="328"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="330"/>
         <source>Total Images Processed: {count}</source>
         <translation>Imágenes totales procesadas: {count}</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="553"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="555"/>
         <source>Unable to process {file} :: {error} ({percent}%)</source>
         <translation>No se pudo procesar {file} :: {error} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="580"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="582"/>
         <source>{count} areas of interest identified in {file} ({percent}%)</source>
         <translation>{count} áreas de interés identificadas en {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="597"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="599"/>
         <source>No areas of interest identified in {file} ({percent}%)</source>
         <translation>No se identificaron áreas de interés en {file} ({percent}%)</translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="625"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="627"/>
         <source>Checking elevation data for this area before analysis...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="632"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="634"/>
         <source>Downloaded {count} elevation tile(s) for this area.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="637"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="639"/>
         <source>Elevation download skipped: {reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/services/AnalyzeService.py" line="688"/>
+        <location filename="../app/core/services/AnalyzeService.py" line="690"/>
         <source>--- Cancelling Image Processing ---</source>
         <translation>--- Cancelando procesamiento de imágenes ---</translation>
     </message>
@@ -6158,12 +6158,12 @@ Imágenes omitidas: {skipped}
         <translation>Calculando EAC para {name}...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/coverage/CoveragePodService.py" line="250"/>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="254"/>
         <source>Combining looks across angles...</source>
         <translation>Combinando vistas desde distintos ángulos...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/coverage/CoveragePodService.py" line="257"/>
+        <location filename="../app/core/services/coverage/CoveragePodService.py" line="261"/>
         <source>Finding coverage gaps...</source>
         <translation>Buscando huecos de cobertura...</translation>
     </message>
@@ -7027,91 +7027,91 @@ Esto descarga la altura del dosel Meta/WRI (1 m) y la establece como fuente de d
         <translation>No volver a preguntar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="717"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="720"/>
         <source>Not covered — no looks</source>
         <translation>Sin cobertura — sin vistas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="718"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="721"/>
         <source>Terrain occlusion</source>
         <translation>Oclusión del terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="719"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="722"/>
         <source>Canopy</source>
         <translation>Dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="720"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="723"/>
         <source>Image resolution (GSD)</source>
         <translation>Resolución de imagen (GSD)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="721"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="724"/>
         <source>None</source>
         <translation>Ninguno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="723"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="726"/>
         <source>Unknown</source>
         <translation>Desconocido</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="750"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="753"/>
         <source>Altitude basis: reported ATO (approximate over terrain)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="967"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="970"/>
         <source>Building canopy overlay...</source>
         <translation>Generando superposición de dosel...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="999"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1002"/>
         <source>No canopy data covers this area</source>
         <translation>Ningún dato de dosel cubre esta área</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1068"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1071"/>
         <source>Limiting factor: {factor}</source>
         <translation>Factor limitante: {factor}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1107"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1120"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1110"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1123"/>
         <source>Image {n}</source>
         <translation>Imagen {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1108"/>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1123"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1111"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1126"/>
         <source>View {name}</source>
         <translation>Vista {name}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1545"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1548"/>
         <source>Update AOI Location?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1546"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1549"/>
         <source>Move this AOI to {lat:.6f}, {lon:.6f}?
 
 That is {dist:.1f} m from its previous position. The corrected location is saved with the results and used for exports.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1560"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1563"/>
         <source>AOI location updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1570"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1573"/>
         <source>AOI location reset to the computed estimate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1080"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1083"/>
         <source>Find location in images</source>
         <translation>Buscar ubicación en las imágenes</translation>
     </message>
@@ -7136,32 +7136,32 @@ That is {dist:.1f} m from its previous position. The corrected location is saved
         <translation>El cálculo de EAC no está disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1065"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1068"/>
         <source>EAC: {eac}% (beta)   Looks: {looks}</source>
         <translation>EAC: {eac}% (beta)   Vistas: {looks}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1127"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1130"/>
         <source>{name} (no flagged AOIs)</source>
         <translation>{name} (sin AOI marcados)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1271"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="1274"/>
         <source>GPS coordinate not in any images</source>
         <translation>La coordenada GPS no está en ninguna imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="741"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="744"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="743"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="746"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="744"/>
+        <location filename="../app/core/controllers/images/viewer/GPSMapController.py" line="747"/>
         <source>Altitude basis: takeoff elevation {elev}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7362,59 +7362,59 @@ El mapa seguirá funcionando con los mosaicos en caché donde estén disponibles
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2125"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2129"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2127"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2131"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2172"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2267"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2176"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2271"/>
         <source>Image FOV</source>
         <translation>FOV de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2172"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2176"/>
         <source>Projection: User-aligned</source>
         <translation>Proyección: alineada por el usuario</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2268"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2272"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation>Dimensiones: {width}x{height} píxeles</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2270"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation>Cobertura del suelo: {width} x {height}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2273"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2277"/>
         <source>GSD: {gsd} cm/px</source>
         <translation>GSD: {gsd} cm/px</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2274"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2278"/>
         <source>Bearing: {bearing}°</source>
         <translation>Rumbo: {bearing}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2295"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2299"/>
         <source>Projection: Raycast</source>
         <translation>Proyección: trazado de rayos</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2414"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2472"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2418"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2476"/>
         <source>Zoom FOV</source>
         <translation>FOV de zoom</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2475"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2479"/>
         <source>Ground</source>
         <translation>Suelo</translation>
     </message>
@@ -11642,7 +11642,7 @@ El Visor de resultados ofrece:
 Úselo para revisar, verificar y exportar los resultados del análisis.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2104"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2144"/>
         <location filename="../resources/views/images/MainWindow.ui" line="1036"/>
         <source> View Results</source>
         <translation> Ver resultados</translation>
@@ -11948,53 +11948,68 @@ Haga preguntas, reporte problemas y sugiera nuevas funciones.</translation>
         <translation>Establezca los directorios de entrada y salida.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="684"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="690"/>
         <source>--- Starting batch processing ---</source>
         <translation>--- Iniciando procesamiento por lotes ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="688"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="694"/>
         <source>--- Starting image processing ---</source>
         <translation>--- Iniciando procesamiento de imágenes ---</translation>
     </message>
     <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="753"/>
+        <source>WALDO metadata synthesized for {count} image(s).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="756"/>
+        <source>WALDO metadata could not be synthesized for {count} image(s); they are analyzed without WALDO altitude.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../app/core/controllers/images/MainWindow.py" line="760"/>
+        <source>WALDO pre-pass cancelled: images it did not reach are analyzed without WALDO altitude.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="800"/>
         <source>--- Batch start cancelled ---</source>
         <translation>--- Inicio del procesamiento por lotes cancelado ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="825"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1176"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="865"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1216"/>
         <source>No folders containing images were found in the input folder.</source>
         <translation>No se encontraron carpetas con imágenes en la carpeta de entrada.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="829"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="869"/>
         <source>Their results, including any review flags and comments, will be deleted.</source>
         <translation>Sus resultados, incluidas las marcas de revisión y los comentarios, se eliminarán.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="836"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="876"/>
         <source>Replace Existing Results?</source>
         <translation>¿Reemplazar los resultados existentes?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="838"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="878"/>
         <source>{different} of {total} folder(s) already have results in the output folder, made with different settings or from different images. Analyzing them again replaces those results.</source>
         <translation>{different} de {total} carpeta(s) ya tienen resultados en la carpeta de salida, generados con otra configuración o a partir de otras imágenes. Volver a analizarlas reemplaza esos resultados.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="841"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="881"/>
         <source>Continue?</source>
         <translation>¿Continuar?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="846"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="886"/>
         <source>Batch Already Complete</source>
         <translation>Procesamiento por lotes ya completado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="848"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="888"/>
         <source>All {total} folder(s) under the input already have finished results made with these settings in the output folder.
 
 Analyze all of them again?</source>
@@ -12003,104 +12018,104 @@ Analyze all of them again?</source>
 ¿Analizarlas todas de nuevo?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="854"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="894"/>
         <source>A previous batch run looks incomplete: {complete} of {total} folder(s) already have finished results made with these settings.</source>
         <translation>Un procesamiento por lotes anterior parece incompleto: {complete} de {total} carpeta(s) ya tienen resultados finalizados con esta configuración.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="858"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="898"/>
         <source>Resume keeps those results and analyzes the remaining folders. Restart analyzes every folder again and deletes all existing results, including any review flags and comments.</source>
         <translation>Reanudar conserva esos resultados y analiza las carpetas restantes. Reiniciar vuelve a analizar todas las carpetas y elimina todos los resultados existentes, incluidas las marcas de revisión y los comentarios.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="864"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="904"/>
         <source>{different} folder(s) hold results made with different settings or from different images; those are replaced either way, including their review flags and comments.</source>
         <translation>{different} carpeta(s) contienen resultados generados con otra configuración o a partir de otras imágenes; se reemplazan en ambos casos, incluidas sus marcas de revisión y comentarios.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="870"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="910"/>
         <source>Resume Batch?</source>
         <translation>¿Reanudar el lote?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="872"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="912"/>
         <source>Resume</source>
         <translation>Reanudar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="873"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="913"/>
         <source>Restart</source>
         <translation>Reiniciar</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="983"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1023"/>
         <source>Could not parse XML file. Check file paths in &quot;{file_name}&quot;</source>
         <translation>No se pudo analizar el archivo XML. Compruebe las rutas de archivo en &quot;{file_name}&quot;</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1034"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1074"/>
         <source>Area of Interest Limit ({limit}) exceeded. Continue?</source>
         <translation>Se ha superado el límite de áreas de interés ({limit}). ¿Continuar?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1037"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1077"/>
         <source>Area of Interest Limit Exceeded</source>
         <translation>Límite de áreas de interés superado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1089"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1129"/>
         <source>--- Image Processing Completed ---</source>
         <translation>--- Procesamiento de imágenes completado ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1090"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1130"/>
         <source>Image processing complete</source>
         <translation>Procesamiento de imágenes completado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1093"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1133"/>
         <source>{count} images with areas of interest identified</source>
         <translation>{count} imágenes con áreas de interés identificadas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1099"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1139"/>
         <source>No areas of interest identified</source>
         <translation>No se identificaron áreas de interés</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1122"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1162"/>
         <source>Batch {current} of {total}: {folder}</source>
         <translation>Lote {current} de {total}: {folder}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1152"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1192"/>
         <source>--- Batch Processing Cancelled ---</source>
         <translation>--- Procesamiento por lotes cancelado ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1153"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
         <source>Batch processing cancelled</source>
         <translation>Procesamiento por lotes cancelado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1155"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1195"/>
         <source>--- Batch Processing Completed ---</source>
         <translation>--- Procesamiento por lotes completado ---</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1156"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1196"/>
         <source>Batch processing complete</source>
         <translation>Procesamiento por lotes completado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1173"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1213"/>
         <source>Batch processing stopped because of an error:
 {error}</source>
         <translation>El procesamiento por lotes se detuvo debido a un error:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1179"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1219"/>
         <source>Batch processing was cancelled.
 
 {succeeded} folder(s) finished, {cancelled} stopped part-way, {not_started} not started, {failed} failed.</source>
@@ -12109,12 +12124,12 @@ Analyze all of them again?</source>
 {succeeded} carpeta(s) finalizada(s), {cancelled} detenida(s) a medias, {not_started} sin iniciar, {failed} fallida(s).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1184"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1224"/>
         <source>Press Start again to analyze the remaining folders; choose Resume to keep the folders that finished.</source>
         <translation>Pulse Iniciar de nuevo para analizar las carpetas restantes; elija Reanudar para conservar las carpetas que se completaron.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1189"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1229"/>
         <source>Batch processing finished.
 
 {succeeded} folder(s) succeeded, {failed} folder(s) failed.</source>
@@ -12123,106 +12138,106 @@ Analyze all of them again?</source>
 {succeeded} carpeta(s) correcta(s), {failed} carpeta(s) fallida(s).</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1193"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1233"/>
         <source>{skipped} finished folder(s) were kept from the previous run.</source>
         <translation>Se conservaron {skipped} carpeta(s) finalizada(s) de la ejecución anterior.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1197"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1237"/>
         <source>{count} image(s) in {folders} folder(s) could not be analyzed. See the log and batch_summary.txt for details.</source>
         <translation>No se pudieron analizar {count} imagen(es) en {folders} carpeta(s). Consulte el registro y batch_summary.txt para más detalles.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1202"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1242"/>
         <source>A Search Coordinator project linking every batch was created. Open it in the Search Coordinator to review all batches together, or load an individual folder&apos;s ADIAT_Data.xml to review just that batch.</source>
         <translation>Se creó un proyecto del Coordinador de búsqueda que vincula todos los lotes. Ábralo en el Coordinador de búsqueda para revisar todos los lotes juntos, o cargue el ADIAT_Data.xml de una carpeta concreta para revisar solo ese lote.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1212"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1252"/>
         <source>Batch Processing Cancelled</source>
         <translation>Procesamiento por lotes cancelado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1214"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1254"/>
         <source>Batch Processing Complete</source>
         <translation>Procesamiento por lotes completado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1217"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1257"/>
         <source>Open Search Coordinator</source>
         <translation>Abrir Coordinador de búsqueda</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1236"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1916"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1939"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1969"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1985"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2001"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2017"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1276"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1956"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1979"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2009"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2025"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2041"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2057"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1256"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1296"/>
         <source>Open Recent Results</source>
         <translation>Abrir resultados recientes</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1300"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1340"/>
         <source>(no results opened yet)</source>
         <translation>(aún no se ha abierto ningún resultado)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1316"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1356"/>
         <source>This results file no longer exists:
 {path}</source>
         <translation>Este archivo de resultados ya no existe:
 {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1333"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1373"/>
         <source>Select File</source>
         <translation>Seleccionar archivo</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1333"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1373"/>
         <source>XML Files (*.xml);;All Files (*)</source>
         <translation>Archivos XML (*.xml);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1354"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1394"/>
         <source>Select Results Folder</source>
         <translation>Seleccionar carpeta de resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1395"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1435"/>
         <source>Failed to scan folder: {error}</source>
         <translation>Error al escanear la carpeta: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1417"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1457"/>
         <source>No Results Found</source>
         <translation>No se encontraron resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1418"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1458"/>
         <source>No ADIAT_DATA.XML files were found in the selected folder.</source>
         <translation>No se encontraron archivos ADIAT_DATA.XML en la carpeta seleccionada.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1437"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1477"/>
         <source>Failed to display results: {error}</source>
         <translation>Error al mostrar los resultados: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1448"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1488"/>
         <source>Scan failed: {error}</source>
         <translation>Error en el escaneo: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="992"/>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1496"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1032"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1536"/>
         <source>Failed to open viewer: {error}</source>
         <translation>Error al abrir el visor: {error}</translation>
     </message>
@@ -12304,101 +12319,101 @@ DETECTOR DE PERSONAS CON IA: Modelo de aprendizaje profundo para detección prec
   • Limitación: Solo detecta personas, procesamiento más lento</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1521"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1561"/>
         <source>Failed to export combined results: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1539"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1579"/>
         <source>Failed to load settings: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1568"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1608"/>
         <source>The selected file is not a valid XML file: {path}</source>
         <translation>El archivo seleccionado no es un archivo XML válido: {path}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1682"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1722"/>
         <source>These results belong to a batch run: batch mode is on and the input and output folders are set to the whole run.</source>
         <translation>Estos resultados pertenecen a un procesamiento por lotes: el modo por lotes está activado y las carpetas de entrada y salida apuntan a todo el procesamiento.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1706"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1746"/>
         <source>Batch mode was turned off: the Image Analysis Guide sets up a single-folder analysis.</source>
         <translation>Se desactivó el modo por lotes: la Guía de análisis de imágenes configura un análisis de una sola carpeta.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1862"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1902"/>
         <source>Error Loading Results</source>
         <translation>Error al cargar los resultados</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1863"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1903"/>
         <source>Failed to load results file:
 {error}</source>
         <translation>Error al cargar el archivo de resultados:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1917"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1957"/>
         <source>Failed to open Streaming Detector:
 {error}</source>
         <translation>Error al abrir el Detector de transmisión:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1940"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="1980"/>
         <source>Failed to open Flight Viewer:
 {error}</source>
         <translation>No se pudo abrir el visor de vuelo:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1970"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2010"/>
         <source>Failed to open Search Coordinator:
 {error}</source>
         <translation>Error al abrir el Coordinador de búsqueda:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="1986"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2026"/>
         <source>Failed to open Help documentation:
 {error}</source>
         <translation>Error al abrir la documentación de Ayuda:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2002"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2042"/>
         <source>Failed to open Community Help:
 {error}</source>
         <translation>Error al abrir la Ayuda de la comunidad:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2018"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2058"/>
         <source>Failed to open YouTube Channel:
 {error}</source>
         <translation>Error al abrir el canal de YouTube:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2098"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2138"/>
         <source> Open Search Coordinator</source>
         <translation> Abrir Coordinador de búsqueda</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2100"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2140"/>
         <source>Open the Search Coordinator to review every batch in this run.</source>
         <translation>Abra el Coordinador de búsqueda para revisar todos los lotes de esta ejecución.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2106"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2146"/>
         <source>Open the Results Viewer to review detection results.</source>
         <translation>Abra el Visor de resultados para revisar los resultados de las detecciones.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/MainWindow.py" line="2193"/>
+        <location filename="../app/core/controllers/images/MainWindow.py" line="2233"/>
         <source>Invalid Value</source>
         <translation>Valor no válido</translation>
     </message>
@@ -13642,8 +13657,8 @@ Choose the specific flight/sortie folder rather than a folder containing several
         <translation>Adjunte un registro de trayectoria CSV de ForeFlight para estampar en estas imágenes la actitud real de la aeronave (alabeo/cabeceo) y horas de captura precisas según el GPS.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1627"/>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1637"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1663"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1673"/>
         <location filename="../resources/views/images/viewer/PersonReferenceDialog.ui" line="247"/>
         <source>Trace shadow...</source>
         <translation>Trazar sombra...</translation>
@@ -13674,157 +13689,152 @@ Choose the specific flight/sortie folder rather than a folder containing several
         <translation>Cerrar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="532"/>
-        <source>No camera clock fault or applied correction was found for this folder.</source>
-        <translation>No se encontró ningún fallo del reloj de la cámara ni ninguna corrección aplicada en esta carpeta.</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="631"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="663"/>
         <source>Select ForeFlight track log</source>
         <translation>Seleccionar registro de trayectoria de ForeFlight</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="633"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="665"/>
         <source>Track logs (*.csv);;All files (*.*)</source>
         <translation>Registros de trayectoria (*.csv);;Todos los archivos (*.*)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="702"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="738"/>
         <source>Perspective overlay unavailable: this image is missing the altitude or lens metadata needed to project a person.</source>
         <translation>Superposición de perspectiva no disponible: a esta imagen le faltan los metadatos de altitud o lente necesarios para proyectar una persona.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="791"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="827"/>
         <source>Zoomed to the reference person: at this altitude a person spans only a few pixels.</source>
         <translation>Ampliado a la persona de referencia: a esta altitud una persona ocupa solo unos pocos píxeles.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="863"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="899"/>
         <source>no image loaded</source>
         <translation>no hay imagen cargada</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="868"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="904"/>
         <source>image metadata could not be read</source>
         <translation>no se pudieron leer los metadatos de la imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="872"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="908"/>
         <source>image has no GPS coordinates</source>
         <translation>la imagen no tiene coordenadas GPS</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="884"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="920"/>
         <source>capture time / timezone not in metadata</source>
         <translation>la hora de captura / zona horaria no está en los metadatos</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="895"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="931"/>
         <source>sun position could not be computed</source>
         <translation>no se pudo calcular la posición del sol</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="909"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="945"/>
         <source>Sun at capture: {elev:.0f}° above horizon, azimuth {az:.0f}°.</source>
         <translation>Sol durante la captura: {elev:.0f}° sobre el horizonte, acimut {az:.0f}°.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="914"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="950"/>
         <source>Capture time zone estimated from GPS location.</source>
         <translation>Zona horaria de captura estimada a partir de la ubicación GPS.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="917"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="953"/>
         <source>Using repaired capture time (camera clock fault).</source>
         <translation>Se usa la hora de captura corregida (fallo del reloj de la cámara).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="920"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="956"/>
         <source>Time of day derived from the traced shadow.</source>
         <translation>Hora del día obtenida de la sombra trazada.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="925"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="961"/>
         <source>the sun was below the horizon at capture</source>
         <translation>el sol estaba por debajo del horizonte durante la captura</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="927"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="963"/>
         <source>sun position unavailable</source>
         <translation>posición del sol no disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="928"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="964"/>
         <source>Shadow unavailable: {reason}.</source>
         <translation>Sombra no disponible: {reason}.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="944"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="980"/>
         <source>Drag to rotate the person</source>
         <translation>Arrastre para girar la persona</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1064"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1100"/>
         <source>Place the person and shadow on the DEM terrain surface</source>
         <translation>Colocar la persona y la sombra sobre la superficie del terreno DEM</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1072"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1108"/>
         <source>Terrain (DEM) data is not available for this image</source>
         <translation>Los datos de terreno (DEM) no están disponibles para esta imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1436"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1472"/>
         <source>Choose Overlay Color</source>
         <translation>Elegir color de superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1598"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1634"/>
         <source>Cancel trace</source>
         <translation>Cancelar trazado</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1600"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1636"/>
         <source>Shadow trace: on the image, click the BASE of an object casting a shadow (rock, tree, post), then click the TIP of its shadow.</source>
         <translation>Trazado de sombra: en la imagen, haga clic en la BASE de un objeto que proyecte sombra (roca, árbol, poste) y luego en la PUNTA de su sombra.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1655"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1691"/>
         <source>Shadow trace: now click the TIP of the shadow.</source>
         <translation>Trazado de sombra: ahora haga clic en la PUNTA de la sombra.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1740"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1776"/>
         <source>Shadow trace: the traced points could not be projected to the ground - try two points further apart.</source>
         <translation>Trazado de sombra: los puntos trazados no se pudieron proyectar sobre el terreno; pruebe con dos puntos más separados.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1746"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1782"/>
         <source>Shadow trace: the image is missing the capture date or GPS position needed to solve the time.</source>
         <translation>Trazado de sombra: a la imagen le falta la fecha de captura o la posición GPS necesarias para resolver la hora.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1761"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1797"/>
         <source>Shadow trace: no daylight sun position matches that direction on the capture date. Check the traced direction (base first, then shadow tip).</source>
         <translation>Trazado de sombra: ninguna posición diurna del sol coincide con esa dirección en la fecha de captura. Compruebe la dirección trazada (primero la base, luego la punta de la sombra).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1779"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1815"/>
         <source>Clear traced time</source>
         <translation>Borrar hora trazada</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1782"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1818"/>
         <source>Time solved from the traced shadow: {time} (sun azimuth {az:.0f}°, {elev:.0f}° above horizon).</source>
         <translation>Hora resuelta a partir de la sombra trazada: {time} (acimut del sol {az:.0f}°, {elev:.0f}° sobre el horizonte).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1790"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1826"/>
         <source>The traced direction looked reversed and was interpreted tip-to-base.</source>
         <translation>La dirección trazada parecía invertida y se interpretó de la punta a la base.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1806"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1842"/>
         <source>Note: another time of day matches this direction almost as well.</source>
         <translation>Nota: otra hora del día coincide con esta dirección casi igual de bien.</translation>
     </message>
@@ -13869,17 +13879,22 @@ Choose the specific flight/sortie folder rather than a folder containing several
         <translation>Bebé</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1068"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="533"/>
+        <source>No camera clock fault or applied correction was found for this camera.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1104"/>
         <source>Terrain elevation is turned off in Preferences</source>
         <translation>La elevación del terreno está desactivada en Preferencias</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1794"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1830"/>
         <source>The traced line is being read tip-to-base.</source>
         <translation>La línea trazada se está leyendo de la punta a la base.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1801"/>
+        <location filename="../app/core/views/images/viewer/dialogs/PersonReferenceDialog.py" line="1837"/>
         <source>Read in the opposite direction the same line gives {time}. Use &quot;Swap direction&quot; if the shadow runs the other way.</source>
         <translation>Leída en sentido contrario, la misma línea da {time}. Use &quot;Invertir dirección&quot; si la sombra va en el otro sentido.</translation>
     </message>
@@ -14267,31 +14282,49 @@ Esto requerirá volver a descargar los mosaicos cuando se use la elevación del 
         <translation>Borrar caché</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="692"/>
+        <location filename="../resources/views/Preferences.ui" line="681"/>
+        <source>Choices remembered for WALDO imagery: camera clock corrections
+and flight logs applied automatically, and offers you asked not to see again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="685"/>
+        <source>WALDO Choices:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="722"/>
+        <source>Forget every remembered WALDO choice.
+Clock corrections and flight logs already stamped on images stay; the next
+time a WALDO folder is opened, its offers are shown again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/Preferences.ui" line="759"/>
         <source>Version of the current drone sensor configuration file.
 Contains camera specifications, sensor dimensions, and focal length data for different drone models.</source>
         <translation>Versión del archivo de configuración del sensor del dron actual.
 Contiene especificaciones de cámara, dimensiones del sensor y datos de distancia focal para diferentes modelos de dron.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="696"/>
+        <location filename="../resources/views/Preferences.ui" line="763"/>
         <source>Drone Sensor File Version:</source>
         <translation>Versión del archivo de sensor del dron:</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="721"/>
+        <location filename="../resources/views/Preferences.ui" line="788"/>
         <source>Currently loaded drone sensor file version number.
 The sensor file defines camera parameters for accurate GSD and AOI calculations.</source>
         <translation>Número de versión del archivo de sensor de dron cargado actualmente.
 El archivo de sensor define los parámetros de cámara para cálculos precisos de GSD y AOI.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="725"/>
+        <location filename="../resources/views/Preferences.ui" line="792"/>
         <source>TextLabel</source>
         <translation>TextLabel</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="753"/>
+        <location filename="../resources/views/Preferences.ui" line="820"/>
         <source>Replace the current drone sensor configuration file.
 Allows updating to a newer version or custom sensor specifications.
 Required file format: JSON with drone models, sensors, focal lengths, and dimensions.
@@ -14310,203 +14343,203 @@ Formato de archivo requerido: JSON con modelos de dron, sensores, distancias foc
 Haga una copia de seguridad del archivo existente antes de reemplazarlo.</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="763"/>
+        <location filename="../resources/views/Preferences.ui" line="830"/>
         <source>Replace</source>
         <translation>Reemplazar</translation>
     </message>
     <message>
-        <location filename="../resources/views/Preferences.ui" line="784"/>
+        <location filename="../resources/views/Preferences.ui" line="851"/>
         <source>Close the Preferences window.
 All changes are saved automatically when modified.</source>
         <translation>Cerrar la ventana de Preferencias.
 Todos los cambios se guardan automáticamente al modificarse.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="74"/>
+        <location filename="../app/core/controllers/Preferences.py" line="75"/>
         <source>Language:</source>
         <translation>Idioma:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="106"/>
+        <location filename="../app/core/controllers/Preferences.py" line="107"/>
         <source>AWS Terrain Tiles (online, ~30 m) is always available as the baseline; local USGS 3DEP adds 1 m detail where downloaded.</source>
         <translation>AWS Terrain Tiles (en línea, ~30 m) siempre está disponible como base; el USGS 3DEP local añade detalle de 1 m donde se haya descargado.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="114"/>
+        <location filename="../app/core/controllers/Preferences.py" line="115"/>
         <source>Elevation Source:</source>
         <translation>Fuente de elevación:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="124"/>
-        <location filename="../app/core/controllers/Preferences.py" line="209"/>
+        <location filename="../app/core/controllers/Preferences.py" line="125"/>
+        <location filename="../app/core/controllers/Preferences.py" line="210"/>
         <source>Manifest CSV:</source>
         <translation>CSV de manifiesto:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="126"/>
+        <location filename="../app/core/controllers/Preferences.py" line="127"/>
         <source>Path to dem_manifest.csv</source>
         <translation>Ruta a dem_manifest.csv</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="127"/>
-        <location filename="../app/core/controllers/Preferences.py" line="138"/>
-        <location filename="../app/core/controllers/Preferences.py" line="212"/>
-        <location filename="../app/core/controllers/Preferences.py" line="222"/>
+        <location filename="../app/core/controllers/Preferences.py" line="128"/>
+        <location filename="../app/core/controllers/Preferences.py" line="139"/>
+        <location filename="../app/core/controllers/Preferences.py" line="213"/>
+        <location filename="../app/core/controllers/Preferences.py" line="223"/>
         <source>Browse...</source>
         <translation>Examinar...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="135"/>
-        <location filename="../app/core/controllers/Preferences.py" line="219"/>
+        <location filename="../app/core/controllers/Preferences.py" line="136"/>
+        <location filename="../app/core/controllers/Preferences.py" line="220"/>
         <source>Tiles directory:</source>
         <translation>Directorio de teselas:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="137"/>
-        <location filename="../app/core/controllers/Preferences.py" line="221"/>
+        <location filename="../app/core/controllers/Preferences.py" line="138"/>
+        <location filename="../app/core/controllers/Preferences.py" line="222"/>
         <source>Folder containing the GeoTIFF tiles</source>
         <translation>Carpeta que contiene las teselas GeoTIFF</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="147"/>
-        <location filename="../app/core/controllers/Preferences.py" line="522"/>
+        <location filename="../app/core/controllers/Preferences.py" line="148"/>
+        <location filename="../app/core/controllers/Preferences.py" line="524"/>
         <source>3DEP is inactive until both paths are set — the AWS Terrain Tiles baseline is used. Use Download tiles… or Browse.</source>
         <translation>3DEP está inactivo hasta que se establezcan ambas rutas; se usa la base de AWS Terrain Tiles. Use Descargar teselas… o Examinar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="179"/>
+        <location filename="../app/core/controllers/Preferences.py" line="180"/>
         <source>Terrain</source>
         <translation>Terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="196"/>
+        <location filename="../app/core/controllers/Preferences.py" line="197"/>
         <source>Canopy Data Source</source>
         <translation>Fuente de datos de dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="200"/>
+        <location filename="../app/core/controllers/Preferences.py" line="201"/>
         <source>Source:</source>
         <translation>Fuente:</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="211"/>
+        <location filename="../app/core/controllers/Preferences.py" line="212"/>
         <source>Path to the canopy manifest CSV</source>
         <translation>Ruta al CSV de manifiesto del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="231"/>
-        <location filename="../app/core/controllers/Preferences.py" line="613"/>
+        <location filename="../app/core/controllers/Preferences.py" line="232"/>
+        <location filename="../app/core/controllers/Preferences.py" line="615"/>
         <source>Canopy is disabled until both paths are set — use Download tiles… or Browse.</source>
         <translation>El dosel está deshabilitado hasta que ambas rutas estén configuradas — use Descargar teselas… o Examinar.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="241"/>
+        <location filename="../app/core/controllers/Preferences.py" line="242"/>
         <source>Download tiles...</source>
         <translation>Descargar teselas...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="242"/>
+        <location filename="../app/core/controllers/Preferences.py" line="243"/>
         <source>Download DEM and/or canopy tiles for an area of interest and register them here. Note: the canopy download uses Meta/WRI data and registers it as the canopy source.</source>
         <translation>Descargar teselas de MDE y/o dosel para un área de interés y registrarlas aquí. Nota: la descarga de dosel usa datos de Meta/WRI y los registra como fuente de dosel.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="276"/>
+        <location filename="../app/core/controllers/Preferences.py" line="277"/>
         <source>ADIAT classic (drag = box zoom, right-drag = pan)</source>
         <translation>ADIAT clásico (arrastrar = zoom de recuadro, arrastrar con el botón derecho = desplazar)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="278"/>
+        <location filename="../app/core/controllers/Preferences.py" line="279"/>
         <source>Standard (drag = pan, Shift+drag = box zoom)</source>
         <translation>Estándar (arrastrar = desplazar, Mayús+arrastrar = zoom de recuadro)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="339"/>
-        <location filename="../app/core/controllers/Preferences.py" line="818"/>
+        <location filename="../app/core/controllers/Preferences.py" line="340"/>
+        <location filename="../app/core/controllers/Preferences.py" line="862"/>
         <source>{version}_{date}</source>
         <translation>{version}_{date}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="528"/>
+        <location filename="../app/core/controllers/Preferences.py" line="530"/>
         <source>The registered 3DEP files no longer exist on disk — the AWS Terrain Tiles baseline is used. Re-download or fix the paths.</source>
         <translation>Los archivos 3DEP registrados ya no existen en el disco; se usa la base de AWS Terrain Tiles. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="579"/>
+        <location filename="../app/core/controllers/Preferences.py" line="581"/>
         <source>Select 3DEP manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="581"/>
-        <location filename="../app/core/controllers/Preferences.py" line="645"/>
+        <location filename="../app/core/controllers/Preferences.py" line="583"/>
+        <location filename="../app/core/controllers/Preferences.py" line="647"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>Archivos CSV (*.csv);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="591"/>
+        <location filename="../app/core/controllers/Preferences.py" line="593"/>
         <source>Select 3DEP tiles directory</source>
         <translation>Seleccionar directorio de teselas 3DEP</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="619"/>
+        <location filename="../app/core/controllers/Preferences.py" line="621"/>
         <source>The registered canopy files no longer exist on disk — canopy is disabled. Re-download or fix the paths.</source>
         <translation>Los archivos de dosel registrados ya no existen en el disco; el dosel está desactivado. Vuelva a descargar o corrija las rutas.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="644"/>
+        <location filename="../app/core/controllers/Preferences.py" line="646"/>
         <source>Select canopy manifest CSV</source>
         <translation>Seleccionar CSV de manifiesto del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="653"/>
+        <location filename="../app/core/controllers/Preferences.py" line="655"/>
         <source>Select canopy tiles directory</source>
         <translation>Seleccionar directorio de teselas del dosel</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="664"/>
+        <location filename="../app/core/controllers/Preferences.py" line="666"/>
         <source>Download Tiles</source>
         <translation>Descargar teselas</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="665"/>
+        <location filename="../app/core/controllers/Preferences.py" line="667"/>
         <source>The tile downloader is unavailable:
 {error}</source>
         <translation>El descargador de teselas no está disponible:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="749"/>
+        <location filename="../app/core/controllers/Preferences.py" line="751"/>
         <source>{tiles} tiles ({size_mb:.1f} MB)</source>
         <translation>{tiles} mosaicos ({size_mb:.1f} MB)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="741"/>
+        <location filename="../app/core/controllers/Preferences.py" line="743"/>
         <source>Not available</source>
         <translation>No disponible</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="758"/>
+        <location filename="../app/core/controllers/Preferences.py" line="760"/>
         <source>N/A (local tiles)</source>
         <translation>N/D (teselas locales)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="761"/>
-        <location filename="../app/core/controllers/Preferences.py" line="769"/>
-        <location filename="../app/core/controllers/Preferences.py" line="797"/>
+        <location filename="../app/core/controllers/Preferences.py" line="763"/>
+        <location filename="../app/core/controllers/Preferences.py" line="771"/>
+        <location filename="../app/core/controllers/Preferences.py" line="799"/>
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="770"/>
+        <location filename="../app/core/controllers/Preferences.py" line="772"/>
         <source>Terrain service not available.</source>
         <translation>Servicio de terreno no disponible.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="776"/>
+        <location filename="../app/core/controllers/Preferences.py" line="778"/>
         <source>Clear Terrain Cache</source>
         <translation>Borrar caché de terreno</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="777"/>
+        <location filename="../app/core/controllers/Preferences.py" line="779"/>
         <source>Are you sure you want to clear all cached terrain elevation data?
 
 This will require re-downloading tiles when terrain elevation is used.</source>
@@ -14515,37 +14548,61 @@ This will require re-downloading tiles when terrain elevation is used.</source>
 Esto requerirá volver a descargar los mosaicos cuando se use la elevación del terreno.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="791"/>
+        <location filename="../app/core/controllers/Preferences.py" line="793"/>
         <source>Cache Cleared</source>
         <translation>Caché borrada</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="792"/>
+        <location filename="../app/core/controllers/Preferences.py" line="794"/>
         <source>Cleared {count} cached terrain tiles.</source>
         <translation>Se borraron {count} mosaicos de terreno en caché.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="798"/>
+        <location filename="../app/core/controllers/Preferences.py" line="800"/>
         <source>Failed to clear cache: {error}</source>
         <translation>Error al borrar la caché: {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="805"/>
+        <location filename="../app/core/controllers/Preferences.py" line="816"/>
+        <source>{count} remembered</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="818"/>
+        <location filename="../resources/views/Preferences.ui" line="697"/>
+        <source>None remembered</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="829"/>
+        <location filename="../resources/views/Preferences.ui" line="727"/>
+        <source>Forget WALDO Choices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="830"/>
+        <source>Forget every remembered WALDO clock correction and flight-log choice?
+
+Corrections already stamped on images are kept. The next time a WALDO folder is opened, its offers are shown again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/controllers/Preferences.py" line="849"/>
         <source>Select a Drone Sensor File</source>
         <translation>Seleccionar un archivo de sensor de dron</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="807"/>
+        <location filename="../app/core/controllers/Preferences.py" line="851"/>
         <source>CSV Files (*.csv)</source>
         <translation>Archivos CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="833"/>
+        <location filename="../app/core/controllers/Preferences.py" line="877"/>
         <source>Restart Required</source>
         <translation>Reinicio necesario</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/Preferences.py" line="834"/>
+        <location filename="../app/core/controllers/Preferences.py" line="878"/>
         <source>Please restart the application for language changes to take effect.</source>
         <translation>Reinicie la aplicación para que los cambios de idioma surtan efecto.</translation>
     </message>
@@ -20048,7 +20105,7 @@ Cuando está deshabilitada, muestra la imagen original sin procesar.
         <translation>Mostrar superposición</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1546"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1559"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="225"/>
         <source>Toggle Gallery Mode (G)
 Shows all AOIs from all images in a grid view</source>
@@ -20066,7 +20123,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>Mostrar AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1567"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1580"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="328"/>
         <source>Open Histogram</source>
         <translation>Abrir histograma</translation>
@@ -20114,7 +20171,7 @@ Muestra todos los AOI de todas las imágenes en una vista de cuadrícula</transl
         <translation>ruler.png</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2712"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2725"/>
         <location filename="../resources/views/images/viewer/Viewer.ui" line="427"/>
         <source>Person Size Reference (Ctrl+P)</source>
         <translation>Referencia de tamaño de persona (Ctrl+P)</translation>
@@ -20358,8 +20415,8 @@ El visor se cerrará ahora.</translation>
         <translation>Inicializando controladores...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1485"/>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2121"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1498"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2134"/>
         <source>Skip Hidden ({count}) </source>
         <translation>Omitir ocultas ({count}) </translation>
     </message>
@@ -20487,12 +20544,12 @@ To select this AOI, please clear or adjust your filters.</source>
 Para seleccionar este AOI, borre o ajuste sus filtros.</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1395"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1408"/>
         <source>Update Image Dimensions</source>
         <translation>Actualizar dimensiones de imagen</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1396"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1409"/>
         <source>This dataset is missing image dimensions needed for heatmap filtering ({count} images).
 
 Would you like to read dimensions from the image files and update the results file?</source>
@@ -20501,61 +20558,61 @@ Would you like to read dimensions from the image files and update the results fi
 ¿Desea leer las dimensiones desde los archivos de imagen y actualizar el archivo de resultados?</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1436"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1449"/>
         <source>Reading image dimensions ({done}/{total})...</source>
         <translation>Leyendo dimensiones de imagen ({done}/{total})...</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1558"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1571"/>
         <source>Show Pixels of Interest (H or Ctrl+I)</source>
         <translation>Mostrar píxeles de interés (H o Ctrl+I)</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1573"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1586"/>
         <source>Toggle AOI Circles</source>
         <translation>Alternar círculos de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1580"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="1593"/>
         <source>Toggle AOI Ruler</source>
         <translation>Mostrar/ocultar regla de AOI</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2317"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2330"/>
         <source>Missing Dependency</source>
         <translation>Dependencia faltante</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2318"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2331"/>
         <source>The qimage2ndarray module is required for the upscale feature.
 Please install it using: pip install qimage2ndarray</source>
         <translation>El módulo qimage2ndarray es necesario para la función de escalado.
 Instálelo usando: pip install qimage2ndarray</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2328"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2341"/>
         <source>Upscale Error</source>
         <translation>Error de escalado</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2329"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2342"/>
         <source>An error occurred while opening the upscale dialog:
 {error}</source>
         <translation>Se produjo un error al abrir el diálogo de escalado:
 {error}</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2716"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2729"/>
         <source>Person Size Reference is unavailable: no GSD for this image</source>
         <translation>La referencia de tamaño de persona no está disponible: esta imagen no tiene GSD</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2861"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2874"/>
         <source>Unknown Reviewer</source>
         <translation>Revisor desconocido</translation>
     </message>
     <message>
-        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2924"/>
+        <location filename="../app/core/controllers/images/viewer/Viewer.py" line="2937"/>
         <source>Loading gallery...</source>
         <translation>Cargando galería...</translation>
     </message>
@@ -20563,107 +20620,137 @@ Instálelo usando: pip install qimage2ndarray</translation>
 <context>
     <name>WaldoClockCorrectionDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="77"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="14"/>
         <source>WALDO Camera Clock Correction</source>
         <translation>Corrección del reloj de la cámara WALDO</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="99"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="23"/>
         <source>The camera clock on these images appears to be misconfigured:</source>
         <translation>El reloj de la cámara de estas imágenes parece estar mal configurado:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="108"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="40"/>
         <source>ADIAT can stamp a corrected capture time into the image metadata. This is non-destructive: the original EXIF fields are not changed, and sun/shadow calculations will use the corrected time. Check the preview against when the flight actually flew - if it is off by 12 hours, adjust the clock face error.</source>
         <translation>ADIAT puede grabar una hora de captura corregida en los metadatos de la imagen. Es un proceso no destructivo: los campos EXIF originales no se modifican y los cálculos de sol y sombra usarán la hora corregida. Compare la vista previa con la hora real del vuelo; si difiere en 12 horas, ajuste el error de la esfera del reloj.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="120"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="60"/>
         <source> hours</source>
         <translation> horas</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="121"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="97"/>
+        <source>Remembers the applied values and stamps them on new images when the folder is opened again. Preferences &gt; Forget WALDO Choices clears it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="100"/>
+        <source>Also correct images from this camera added later</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="53"/>
         <source>Clock face error to remove:</source>
         <translation>Error de la esfera del reloj a corregir:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="128"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="80"/>
         <source>IANA time zone name (e.g. America/Los_Angeles) or a fixed UTC offset in hours (e.g. -7)</source>
         <translation>Nombre de zona horaria IANA (p. ej. America/Los_Angeles) o un desfase UTC fijo en horas (p. ej. -7)</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="130"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="73"/>
         <source>True camera time zone:</source>
         <translation>Zona horaria real de la cámara:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="139"/>
-        <source>Remember my choice for this folder</source>
-        <translation>Recordar mi elección para esta carpeta</translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="159"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="159"/>
         <source>Apply Correction</source>
         <translation>Aplicar corrección</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="163"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="169"/>
         <source>Not Now</source>
         <translation>Ahora no</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="166"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="172"/>
+        <source>Not offered again for these images until ADIAT is restarted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="179"/>
+        <source>Don&apos;t Ask Again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="182"/>
+        <source>Never offer a correction for this camera&apos;s images again. Preferences &gt; Forget WALDO Choices undoes this.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="189"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="170"/>
+        <location filename="../resources/views/images/viewer/WaldoClockCorrectionDialog.ui" line="196"/>
         <source>OK</source>
         <translation>Aceptar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="231"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="97"/>
+        <source>The clock of {camera} appears to be misconfigured:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="98"/>
+        <source>WALDO Camera Clock Correction - {camera}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="149"/>
         <source>Enter a valid time zone (IANA name or UTC offset in hours).</source>
         <translation>Introduzca una zona horaria válida (nombre IANA o desfase UTC en horas).</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="239"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="157"/>
         <source>{name}: camera says {before}  →  corrected {after}</source>
         <translation>{name}: la cámara indica {before}  →  corregido {after}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="245"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="163"/>
         <source>Correction preview unavailable.</source>
         <translation>Vista previa de la corrección no disponible.</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="272"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="190"/>
         <source>Stamping corrected capture times...</source>
         <translation>Grabando las horas de captura corregidas...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="292"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="217"/>
         <source>Cancelling...</source>
         <translation>Cancelando...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="308"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="233"/>
         <source>Corrected:        {n}</source>
         <translation>Corregidas:       {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="309"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="234"/>
         <source>Already corrected: {n}</source>
         <translation>Ya corregidas:    {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="310"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="235"/>
         <source>Errors:           {n}</source>
         <translation>Errores:          {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="313"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoClockCorrectionDialog.py" line="238"/>
         <source>Cancelled - remaining images are uncorrected.</source>
         <translation>Cancelado: las imágenes restantes no se han corregido.</translation>
     </message>
@@ -20671,195 +20758,510 @@ Instálelo usando: pip install qimage2ndarray</translation>
 <context>
     <name>WaldoFlightLogDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="126"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="14"/>
         <source>WALDO Flight Track Log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="150"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="23"/>
         <source>An aircraft track log can supply the true per-image camera attitude (bank and pitch) and a GPS-accurate capture time, making image footprints and AOI positions substantially more accurate.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="162"/>
-        <source>Remember my choice for this folder</source>
-        <translation type="unfinished">Recordar mi elección para esta carpeta</translation>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="40"/>
+        <source>Images added to the folder later receive the same attitude. Preferences &gt; Forget WALDO Choices clears it.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="171"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="43"/>
+        <source>Re-apply this track log automatically when these images are opened</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="63"/>
         <source>Reading image metadata...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="182"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="108"/>
         <source>Apply Flight Log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="186"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="115"/>
         <source>Not Now</source>
         <translation type="unfinished">Ahora no</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="190"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="118"/>
+        <source>Not offered again for these images until ADIAT is restarted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="125"/>
+        <source>Don&apos;t Ask Again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="128"/>
+        <source>Never offer a track log for these images again. Preferences &gt; Forget WALDO Choices undoes this.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="135"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="193"/>
+        <location filename="../resources/views/images/viewer/WaldoFlightLogDialog.ui" line="142"/>
         <source>OK</source>
         <translation type="unfinished">Aceptar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="246"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="199"/>
         <source>The track log does not match these images: {reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="258"/>
-        <source>Camera clock is {n:.1f} s {direction} of GPS time</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="259"/>
-        <source>ahead</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="259"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="244"/>
         <source>behind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="261"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="209"/>
         <source>Track log: {name}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="263"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="212"/>
         <source>Images sit {d:.0f} m from the flight track on average ({p:.0%} matched)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="269"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="218"/>
         <source>Attitude channel verified against turn physics (correlation {c:.2f}, recorded {lag:+.0f} s late)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="273"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="222"/>
         <source>Bank during capture: {lo:+.1f}° to {hi:+.1f}°</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="277"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="226"/>
         <source>Attitude channel is NOT reliable (correlation {c:.2f}) - only the capture-time refinement will be stamped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="305"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="244"/>
+        <source>ahead of</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="248"/>
+        <source>Camera clock is {n:.1f} s {direction} GPS time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="256"/>
+        <source>Images from {camera} do not lie on this track (mean distance {d:.0f} m): their capture time and attitude stay unrefined. Check that camera&apos;s clock.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="261"/>
+        <source>Clock of {camera} is {n:.1f} s {direction} GPS time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="280"/>
         <source>Stamping flight-log attitude...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="324"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="306"/>
         <source>Cancelling...</source>
         <translation type="unfinished">Cancelando...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="347"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="329"/>
         <source>Stamped:          {n}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="348"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="330"/>
         <source>Already current:  {n}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="349"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="331"/>
         <source>Errors:           {n}</source>
         <translation type="unfinished">Errores:          {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="355"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="337"/>
         <source>Cancelled - remaining images are unstamped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WaldoFlightLogService</name>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoFlightLog.py" line="650"/>
+        <source>not a readable ForeFlight track log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoFlightLog.py" line="658"/>
+        <source>images do not lie on this log&apos;s track (best mean distance {distance} m)</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WaldoHeadlessPrePass</name>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoHeadlessPrePass.py" line="105"/>
+        <source>{count} image(s) from {camera} were not stamped: their clock shows a fault that only ADIAT can offer to correct before the files are rewritten. They are analyzed without WALDO altitude; open them in ADIAT once to review the clock, then re-run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoHeadlessPrePass.py" line="122"/>
+        <source>Synthesizing WALDO metadata for {count} image(s)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoHeadlessPrePass.py" line="134"/>
+        <source>WALDO metadata: {processed} image(s) stamped, {current} already current, {errors} failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WaldoMetadataService</name>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="405"/>
+        <source>camera 0 (right pod, files 0_*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="408"/>
+        <source>camera 1 (left pod, files 1_*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="410"/>
+        <source>the WALDO cameras</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="653"/>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2013"/>
+        <source>Reading metadata {i}/{n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="662"/>
+        <source>Metadata read failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="706"/>
+        <source>Capture time unresolvable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="745"/>
+        <source>Flight log rejected: {reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="758"/>
+        <source>Applying flight-log attitude {i}/{n}: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="771"/>
+        <source>No stamped yaw baseline (pre-pass has not run?)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="841"/>
+        <source>Flight-log XMP write failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="847"/>
+        <source>{count} image(s) from {camera} do not lie on the track log at any clock offset: their capture time and attitude were left unrefined. Check that camera&apos;s clock.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="857"/>
+        <source>clocks {offsets}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="858"/>
+        <source>cam {camera} {offset} s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="861"/>
+        <source>clock {offset} s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="863"/>
+        <source>Flight log applied: {clock}, attitude lag {lag} s, {composed} images with measured attitude, {constants} kept mount constants</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="870"/>
+        <source> (attitude channel unreliable - clock refinement only)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1192"/>
+        <source>{name}: camera timezone {offset}h does not match its GPS longitude (expects about {expected}h). The camera clock settings are suspect; sun/shadow features will be unreliable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1205"/>
+        <source>{name}: claimed capture time is {minutes} min AFTER the file was last written - the camera clock runs ahead (a 12-hour AM/PM error is the usual cause).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1223"/>
+        <source>{name}: the sun was below the horizon at the claimed capture time, but the image is clearly daylight - the camera clock is wrong.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1416"/>
+        <source>Stamped timezone is UTC{offset} but the GPS longitude implies about UTC{expected}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1421"/>
+        <source>Claimed capture time is {minutes} min AFTER the file was written - impossible, so the clock runs ahead. A 12-hour AM/PM flip offset by the post-flight download delay produces exactly this.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1428"/>
+        <source>The clock face itself may additionally carry a 12-hour AM/PM error that cannot be proven from these files - check the corrected time below against when the flight actually flew and adjust the face error if needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1572"/>
+        <source>{name}: the stamped clock correction puts the capture at {when}, when the sun was below the horizon - but the image is clearly daylight. The applied correction is wrong.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1609"/>
+        <source>Correcting capture time {i}/{n}: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1623"/>
+        <source>No DateTimeOriginal to correct</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1654"/>
+        <source>Clock correction failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1669"/>
+        <source>No terrain service configured for WALDO pre-pass.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1673"/>
+        <source>Geoid model unavailable at ({lat}, {lon}); without it the ellipsoidal GPS altitude cannot be referenced to the terrain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1681"/>
+        <source>DEM has no coverage at ({lat}, {lon})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1699"/>
+        <source>EXIF read failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1704"/>
+        <source>Missing GPS in EXIF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1928"/>
+        <source>{log}: trigger order disagrees with image timestamps ({fraction} consistent) - the log was ignored for headings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1952"/>
+        <source>Trigger log {log}: flight direction applied to {applied} of {total} image(s).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="1957"/>
+        <source>{log}: corrected the flight direction of {count} image(s) by more than 90 degrees (serpentine lane starts / re-flown frames). AOI positions on those images were unreliable in analyses run before this pass.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2027"/>
+        <source>unknown camera</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2036"/>
+        <source>drone XMP present</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2047"/>
+        <source>{count} image(s) named like WALDO captures were left untouched because they were not taken by a WALDO camera (e.g. {name}: {why}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2136"/>
+        <source>Reading image metadata...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2146"/>
+        <source>Auditing capture-time metadata...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2154"/>
+        <source>Looking for WALDO trigger log (*_Triggers.kml)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2167"/>
+        <source>Loading geoid grid + DEM index...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2175"/>
+        <source>Deriving plane heading from GPS track...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2197"/>
+        <source>Measuring image orientation (cam {camera})...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2221"/>
+        <source>Writing XMP {i}/{n}: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2228"/>
+        <source>Missing GPS lat/lon/altitude</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2231"/>
+        <source>Heading unavailable (single image / all stationary)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2244"/>
+        <source>AGL computation failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2259"/>
+        <source>XMP write failed: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/core/services/waldo/WaldoMetadataService.py" line="2268"/>
+        <source>{count} image(s) carried flight-log attitude built on the previous synthesis; it was reset. A remembered track log is re-applied automatically - otherwise attach it again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/tests/core/services/waldo/test_waldo_service_translation.py" line="58"/>
+        <source>probe</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>WaldoPrePassDialog</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="58"/>
+        <location filename="../resources/views/images/viewer/WaldoPrePassDialog.ui" line="14"/>
         <source>Preparing WALDO Images</source>
         <translation>Preparando imágenes WALDO</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="70"/>
+        <location filename="../resources/views/images/viewer/WaldoPrePassDialog.ui" line="28"/>
         <source>Synthesising WALDO metadata...</source>
         <translation>Sintetizando metadatos WALDO...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="82"/>
+        <location filename="../resources/views/images/viewer/WaldoPrePassDialog.ui" line="42"/>
         <source>Initialising...</source>
         <translation>Inicializando...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="93"/>
+        <location filename="../resources/views/images/viewer/WaldoPrePassDialog.ui" line="87"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="96"/>
+        <location filename="../resources/views/images/viewer/WaldoPrePassDialog.ui" line="94"/>
         <source>OK</source>
         <translation>Aceptar</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="146"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="113"/>
         <source>WALDO Pre-Pass Complete</source>
         <translation>Prepasada WALDO completada</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="147"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="114"/>
         <source>WALDO Pre-Pass Cancelled</source>
         <translation>Prepasada WALDO cancelada</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="154"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="121"/>
         <source>Processed:        {n}</source>
         <translation>Procesadas:       {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="155"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="122"/>
         <source>Already up-to-date: {n}</source>
         <translation>Ya actualizadas:    {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="156"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="123"/>
         <source>Skipped (non-WALDO): {n}</source>
         <translation>Omitidas (no WALDO): {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="157"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="124"/>
         <source>Errors:           {n}</source>
         <translation>Errores:          {n}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="164"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="131"/>
         <source>⚠ Metadata warnings:</source>
         <translation>⚠ Advertencias de metadatos:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="169"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="136"/>
         <source>Per-image errors:</source>
         <translation>Errores por imagen:</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="183"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="153"/>
         <source>Cancelling...</source>
         <translation>Cancelando...</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="184"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoPrePassDialog.py" line="154"/>
         <source>Cancellation requested...</source>
         <translation>Cancelación solicitada...</translation>
     </message>
@@ -21213,17 +21615,17 @@ Cuando está activado, se exportarán todas las imágenes independientemente del
 <context>
     <name>_CalibrateWorker</name>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="66"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="71"/>
         <source>No images with resolvable GPS + capture time.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="68"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="73"/>
         <source>No ForeFlight track log found for this folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="73"/>
+        <location filename="../app/core/views/images/viewer/dialogs/WaldoFlightLogDialog.py" line="78"/>
         <source>Calibrating {name}...</source>
         <translation type="unfinished"></translation>
     </message>

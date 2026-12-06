@@ -10,6 +10,8 @@ The end-to-end tests run the real analysis pass on small generated images.
 import os
 
 import pytest
+from unittest.mock import patch
+
 from PIL import Image as PILImage
 
 from core.services.XmlService import XmlService
@@ -523,3 +525,49 @@ def test_config_template_reproduces_the_run(tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 0, out
     assert 'already complete, skipping' in out
+
+
+# --- WALDO pre-pass -----------------------------------------------------------
+
+def _cli_recording_pre_pass(tmp_path, *extra):
+    """Run the command with the WALDO pre-pass replaced by a recorder.
+
+    Returns (exit code, the pre-pass calls as (input_dir, exclude_roots)).
+    """
+    calls = []
+
+    def record(input_dir, exclude_roots=(), message_cb=None):
+        calls.append((input_dir, tuple(exclude_roots)))
+
+    with patch('core.services.waldo.WaldoHeadlessPrePass.run_headless_pre_pass', side_effect=record):
+        code = _cli(tmp_path, *extra)
+    return code, calls
+
+
+def test_run_batch_cli_stamps_waldo_images_first(tmp_path, capsys):
+    """#15: a headless batch synthesises WALDO metadata before analysing, and
+    never inside its own output folder."""
+    _write_images(str(tmp_path / 'input' / 'gridA'))
+    code, calls = _cli_recording_pre_pass(tmp_path)
+    assert code == 0, capsys.readouterr().out
+    assert calls == [(str(tmp_path / 'input'), (str(tmp_path / 'output'),))]
+
+
+def test_run_batch_cli_skip_waldo_prepass(tmp_path, capsys):
+    _write_images(str(tmp_path / 'input' / 'gridA'))
+    code, calls = _cli_recording_pre_pass(tmp_path, '--skip-waldo-prepass')
+    assert code == 0, capsys.readouterr().out
+    assert calls == []
+
+
+def test_a_refused_run_does_not_stamp_the_input(tmp_path, capsys):
+    """Stamping rewrites the image files, so a run refused for finished
+    results (no --resume / --overwrite) must not reach the pre-pass."""
+    _write_images(str(tmp_path / 'input' / 'gridA'))
+    assert _cli(tmp_path, '--skip-waldo-prepass') == 0
+    capsys.readouterr()
+
+    code, calls = _cli_recording_pre_pass(tmp_path)
+    assert code == 1
+    assert '--overwrite' in capsys.readouterr().err
+    assert calls == []

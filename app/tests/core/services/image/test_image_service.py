@@ -1472,7 +1472,7 @@ class TestAnchoredAglResolution:
         image_service.get_camera_pitch = lambda: -90.0
         image_service.get_gimbal_roll = lambda: 0.0
         image_service.get_relative_altitude = lambda unit='m': 46.0
-        image_service.get_asl_altitude = lambda unit: 358.1
+        image_service.get_gps_altitude = lambda unit: 358.1
 
         terrain = MagicMock()
         terrain.enabled = True
@@ -1501,7 +1501,7 @@ class TestAnchoredAglResolution:
         image_service.get_camera_pitch = lambda: -90.0
         image_service.get_gimbal_roll = lambda: 0.0
         image_service.get_relative_altitude = lambda unit='m': 46.0
-        image_service.get_asl_altitude = lambda unit: 358.1
+        image_service.get_gps_altitude = lambda unit: 358.1
 
         terrain = MagicMock()
         terrain.enabled = True

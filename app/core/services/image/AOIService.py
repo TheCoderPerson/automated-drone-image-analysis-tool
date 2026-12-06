@@ -253,7 +253,7 @@ class AOIService:
                 reported_agl = self.image_service.get_relative_altitude('m') or 0
 
             # Get absolute altitude (GPS altitude) for cases where RelativeAltitude is unreliable
-            absolute_alt = self.image_service.get_asl_altitude('m')
+            absolute_alt = self.image_service.get_gps_altitude('m')
 
             # --- Step 2: Camera intrinsics ---
             img_width, img_height = self._image_size()

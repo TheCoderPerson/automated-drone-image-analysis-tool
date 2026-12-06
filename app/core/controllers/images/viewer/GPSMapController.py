@@ -542,7 +542,7 @@ class GPSMapController(QObject):
                 record = self._image_gps_record(path, trust_cache)
                 if record is None:
                     continue
-                gps_coords, timestamp = record
+                gps_coords, timestamp, is_waldo = record
 
                 aoi_match = aoi_by_path.get(path)
 
@@ -555,7 +555,6 @@ class GPSMapController(QObject):
                     # BearingRecoveryController before WALDO synthesised the XMP,
                     # so it's stale. Force GPSMapView's lazy lookup to read the
                     # authoritative Gimbal Yaw from the now-present XMP.
-                    is_waldo = WaldoMetadataService.is_waldo_image(path) is not None
                     cached_bearing = None if is_waldo else image.get('bearing')
                     self.gps_data.append({
                         'index': idx,
@@ -599,14 +598,17 @@ class GPSMapController(QObject):
         self.gps_data.sort(key=lambda x: x['timestamp'] if x['timestamp'] else datetime.min)
 
     def _image_gps_record(self, path, trust_cache=False):
-        """GPS position and capture time of one image, read from its EXIF once.
+        """GPS position, capture time and WALDO-ness of one image, read from its EXIF once.
 
         Args:
             path: Image file path.
             trust_cache: Use a cached record without checking the file.
 
         Returns:
-            tuple: (gps_coords, timestamp), or None when the image has no GPS.
+            tuple: (gps_coords, timestamp, is_waldo), or None when the image
+                has no GPS. ``is_waldo`` needs the EXIF camera model (a
+                0_/1_ filename alone is not a WALDO capture), so it is
+                decided from the same read and cached with the position.
         """
         cached = self._gps_exif_cache.get(path)
         if cached is not None and trust_cache:
@@ -623,7 +625,8 @@ class GPSMapController(QObject):
         gps_coords = LocationInfo.get_gps(exif_data=exif_data)
         record = None
         if gps_coords:
-            record = (gps_coords, self.get_image_timestamp_from_exif(exif_data))
+            record = (gps_coords, self.get_image_timestamp_from_exif(exif_data),
+                      WaldoMetadataService.is_waldo_capture(path, exif=exif_data) is not None)
         self._gps_exif_cache[path] = (signature, record)
         return record
 
@@ -1283,7 +1286,7 @@ class GPSMapController(QObject):
             image_service = coverage.get('image_service')
             if not image_service:
                 return
-            absolute_alt = image_service.get_asl_altitude('m')
+            absolute_alt = image_service.get_gps_altitude('m')
             if not absolute_alt:
                 return
             geoid = terrain_service.get_geoid_undulation(coverage['center_lat'], coverage['center_lon'])

@@ -800,6 +800,7 @@ def _image_service_mock():
     ms.get_gimbal_roll.return_value = 0.0
     ms.get_relative_altitude.return_value = 61.0
     ms.get_asl_altitude.return_value = 345.7
+    ms.get_gps_altitude.return_value = 345.7
     ms.get_camera_intrinsics.return_value = {
         'focal_length_mm': 12.3, 'sensor_width_mm': 17.30, 'sensor_height_mm': 13.00,
     }
@@ -880,6 +881,7 @@ def test_estimate_aoi_gps_with_deferred_service_never_decodes(sample_image_data,
         deferred.get_gimbal_roll.return_value = 0.0
         deferred.get_relative_altitude.return_value = 100.0
         deferred.get_asl_altitude.return_value = None
+        deferred.get_gps_altitude.return_value = None
         deferred.get_camera_intrinsics.return_value = {
             'focal_length_mm': 24.0, 'sensor_width_mm': 23.5, 'sensor_height_mm': 15.6}
 
