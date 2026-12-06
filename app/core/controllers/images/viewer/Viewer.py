@@ -240,10 +240,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # self._ensure_review_metadata()
 
         self.loaded_thumbnails = []
-        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
-        self.skipHidden.setText(
-            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
-        )
+        # Set by _load_images, once the images that will be shown are known.
+        self.hidden_image_count = 0
 
         # Store alternative cache directory (set by _check_and_prompt_for_caches)
         self.alternative_cache_dir = None
@@ -276,8 +274,8 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self._loading_dialog.set_status(
             self.tr("Loading detection results from {n} images...").format(n=len(self.images))
         )
-        # Load flagged AOIs from XML
-        self.aoi_controller.initialize_from_xml(self.images)
+        # Flags are indexed by _load_images below, against the image list as
+        # it stands after images whose files are missing have been dropped.
         self.is_thermal = (self.settings['thermal'] == 'True')
 
         # Refresh sort combo now that is_thermal is set and AOI data is loaded
@@ -1370,7 +1368,18 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         return self.results_save_controller.save(operation, notify=notify)
 
     def _load_images(self):
-        """Loads and validates images from the XML file."""
+        """Keep the images whose files are present and index review state on them.
+
+        An image the user chose to continue without ("Continue Anyway" in the
+        missing-image prompt) is dropped from self.images here; its entry
+        stays in the results file untouched.
+
+        Review state that addresses an image by its position in self.images
+        is built here, from the list as it now stands. The flag index used to
+        be built before this filter: with one image dropped, every flag after
+        it pointed at the next image's AOI, in the AOI list and in every
+        export of flagged AOIs.
+        """
         valid_images = []
         for index, image in enumerate(self.images[:]):
             path = Path(image['path'])
@@ -1381,6 +1390,12 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 except (UnidentifiedImageError, OSError):
                     pass  # Not a valid image
         self.images = valid_images
+
+        self.hidden_image_count = sum(1 for image in self.images if image.get("hidden"))
+        self.skipHidden.setText(
+            self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
+        )
+        self.aoi_controller.initialize_from_xml(self.images)
 
     def _setupViewer(self):
         if len(self.images) == 0:
