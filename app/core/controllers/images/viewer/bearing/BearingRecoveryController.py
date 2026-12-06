@@ -37,7 +37,8 @@ class BearingRecoveryController:
         Args:
             images: List of image dictionaries
             xml_service: XmlService instance for updating bearings
-            xml_path: Path to XML file for saving
+            xml_path: Path to the results file. Kept for callers; the write
+                itself goes through the viewer's shared save path.
         """
         # Check how many images are missing bearings
         images_missing_bearings = []
@@ -120,8 +121,10 @@ class BearingRecoveryController:
                     # Update XML with calculated bearings
                     updated_count = xml_service.set_multiple_bearings(bearing_results)
 
-                    # Save XML file
-                    xml_service.save_xml_file(xml_path)
+                    # Through the viewer's shared save path: a results file
+                    # that cannot be written right now is reported, and the
+                    # bearings still apply to this session.
+                    self.parent.save_results("saving recovered image bearings")
 
                     # self.logger.info(f"Saved {updated_count} calculated bearings to XML")
                     return updated_count

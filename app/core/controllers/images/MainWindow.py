@@ -890,8 +890,11 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             temperature_unit = self.settings_service.get_setting('TemperatureUnit')
             distance_unit = self.settings_service.get_setting('DistanceUnit')
             # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
+            # A viewer that refuses to close (review changes it could not save, and the user
+            # chose to keep it open) must not be replaced: it would be deleted while running.
+            if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                QApplication.restoreOverrideCursor()
+                return
             self.viewer = Viewer(file, position_format, temperature_unit, distance_unit, False,
                                  self.settings_service.get_setting('Theme'))
             self.viewer.show()
@@ -1313,8 +1316,10 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             theme = self.settings_service.get_setting('Theme')
 
             # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
+            # A viewer that refuses to close (review changes it could not save, and the user
+            # chose to keep it open) must not be replaced: it would be deleted while running.
+            if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                return
             self.viewer = Viewer(
                 xml_path,
                 position_format,

@@ -29,6 +29,7 @@ from core.services.AOIInteractionLogService import (
 )
 from core.controllers.images.viewer.bearing.BearingRecoveryController import BearingRecoveryController
 from core.controllers.images.viewer.path.PathValidationController import PathValidationController
+from core.controllers.images.viewer.ResultsSaveController import ResultsSaveController
 from core.controllers.images.viewer.thumbnails.ThumbnailController import ThumbnailController
 from core.controllers.images.viewer.gallery.GalleryController import GalleryController
 from core.controllers.images.viewer.aoi.AOIController import AOIController
@@ -166,14 +167,14 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # validate/relink pass below.
         self.recovery_session = recovery_session
         self.xml_service = XmlService(xml_path)
+        # Every write of the results file goes through this controller
+        # (save_results below), so a failed write is handled one way.
+        self.results_save_controller = ResultsSaveController(self)
         self.images = self.xml_service.get_images()
         # Backfill persistent run-wide AOI numbers on legacy result files so
         # every AOI has a stable identifier the reviewer can return to.
         if self.xml_service.ensure_aoi_numbers(self.images):
-            try:
-                self.xml_service.save_xml_file(self.xml_path)
-            except Exception as e:
-                self.logger.error(f"Could not persist backfilled AOI numbers: {e}")
+            self.save_results("backfilling AOI numbers", notify=False)
         # Settings parsed early so the WALDO pre-pass and source-folder enumeration
         # can both see settings['input_dir'] (the original capture folder).
         self.settings, _ = self.xml_service.get_settings()
@@ -454,6 +455,15 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
     def closeEvent(self, event):
         """Event triggered on window close; quits all thumbnail threads and terrain downloads."""
+        # Review changes a failed save left unwritten get one more attempt,
+        # and the user decides before they are thrown away. Grid marks waiting
+        # on their debounce are written first so they are part of that answer.
+        if hasattr(self, 'grid_review_controller'):
+            self.grid_review_controller.cleanup()
+        save_controller = getattr(self, 'results_save_controller', None)
+        if save_controller is not None and not save_controller.confirm_close():
+            event.ignore()
+            return
         if hasattr(self, 'interaction_log'):
             self.interaction_log.end_session()
         for thread, loader in self._threads:
@@ -525,9 +535,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Clean up similarity search controller
         if hasattr(self, 'similarity_controller'):
             self.similarity_controller.cleanup()
-        # Persist any unsaved grid review marks
-        if hasattr(self, 'grid_review_controller'):
-            self.grid_review_controller.cleanup()
 
         event.accept()
 
@@ -1347,7 +1354,20 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 continue
 
         if updatedCount > 0:
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("backfilling image dimensions", notify=False)
+
+    def save_results(self, operation, notify=True):
+        """Write the results file through the shared save path.
+
+        Args:
+            operation (str): What the write is for, for the log.
+            notify (bool): Tell the user if the write fails (see
+                ResultsSaveController.save).
+
+        Returns:
+            bool: True if the file was written.
+        """
+        return self.results_save_controller.save(operation, notify=notify)
 
     def _load_images(self):
         """Loads and validates images from the XML file."""
@@ -1716,7 +1736,6 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         image_element = image['xml']
         if image_element is not None:
             image_element.set('hidden', "True" if state else "False")
-            self.xml_service.save_xml_file(self.xml_path)
             self.thumbnail_controller.update_thumbnail_overlay(self.current_image, state)
             if state:
                 if not image['hidden']:
@@ -1728,6 +1747,9 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             self.skipHidden.setText(
                 self.tr("Skip Hidden ({count}) ").format(count=self.hidden_image_count)
             )
+            # After the in-memory state is complete: a failed write reports to
+            # the user from inside this call, and must find the viewer whole.
+            self.save_results(f"{'hiding' if state else 'unhiding'} image {image.get('path', '')}")
             if state:
                 self._nextImageButton_clicked()
         else:
@@ -2422,7 +2444,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
 
             # Add to XML
             self.xml_service.add_review_metadata(review_id, reviewer_name, review_date)
-            self.xml_service.save_xml_file(self.xml_path)
+            self.save_results("recording review metadata", notify=False)
 
             self.current_reviewer = reviewer_name
             self.current_review_id = review_id

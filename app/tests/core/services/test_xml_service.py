@@ -614,3 +614,103 @@ def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
 
     assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+# ---------------------------------------------------------------------------
+# save_xml_file: atomic replace
+# ---------------------------------------------------------------------------
+
+def _folder_files(folder):
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_save_replaces_the_file_and_leaves_no_temporary_files(sample_xml):
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    service.save_xml_file(sample_xml)
+
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_write_that_fails_part_way_leaves_the_results_file_intact(sample_xml, monkeypatch):
+    """Disk full / share dropped mid-write: the old in-place write truncated
+    the file first, so the results no longer parsed at all."""
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    def failing_write(fh, *args, **kwargs):
+        fh.write(b"<data><settings")
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(service.xml, "write", failing_write)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert sample_xml.read_bytes() == before
+    assert len(XmlService(sample_xml).get_images()) == 2
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_full_disk_when_creating_the_temporary_file_does_not_truncate(sample_xml, monkeypatch):
+    """Only a permission refusal may fall back to writing in place."""
+    import builtins
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    real_open = builtins.open
+
+    def open_without_space(path, mode="r", *args, **kwargs):
+        if "x" in mode:
+            raise OSError(28, "No space left on device")
+        return real_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(builtins, "open", open_without_space)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert sample_xml.read_bytes() == before
+
+
+def test_save_falls_back_to_writing_in_place_when_the_folder_refuses_new_files(sample_xml, monkeypatch):
+    """A writable results file in a folder that accepts no new files saved
+    fine before the atomic write and must keep saving."""
+    import builtins
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    real_open = builtins.open
+
+    def open_without_create(path, mode="r", *args, **kwargs):
+        if "x" in mode:
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(builtins, "open", open_without_create)
+
+    service.save_xml_file(sample_xml)
+
+    monkeypatch.undo()
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_save_keeps_the_results_file_permissions(sample_xml):
+    os.chmod(sample_xml, 0o640)
+    service = XmlService(sample_xml)
+
+    service.save_xml_file(sample_xml)
+
+    assert (os.stat(sample_xml).st_mode & 0o777) == 0o640
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+def test_save_through_a_link_rewrites_the_real_file(sample_xml, tmp_path):
+    link = tmp_path / "link.xml"
+    os.symlink(sample_xml, link)
+    service = XmlService(link)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    service.save_xml_file(link)
+
+    assert os.path.islink(link)
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True

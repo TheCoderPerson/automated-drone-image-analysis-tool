@@ -474,10 +474,7 @@ class GridReviewController(TranslationMixin, QObject):
         if not self._save_pending:
             return
         self._save_pending = False
-        try:
-            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-        except Exception as e:
-            self.logger.error(f"Grid review: could not save result file: {e}")
+        self.parent.save_results("saving grid review marks")
 
     # ------------------------------------------------------------------ #
     #  Grid geometry and view

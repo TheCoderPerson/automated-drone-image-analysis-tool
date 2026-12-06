@@ -95,7 +95,7 @@ def test_space_marks_current_cell_and_advances(controller):
         image['xml'], 4, 4, {0}
     )
     # The save is debounced, not written synchronously on every mark.
-    controller.parent.xml_service.save_xml_file.assert_not_called()
+    controller.parent.save_results.assert_not_called()
     assert controller._save_pending is True
 
 
@@ -116,7 +116,7 @@ def test_space_on_last_cell_flushes_and_advances_image(controller):
     controller.handle_key(_key_event(Qt.Key_Space))
 
     assert controller.parent.images[0]['grid_review']['reviewed'] == {0, 1, 2, 3}
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()
     controller.parent._nextImageButton_clicked.assert_called_once()
 
 
@@ -166,7 +166,7 @@ def test_escape_deactivates_and_restores_view(controller):
     assert controller.current_cell is None
     controller.parent.main_image.resetZoom.assert_called()
     # Pending marks are flushed on exit.
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()
     assert controller.parent.messages['Grid Review'] is None
 
 
@@ -181,7 +181,7 @@ def test_apply_grid_to_all_applies_to_every_image(controller):
     for img in controller.parent.images:
         assert (img['grid_review']['rows'], img['grid_review']['cols']) == (3, 3)
     assert controller.parent.xml_service.set_image_grid_review.call_count == 2
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()
 
 
 def test_apply_grid_to_all_keeps_same_size_progress(controller):
@@ -225,7 +225,7 @@ def test_apply_grid_to_all_cancel_aborts(controller):
     grid = controller.parent.images[0]['grid_review']
     assert (grid['rows'], grid['cols']) == (4, 4)
     assert grid['reviewed'] == {0, 5}
-    controller.parent.xml_service.save_xml_file.assert_not_called()
+    controller.parent.save_results.assert_not_called()
 
 
 def test_sub_guide_setting_controls_subdivisions(controller):
@@ -272,7 +272,7 @@ def test_on_image_loaded_active_resumes_sweep_on_new_image(controller):
 
     # The image change flushed the pending save and resumed at the new
     # image's first unreviewed cell (serpentine [0, 1, 3, 2] -> 3).
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()
     assert controller.current_cell == 3
     assert (controller._rows, controller._cols) == (2, 2)
 
@@ -280,10 +280,10 @@ def test_on_image_loaded_active_resumes_sweep_on_new_image(controller):
 def test_cleanup_flushes_pending_save(controller):
     controller.activate()
     controller.handle_key(_key_event(Qt.Key_Space))
-    controller.parent.xml_service.save_xml_file.assert_not_called()
+    controller.parent.save_results.assert_not_called()
 
     controller.cleanup()
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()
     # A second cleanup with nothing pending does not save again.
     controller.cleanup()
-    controller.parent.xml_service.save_xml_file.assert_called_once()
+    controller.parent.save_results.assert_called_once()

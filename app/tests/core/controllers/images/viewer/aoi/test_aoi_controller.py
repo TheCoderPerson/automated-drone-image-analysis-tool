@@ -783,6 +783,43 @@ def bulk_controller():
         return AOIController(_bulk_parent())
 
 
+def test_flag_change_is_written_through_the_shared_save_path(bulk_controller):
+    """Flags used to call the XML service inside `except Exception: pass`,
+    so a failed write left a flag on screen that was never on disk."""
+    bulk_controller.parent.images[0]["path"] = "a.jpg"
+    bulk_controller.parent.images[0]["areas_of_interest"][1]["number"] = 7
+
+    bulk_controller.save_flagged_aoi_to_xml(0, 1, True)
+
+    aoi = bulk_controller.parent.images[0]["areas_of_interest"][1]
+    assert aoi["flagged"] is True
+    assert aoi["xml"].get("flagged") == "True"
+    bulk_controller.parent.save_results.assert_called_once()
+    operation = bulk_controller.parent.save_results.call_args[0][0]
+    assert "AOI 7" in operation and "a.jpg" in operation
+    bulk_controller.parent.xml_service.save_xml_file.assert_not_called()
+
+
+def test_comment_change_is_written_through_the_shared_save_path(bulk_controller):
+    bulk_controller.save_aoi_comment_to_xml(1, 0, "red jacket")
+
+    aoi = bulk_controller.parent.images[1]["areas_of_interest"][0]
+    assert aoi["user_comment"] == "red jacket"
+    assert aoi["xml"].get("user_comment") == "red jacket"
+    bulk_controller.parent.save_results.assert_called_once()
+    bulk_controller.parent.xml_service.save_xml_file.assert_not_called()
+
+
+def test_a_flag_whose_write_failed_stays_set_in_the_viewer(bulk_controller):
+    """Nothing is rolled back: the next successful save carries it."""
+    bulk_controller.parent.save_results.return_value = False
+
+    bulk_controller.toggle_aoi_flag_by_index(1)
+
+    assert bulk_controller.flagged_aois == {0: {1}}
+    assert bulk_controller.parent.images[0]["areas_of_interest"][1]["flagged"] is True
+
+
 def test_set_aoi_flags_bulk_flags_and_saves_once(bulk_controller):
     applied = bulk_controller.set_aoi_flags_bulk([(0, 0), (0, 1), (1, 0), (9, 9)], True)
 
@@ -793,7 +830,7 @@ def test_set_aoi_flags_bulk_flags_and_saves_once(bulk_controller):
     assert images[1]["areas_of_interest"][0]["flagged"] is True
     assert images[0]["areas_of_interest"][0]["xml"].get("flagged") == "True"
     assert bulk_controller.flagged_aois == {0: {0, 1}, 1: {0}}
-    bulk_controller.parent.xml_service.save_xml_file.assert_called_once_with("results.xml")
+    bulk_controller.parent.save_results.assert_called_once()
     bulk_controller.parent.gallery_controller.refresh_gallery.assert_called_once()
     # Current image (0) was touched -> single-image display refreshed
     bulk_controller.ui_component.refresh_aoi_display.assert_called_once()
@@ -801,7 +838,7 @@ def test_set_aoi_flags_bulk_flags_and_saves_once(bulk_controller):
 
 def test_set_aoi_flags_bulk_unflag(bulk_controller):
     bulk_controller.set_aoi_flags_bulk([(0, 0), (1, 0)], True)
-    bulk_controller.parent.xml_service.reset_mock()
+    bulk_controller.parent.save_results.reset_mock()
 
     applied = bulk_controller.set_aoi_flags_bulk([(0, 0), (1, 0)], False)
 
@@ -810,13 +847,13 @@ def test_set_aoi_flags_bulk_unflag(bulk_controller):
     assert images[0]["areas_of_interest"][0]["flagged"] is False
     assert images[0]["areas_of_interest"][0]["xml"].get("flagged") == "False"
     assert bulk_controller.flagged_aois == {0: set(), 1: set()}
-    bulk_controller.parent.xml_service.save_xml_file.assert_called_once()
+    bulk_controller.parent.save_results.assert_called_once()
 
 
 def test_set_aoi_flags_bulk_empty_and_invalid(bulk_controller):
     assert bulk_controller.set_aoi_flags_bulk([], True) == 0
     assert bulk_controller.set_aoi_flags_bulk([(9, 9), (None, 0)], True) == 0
-    bulk_controller.parent.xml_service.save_xml_file.assert_not_called()
+    bulk_controller.parent.save_results.assert_not_called()
 
 
 def test_set_aoi_comments_bulk_sets_text(bulk_controller):
@@ -827,7 +864,7 @@ def test_set_aoi_comments_bulk_sets_text(bulk_controller):
     assert images[0]["areas_of_interest"][0]["user_comment"] == "orange tarp"
     assert images[1]["areas_of_interest"][0]["user_comment"] == "orange tarp"
     assert images[0]["areas_of_interest"][0]["xml"].get("user_comment") == "orange tarp"
-    bulk_controller.parent.xml_service.save_xml_file.assert_called_once_with("results.xml")
+    bulk_controller.parent.save_results.assert_called_once()
 
 
 def test_set_aoi_comments_bulk_empty_clears_attribute(bulk_controller):
@@ -1003,7 +1040,7 @@ def test_set_aoi_duplicates_bulk_links_unflags_and_saves_once(dup_controller):
     assert images[0]["areas_of_interest"][1]["xml"].get("duplicate_of") == "1"
     # #3 left the flagged set (exports iterate it), #1 stays
     assert dup_controller.flagged_aois == {0: {0}, 1: set()}
-    dup_controller.parent.xml_service.save_xml_file.assert_called_once_with("results.xml")
+    dup_controller.parent.save_results.assert_called_once()
     dup_controller.parent.gallery_controller.refresh_review_state.assert_called_once()
     dup_controller.ui_component.refresh_aoi_display.assert_called_once()
 
@@ -1012,12 +1049,12 @@ def test_set_aoi_duplicates_bulk_nothing_changed_does_not_save(dup_controller):
     change = dup_controller.set_aoi_duplicates_bulk([(0, 0), (9, 9)], (0, 0))
 
     assert change.count == 0
-    dup_controller.parent.xml_service.save_xml_file.assert_not_called()
+    dup_controller.parent.save_results.assert_not_called()
 
 
 def test_clear_aoi_duplicates_bulk_removes_the_attribute(dup_controller):
     dup_controller.set_aoi_duplicates_bulk([(0, 1)], (0, 0))
-    dup_controller.parent.xml_service.reset_mock()
+    dup_controller.parent.save_results.reset_mock()
 
     change = dup_controller.clear_aoi_duplicates_bulk([(0, 1)])
 
@@ -1025,7 +1062,7 @@ def test_clear_aoi_duplicates_bulk_removes_the_attribute(dup_controller):
     assert change.count == 1
     assert "duplicate_of" not in aoi
     assert "duplicate_of" not in aoi["xml"].attrib
-    dup_controller.parent.xml_service.save_xml_file.assert_called_once()
+    dup_controller.parent.save_results.assert_called_once()
 
 
 def test_unmark_duplicate_only_acts_on_duplicates(dup_controller):

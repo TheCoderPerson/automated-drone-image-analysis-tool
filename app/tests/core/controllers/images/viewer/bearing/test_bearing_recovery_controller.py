@@ -73,7 +73,7 @@ def test_dialog_accepted_saves_bearings(controller):
 
     assert result == 2
     xml_service.set_multiple_bearings.assert_called_once()
-    xml_service.save_xml_file.assert_called_once_with("/x.xml")
+    controller.parent.save_results.assert_called_once()
 
 
 def test_dialog_rejected_returns_zero(controller):

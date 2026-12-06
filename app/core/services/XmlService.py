@@ -473,16 +473,64 @@ class XmlService:
         """
         Save the XML document to the specified path.
 
+        The document is written to a temporary file beside the target and then
+        moved over it with os.replace, so the target is always either the old
+        complete document or the new complete document. Writing it in place
+        truncated the file first: a disk that filled up, a share that dropped
+        or a crash part-way through left a results file that no longer parsed,
+        and with it every flag and comment of the review.
+
         Args:
             path (str): The full path where the XML file will be saved.
+
+        Raises:
+            OSError: The file could not be written. The target is left as it
+                was before the call.
         """
         if isinstance(self.xml, ET.Element):
             mydata = ET.ElementTree(self.xml)
         else:
             mydata = self.xml
 
-        with open(path, "wb") as fh:
-            mydata.write(fh)
+        # realpath: a results file reached through a link must be rewritten
+        # where it really lives, not replaced by a regular file at the link.
+        target = os.path.realpath(os.fspath(path))
+        temp_path = f"{target}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            temp_file = open(temp_path, "xb")
+        except PermissionError as e:
+            # The folder accepts no new files (a results file that is writable
+            # inside a folder that is not, some network shares). Writing in
+            # place is the only way left to save there, and it is what every
+            # earlier build did; when the file is not writable either, the
+            # open below fails before anything is truncated. Only a
+            # permission refusal falls back: a full disk must not.
+            self.logger.warning(
+                f"Cannot create a temporary file beside {target} ({e}); saving it in place"
+            )
+            with open(target, "wb") as fh:
+                mydata.write(fh)
+            return
+
+        try:
+            with temp_file:
+                mydata.write(temp_file)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+            if os.path.exists(target):
+                # The replacement must stay readable by whoever could read the
+                # original (shared review folders).
+                try:
+                    os.chmod(temp_path, os.stat(target).st_mode & 0o7777)
+                except OSError:
+                    pass
+            os.replace(temp_path, target)
+        except BaseException:
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+            raise
 
     def get_review_metadata(self):
         """

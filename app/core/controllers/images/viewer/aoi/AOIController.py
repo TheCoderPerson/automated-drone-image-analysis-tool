@@ -555,17 +555,9 @@ class AOIController(TranslationMixin):
                 # Update the XML element if it exists
                 if 'xml' in aoi and aoi['xml'] is not None:
                     self._sync_review_state_to_xml(aoi)
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            # Use the xml_service save method
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
-                    else:
-                        pass
-                else:
-                    pass
+                    self.parent.save_results(
+                        f"{'flagging' if is_flagged else 'unflagging'} AOI "
+                        f"{aoi.get('number', aoi_index)} of {image.get('path', image_index)}")
 
     def save_aoi_comment_to_xml(self, image_index, aoi_index, comment):
         """Save a user comment for an AOI to XML.
@@ -590,12 +582,9 @@ class AOIController(TranslationMixin):
                         if 'user_comment' in aoi['xml'].attrib:
                             del aoi['xml'].attrib['user_comment']
 
-                    # Save the XML file using the xml_service method
-                    if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                        try:
-                            self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                        except Exception:
-                            pass
+                    self.parent.save_results(
+                        f"saving the comment on AOI {aoi.get('number', aoi_index)} "
+                        f"of {image.get('path', image_index)}")
 
     def set_aoi_flags_bulk(self, items, flagged):
         """Set the flag state on multiple AOIs with a single XML save.
@@ -741,11 +730,7 @@ class AOIController(TranslationMixin):
         if not touched_images:
             return
 
-        if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-            try:
-                self.parent.xml_service.save_xml_file(self.parent.xml_path)
-            except Exception as e:
-                self.logger.error(f"Failed to save duplicate AOI changes to '{self.parent.xml_path}': {e}")
+        self.parent.save_results("saving duplicate AOI changes")
 
         if getattr(self.parent, 'current_image', None) in touched_images and self.ui_component:
             self.ui_component.refresh_aoi_display()
@@ -786,11 +771,7 @@ class AOIController(TranslationMixin):
 
     def _save_xml_and_refresh_bulk(self, touched_images):
         """Persist bulk AOI edits with one XML save and refresh affected displays."""
-        if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-            try:
-                self.parent.xml_service.save_xml_file(self.parent.xml_path)
-            except Exception:
-                pass
+        self.parent.save_results("saving bulk AOI changes")
 
         if getattr(self.parent, 'current_image', None) in touched_images and self.ui_component:
             self.ui_component.refresh_aoi_display()
@@ -2034,12 +2015,8 @@ class AOIController(TranslationMixin):
                 # Store reference to XML element
                 new_aoi['xml'] = aoi_xml
 
-                # Save XML file
-                if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                    try:
-                        self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                    except Exception as e:
-                        self.logger.error(f"Failed to save XML: {e}")
+                self.parent.save_results(
+                    f"adding AOI {new_aoi['number']} to {image.get('path', '')}")
 
             # Show success message with hue information
             hue_degrees = int(h * 360)
@@ -2180,12 +2157,8 @@ class AOIController(TranslationMixin):
                 # Decrement selection index if it was after the deleted AOI
                 self.selected_aoi_index -= 1
 
-            # Save XML file
-            if hasattr(self.parent, 'xml_service') and self.parent.xml_service:
-                try:
-                    self.parent.xml_service.save_xml_file(self.parent.xml_path)
-                except Exception as e:
-                    self.logger.error(f"Failed to save XML after AOI deletion: {e}")
+            self.parent.save_results(
+                f"deleting AOI {aoi.get('number', aoi_index)} from {image.get('path', '')}")
 
             # Show success message
             if hasattr(self.parent, 'status_controller'):

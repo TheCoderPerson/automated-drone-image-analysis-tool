@@ -83,7 +83,7 @@ class AlignImageController(QObject):
         if not saved:
             self._toast(self.tr("Could not save the alignment"))
             return
-        self.parent.xml_service.save_xml_file(self.parent.xml_path)
+        written = self.parent.save_results(f"saving the alignment of {image['path']}")
 
         # Update the in-memory dict so downstream calculations pick it up at once.
         image['fov_alignment'] = {
@@ -92,7 +92,11 @@ class AlignImageController(QObject):
             'rotation': rotation,
         }
 
-        self._toast(self.tr("Image alignment saved"), color="#4CAF50")
+        # A failed write has already been reported by the save path; the
+        # alignment still applies for this session, but must not be announced
+        # as saved.
+        if written:
+            self._toast(self.tr("Image alignment saved"), color="#4CAF50")
         self._refresh_views()
 
     def _refresh_views(self):
