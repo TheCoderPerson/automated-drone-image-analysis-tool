@@ -22,6 +22,7 @@ from core.services.terrain.CanopyServiceFactory import (
     CANOPY_KIND_NONE,
     DEFAULT_CANOPY_KIND,
 )
+from helpers.FormatHelper import FormatHelper
 from helpers.PickleHelper import PickleHelper
 from helpers.TranslationMixin import TranslationMixin
 
@@ -274,16 +275,18 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         if scheme_idx >= 0:
             self.controlSchemeComboBox.setCurrentIndex(scheme_idx)
         self.temperatureComboBox.setCurrentText(self.parent.settings_service.get_setting('TemperatureUnit'))
-        # Load distance unit with default of 'Feet' if not set
-        # Also handle legacy 'ft'/'m' values and convert to 'Feet'/'Meters'
-        distance_unit = self.parent.settings_service.get_setting('DistanceUnit', 'Feet')
-        if distance_unit == 'ft':
-            distance_unit = 'Feet'
-            self.parent.settings_service.set_setting('DistanceUnit', 'Feet')  # Migrate to new format
-        elif distance_unit == 'm':
-            distance_unit = 'Meters'
-            self.parent.settings_service.set_setting('DistanceUnit', 'Meters')  # Migrate to new format
-        self.distanceComboBox.setCurrentText(distance_unit)
+        # Distance unit. The combo shows translated labels, so each item
+        # carries the stable key that is stored; selecting and saving by
+        # label stored "Pies"/"Metri"/"Voet" under a translated UI.
+        self._set_distance_unit_item_data()
+        stored_unit = self.parent.settings_service.get_setting('DistanceUnit', FormatHelper.DISTANCE_UNIT_FEET)
+        distance_unit = FormatHelper.normalize_distance_unit(stored_unit) or FormatHelper.DISTANCE_UNIT_FEET
+        if distance_unit != stored_unit:
+            # Migrate 'ft'/'m', and labels saved by translated UIs, to the key.
+            self.parent.settings_service.set_setting('DistanceUnit', distance_unit)
+        unit_idx = self.distanceComboBox.findData(distance_unit)
+        if unit_idx >= 0:
+            self.distanceComboBox.setCurrentIndex(unit_idx)
         offline_only = self.parent.settings_service.get_bool_setting('OfflineOnly', False)
         if hasattr(self, 'offlineOnlyCheckBox'):
             self.offlineOnlyCheckBox.setChecked(offline_only)
@@ -339,6 +342,16 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
             )
         )
 
+    def _set_distance_unit_item_data(self):
+        """Attach the stable DistanceUnit keys to the distance combo's items.
+
+        The items come from Preferences.ui, which cannot carry item data;
+        their order there is Meters, then Feet.
+        """
+        keys = (FormatHelper.DISTANCE_UNIT_METERS, FormatHelper.DISTANCE_UNIT_FEET)
+        for index, key in enumerate(keys[:self.distanceComboBox.count()]):
+            self.distanceComboBox.setItemData(index, key)
+
     def _connect_signals(self):
         """Connects UI signals to the appropriate update methods."""
         self.languageComboBox.currentIndexChanged.connect(self._update_language)
@@ -349,7 +362,7 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.positionFormatComboBox.currentTextChanged.connect(self._update_position_format)
         self.controlSchemeComboBox.currentIndexChanged.connect(self._update_viewer_control_scheme)
         self.temperatureComboBox.currentTextChanged.connect(self._update_temperature_unit)
-        self.distanceComboBox.currentTextChanged.connect(self._update_distance_unit)
+        self.distanceComboBox.currentIndexChanged.connect(self._update_distance_unit)
         if hasattr(self, 'offlineOnlyCheckBox'):
             self.offlineOnlyCheckBox.toggled.connect(self._update_offline_only)
         if hasattr(self, 'terrainElevationCheckBox'):
@@ -410,8 +423,15 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.parent.settings_service.set_setting('TemperatureUnit', self.temperatureComboBox.currentText())
 
     def _update_distance_unit(self):
-        """Updates the distance unit setting based on the selected combobox value."""
-        self.parent.settings_service.set_setting('DistanceUnit', self.distanceComboBox.currentText())
+        """Persist the selected distance unit and push it to an open viewer."""
+        unit = self.distanceComboBox.currentData()
+        if unit not in (FormatHelper.DISTANCE_UNIT_FEET, FormatHelper.DISTANCE_UNIT_METERS):
+            return
+        self.parent.settings_service.set_setting('DistanceUnit', unit)
+        # Live apply: an open viewer (and its Measure tool) switches now.
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_distance_unit'):
+            viewer.apply_distance_unit()
 
     def _update_offline_only(self, checked: bool):
         """Update whether the app should run without online map/CalTopo access."""

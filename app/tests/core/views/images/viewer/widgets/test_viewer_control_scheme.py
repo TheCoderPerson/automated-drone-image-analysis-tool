@@ -226,3 +226,135 @@ def test_standard_press_on_plain_image_still_pans(app):
     _press(viewer, (50, 50), Qt.MouseButton.LeftButton)
     assert viewer._isPanning
     _release(viewer, (50, 50), Qt.MouseButton.LeftButton)
+
+
+# ---------------------------------------------------------------------------
+# Point capture (Measure tool, Person Reference trace)
+#
+# Capture used to be a single flag, and the Measure tool disabled zoom and
+# pan outright instead. Each tool now holds capture under its own name, and
+# navigation keeps working while it does.
+# ---------------------------------------------------------------------------
+
+class _Owner:
+    """A stand-in tool; must be weak-referenceable like a QDialog."""
+
+
+def _zoomed(viewer):
+    """Zoom in so a pan has room to move."""
+    viewer.show()
+    viewer.zoomToArea((400, 300), 4)
+    return QRectF(viewer.zoomStack[-1])
+
+
+def test_capture_is_held_per_owner(app):
+    viewer = _viewer(app)
+    measure, person = _Owner(), _Owner()
+
+    viewer.begin_point_capture(measure)
+    viewer.begin_point_capture()          # the person tool names no owner
+    viewer.end_point_capture()            # ...and lets go
+    assert viewer._point_capture_active   # the measure tool still holds it
+
+    viewer.end_point_capture(person)      # releasing a hold never taken: harmless
+    assert viewer._point_capture_active
+    viewer.end_point_capture(measure)
+    assert not viewer._point_capture_active
+
+
+def test_a_destroyed_owner_releases_capture(app):
+    import gc
+    viewer = _viewer(app)
+    owner = _Owner()
+    viewer.begin_point_capture(owner)
+    assert viewer._point_capture_active
+
+    del owner
+    gc.collect()
+
+    assert not viewer._point_capture_active
+
+
+def test_classic_capture_takes_the_left_click_not_a_box_zoom(app):
+    viewer = _viewer(app, 'classic')
+    clicks = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+    viewer.begin_point_capture(_owner := _Owner())
+
+    _press(viewer, (50, 40), Qt.MouseButton.LeftButton)
+    _release(viewer, (50, 40), Qt.MouseButton.LeftButton)
+
+    assert len(clicks) == 1
+    assert not viewer._isZooming
+    viewer.end_point_capture(_owner)
+
+
+def test_space_drag_pans_during_capture(app):
+    viewer = _viewer(app, 'classic')
+    before = _zoomed(viewer)
+    clicks = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+    owner = _Owner()
+    viewer.begin_point_capture(owner)
+    viewer._space_held = True
+
+    _press(viewer, (100, 100), Qt.MouseButton.LeftButton)
+    _move(viewer, (160, 130), Qt.MouseButton.LeftButton)
+    _release(viewer, (160, 130), Qt.MouseButton.LeftButton)
+    viewer._space_held = False
+
+    assert clicks == []
+    assert viewer.zoomStack[-1] != before
+    viewer.end_point_capture(owner)
+
+
+def test_right_drag_pans_during_classic_capture(app):
+    viewer = _viewer(app, 'classic')
+    before = _zoomed(viewer)
+    owner = _Owner()
+    viewer.begin_point_capture(owner)
+
+    _press(viewer, (100, 100), Qt.MouseButton.RightButton)
+    _move(viewer, (160, 130), Qt.MouseButton.RightButton)
+    _release(viewer, (160, 130), Qt.MouseButton.RightButton)
+
+    assert viewer.zoomStack[-1] != before
+    viewer.end_point_capture(owner)
+
+
+def test_standard_scheme_drag_pans_and_click_places_a_point_during_capture(app):
+    """In the standard scheme the left button is the only pan button, so
+    capture must not take it: a drag pans, a stationary click is a point."""
+    viewer = _viewer(app, 'standard')
+    before = _zoomed(viewer)
+    clicks = []
+    viewer.leftMouseButtonPressed.connect(lambda x, y, v: clicks.append((x, y)))
+    owner = _Owner()
+    viewer.begin_point_capture(owner)
+
+    _press(viewer, (100, 100), Qt.MouseButton.LeftButton)
+    _move(viewer, (160, 130), Qt.MouseButton.LeftButton)
+    _release(viewer, (160, 130), Qt.MouseButton.LeftButton)
+    assert clicks == []
+    assert viewer.zoomStack[-1] != before
+
+    _press(viewer, (120, 90), Qt.MouseButton.LeftButton)
+    _release(viewer, (120, 90), Qt.MouseButton.LeftButton)
+    assert len(clicks) == 1
+    viewer.end_point_capture(owner)
+
+
+def test_a_captured_press_keeps_its_release_after_capture_ends(app):
+    """The release of a captured press must not run the zoom-finish logic,
+    even when the tool let go of capture in between."""
+    viewer = _viewer(app, 'classic')
+    owner = _Owner()
+    viewer.begin_point_capture(owner)
+    _press(viewer, (50, 40), Qt.MouseButton.LeftButton)
+    viewer.end_point_capture(owner)
+
+    _release(viewer, (80, 70), Qt.MouseButton.LeftButton)
+
+    assert not viewer._isZooming
+    assert viewer.zoomStack == []
+    assert viewer.regionZoomButton == Qt.LeftButton

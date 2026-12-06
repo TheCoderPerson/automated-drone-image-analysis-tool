@@ -7,6 +7,15 @@ class GSDService:
     Provides methods for computing GSD at specific pixels, average GSD,
     and ground distances accounting for camera tilt and altitude.
 
+    Camera model: the camera sits ``altitude`` metres above level ground,
+    pitched ``title_angle`` degrees up from nadir toward the TOP of the
+    frame - the way a gimbal pitches. Image rows grow downward, so on a
+    tilted frame the top rows look farther away and cover more ground per
+    pixel than the bottom rows. This is the same orientation as
+    ``PhotogrammetryHelper.build_camera_to_ned`` (the AOI geolocation
+    model); the two must agree or a length measured here disagrees with
+    where the same pixels are placed on the map.
+
     Attributes:
         pel_size: Pixel size in meters.
         focal_length: Focal length in meters.
@@ -42,6 +51,41 @@ class GSDService:
         else:
             self.principalPoint = (self.image[0] / 2, self.image[1] / 2)
 
+    def pixel_to_ground(self, row, col, altitude_override=None):
+        """Project an image point onto the level ground below the camera.
+
+        Args:
+            row: Row coordinate of the point (may be fractional).
+            col: Column coordinate of the point (may be fractional).
+            altitude_override (float, optional): Effective AGL altitude in
+                meters to use instead of the service's default.
+
+        Returns:
+            Tuple ``(right_m, forward_m)``: the ground point's offset in
+            meters from the spot directly beneath the camera, to the right
+            of and ahead of it (ahead = the direction the top of the frame
+            looks). None when the ray never reaches the ground - the point
+            is at or above the horizon, or the altitude is negative.
+        """
+        tilt = np.radians(self.title_angle)
+        x = (col - self.principalPoint[0]) * self.pel_size
+        y = (row - self.principalPoint[1]) * self.pel_size
+
+        # How steeply the ray through this point descends. Rows above the
+        # principal point (y < 0) look closer to the horizon on a tilted
+        # frame, so they descend less and land farther away.
+        down = self.focal_length * np.cos(tilt) + y * np.sin(tilt)
+        if down < 1e-12:
+            return None
+
+        altitude = self.altitude if altitude_override is None else altitude_override
+        scale = altitude / down
+        if scale < 0:
+            return None
+
+        forward = (self.focal_length * np.sin(tilt) - y * np.cos(tilt)) * scale
+        return (x * scale, forward)
+
     def compute_gsd(self, row, col, altitude_override=None):
         """Compute the Ground Sampling Distance (GSD) at a specific image pixel.
 
@@ -53,45 +97,43 @@ class GSDService:
                 callers to plug in a per-pixel AGL derived from DEM data.
 
         Returns:
-            GSD at the specified pixel in centimeters.
+            GSD at the specified pixel in centimeters, or None when the pixel
+            does not see the ground.
         """
-        tilt = np.radians(self.title_angle)
-        cx = self.principalPoint[0]
-        cy = self.principalPoint[1]
-
-        x1 = (col - cx) * self.pel_size
-        x2 = (col + 1 - cx) * self.pel_size
-        y = (row - cy) * self.pel_size
-
-        p1_cam = np.array([x1, y, -self.focal_length])
-        p2_cam = np.array([x2, y, -self.focal_length])
-
-        R_tilt = np.array([
-            [1, 0, 0],
-            [0, np.cos(tilt), -np.sin(tilt)],
-            [0, np.sin(tilt), np.cos(tilt)],
-        ])
-        p1_world = R_tilt @ p1_cam
-        p2_world = R_tilt @ p2_cam
-
-        altitude = self.altitude if altitude_override is None else altitude_override
-
-        def intersect_ground(p):
-            if abs(p[2]) < 1e-12:
-                return None
-            scale = altitude / -p[2]
-            if scale < 0:
-                return None
-            return p[:2] * scale
-
-        g1 = intersect_ground(p1_world)
-        g2 = intersect_ground(p2_world)
-
+        g1 = self.pixel_to_ground(row, col, altitude_override)
+        g2 = self.pixel_to_ground(row, col + 1, altitude_override)
         if g1 is None or g2 is None:
             return None
 
-        gsd = np.linalg.norm(g2 - g1)
+        gsd = np.hypot(g2[0] - g1[0], g2[1] - g1[1])
         return gsd * 100  # convert to centimeters
+
+    def compute_ground_length(self, row1, col1, row2, col2, altitude_override=None):
+        """Straight-line ground distance between two image points.
+
+        Both points are projected onto the ground and the distance is taken
+        there, so the answer is right anywhere in a tilted frame. Scaling a
+        pixel count by one GSD is only right at nadir: on an oblique frame
+        the same pixel count spans several times more ground near the top
+        than near the bottom.
+
+        Args:
+            row1: Row coordinate of the first point (may be fractional).
+            col1: Column coordinate of the first point (may be fractional).
+            row2: Row coordinate of the second point (may be fractional).
+            col2: Column coordinate of the second point (may be fractional).
+            altitude_override (float, optional): Effective AGL altitude in
+                meters to use instead of the service's default.
+
+        Returns:
+            Distance in meters, or None when either point does not see the
+            ground (at or above the horizon).
+        """
+        g1 = self.pixel_to_ground(row1, col1, altitude_override)
+        g2 = self.pixel_to_ground(row2, col2, altitude_override)
+        if g1 is None or g2 is None:
+            return None
+        return float(np.hypot(g2[0] - g1[0], g2[1] - g1[1]))
 
     def compute_gsd_for_all_pixels(self):
         """Compute the GSD for all pixels in the image.
@@ -114,7 +156,7 @@ class GSDService:
         rows = np.arange(height)
         y = (rows - cy) * self.pel_size
 
-        denom = self.focal_length * cos_t - y * sin_t
+        denom = self.focal_length * cos_t + y * sin_t
         valid = denom > 1e-12
         scale = np.where(valid, self.altitude / denom, 0.0)
 
@@ -122,7 +164,7 @@ class GSDService:
         h_gsd = self.pel_size * scale * 100  # cm
 
         # Vertical GSD: ground distance between adjacent rows
-        ground_y = (y * cos_t + self.focal_length * sin_t) * scale
+        ground_y = (self.focal_length * sin_t - y * cos_t) * scale
         v_gsd = np.abs(np.diff(ground_y)) * 100  # cm
         v_gsd = np.append(v_gsd, v_gsd[-1] if len(v_gsd) > 0 else h_gsd[-1])
 
@@ -152,7 +194,7 @@ class GSDService:
         rows = np.arange(height)
         y = (rows - cy) * self.pel_size
 
-        denom = self.focal_length * cos_t - y * sin_t
+        denom = self.focal_length * cos_t + y * sin_t
         valid = denom > 1e-12
         if not np.any(valid):
             return None
@@ -162,7 +204,7 @@ class GSDService:
         h_gsd = self.pel_size * scale * 100  # cm
 
         # Vertical GSD: ground distance between adjacent rows
-        ground_y = (y * cos_t + self.focal_length * sin_t) * scale
+        ground_y = (self.focal_length * sin_t - y * cos_t) * scale
         v_gsd = np.abs(np.diff(ground_y)) * 100  # cm
         v_gsd = np.append(v_gsd, v_gsd[-1] if len(v_gsd) > 0 else h_gsd[-1])
 
