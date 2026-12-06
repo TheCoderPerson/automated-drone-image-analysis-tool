@@ -153,7 +153,7 @@ class GridReviewController(TranslationMixin, QObject):
                 )
             return
         image = self._current_image()
-        if image is None:
+        if image is None or not self._has_picture():
             return
 
         self.active = True
@@ -197,7 +197,9 @@ class GridReviewController(TranslationMixin, QObject):
             return
 
         image = self._current_image()
-        if image is None:
+        if image is None or not self._has_picture():
+            # Nothing to sweep - including an image whose file is not
+            # available: its cells must not be marked reviewed unseen.
             self.deactivate()
             return
         self._begin_image_sweep(image)
@@ -632,6 +634,13 @@ class GridReviewController(TranslationMixin, QObject):
     # ------------------------------------------------------------------ #
     #  Helpers
     # ------------------------------------------------------------------ #
+    def _has_picture(self):
+        """True when the main view is showing a picture to lay the grid over."""
+        main_image = getattr(self.parent, 'main_image', None)
+        if main_image is None or getattr(main_image, '_is_destroyed', False):
+            return False
+        return bool(main_image.hasImage())
+
     def _current_image(self):
         """Return the current image dict, or None when unavailable."""
         images = getattr(self.parent, 'images', None)

@@ -287,3 +287,30 @@ def test_cleanup_flushes_pending_save(controller):
     # A second cleanup with nothing pending does not save again.
     controller.cleanup()
     controller.parent.save_results.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# An image whose file is not available has no picture to sweep
+# ---------------------------------------------------------------------------
+
+def test_activation_refused_without_a_picture(controller):
+    controller.parent.main_image.hasImage.return_value = False
+
+    controller.handle_key(_key_event(Qt.Key_S))
+
+    assert controller.active is False
+    controller.parent.main_image.zoomToRect.assert_not_called()
+
+
+def test_moving_to_an_unavailable_image_leaves_the_sweep(controller):
+    """Cells of a picture nobody can see must not be marked reviewed."""
+    controller.handle_key(_key_event(Qt.Key_S))
+    assert controller.active is True
+
+    controller.parent.current_image = 1
+    controller.parent.main_image.hasImage.return_value = False
+    controller.on_image_loaded()
+
+    assert controller.active is False
+    assert controller.current_cell is None
+    assert controller.handle_key(_key_event(Qt.Key_Space)) is False
