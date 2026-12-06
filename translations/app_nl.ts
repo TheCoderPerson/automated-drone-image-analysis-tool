@@ -5360,27 +5360,27 @@ Markeer AOI&apos;s in de viewer of vink &apos;Afbeeldingen zonder gemarkeerde AO
 <context>
     <name>CombinedPdfReportService</name>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="353"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="356"/>
         <source>Reading results files...</source>
         <translation>Resultaatbestanden lezen...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="396"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="399"/>
         <source>Building combined overview map...</source>
         <translation>Gecombineerde overzichtskaart maken...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="469"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="472"/>
         <source>Preparing Table of Contents...</source>
         <translation>Inhoudsopgave voorbereiden...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="483"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="486"/>
         <source>Starting PDF build...</source>
         <translation>PDF-opbouw starten...</translation>
     </message>
     <message>
-        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="488"/>
+        <location filename="../app/core/services/export/CombinedPdfReportService.py" line="491"/>
         <source>PDF generation complete!</source>
         <translation>PDF-generatie voltooid!</translation>
     </message>
@@ -7362,59 +7362,59 @@ De kaart blijft werken met gecachete tegels waar beschikbaar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2145"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2146"/>
         <source>{value} ft</source>
         <translation>{value} ft</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2147"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2148"/>
         <source>{value} m</source>
         <translation>{value} m</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2192"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2285"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2193"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2286"/>
         <source>Image FOV</source>
         <translation>Gezichtsveld afbeelding</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2192"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2193"/>
         <source>Projection: User-aligned</source>
         <translation>Projectie: door gebruiker uitgelijnd</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2286"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2287"/>
         <source>Dimensions: {width}x{height} pixels</source>
         <translation>Afmetingen: {width}x{height} pixels</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2288"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2289"/>
         <source>Ground Coverage: {width} x {height}</source>
         <translation>Gronddekking: {width} x {height}</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2291"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2292"/>
         <source>GSD: {gsd} cm/px</source>
         <translation>GSD: {gsd} cm/px</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2292"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2293"/>
         <source>Bearing: {bearing}°</source>
         <translation>Koers: {bearing}°</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2313"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2314"/>
         <source>Projection: Raycast</source>
         <translation>Projectie: raycast</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2432"/>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2490"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2433"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2491"/>
         <source>Zoom FOV</source>
         <translation>Zoom-gezichtsveld</translation>
     </message>
     <message>
-        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2493"/>
+        <location filename="../app/core/views/images/viewer/widgets/GPSMapView.py" line="2494"/>
         <source>Ground</source>
         <translation>Grond</translation>
     </message>

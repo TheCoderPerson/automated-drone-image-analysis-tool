@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from core.services.XmlService import XmlService
 from core.services.export.ExportProvenanceService import (
     RUN_STATUS_NOT_RECORDED,
@@ -10,6 +12,8 @@ from core.services.export.ExportProvenanceService import (
     altitude_override_ft,
     app_version,
     describe_run_status,
+    run_status_is_partial,
+    run_status_label,
     run_status_of,
 )
 
@@ -227,3 +231,16 @@ def test_provenance_without_a_run_status_keeps_its_three_lines():
     provenance = ExportProvenance("2.2.0", run_status=None)
     assert provenance.run_status_line() is None
     assert len(provenance.lines()) == 3
+
+
+@pytest.mark.parametrize('status, label, partial', [
+    ({'cancelled': False, 'images_total': 238, 'images_failed': 0}, "Complete", False),
+    ({'cancelled': False, 'images_total': 238, 'images_failed': 3}, "Complete, 3 failed", False),
+    ({'cancelled': True, 'images_total': 238, 'images_failed': 0}, "Partial (cancelled)", True),
+    ({'cancelled': True, 'images_total': 238, 'images_failed': 2}, "Partial (cancelled), 2 failed", True),
+    (RUN_STATUS_NOT_RECORDED, "Not recorded", False),
+    (None, "", False),
+])
+def test_run_status_label_for_a_table_cell(status, label, partial):
+    assert run_status_label(status) == label
+    assert run_status_is_partial(status) is partial

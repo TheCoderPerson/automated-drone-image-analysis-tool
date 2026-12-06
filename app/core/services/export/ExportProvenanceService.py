@@ -20,8 +20,9 @@ This module is the single place every export reads them from, so they agree:
   override. The value lives on ``viewer.altitude_controller``
   (``Viewer.custom_agl_altitude_ft`` exposes the same value); CalTopo and the
   PDF once read an attribute the viewer lacked and silently got nothing.
-- :func:`run_status_of` reads how the analysis ended from a results file, and
-  :func:`describe_run_status` words it.
+- :func:`run_status_of` reads how the analysis ended from a results file,
+  :func:`describe_run_status` words it as a sentence and
+  :func:`run_status_label` as a table cell.
 - :class:`ExportProvenance` renders the facts as plain lines for a document.
 
 The lines are English on purpose, like the rest of the exported document text
@@ -162,6 +163,34 @@ def describe_run_status(status):
     if failed:
         return f"Analysis run: complete - {failed} of {_image_count(total)} could not be analyzed"
     return f"Analysis run: complete - all {_image_count(total)} analyzed"
+
+
+def run_status_label(status):
+    """A run status in a few words, for a table cell; '' when there is none.
+
+    The short form of :func:`describe_run_status`. A partial run leads with
+    "Partial", the word a reader scanning the column needs.
+
+    Args:
+        status: A value returned by :func:`run_status_of`.
+
+    Returns:
+        str
+    """
+    if status == RUN_STATUS_NOT_RECORDED:
+        return "Not recorded"
+    if not isinstance(status, dict):
+        return ""
+    failed = status.get('images_failed', 0)
+    label = "Partial (cancelled)" if status.get('cancelled') else "Complete"
+    if failed:
+        label += f", {failed} failed"
+    return label
+
+
+def run_status_is_partial(status):
+    """True when the run was cancelled before every image was analyzed."""
+    return isinstance(status, dict) and bool(status.get('cancelled'))
 
 
 def app_version(viewer=None):

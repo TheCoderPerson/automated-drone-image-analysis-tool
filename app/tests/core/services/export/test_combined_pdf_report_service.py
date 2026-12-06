@@ -404,16 +404,23 @@ def test_cover_states_provenance_and_escapes_operator_text(tmp_path):
     assert "1. Flight & <1>" in texts
 
 
+def _record_run_status(xml_path, cancelled, images_total, images_failed):
+    """Add the run_status element AnalyzeService writes to a results file."""
+    with open(xml_path, encoding="utf-8") as handle:
+        xml = handle.read()
+    with open(xml_path, "w", encoding="utf-8") as handle:
+        handle.write(xml.replace(
+            "</data>",
+            f'<run_status cancelled="{cancelled}" images_total="{images_total}" '
+            f'images_failed="{images_failed}"/></data>'))
+
+
 def test_each_run_section_states_how_its_analysis_ended(tmp_path):
     """Runs end differently: one cancelled part-way, one from an older build
     that recorded nothing. Each section says which; the cover, which spans
     them all, states no run status of its own."""
     cancelled = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"])])
-    with open(cancelled, encoding="utf-8") as handle:
-        xml = handle.read()
-    with open(cancelled, "w", encoding="utf-8") as handle:
-        handle.write(xml.replace(
-            "</data>", '<run_status cancelled="True" images_total="12" images_failed="1"/></data>'))
+    _record_run_status(cancelled, True, 12, 1)
     older = _write_run(tmp_path, "Flight2", [("b.jpg", True, "False", ["True"])])
     output = tmp_path / "combined.pdf"
     service = _service()
@@ -430,6 +437,85 @@ def test_each_run_section_states_how_its_analysis_ended(tmp_path):
                and t.endswith("1 image could not be analyzed") for t in texts[first:second])
     assert "Analysis run status: not recorded (results written by an earlier ADIAT version)" in texts[second:]
     assert not any(t.startswith("Analysis run") for t in texts[:first])
+
+
+def _summary_table(service):
+    from reportlab.platypus import Table
+    return next(flowable for flowable in service.story if isinstance(flowable, Table))
+
+
+def _cell(value):
+    """A table cell's content: ReportLab keeps a flowable cell as a 1-tuple."""
+    return value[0] if isinstance(value, (list, tuple)) else value
+
+
+def _cell_text(value):
+    value = _cell(value)
+    return value.getPlainText() if hasattr(value, 'getPlainText') else value
+
+
+def test_summary_table_states_each_runs_status(tmp_path):
+    """Every scanned run gets a Status cell - including one with no report
+    pages, where the table is the only place its status appears."""
+    cancelled = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"])])
+    _record_run_status(cancelled, True, 12, 1)
+    failures = _write_run(tmp_path, "Flight2", [("b.jpg", True, "False", ["True"])])
+    _record_run_status(failures, False, 40, 3)
+    older = _write_run(tmp_path, "Flight3", [("c.jpg", True, "False", ["True"])])
+    cancelled_without_aois = _write_run(tmp_path, "Flight4", [("d.jpg", True, "False", ["False"])])
+    _record_run_status(cancelled_without_aois, True, 30, 0)
+    output = tmp_path / "combined.pdf"
+    service = _service()
+
+    with patch.object(service, '_generate_overview_map', return_value=None), \
+            patch.object(service, '_add_image_details'):
+        service.generate_combined_report(
+            str(output), [cancelled, failures, older, cancelled_without_aois])
+
+    rows = [[_cell_text(value) for value in row] for row in _summary_table(service)._cellvalues]
+    assert rows[0][-1] == "Status"
+    by_run = {row[1]: row for row in rows[1:]}
+    assert by_run["Flight1"][-1] == "Partial (cancelled), 1 failed"
+    assert by_run["Flight2"][-1] == "Complete, 3 failed"
+    assert by_run["Flight3"][-1] == "Not recorded"
+    # No report pages, no section of its own: the row is all there is.
+    assert by_run["Flight4"][0] == "-"
+    assert by_run["Flight4"][-1] == "Partial (cancelled)"
+
+
+def test_partial_runs_stand_out_in_the_summary_table(tmp_path):
+    cancelled = _write_run(tmp_path, "Flight1", [("a.jpg", True, "False", ["True"])])
+    _record_run_status(cancelled, True, 12, 0)
+    complete = _write_run(tmp_path, "Flight2", [("b.jpg", True, "False", ["True"])])
+    _record_run_status(complete, False, 12, 0)
+    service = _service()
+
+    with patch.object(service, '_generate_overview_map', return_value=None), \
+            patch.object(service, '_add_image_details'):
+        service.generate_combined_report(str(tmp_path / "combined.pdf"), [cancelled, complete])
+
+    table = _summary_table(service)
+    assert _cell(table._cellvalues[1][-1]).text == '<font color="#b00020"><b>Partial (cancelled)</b></font>'
+    assert _cell(table._cellvalues[2][-1]).text == "Complete"
+
+
+def test_summary_table_fits_the_page_and_escapes_run_names(tmp_path):
+    """Run names wrap inside their column instead of pushing the table past
+    the right edge, and operator text is not read as markup."""
+    long_name = "Mission Alpha & <Grid> Search Block C Flight 12 North Ridge"
+    run = _write_run(tmp_path, long_name, [("a.jpg", True, "False", ["True"])])
+    _record_run_status(run, True, 1240, 12)
+    service = _service()
+
+    with patch.object(service, '_generate_overview_map', return_value=None), \
+            patch.object(service, '_add_image_details'):
+        service.generate_combined_report(str(tmp_path / "combined.pdf"), [run])
+
+    table = _summary_table(service)
+    frame = service.doc.pageTemplates[0].frames[0]
+    width, _height = table.wrap(frame._aW, frame._aH)
+    assert width <= frame._aW
+    assert _cell_text(table._cellvalues[1][1]) == long_name
 
 
 def test_cancel_during_the_build_leaves_no_file(tmp_path):

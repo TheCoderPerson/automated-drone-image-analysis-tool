@@ -26,12 +26,15 @@ from io import BytesIO
 from PySide6.QtCore import QBuffer, QCoreApplication
 from PySide6.QtGui import QPixmap
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Image, PageBreak, Paragraph, Spacer, Table, TableStyle
 
 from core.services import AOIDuplicateService
-from core.services.export.ExportProvenanceService import ExportProvenance, app_version, describe_run_status, run_status_of
+from core.services.export.ExportProvenanceService import (
+    ExportProvenance, app_version, describe_run_status, run_status_is_partial, run_status_label, run_status_of)
 from core.services.export.PdfGeneratorService import (
     PdfGeneratorService, PDFDocTemplate, REPORT_WITHOUT_AOIS, markup)
 from core.services.export.ReviewMergeService import ReviewMergeService
@@ -512,8 +515,21 @@ class CombinedPdfReportService(PdfGeneratorService):
         self.story.append(Spacer(1, 12))
 
     def _add_run_summary_table(self, contexts):
-        """One row per run: what is in this report, and what is not."""
-        header = ["#", "Run", "Algorithm", "Images", "AOIs", "Reviewers", "Unavailable"]
+        """One row per run: what is in this report, and what is not.
+
+        The Status column says how each run's analysis ended. It is the only
+        place a run without report pages states it, and a partial run with
+        no AOIs is exactly the one a reader must not take as searched, so a
+        partial run's cell is set in bold red.
+
+        Free text (run, algorithm, status) is set as wrapping paragraphs in
+        fixed columns that fit the page: as plain strings a long run name
+        pushed the table past the right edge.
+        """
+        cell = ParagraphStyle('RunSummaryCell', fontName='Helvetica', fontSize=9, leading=11)
+        centred = ParagraphStyle('RunSummaryStatus', parent=cell, alignment=TA_CENTER)
+        header = ["#", "Run", "Algorithm", "Images", "AOIs", "Reviewers", "Unavailable", "Status"]
+        widths = [0.3, 1.9, 1.2, 0.65, 0.5, 0.8, 0.9, 1.45]
         rows = [header]
         run_idx = 0
         for ctx in contexts:
@@ -522,17 +538,22 @@ class CombinedPdfReportService(PdfGeneratorService):
                 label = str(run_idx)
             else:
                 label = "-"
+            status = run_status_of(ctx.xml_service)
+            status_markup = markup(run_status_label(status))
+            if run_status_is_partial(status):
+                status_markup = f'<font color="#b00020"><b>{status_markup}</b></font>'
             rows.append([
                 label,
-                ctx.run_name,
-                ctx.settings.get('algorithm', 'Unknown'),
+                Paragraph(markup(ctx.run_name), cell),
+                Paragraph(markup(ctx.settings.get('algorithm', 'Unknown')), cell),
                 str(len(ctx.images)),
                 str(ctx.total_aoi_count),
                 str(ctx.review_count) if ctx.review_count > 1 else "",
                 str(ctx.unavailable_count) if ctx.unavailable_count else "",
+                Paragraph(status_markup, centred),
             ])
 
-        table = Table(rows, hAlign='CENTER')
+        table = Table(rows, colWidths=[w * inch for w in widths], hAlign='CENTER')
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#3d3d3d')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -542,6 +563,7 @@ class CombinedPdfReportService(PdfGeneratorService):
             ('ROWBACKGROUNDS', (0, 1), (-1, -1),
              [colors.white, colors.HexColor('#f0f0f0')]),
             ('ALIGN', (3, 0), (-1, -1), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         self.story.append(table)
 
