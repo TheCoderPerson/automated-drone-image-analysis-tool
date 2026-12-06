@@ -20,6 +20,7 @@ _STYLE = """
     body { font-family: Arial, sans-serif; }
     h2 { color: #2196F3; margin-top: 20px; margin-bottom: 10px; }
     h3 { color: #1976D2; margin-top: 15px; margin-bottom: 8px; }
+    h4 { color: #1976D2; margin-top: 12px; margin-bottom: 6px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
     td { padding: 8px; border-bottom: 1px solid #ddd; }
     td:first-child { font-weight: bold; width: 30%; }
@@ -54,6 +55,10 @@ def _h3(title):
     return f'<h3>{title}</h3>'
 
 
+def _h4(title):
+    return f'<h4>{title}</h4>'
+
+
 def _bullets(items):
     return '<ul>' + ''.join(f'<li>{item}</li>' for item in items) + '</ul>'
 
@@ -75,6 +80,83 @@ class HelpDialog(TranslationMixin, QDialog, Ui_HelpDialog):
         self.setupUi(self)
         self.close_button.clicked.connect(self.close)
         self.help_text.setHtml(self.get_help_content())
+
+    def showEvent(self, event):
+        """Rebuild the content each time the dialog is shown.
+
+        The viewer keeps one Help dialog and re-shows it, and the mouse
+        controls it describes depend on a preference that can change in
+        between.
+        """
+        self.refresh_content()
+        super().showEvent(event)
+
+    def refresh_content(self):
+        """Regenerate the help text, keeping the reader's scroll position."""
+        scroll_bar = self.help_text.verticalScrollBar()
+        position = scroll_bar.value()
+        self.help_text.setHtml(self.get_help_content())
+        scroll_bar.setValue(position)
+
+    def _active_control_scheme(self):
+        """The viewer's current control scheme id, or None when unknown."""
+        main_image = getattr(self.parent_viewer, 'main_image', None)
+        reader = getattr(main_image, 'control_scheme', None)
+        scheme = reader() if callable(reader) else None
+        return scheme if scheme in ('classic', 'standard') else None
+
+    def _main_image_controls_html(self):
+        """Pan/zoom controls for the main image, for both control schemes.
+
+        The left and right mouse buttons are bound by the "Image Viewer
+        Controls" preference, so both sets are listed and the active one is
+        marked; everything else works the same in either scheme.
+
+        Returns:
+            str: HTML for the "Main Image Area" part of the mouse section.
+        """
+        active = self._active_control_scheme()
+        in_use = self.tr("(in use)")
+
+        def heading(label, scheme):
+            marked = scheme is not None and scheme == active
+            return _h4(f'{label} {in_use}' if marked else label)
+
+        box_zoom = self.tr("Draw a rectangle to zoom to that section")
+        pan = self.tr("Pan the image")
+        classic = _table([
+            (self.tr("Left Click + Drag"), box_zoom),
+            (self.tr("Right Click + Drag"), pan),
+        ])
+        standard = _table([
+            (self.tr("Left Click + Drag"), pan),
+            (self.tr("Shift + Left Click + Drag"), box_zoom),
+        ])
+        shared = _table([
+            (self.tr("Scroll Wheel"), self.tr("Zoom in/out toward the cursor")),
+            (self.tr("+ / - keys"), self.tr("Zoom in/out, centered on the cursor")),
+            (self.tr("Double Click"), self.tr("Reset the zoom to show the whole image")),
+            (self.tr("Shift + Scroll Wheel"), self.tr("Pan the zoomed image")),
+            (self.tr("Space + Left Click + Drag"),
+             self.tr("Pan the image. In Grid Review mode Space moves to the next cell instead")),
+            (self.tr("Right Click"),
+             self.tr("Open the image menu: copy or show the GPS coordinates under the cursor, "
+                     "open that location in Google Maps, and zoom to fit, in or out")),
+            (self.tr("Middle Click"), self.tr("Open or close the magnifier")),
+            (self.tr("While measuring"),
+             self.tr("With the Measure tool open, a click places a point (a quick second "
+                     "click places the next one) and every pan and zoom control above "
+                     "keeps working")),
+        ])
+        note = self.tr("The left and right buttons follow the Image Viewer Controls setting "
+                       "in Preferences. The Upscale and north-oriented image windows use the "
+                       "same controls.")
+        return (
+            f'<p>{note}</p>'
+            + heading(self.tr("ADIAT classic controls"), 'classic') + classic
+            + heading(self.tr("Standard controls"), 'standard') + standard
+            + heading(self.tr("Both control schemes"), None) + shared
+        )
 
     def icon_to_base64(self, icon, size=25):
         """
@@ -257,12 +339,7 @@ class HelpDialog(TranslationMixin, QDialog, Ui_HelpDialog):
 
         mouse = (
             _h3(self.tr("Main Image Area"))
-            + _table([
-                (self.tr("Left Click + Drag"), self.tr("Draw a rectangle to zoom to that section")),
-                (self.tr("Scroll Wheel"), self.tr("Zoom in/out")),
-                (self.tr("Middle Click"), self.tr("Open magnifier")),
-                (self.tr("Right Click"), self.tr("Pan the image")),
-            ])
+            + self._main_image_controls_html()
             + _h3(self.tr("AOI Thumbnail Panel"))
             + _table([
                 (self.tr("Left Click"), self.tr("Jump to that image")),

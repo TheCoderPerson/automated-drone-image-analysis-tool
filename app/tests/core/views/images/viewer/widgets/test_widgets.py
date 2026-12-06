@@ -245,10 +245,11 @@ def test_zoom_tick_path_posts_no_layout_request(app, qtbot):
 def test_resize_refits_synchronously(app, qtbot):
     """Regression (zoom jitter): resizeEvent must refit synchronously.
 
-    Deferring the refit to a timer moves it outside updateViewer's
-    _recursion_guard, so a scrollbar flip that fitInView provokes restarts the
-    timer and drives a resize<->fit oscillation across event-loop turns —
-    visible as the view jittering in and out at the one-click zoom threshold.
+    Deferring the refit to a timer lets a resize that the fit itself provokes
+    restart the timer and drive a resize<->fit oscillation across event-loop
+    turns — visible as the view jittering in and out at the one-click zoom
+    threshold. The refit runs inside resizeEvent, through reprojectView (the
+    one geometry policy), for a held zoom and an un-zoomed view alike.
     """
     from PySide6.QtGui import QResizeEvent
     from PySide6.QtCore import QSize
@@ -259,12 +260,33 @@ def test_resize_refits_synchronously(app, qtbot):
     qtbot.wait(30)
 
     calls = []
-    viewer.updateViewer = lambda *a, **k: calls.append(1)
+    viewer.reprojectView = lambda *a, **k: calls.append(1)
 
     ev = QResizeEvent(QSize(viewer.width() + 40, viewer.height() + 20), viewer.size())
     viewer.resizeEvent(ev)
 
-    assert calls, "resizeEvent must refit synchronously (no deferred timer)"
+    assert calls == [1], "resizeEvent must refit synchronously (no deferred timer)"
+
+
+def test_resize_refits_a_held_zoom_synchronously(app, qtbot):
+    """The held-zoom half of the same guarantee, observed on the view itself."""
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtCore import QSize
+
+    viewer = _viewer_with_image(qtbot)
+    viewer.show()
+    qtbot.waitExposed(viewer)
+    viewer.zoomToArea((200, 150), 4)
+    held_rect = QRectF(viewer.zoomStack[-1])
+
+    fits = []
+    real_fit = viewer.fitInView
+    viewer.fitInView = lambda rect, mode: (fits.append(QRectF(rect)), real_fit(rect, mode))
+
+    ev = QResizeEvent(QSize(viewer.width() + 40, viewer.height() + 20), viewer.size())
+    viewer.resizeEvent(ev)
+
+    assert fits == [held_rect], "the held zoom must be re-applied inside resizeEvent"
 
 
 def test_show_event_preserves_held_zoom(app, qtbot):

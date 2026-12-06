@@ -2,6 +2,7 @@
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
+import weakref
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.LocationInfo import LocationInfo
 from core.services.cache.CachePathService import CachePathService
@@ -139,6 +140,11 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.theme = theme  # Store theme before calling _add_Toggles
         self.messages = {}
         self.distance_unit = distance_unit
+
+        # Secondary image viewers (Upscale dialog, north-oriented popup) that
+        # follow the operator's control scheme; see adopt_control_scheme().
+        # Weak: a closed dialog's viewer must not be kept alive by this.
+        self._scheme_followers = weakref.WeakSet()
 
         # Measure dialog state. manual_gsd is only ever a GSD the operator
         # typed into the tool (cm/px); each image's own scale is handed to
@@ -1009,6 +1015,29 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
                 # the wipe the old settle-window timers existed to repair.
                 self.main_image.reprojectView()
 
+    def claims_image_key(self, e, image_viewer):
+        """Whether a key pressed on the main image belongs to a viewer mode.
+
+        QtImageViewer calls this before applying its own key bindings and
+        forwards the press to keyPressEvent when it returns True. Grid Review
+        binds Space, which the image would otherwise keep for hold-to-pan.
+
+        Only the main image is ever claimed. Other image viewers hosted by
+        this window (the north-oriented popup) keep their own bindings: a
+        mode running on the main image has nothing to do with them.
+
+        Args:
+            e (QKeyEvent): The key event.
+            image_viewer (QtImageViewer): The widget that received the key.
+
+        Returns:
+            bool: True when the image widget should hand the key over.
+        """
+        if image_viewer is not getattr(self, 'main_image', None):
+            return False
+        controller = getattr(self, 'grid_review_controller', None)
+        return controller is not None and controller.claims_key(e) is True
+
     def keyPressEvent(self, e):
         """Handles key press events for navigation, hiding images, and adjustments.
 
@@ -1573,11 +1602,41 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         """Re-read the ViewerControlScheme setting and apply it to the viewer.
 
         Pushed by the Preferences dialog when the user changes the scheme
-        while this viewer is open, so the swap takes effect immediately.
+        while this viewer is open, so the swap takes effect immediately -
+        on the main image and on every secondary image viewer that adopted
+        the scheme (see adopt_control_scheme).
         """
+        scheme = self._control_scheme_setting()
         if getattr(self, 'main_image', None) is not None:
-            self.main_image.set_control_scheme(
-                self.settings_service.get_setting('ViewerControlScheme', 'classic'))
+            self.main_image.set_control_scheme(scheme)
+        for image_viewer in list(self._scheme_followers):
+            try:
+                image_viewer.set_control_scheme(scheme)
+            except RuntimeError:
+                # Its dialog was closed and Qt already deleted the widget.
+                self._scheme_followers.discard(image_viewer)
+        # Help marks which scheme is in use; keep an open copy accurate.
+        help_dialog = getattr(self, 'help_dialog', None)
+        if help_dialog is not None and help_dialog.isVisible():
+            help_dialog.refresh_content()
+
+    def adopt_control_scheme(self, image_viewer):
+        """Give a secondary image viewer the operator's control scheme.
+
+        The preference is "Image Viewer Controls", not "main image
+        controls": a dialog that shows an image (Upscale, the
+        north-oriented view) must pan and zoom the way the main image does,
+        both when it opens and when the preference changes while it is open.
+
+        Args:
+            image_viewer (QtImageViewer): The viewer to configure and track.
+        """
+        image_viewer.set_control_scheme(self._control_scheme_setting())
+        self._scheme_followers.add(image_viewer)
+
+    def _control_scheme_setting(self):
+        """The persisted control scheme id ('classic' when unset)."""
+        return self.settings_service.get_setting('ViewerControlScheme', 'classic') or 'classic'
 
     def apply_offline_only(self):
         """Re-read the OfflineOnly setting and apply it to an open GPS map.

@@ -58,6 +58,35 @@ def test_handle_key_inactive_passes_keys_through(controller):
     assert controller.active is False
 
 
+def test_claims_no_key_while_inactive(controller):
+    """Outside the mode the image keeps Space for hold-to-pan."""
+    assert controller.claims_key(_key_event(Qt.Key_Space)) is False
+    assert controller.claims_key(_key_event(Qt.Key_Space, Qt.ShiftModifier)) is False
+
+
+def test_claims_space_and_shift_space_while_active(controller):
+    controller.activate()
+    assert controller.claims_key(_key_event(Qt.Key_Space)) is True
+    assert controller.claims_key(_key_event(Qt.Key_Space, Qt.ShiftModifier)) is True
+
+
+def test_claims_only_the_keys_the_image_would_otherwise_keep(controller):
+    """The image already forwards everything else to the viewer."""
+    controller.activate()
+    assert controller.claims_key(_key_event(Qt.Key_Right)) is False
+    assert controller.claims_key(_key_event(Qt.Key_X)) is False
+    assert controller.claims_key(_key_event(Qt.Key_Space, Qt.ControlModifier)) is False
+
+
+def test_every_claimed_key_is_one_handle_key_consumes(controller):
+    """A claimed key that handle_key then ignored would simply vanish."""
+    controller.activate()
+    for modifiers in (Qt.NoModifier, Qt.ShiftModifier):
+        event = _key_event(Qt.Key_Space, modifiers)
+        assert controller.claims_key(event) is True
+        assert controller.handle_key(event) is True
+
+
 def test_s_key_activates_and_zooms_to_first_cell(controller):
     assert controller.handle_key(_key_event(Qt.Key_S)) is True
     assert controller.active is True
