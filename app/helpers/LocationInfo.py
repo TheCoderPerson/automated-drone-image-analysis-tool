@@ -5,10 +5,19 @@ import piexif
 from PIL import Image, UnidentifiedImageError
 import utm
 from helpers.MetaDataHelper import MetaDataHelper
+from helpers.PreferenceValues import PreferenceValues
 
 
 class LocationInfo:
     """Provides functions to retrieve and convert locational data."""
+
+    # The names format_coordinates took before it read the PositionFormat
+    # setting. Kept so a caller still passing one gets what it asked for.
+    _LEGACY_COORDINATE_FORMATS = {
+        'Decimal Degrees': 'dd',
+        'Degrees Minutes Seconds': 'dms',
+        'Degrees Decimal Minutes': 'ddm',
+    }
 
     @staticmethod
     def get_gps(full_path=None, exif_data=None):
@@ -88,69 +97,102 @@ class LocationInfo:
             dict: Contains the degrees, minutes, and seconds values for latitude
                 and longitude, including reference values.
         """
-        is_positive = lat >= 0
-        lat = abs(lat)
-        minutes, seconds = divmod(lat * 3600, 60)
-        degrees, minutes = divmod(minutes, 60)
-        reference = 'N' if is_positive else 'S'
+        degrees, minutes, seconds = LocationInfo._split_dms(lat)
         latitude = {
-            'degrees': int(degrees),
-            'minutes': int(minutes),
-            'seconds': round(seconds, 2),
-            'reference': reference
+            'degrees': degrees,
+            'minutes': minutes,
+            'seconds': seconds,
+            'reference': 'N' if lat >= 0 else 'S'
         }
 
-        is_positive = lng >= 0
-        lng = abs(lng)
-        minutes, seconds = divmod(lng * 3600, 60)
-        degrees, minutes = divmod(minutes, 60)
-        reference = 'E' if is_positive else 'W'
+        degrees, minutes, seconds = LocationInfo._split_dms(lng)
         longitude = {
-            'degrees': int(degrees),
-            'minutes': int(minutes),
-            'seconds': round(seconds, 2),
-            'reference': reference
+            'degrees': degrees,
+            'minutes': minutes,
+            'seconds': seconds,
+            'reference': 'E' if lng >= 0 else 'W'
         }
 
         return {'latitude': latitude, 'longitude': longitude}
 
     @staticmethod
-    def format_coordinates(lat, lon, format_type='Decimal Degrees'):
+    def _split_dms(value):
+        """Degrees, minutes and seconds (to 2 decimals) of ``abs(value)``.
+
+        The seconds are rounded before the value is split, so 59.996" carries
+        into the next minute instead of printing as 60.0".
         """
-        Format GPS coordinates in various standard formats.
+        total = round(abs(value) * 3600, 2)
+        minutes, seconds = divmod(total, 60)
+        degrees, minutes = divmod(minutes, 60)
+        return int(degrees), int(minutes), round(seconds, 2)
+
+    @staticmethod
+    def format_coordinates(lat, lon, format_type=None):
+        """Format a position the way the PositionFormat preference asks.
+
+        The one formatter for positions an operator reads: the status bar,
+        AOI and cursor coordinates, their clipboard copies and the PDF report
+        all use it, so one preference gives the same text everywhere.
 
         Args:
-            lat (float): Latitude in decimal degrees
-            lon (float): Longitude in decimal degrees
-            format_type (str): One of:
-                - 'Decimal Degrees' (e.g., "37.123456, -122.123456")
-                - 'Degrees Minutes Seconds' (e.g., "37°7'24.44\"N, 122°7'24.44\"W")
-                - 'Degrees Decimal Minutes' (e.g., "37°7.4073'N, 122°7.4073'W")
+            lat (float): Latitude in decimal degrees.
+            lon (float): Longitude in decimal degrees.
+            format_type (str): The PositionFormat setting - one of the
+                ``PreferenceValues.POSITION_FORMATS`` keys, or a label an
+                older build stored for one - or one of this method's earlier
+                names: 'Decimal Degrees', 'Degrees Minutes Seconds',
+                'Degrees Decimal Minutes'. Anything else, None included,
+                gives decimal degrees.
 
         Returns:
-            str: Formatted coordinate string
+            str: For example
+                - decimal degrees: "37.774900, -122.419400"
+                - degrees, minutes, seconds: "37°46'29.64\"N 122°25'9.84\"W"
+                - UTM: "10S 551130.77 4180998.88"
+                - degrees, decimal minutes: "37°46.4940'N, 122°25.1640'W"
         """
-        if format_type == 'Decimal Degrees':
-            return f"{lat:.6f}, {lon:.6f}"
+        style = LocationInfo._coordinate_style(format_type)
 
-        elif format_type == 'Degrees Minutes Seconds':
-            # Use existing convert_decimal_to_dms() and format the result
+        if style == 'dms':
             dms = LocationInfo.convert_decimal_to_dms(lat, lon)
-            lat_data = dms['latitude']
-            lon_data = dms['longitude']
-            lat_str = f"{lat_data['degrees']}°{lat_data['minutes']}'{lat_data['seconds']:.2f}\"{lat_data['reference']}"
-            lon_str = f"{lon_data['degrees']}°{lon_data['minutes']}'{lon_data['seconds']:.2f}\"{lon_data['reference']}"
-            return f"{lat_str}, {lon_str}"
+            return ' '.join(
+                f"{part['degrees']}°{part['minutes']}'{part['seconds']:.2f}\"{part['reference']}"
+                for part in (dms['latitude'], dms['longitude']))
 
-        elif format_type == 'Degrees Decimal Minutes':
-            # Calculate DDM using existing logic pattern
+        if style == 'utm':
+            try:
+                position = LocationInfo.convert_degrees_to_utm(lat, lon)
+            except ValueError:
+                # UTM stops at 84 N / 80 S; beyond it, still show the position.
+                return f"{lat:.6f}, {lon:.6f}"
+            return (f"{position['zone_number']}{position['zone_letter']} "
+                    f"{position['easting']:.2f} {position['northing']:.2f}")
+
+        if style == 'ddm':
             lat_ddm = LocationInfo._format_decimal_to_ddm(lat, is_latitude=True)
             lon_ddm = LocationInfo._format_decimal_to_ddm(lon, is_latitude=False)
             return f"{lat_ddm}, {lon_ddm}"
 
-        else:
-            # Default to decimal degrees
-            return f"{lat:.6f}, {lon:.6f}"
+        return f"{lat:.6f}, {lon:.6f}"
+
+    @staticmethod
+    def _coordinate_style(format_type):
+        """'dd', 'dms', 'utm' or 'ddm' for any spelling of a coordinate format.
+
+        The PositionFormat keys ('Lat/Long - Decimal Degrees', ...) are what
+        the viewer holds. format_coordinates used to recognise only its own
+        names, so every AOI and cursor coordinate came out in decimal degrees
+        whatever the operator had chosen.
+        """
+        key = PreferenceValues.normalize_position_format(format_type)
+        if key == PreferenceValues.POSITION_FORMAT_DMS:
+            return 'dms'
+        if key == PreferenceValues.POSITION_FORMAT_UTM:
+            return 'utm'
+        if key is not None:
+            return 'dd'
+        return LocationInfo._LEGACY_COORDINATE_FORMATS.get(format_type, 'dd')
 
     @staticmethod
     def _format_decimal_to_ddm(decimal, is_latitude):
