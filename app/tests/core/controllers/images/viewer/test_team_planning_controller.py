@@ -25,6 +25,8 @@ class FakeViewer(QObject):
         # get_team_planning() returns an iterable of {'name', 'color'} dicts.
         self.xml_service = MagicMock()
         self.xml_service.get_team_planning.return_value = []
+        # The viewer's shared save path (Viewer.save_results).
+        self.save_results = MagicMock(return_value=True)
 
 
 def _viewer(images=None, flagged_aois=None):
@@ -283,3 +285,34 @@ def test_sync_team_colors_applies_colors(controller):
     controller._sync_team_colors()
     assert controller._aoi_entries[0]["team_color"] == "#ff0000"
     assert controller._aoi_entries[1]["team_color"] == "#00ff00"
+
+
+# ---------------------------------------------------------------------------
+# Persistence goes through the viewer's shared save path
+# ---------------------------------------------------------------------------
+
+def test_team_list_is_saved_through_the_shared_save_path(controller):
+    """A direct write raised out of the slot when the results file could not
+    be written; the shared path reports it to the user instead."""
+    controller.dialog = MagicMock()
+    controller.dialog.get_teams.return_value = [{'name': 'Alpha', 'color': '#ff0000'}]
+
+    controller._persist_teams()
+
+    controller.viewer.xml_service.save_team_planning.assert_called_once_with(
+        [{'name': 'Alpha', 'color': '#ff0000'}])
+    controller.viewer.save_results.assert_called_once()
+    controller.viewer.xml_service.save_xml_file.assert_not_called()
+
+
+def test_team_assignment_is_saved_through_the_shared_save_path(controller):
+    controller._persist_assignment({'image_index': 0, 'aoi_index': 1, 'team': 'Alpha'})
+
+    controller.viewer.xml_service.save_aoi_team.assert_called_once()
+    controller.viewer.save_results.assert_called_once()
+    controller.viewer.xml_service.save_xml_file.assert_not_called()
+
+
+def test_failed_save_does_not_raise_out_of_the_assignment(controller):
+    controller.viewer.save_results.return_value = False      # reported by the save path
+    controller._persist_assignment({'image_index': 0, 'aoi_index': 1, 'team': 'Alpha'})

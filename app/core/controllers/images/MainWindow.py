@@ -18,7 +18,7 @@ from helpers.PickleHelper import PickleHelper
 from core.views.images.MainWindow_ui import Ui_MainWindow
 from core.views.images.viewer.dialogs.ResultsFolderDialog import ResultsFolderDialog, ScanWorker, ScanProgressDialog
 from PySide6.QtWidgets import (QApplication, QMainWindow, QColorDialog, QFileDialog,
-                               QMessageBox, QSizePolicy, QAbstractButton, QCheckBox, QProgressDialog, QMenu)
+                               QMessageBox, QSizePolicy, QAbstractButton, QProgressDialog, QMenu)
 from PySide6.QtCore import QThread, Slot, QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QFont, QIcon, QDesktopServices
 import qtawesome as qta
@@ -207,8 +207,8 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         self._previous_min_area = self.minAreaSpinBox.value()
         self._previous_max_area = self.maxAreaSpinBox.value()
 
-        # Create the batch-mode checkbox below the directory pickers
-        self._create_batch_mode_checkbox()
+        # The batch-mode checkbox is defined in MainWindow.ui; wire it up here.
+        self._init_batch_mode_checkbox()
         # The automatic startup update check runs on the initial SelectionDialog;
         # here we only keep the manual "Check for Updates" menu action wired up.
 
@@ -318,9 +318,9 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 "  • Best for: Specific known objects when you have a target sample\n"
                 "  • Limitation: Requires reference image, not for unknown targets\n"
                 "\n"
-                "MR MAP: Multi-resolution detection for objects of varying sizes\n"
-                "  • Best for: Complex scenes with unknown target sizes\n"
-                "  • Limitation: Slower processing, more false positives\n"
+                "MR MAP: Finds objects whose color is rare in the image (no sample needed)\n"
+                "  • Best for: Unknown targets that stand out from a natural scene\n"
+                "  • Limitation: Misses colors common in the image, more false positives in colorful scenes\n"
                 "\n"
                 "AI PERSON DETECTOR: Deep learning model for accurate people detection\n"
                 "  • Best for: Search & Rescue, finding people in any clothing/pose\n"
@@ -604,29 +604,13 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         resolution_text = self.processingResolutionCombo.currentText()
         self.settings_service.set_setting('ProcessingResolution', resolution_text)
 
-    def _create_batch_mode_checkbox(self):
+    def _init_batch_mode_checkbox(self):
         """
-        Creates the batch-mode checkbox and places it below the directory pickers.
+        Restores and persists the batch-mode checkbox defined in MainWindow.ui.
 
         When checked, the input folder is treated as a parent directory and each
         subfolder that contains images is analyzed as a separate batch.
         """
-        font = QFont()
-        font.setPointSize(10)
-        self.batchModeCheckbox = QCheckBox(
-            "Batch mode - analyze each subfolder of the input folder as a separate batch",
-            self.setupWidget
-        )
-        self.batchModeCheckbox.setFont(font)
-        self.batchModeCheckbox.setToolTip(
-            "When enabled, the Input Folder is treated as a parent directory.\n"
-            "Every subfolder containing images is analyzed as its own batch with\n"
-            "its own results, written under the Output Folder. If one folder\n"
-            "fails, the remaining folders are still processed."
-        )
-        # Place the checkbox on its own row beneath the input/output pickers.
-        self.directoriesLayout.addWidget(self.batchModeCheckbox, 2, 0, 1, 3)
-
         # Restore the persisted state and keep it saved across sessions.
         self.batchModeCheckbox.setChecked(self.settings_service.get_setting('BatchMode') is True)
         self.batchModeCheckbox.toggled.connect(self._batchModeCheckbox_toggled)
@@ -656,20 +640,9 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 )
                 return
 
-            self._set_StartButton(False)
-            self._set_view_results_mode('results')
-            self._set_ViewResultsButton(False)
-            self._add_log_entry(self.tr("--- Starting image processing ---"))
-
             options = self.algorithmWidget.get_options()
             hist_ref_path = self.histogramLine.text() if self.histogramCheckbox.isChecked() else None
             kmeans_clusters = None  # K-Means clustering UI removed; feature disabled in MainWindow
-
-            self.settings_service.set_setting('MinObjectArea', self.minAreaSpinBox.value())
-            self.settings_service.set_setting('MaxObjectArea', self.maxAreaSpinBox.value())
-            self.settings_service.set_setting('IdentifierColor', self.identifierColor)
-            self.settings_service.set_setting('MaxProcesses', self.maxProcessesSpinBox.value())
-            self.settings_service.set_setting('ProcessingResolution', self.processingResolutionCombo.currentText())
 
             # QSettings on Linux returns numeric preferences as strings (e.g. after
             # migration); coerce before passing to AnalyzeService.
@@ -684,13 +657,35 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             identifier_color = self._normalize_color(self.identifierColor)
 
             # Batch mode: analyze each subfolder of the input folder separately.
+            # Everything that can still stop the run - nothing to analyze, or
+            # the operator declining to touch earlier results - is settled
+            # before the window changes, so declining leaves the previous
+            # run's results button exactly as it was.
+            batch_service = None
             if self.batchModeCheckbox.isChecked():
-                self._start_batch_processing(
+                batch_service = self._prepare_batch_service(
                     identifier_color, options, hist_ref_path, kmeans_clusters,
                     max_aois, aoi_radius, processing_resolution
                 )
+                if batch_service is None:
+                    return
+
+            self.settings_service.set_setting('MinObjectArea', self.minAreaSpinBox.value())
+            self.settings_service.set_setting('MaxObjectArea', self.maxAreaSpinBox.value())
+            self.settings_service.set_setting('IdentifierColor', self.identifierColor)
+            self.settings_service.set_setting('MaxProcesses', self.maxProcessesSpinBox.value())
+            self.settings_service.set_setting('ProcessingResolution', resolution_text)
+
+            self._set_StartButton(False)
+            self._set_view_results_mode('results')
+            self._set_ViewResultsButton(False)
+
+            if batch_service is not None:
+                self._add_log_entry(self.tr("--- Starting batch processing ---"))
+                self._start_batch_processing(batch_service)
                 return
 
+            self._add_log_entry(self.tr("--- Starting image processing ---"))
             self.analyzeService = AnalyzeService(
                 1, self.activeAlgorithm, self.inputFolderLine.text(), self.outputFolderLine.text(),
                 identifier_color, self.minAreaSpinBox.value(), self.maxProcessesSpinBox.value(),
@@ -710,23 +705,25 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             thread.started.connect(self.analyzeService.process_files)
             thread.start()
 
-            # Terrain rides along with the pass: nothing in analysis reads the
-            # DEM, so the network is idle for exactly as long as the CPU is
-            # busy - and terrain is wanted the moment the run ends, by AOI
-            # geolocation, the map and every export.
-            self._start_terrain_acquisition(self.inputFolderLine.text())
+            # Terrain rides along with the pass when nothing in analysis reads
+            # the DEM, so the network is idle for exactly as long as the CPU
+            # is busy - and terrain is wanted the moment the run ends, by AOI
+            # geolocation, the map and every export. An algorithm that does
+            # read it (``reads_terrain`` in algorithms.conf) has AnalyzeService
+            # stock it before any image is dispatched instead, so every image
+            # is measured against the same terrain; a second download started
+            # here would race that one.
+            if not self.activeAlgorithm.get('reads_terrain'):
+                self._start_terrain_acquisition(input_folder=self.inputFolderLine.text())
 
             self._set_CancelButton(True)
         except Exception as e:
             self.logger.error(e)
 
-    def _start_batch_processing(self, identifier_color, options, hist_ref_path,
-                                kmeans_clusters, max_aois, aoi_radius, processing_resolution):
+    def _prepare_batch_service(self, identifier_color, options, hist_ref_path,
+                               kmeans_clusters, max_aois, aoi_radius, processing_resolution):
         """
-        Starts folder-by-folder batch processing of the input directory.
-
-        Each subfolder that contains images is analyzed as a separate batch on a
-        background thread, so a failure in one folder does not stop the others.
+        Builds the batch service for a run and settles what happens to earlier results.
 
         Args:
             identifier_color (tuple): RGB color used to highlight areas of interest.
@@ -736,6 +733,10 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             max_aois (int): Area-of-interest warning threshold.
             aoi_radius (int): Radius added around each area of interest.
             processing_resolution (float): Image scaling factor (0.1 - 1.0).
+
+        Returns:
+            BatchAnalyzeService: The service, ready to start, or None if there
+                is nothing to analyze or the user chose not to go ahead.
         """
         analysis_config = {
             'algorithm': self.activeAlgorithm,
@@ -750,21 +751,28 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             'options': options,
             'processing_resolution': processing_resolution
         }
-
-        self.batchService = BatchAnalyzeService(
+        batch_service = BatchAnalyzeService(
             self.inputFolderLine.text(),
             self.outputFolderLine.text(),
             analysis_config
         )
+        if not self._confirm_batch_resume(batch_service):
+            self._add_log_entry(self.tr("--- Batch start cancelled ---"))
+            return None
+        return batch_service
 
-        # If a previous run of this batch left some folders finished, let the
-        # user resume (skip the finished folders) instead of starting over.
-        if not self._confirm_batch_resume(self.batchService):
-            self._add_log_entry("--- Batch start cancelled ---")
-            self._set_StartButton(True)
-            self.batchService = None
-            return
+    def _start_batch_processing(self, batch_service):
+        """
+        Starts folder-by-folder batch processing of the input directory.
 
+        Each subfolder that contains images is analyzed as a separate batch on a
+        background thread, so a failure in one folder does not stop the others.
+
+        Args:
+            batch_service (BatchAnalyzeService): The service built and confirmed
+                by _prepare_batch_service.
+        """
+        self.batchService = batch_service
         thread = QThread()
         self.__threads.append((thread, self.batchService))
         self.batchService.moveToThread(thread)
@@ -778,58 +786,121 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         self._batch_running = True
         thread.start()
 
+        # Terrain for the whole run, not just the parent folder: the images
+        # sit in its subfolders, which a folder scan of the parent never sees.
+        # The survey that confirmed the run already listed them. As for a
+        # single run, an algorithm that reads the DEM is excluded: each
+        # folder's AnalyzeService stocks terrain before that folder is
+        # dispatched, and a download alongside would race it.
+        if not self.activeAlgorithm.get('reads_terrain'):
+            self._start_terrain_acquisition(
+                images=[{'path': path} for path in batch_service.image_paths()])
+
         self._set_CancelButton(True)
 
     def _confirm_batch_resume(self, batch_service):
         """
-        Detect a prior incomplete batch run and ask the user how to proceed.
+        Checks what the output folder already holds and asks the user how to proceed.
 
-        Sets batch_service.resume based on the user's choice.
+        Analyzing a folder replaces its results, and with them any review
+        flags and comments saved there, so the user is warned before any
+        finished results are replaced. Sets batch_service.resume from the
+        user's choice.
 
         Args:
             batch_service (BatchAnalyzeService): The service about to run.
 
         Returns:
-            bool: True to start the run, False if the user cancelled.
+            bool: True to start the run, False if there is nothing to analyze
+                or the user cancelled.
         """
-        completed, total = batch_service.count_completed_batches()
-        if completed == 0 or total == 0:
-            return True  # nothing previously done -- a normal fresh run
+        survey = batch_service.survey_existing_results()
+        total = survey['total']
+        complete = survey['complete']
+        different = survey['different']
+        batch_service.resume = False
 
-        if completed >= total:
-            choice = QMessageBox.question(
-                self,
-                "Batch Already Complete",
-                f"All {total} folder(s) under the input already have results "
-                f"in the output folder.\n\nRe-run all of them from scratch?",
-                QMessageBox.Yes | QMessageBox.No
+        if total == 0:
+            self._show_error(
+                self.tr("No folders containing images were found in the input folder.")
             )
-            if choice != QMessageBox.Yes:
-                return False
-            batch_service.resume = False
-            return True
+            return False
+
+        lost = self.tr("Their results, including any review flags and comments, will be deleted.")
+
+        if complete == 0 and different == 0:
+            return True  # nothing finished to lose -- a normal fresh run
+
+        if complete == 0:
+            return self._ask_destructive(
+                self.tr("Replace Existing Results?"),
+                self.tr(
+                    "{different} of {total} folder(s) already have results in the output folder, "
+                    "made with different settings or from different images. Analyzing them again "
+                    "replaces those results."
+                ).format(different=different, total=total) + "\n\n" + lost + "\n\n" + self.tr("Continue?")
+            )
+
+        if complete >= total:
+            return self._ask_destructive(
+                self.tr("Batch Already Complete"),
+                self.tr(
+                    "All {total} folder(s) under the input already have finished results "
+                    "made with these settings in the output folder.\n\nAnalyze all of them again?"
+                ).format(total=total) + "\n\n" + lost
+            )
+
+        text = self.tr(
+            "A previous batch run looks incomplete: {complete} of {total} folder(s) already have "
+            "finished results made with these settings."
+        ).format(complete=complete, total=total)
+        text += "\n\n" + self.tr(
+            "Resume keeps those results and analyzes the remaining folders. Restart analyzes "
+            "every folder again and deletes all existing results, including any review flags "
+            "and comments."
+        )
+        if different:
+            text += "\n\n" + self.tr(
+                "{different} folder(s) hold results made with different settings or from different "
+                "images; those are replaced either way, including their review flags and comments."
+            ).format(different=different)
 
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Question)
-        box.setWindowTitle("Resume Batch?")
-        box.setText(
-            f"A previous batch run looks incomplete: {completed} of {total} "
-            f"folder(s) already have results.\n\n"
-            f"Resume skips the finished folders and processes the rest. "
-            f"Restart processes every folder from scratch."
-        )
-        resume_btn = box.addButton("Resume", QMessageBox.AcceptRole)
-        restart_btn = box.addButton("Restart", QMessageBox.DestructiveRole)
+        box.setWindowTitle(self.tr("Resume Batch?"))
+        box.setText(text)
+        resume_btn = box.addButton(self.tr("Resume"), QMessageBox.AcceptRole)
+        restart_btn = box.addButton(self.tr("Restart"), QMessageBox.DestructiveRole)
         box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(resume_btn)
         box.exec()
         clicked = box.clickedButton()
         if clicked == resume_btn:
             batch_service.resume = True
             return True
         if clicked == restart_btn:
-            batch_service.resume = False
             return True
         return False
+
+    def _ask_destructive(self, title, text):
+        """
+        Asks the user to confirm an action that deletes existing results.
+
+        Args:
+            title (str): Dialog title.
+            text (str): Dialog text, already translated.
+
+        Returns:
+            bool: True only if the user explicitly chose Yes. No is the default.
+        """
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        box.exec()
+        return box.clickedButton() is not None and box.clickedButton() == box.button(QMessageBox.Yes)
 
     def _cancelButton_clicked(self):
         """
@@ -843,12 +914,18 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         self._cancel_terrain_acquisition()
         self._set_CancelButton(False)
 
-    def _start_terrain_acquisition(self, input_folder):
+    def _start_terrain_acquisition(self, input_folder=None, images=None):
         """Stock elevation data for this run's area.
 
         One of three standardized triggers (analysis, viewer open, export);
         the service decides whether anything is needed and which source to
         fetch. Quiet and cancellable - see TerrainAcquisitionController.
+
+        Args:
+            input_folder (str, optional): Folder whose images describe the
+                area (a single run).
+            images (list[dict], optional): Image records carrying 'path',
+                for a run whose images are not all in one folder (batch).
         """
         try:
             from core.controllers.images.TerrainAcquisitionController import (
@@ -859,7 +936,7 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 parent=self, settings_service=self.settings_service,
                 logger=self.logger)
             controller.message.connect(self._on_worker_msg)
-            if controller.ensure(input_folder=input_folder,
+            if controller.ensure(images=images, input_folder=input_folder,
                                  trigger=TRIGGER_ANALYSIS):
                 self._terrain_acquisition = controller
         except Exception as e:
@@ -884,24 +961,57 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self._open_coordinator(self._search_project_path)
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
-        file = pathlib.Path(self.results_path)
-        if file.is_file():
-            position_format = self.settings_service.get_setting('PositionFormat')
-            temperature_unit = self.settings_service.get_setting('TemperatureUnit')
-            distance_unit = self.settings_service.get_setting('DistanceUnit')
-            # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
-            self.viewer = Viewer(file, position_format, temperature_unit, distance_unit, False,
-                                 self.settings_service.get_setting('Theme'))
-            self.viewer.show()
-        else:
+        # try/finally: every way out of here - a viewer that declined to open,
+        # one that refused to close, an error - must give the cursor back.
+        try:
+            file = pathlib.Path(self.results_path)
+            if file.is_file():
+                position_format = self.settings_service.get_setting('PositionFormat')
+                temperature_unit = self.settings_service.get_setting('TemperatureUnit')
+                distance_unit = self.settings_service.get_setting('DistanceUnit')
+                # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
+                # A viewer that refuses to close (review changes it could not save, and the user
+                # chose to keep it open) must not be replaced: it would be deleted while running.
+                if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                    return
+                self.viewer = self._show_if_opened(
+                    Viewer(file, position_format, temperature_unit, distance_unit, False,
+                           self.settings_service.get_setting('Theme')))
+            else:
+                self._show_error(
+                    self.tr(
+                        "Could not parse XML file. Check file paths in \"{file_name}\""
+                    ).format(file_name="ADIAT_Data.xml")
+                )
+        except Exception as e:
+            # Same handling as _open_viewer_from_path: an error opening the
+            # results (an unreadable file, for one) is reported, not left to
+            # the excepthook that ends the application.
+            self.logger.error(f"Error opening viewer for {self.results_path}: {e}")
             self._show_error(
-                self.tr(
-                    "Could not parse XML file. Check file paths in \"{file_name}\""
-                ).format(file_name="ADIAT_Data.xml")
+                self.tr("Failed to open viewer: {error}").format(error=str(e))
             )
-        QApplication.restoreOverrideCursor()
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    @staticmethod
+    def _show_if_opened(viewer):
+        """Show a newly built results viewer, unless it declined to open.
+
+        The viewer cancels its own load when the user gives up locating
+        missing source images. It has then already told the user and cleaned
+        up, and is only partly built: showing it raised from showEvent.
+
+        Args:
+            viewer: The Viewer just constructed.
+
+        Returns:
+            The viewer, now shown, or None when its load was cancelled.
+        """
+        if viewer.load_cancelled:
+            return None
+        viewer.show()
+        return viewer
 
     def _add_log_entry(self, text):
         """
@@ -998,19 +1108,29 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
     @Slot(int, int, str)
     def _on_batch_progress(self, current, total, folder_name):
         """
-        Logs progress as the batch run moves from one folder to the next.
+        Shows which folder the batch run has reached in the status bar.
+
+        The log already gets a line for each folder from BatchAnalyzeService
+        itself; repeating it here logged every folder twice.
 
         Args:
             current (int): 1-based index of the folder now being processed.
             total (int): Total number of folders to process.
             folder_name (str): Name of the folder now being processed.
         """
-        self._add_log_entry(f"--- Processing batch {current} of {total}: {folder_name} ---")
+        self.statusBar().showMessage(
+            self.tr("Batch {current} of {total}: {folder}").format(
+                current=current, total=total, folder=folder_name)
+        )
 
     @Slot(int, int, str)
     def _on_batch_done(self, succeeded, failed, search_project_path):
         """
-        Finalizes the UI when batch processing completes.
+        Finalizes the UI when batch processing ends.
+
+        The signal carries only folder counts; the service's full outcome
+        also says whether the run was cancelled part-way and how many images
+        could not be analyzed, and both change what the user is told.
 
         Args:
             succeeded (int): Number of folders processed successfully.
@@ -1018,8 +1138,22 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             search_project_path (str): Path to the generated Search Coordinator
                 project, or an empty string if none was created.
         """
-        self._add_log_entry("--- Batch Processing Completed ---")
-        self.statusBar().showMessage("Batch processing complete", 8000)
+        if self.batchService is not None:
+            outcome = self.batchService.get_outcome()
+        else:
+            outcome = {
+                'total': succeeded + failed, 'succeeded': succeeded, 'failed': failed,
+                'cancelled_folders': 0, 'not_started': 0, 'skipped': 0, 'cancelled': False,
+                'images_failed': 0, 'folders_with_image_errors': 0, 'error': '',
+            }
+        cancelled = outcome['cancelled']
+
+        if cancelled:
+            self._add_log_entry(self.tr("--- Batch Processing Cancelled ---"))
+            self.statusBar().showMessage(self.tr("Batch processing cancelled"), 8000)
+        else:
+            self._add_log_entry(self.tr("--- Batch Processing Completed ---"))
+            self.statusBar().showMessage(self.tr("Batch processing complete"), 8000)
         self._batch_running = False
         self._set_StartButton(True)
         self._set_CancelButton(False)
@@ -1035,23 +1169,52 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self._set_view_results_mode('results')
             self._set_ViewResultsButton(False)
 
-        message = (
-            f"Batch processing finished.\n\n"
-            f"{succeeded} folder(s) succeeded, {failed} folder(s) failed."
-        )
+        if outcome['error']:
+            message = self.tr("Batch processing stopped because of an error:\n{error}").format(
+                error=outcome['error'])
+        elif outcome['total'] == 0:
+            message = self.tr("No folders containing images were found in the input folder.")
+        elif cancelled:
+            message = self.tr(
+                "Batch processing was cancelled.\n\n{succeeded} folder(s) finished, "
+                "{cancelled} stopped part-way, {not_started} not started, {failed} failed."
+            ).format(succeeded=outcome['succeeded'], cancelled=outcome['cancelled_folders'],
+                     not_started=outcome['not_started'], failed=outcome['failed'])
+            message += "\n\n" + self.tr(
+                "Press Start again to analyze the remaining folders; choose Resume to keep the "
+                "folders that finished."
+            )
+        else:
+            message = self.tr(
+                "Batch processing finished.\n\n{succeeded} folder(s) succeeded, {failed} folder(s) failed."
+            ).format(succeeded=outcome['succeeded'], failed=outcome['failed'])
+        if outcome['skipped']:
+            message += "\n" + self.tr(
+                "{skipped} finished folder(s) were kept from the previous run."
+            ).format(skipped=outcome['skipped'])
+        if outcome['images_failed']:
+            message += "\n\n" + self.tr(
+                "{count} image(s) in {folders} folder(s) could not be analyzed. "
+                "See the log and batch_summary.txt for details."
+            ).format(count=outcome['images_failed'], folders=outcome['folders_with_image_errors'])
         if search_project_path:
-            message += (
-                "\n\nA Search Coordinator project linking every batch was created. "
+            message += "\n\n" + self.tr(
+                "A Search Coordinator project linking every batch was created. "
                 "Open it in the Search Coordinator to review all batches together, "
                 "or load an individual folder's ADIAT_Data.xml to review just that batch."
             )
 
+        clean = (outcome['total'] > 0 and outcome['failed'] == 0 and not outcome['images_failed']
+                 and not cancelled and not outcome['error'])
         msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Information if failed == 0 else QMessageBox.Warning)
-        msg.setWindowTitle("Batch Processing Complete")
+        msg.setIcon(QMessageBox.Information if clean else QMessageBox.Warning)
+        if cancelled:
+            msg.setWindowTitle(self.tr("Batch Processing Cancelled"))
+        else:
+            msg.setWindowTitle(self.tr("Batch Processing Complete"))
         msg.setText(message)
         if search_project_path:
-            open_button = msg.addButton("Open Search Coordinator", QMessageBox.AcceptRole)
+            open_button = msg.addButton(self.tr("Open Search Coordinator"), QMessageBox.AcceptRole)
             msg.addButton(QMessageBox.Close)
             msg.exec()
             if msg.clickedButton() == open_button:
@@ -1313,9 +1476,11 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             theme = self.settings_service.get_setting('Theme')
 
             # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
-            self.viewer = Viewer(
+            # A viewer that refuses to close (review changes it could not save, and the user
+            # chose to keep it open) must not be replaced: it would be deleted while running.
+            if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                return
+            self.viewer = self._show_if_opened(Viewer(
                 xml_path,
                 position_format,
                 temperature_unit,
@@ -1323,8 +1488,7 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 False,  # show_hidden
                 theme,
                 recovery_session=getattr(self, '_recovery_session', None)
-            )
-            self.viewer.show()
+            ))
 
         except Exception as e:
             self.logger.error(f"Error opening viewer: {e}")
@@ -1444,6 +1608,7 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self.results_path = full_path
         if 'input_dir' in settings:
             self.inputFolderLine.setText(settings['input_dir'])
+        self._restore_batch_run(settings, xmlLoader)
         if 'identifier_color' in settings:
             self.identifierColor = settings['identifier_color']
             color = QColor(*self.identifierColor)
@@ -1489,6 +1654,39 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self.algorithmWidget.is_thermal = (settings['thermal'] == 'True')
         return image_count
 
+    def _restore_batch_run(self, settings, xml_service):
+        """
+        Restores batch mode from loaded results.
+
+        One folder's results from a batch run name that folder as their
+        input. Loading them used to set the input and output to that one
+        subfolder, so pressing Start again with batch mode on analyzed it as
+        a batch of its own, nested one level deeper in the output. Results
+        record the batch run they belong to, so the whole run is restored
+        instead.
+
+        Results from builds that do not record batch membership leave the
+        checkbox as it is: there is no telling whether they came from a batch.
+
+        Args:
+            settings (dict): Settings read from the results file.
+            xml_service (XmlService): The loaded results file.
+        """
+        batch_input = settings.get('batch_input_dir')
+        batch_output = settings.get('batch_output_dir')
+        if batch_input and batch_output:
+            self.inputFolderLine.setText(batch_input)
+            self.outputFolderLine.setText(batch_output)
+            self.batchModeCheckbox.setChecked(True)
+            self._add_log_entry(
+                self.tr("These results belong to a batch run: batch mode is on and the input and "
+                        "output folders are set to the whole run.")
+            )
+        elif xml_service.get_run_status() is not None:
+            # Written by a build that records batch membership, without it:
+            # a single-folder run.
+            self.batchModeCheckbox.setChecked(False)
+
     def populate_from_wizard_data(self, wizard_data):
         """
         Populates the MainWindow UI with data from the wizard.
@@ -1498,6 +1696,16 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
         """
         # self.logger.info(f"populate_from_wizard_data called with keys: {wizard_data.keys()}")
         # self.logger.info(f"auto_start in wizard_data: {wizard_data.get('auto_start', 'NOT SET')}")
+
+        # The guide sets up an analysis of one folder. Left on, batch mode
+        # would treat that folder as a parent of batches and its auto-start
+        # would run something other than what the guide described.
+        if self.batchModeCheckbox.isChecked():
+            self.batchModeCheckbox.setChecked(False)
+            self._add_log_entry(
+                self.tr("Batch mode was turned off: the Image Analysis Guide sets up a "
+                        "single-folder analysis.")
+            )
 
         # Set input and output directories
         if wizard_data.get('input_directory'):

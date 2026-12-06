@@ -54,6 +54,22 @@ def test_display_text_keeps_confidence(gallery_model):
     assert '%' in text
 
 
+def test_display_text_shows_confidence_on_its_stored_scale(gallery_model):
+    """Confidence is stored as 0-100. Formatting it as a fraction multiplied
+    it by 100 again: 85.3 was shown as 8530.0%."""
+    text = gallery_model._get_display_text(1, 0, {'number': 7, 'confidence': 85.3})
+    assert text.endswith('AOI #7 - 85.3%')
+    assert '8530' not in text
+
+
+@pytest.mark.parametrize('confidence, shown', [(0.0, '0.0%'), (100.0, '100.0%'), (33.333, '33.3%')])
+def test_display_text_confidence_matches_the_tooltip(gallery_model, confidence, shown):
+    """The caption and the tooltip describe the same number the same way."""
+    aoi = {'number': 7, 'center': (10, 20), 'confidence': confidence}
+    assert gallery_model._get_display_text(0, 0, aoi).endswith(f' - {shown}')
+    assert f'Confidence: {shown}' in gallery_model._get_tooltip_text(0, 0, aoi)
+
+
 def test_tooltip_text_uses_aoi_number(gallery_model):
     """The gallery tooltip shows the run-wide AOI number."""
     text = gallery_model._get_tooltip_text(0, 3, {'number': 42, 'center': (10, 20)})

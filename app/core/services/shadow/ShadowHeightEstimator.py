@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import utm
 
@@ -57,6 +57,32 @@ SUN_ELEV_SIGMA_DEG = 0.1
 # Minimum horizontal separation between the two projected ground points
 # before we treat the click as degenerate.
 MIN_GROUND_SEPARATION_M = 0.05
+
+# Stable identifiers for every message the estimator produces. The English
+# text in ``rejection_reason`` / ``warnings`` is kept for logs and callers
+# that only want a sentence; a UI translates from the code and its
+# parameters instead, so the operator reads the reason in their language.
+REJECT_EXIF_UNREADABLE = 'exif_unreadable'                    # error
+REJECT_CAPTURE_TIME_UNRESOLVED = 'capture_time_unresolved'
+REJECT_IMAGE_UNREADABLE = 'projection_load_failed'            # error
+REJECT_NO_GPS = 'projection_no_gps'
+REJECT_NO_CAMERA_PROFILE = 'projection_no_camera_profile'     # camera
+REJECT_AIRFRAME_NO_AGL = 'projection_airframe_no_agl'
+REJECT_NO_ALTITUDE = 'projection_no_altitude'
+REJECT_PITCH_ABOVE_HORIZON = 'projection_pitch_above_horizon'  # pitch
+REJECT_MISSED_GROUND = 'projection_missed_ground'             # point
+REJECT_SAME_GROUND_POINT = 'same_ground_point'
+REJECT_SUN_TOO_LOW = 'sun_too_low'                            # elevation
+REJECT_SUN_TOO_HIGH = 'sun_too_high'                          # elevation
+REJECT_AZIMUTH_MISMATCH = 'azimuth_mismatch'                  # delta, sun_az
+REJECT_NON_POSITIVE_HEIGHT = 'non_positive_height'            # height_m
+WARN_NO_DEM = 'no_dem'
+WARN_AZIMUTH_OVERRIDE = 'azimuth_override'                    # delta
+WARN_AZIMUTH = 'azimuth_warning'                              # delta
+
+# Values of the 'point' parameter: which click failed to project.
+POINT_BASE = 'base'
+POINT_TIP = 'tip'
 
 
 @dataclass
@@ -95,6 +121,14 @@ class ShadowHeightResult:
     # True when the rejection is specifically an azimuth-band failure; the
     # dialog uses this to surface a "Use anyway" override button.
     azimuth_override_available: bool = False
+    # Machine-readable form of ``rejection_reason`` (one of the REJECT_*
+    # codes) and the values its sentence needs.
+    rejection_code: Optional[str] = None
+    rejection_params: Dict[str, object] = field(default_factory=dict)
+    # Machine-readable form of the soft warnings: (WARN_* code, params)
+    # pairs. ``warnings`` also carries the rejection sentence on a rejected
+    # result; this list holds only genuine warnings.
+    warning_codes: List[Tuple[str, Dict[str, object]]] = field(default_factory=list)
 
 
 class ShadowHeightEstimator:
@@ -110,6 +144,7 @@ class ShadowHeightEstimator:
         tip_px: Tuple[float, float],
         allow_azimuth_override: bool = False,
         use_terrain: bool = True,
+        agl_override_m: Optional[float] = None,
     ) -> ShadowHeightResult:
         """Compute height of a vertical object from its shadow.
 
@@ -125,6 +160,11 @@ class ShadowHeightEstimator:
                 to ground (mirrors the viewer's UseTerrainElevation
                 preference). When False the flat-terrain fallback is used
                 and the estimate ignores ground slope.
+            agl_override_m: Height above the ground in metres to project
+                with instead of the image's own altitude - the operator's
+                altitude override, or a Wingtra geotags CSV's per-image AGL.
+                The same value the viewer sizes and places AOIs with, so the
+                shadow is measured on the same ground the operator sees.
 
         Returns:
             ShadowHeightResult — always returned, even on rejection.
@@ -136,7 +176,8 @@ class ShadowHeightEstimator:
         try:
             exif_data = MetaDataHelper.get_exif_data_piexif(image['path'])
         except Exception as exc:
-            return _reject(result, f"Could not read EXIF: {exc}")
+            return _reject(result, f"Could not read EXIF: {exc}",
+                           REJECT_EXIF_UNREADABLE, error=str(exc))
 
         # XMP carries the capture-time offset that DJI (and most modern
         # cameras) omit from OffsetTimeOriginal. Read it lazily here so the
@@ -149,7 +190,7 @@ class ShadowHeightEstimator:
         try:
             utc_dt, time_source = resolve_capture_utc(exif_data, xmp_data)
         except SolarTimeUnresolvable as exc:
-            return _reject(result, str(exc))
+            return _reject(result, str(exc), REJECT_CAPTURE_TIME_UNRESOLVED)
         result.utc_used = utc_dt
         result.time_source = time_source
 
@@ -157,24 +198,25 @@ class ShadowHeightEstimator:
         try:
             aoi_service = AOIService(image)
         except Exception as exc:
-            return _reject(result, f"Could not load image for projection: {exc}")
+            return _reject(result, f"Could not load image for projection: {exc}",
+                           REJECT_IMAGE_UNREADABLE, error=str(exc))
 
+        if not (agl_override_m and agl_override_m > 0):
+            agl_override_m = None
         base_gps = aoi_service.estimate_aoi_gps(
-            image, {'center': tuple(base_px)}, use_terrain=use_terrain
+            image, {'center': tuple(base_px)},
+            agl_override_m=agl_override_m, use_terrain=use_terrain,
         )
         if base_gps is None:
-            return _reject(
-                result,
-                _diagnose_projection_failure(aoi_service, exif_data, "base"),
-            )
+            return _reject(result, *_diagnose_projection_failure(
+                aoi_service, exif_data, POINT_BASE, agl_override_m))
         tip_gps = aoi_service.estimate_aoi_gps(
-            image, {'center': tuple(tip_px)}, use_terrain=use_terrain
+            image, {'center': tuple(tip_px)},
+            agl_override_m=agl_override_m, use_terrain=use_terrain,
         )
         if tip_gps is None:
-            return _reject(
-                result,
-                _diagnose_projection_failure(aoi_service, exif_data, "shadow-tip"),
-            )
+            return _reject(result, *_diagnose_projection_failure(
+                aoi_service, exif_data, POINT_TIP, agl_override_m))
 
         result.base_lat_lon = (base_gps.latitude, base_gps.longitude)
         result.tip_lat_lon = (tip_gps.latitude, tip_gps.longitude)
@@ -199,7 +241,8 @@ class ShadowHeightEstimator:
             return _reject(
                 result,
                 "Base and shadow-tip clicks project to the same ground point. "
-                "Pick two clearly different pixels."
+                "Pick two clearly different pixels.",
+                REJECT_SAME_GROUND_POINT,
             )
 
         # Elevation difference — only meaningful when both ground points
@@ -212,9 +255,11 @@ class ShadowHeightEstimator:
             base_elev = 0.0
             tip_elev = 0.0
             delta_h = 0.0
-            result.warnings.append(
+            _warn(
+                result,
                 "No DEM available for this location; assuming flat terrain. "
-                "Estimate ignores ground slope."
+                "Estimate ignores ground slope.",
+                WARN_NO_DEM,
             )
 
         # Express both points in local-ENU relative to base.
@@ -238,13 +283,15 @@ class ShadowHeightEstimator:
             return _reject(
                 result,
                 f"Sun is too low ({sun_elev:.1f}°). Shadow geometry is "
-                "unreliable below 5°."
+                "unreliable below 5°.",
+                REJECT_SUN_TOO_LOW, elevation=sun_elev,
             )
         if sun_elev > MAX_SUN_ELEV_DEG:
             return _reject(
                 result,
                 f"Sun is nearly overhead ({sun_elev:.1f}°). Shadows are "
-                "too short to measure reliably above 85°."
+                "too short to measure reliably above 85°.",
+                REJECT_SUN_TOO_HIGH, elevation=sun_elev,
             )
 
         # Expected shadow direction = away from sun.
@@ -254,24 +301,29 @@ class ShadowHeightEstimator:
 
         if abs(delta_az) > AZ_WARNING_DEG:
             if allow_azimuth_override:
-                result.warnings.append(
+                _warn(
+                    result,
                     f"Shadow direction is {abs(delta_az):.1f}° off the "
                     f"expected direction; override accepted, but the "
-                    "estimate is sensitive to this mismatch."
+                    "estimate is sensitive to this mismatch.",
+                    WARN_AZIMUTH_OVERRIDE, delta=abs(delta_az),
                 )
             else:
                 rejected = _reject(
                     result,
                     f"Drawn line is {delta_az:+.1f}° off the expected shadow "
                     f"direction (sun azimuth {sun_az:.1f}°). Click the object "
-                    "base first, then the shadow tip."
+                    "base first, then the shadow tip.",
+                    REJECT_AZIMUTH_MISMATCH, delta=delta_az, sun_az=sun_az,
                 )
                 rejected.azimuth_override_available = True
                 return rejected
         elif abs(delta_az) > AZ_OK_DEG:
-            result.warnings.append(
+            _warn(
+                result,
                 f"Shadow direction differs from expected by "
-                f"{abs(delta_az):.1f}°; result may be inaccurate."
+                f"{abs(delta_az):.1f}°; result may be inaccurate.",
+                WARN_AZIMUTH, delta=abs(delta_az),
             )
 
         # --- Height ---
@@ -281,7 +333,8 @@ class ShadowHeightEstimator:
             return _reject(
                 result,
                 f"Computed negative or zero height ({height_m:.2f} m). "
-                "Likely the base/tip click order is reversed."
+                "Likely the base/tip click order is reversed.",
+                REJECT_NON_POSITIVE_HEIGHT, height_m=height_m,
             )
         result.height_m = height_m
 
@@ -299,29 +352,53 @@ class ShadowHeightEstimator:
         return result
 
 
-def _reject(result: ShadowHeightResult, reason: str) -> ShadowHeightResult:
-    """Stamp the rejection reason and return the result unchanged otherwise."""
+def _reject(result: ShadowHeightResult, reason: str, code: Optional[str] = None,
+            params: Optional[dict] = None, **kw_params) -> ShadowHeightResult:
+    """Stamp the rejection reason and return the result unchanged otherwise.
+
+    ``code`` is one of the REJECT_* identifiers; its parameters come either
+    as a dict (from ``_diagnose_projection_failure``) or as keywords.
+    """
     result.confidence = 'rejected'
     result.rejection_reason = reason
+    result.rejection_code = code
+    result.rejection_params = dict(params or {}, **kw_params)
     result.warnings.append(reason)
     return result
 
 
-def _diagnose_projection_failure(aoi_service, exif_data, which: str) -> str:
+def _warn(result: ShadowHeightResult, text: str, code: str, **params) -> None:
+    """Record a soft warning as English text and as a translatable code."""
+    result.warnings.append(text)
+    result.warning_codes.append((code, params))
+
+
+def _diagnose_projection_failure(aoi_service, exif_data, which: str,
+                                 agl_override_m: Optional[float] = None):
     """Translate a generic AOIService rejection into a specific user message.
 
     AOIService logs the precise reason but only returns None to callers, so
     we re-derive the failure mode from the metadata to surface something
     actionable in the dialog.
+
+    Args:
+        which: POINT_BASE or POINT_TIP - the click that failed.
+        agl_override_m: The altitude the projection was given, if any; with
+            one, missing altitude metadata is not the reason.
+
+    Returns:
+        (reason, code, params): English sentence, REJECT_* code, parameters.
     """
     image_service = getattr(aoi_service, 'image_service', None)
+    label = "shadow-tip" if which == POINT_TIP else "base"
 
     # GPS is the cheapest precondition to verify.
     gps = (exif_data or {}).get('GPS') or {}
     if not gps:
         return (
-            f"Could not project the {which} click: image has no GPS "
-            "coordinates in EXIF."
+            f"Could not project the {label} click: image has no GPS "
+            "coordinates in EXIF.",
+            REJECT_NO_GPS, {'point': which},
         )
 
     # Camera intrinsics — typically missing when the drone/camera isn't in
@@ -335,10 +412,11 @@ def _diagnose_projection_failure(aoi_service, exif_data, which: str) -> str:
     if not intrinsics:
         make = _decode(exif_data.get('0th', {}).get(_PIEXIF_MAKE_TAG))
         model = _decode(exif_data.get('0th', {}).get(_PIEXIF_MODEL_TAG))
-        descriptor = " / ".join(filter(None, [make, model])) or "this camera"
+        descriptor = " / ".join(filter(None, [make, model]))
         return (
-            f"Could not project the {which} click: no camera profile for "
-            f"{descriptor} in drones.csv (need sensor + focal length)."
+            f"Could not project the {label} click: no camera profile for "
+            f"{descriptor or 'this camera'} in drones.csv (need sensor + focal length).",
+            REJECT_NO_CAMERA_PROFILE, {'point': which, 'camera': descriptor},
         )
 
     # AGL — DJI carries it in XMP RelativeAltitude; airframe/WALDO imagery
@@ -354,36 +432,40 @@ def _diagnose_projection_failure(aoi_service, exif_data, which: str) -> str:
             pitch = image_service.get_camera_pitch()
         except Exception:
             pitch = None
-    if not agl or agl <= 0:
+    if (not agl or agl <= 0) and agl_override_m is None:
         make = _decode(exif_data.get('0th', {}).get(_PIEXIF_MAKE_TAG)) or ''
         if make.upper().startswith(('CANON', 'SONY', 'NIKON', 'FUJI')):
             return (
-                f"Could not project the {which} click: airframe imagery "
-                "without AGL. Run Tools > WALDO Pre-Pass on this folder "
-                "first so per-image altitude and gimbal angles are written "
-                "into the XMP."
+                f"Could not project the {label} click: airframe imagery "
+                "without AGL. The WALDO pre-pass writes per-image altitude "
+                "and gimbal angles into the XMP when the results are "
+                "opened; reopen them and let it finish.",
+                REJECT_AIRFRAME_NO_AGL, {'point': which},
             )
         return (
-            f"Could not project the {which} click: no RelativeAltitude in "
+            f"Could not project the {label} click: no RelativeAltitude in "
             "XMP and no terrain-derived AGL fallback. Verify the drone "
-            "wrote altitude metadata."
+            "wrote altitude metadata.",
+            REJECT_NO_ALTITUDE, {'point': which},
         )
 
     # Pitch — AOIService assumes nadir (-90°) when missing; pitch >= 0 means
     # the optical axis is at or above the horizon, so the ray never hits ground.
     if pitch is not None and pitch >= 0:
         return (
-            f"Could not project the {which} click: camera pitch is "
+            f"Could not project the {label} click: camera pitch is "
             f"{pitch:.1f}° (at or above horizon), so the click can't be "
-            "projected onto terrain."
+            "projected onto terrain.",
+            REJECT_PITCH_ABOVE_HORIZON, {'point': which, 'pitch': pitch},
         )
 
     # Last resort — the ray went off into space (clicked above horizon, or
     # terrain coverage doesn't reach that far).
     return (
-        f"Could not project the {which} click onto terrain. The ray "
+        f"Could not project the {label} click onto terrain. The ray "
         "either missed terrain coverage or landed above the horizon. "
-        "Check that the click is on the ground."
+        "Check that the click is on the ground.",
+        REJECT_MISSED_GROUND, {'point': which},
     )
 
 
@@ -463,7 +545,12 @@ def _estimate_horizontal_sigma(
 
     focal_mm = intrinsics.get('focal_length_mm')
     sensor_w_mm = intrinsics.get('sensor_width_mm')
-    img_width = image_service.img_array.shape[1] if image_service.img_array is not None else None
+    # The width only, so ask the header: reading img_array here decoded the
+    # full frame on every shadow measurement just to learn its size.
+    try:
+        img_width = image_service.get_image_size()[0]
+    except Exception:
+        img_width = None
     if not (focal_mm and sensor_w_mm and img_width):
         return 1.0
 

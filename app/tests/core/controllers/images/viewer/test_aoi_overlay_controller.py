@@ -145,3 +145,67 @@ def test_current_gsd_cm_follows_the_terrain_preference(overlay_controller):
 def test_current_gsd_cm_none_without_service(overlay_controller):
     overlay_controller.parent.current_image_service = None
     assert overlay_controller._current_gsd_cm() is None
+
+
+# ---------------------------------------------------------------------------
+# The ruler measures the detection without the analysis padding
+# ---------------------------------------------------------------------------
+
+def _ruler_radius(overlay_controller, aoi):
+    """Radius handed to build_ruler_model for this AOI."""
+    with patch(
+        "core.controllers.images.viewer.AOIOverlayController.build_ruler_model"
+    ) as build:
+        overlay_controller.show_for_aoi(aoi)
+    return build.call_args.args[0]
+
+
+def test_ruler_excludes_the_analysis_padding(overlay_controller):
+    overlay_controller.parent.settings = {'aoi_radius': 15}
+    aoi = _aoi(radius=18, contour=[[100, 120], [106, 120], [106, 126]])
+
+    assert _ruler_radius(overlay_controller, aoi) == pytest.approx(3.0)
+    # The circle and number badge still use the stored radius.
+    assert overlay_controller._overlay_item.configure.call_args.args[1] == 18
+
+
+def test_ruler_keeps_the_full_circle_for_a_reviewer_drawn_aoi(overlay_controller):
+    overlay_controller.parent.settings = {'aoi_radius': 15}
+    aoi = _aoi(radius=40, contour=[[100, 120], [106, 120]], user_created=True)
+
+    assert _ruler_radius(overlay_controller, aoi) == 40.0
+
+
+def test_ruler_keeps_the_full_circle_without_run_settings(overlay_controller):
+    overlay_controller.parent.settings = None
+    aoi = _aoi(radius=18, contour=[[100, 120], [106, 120]])
+
+    assert _ruler_radius(overlay_controller, aoi) == 18.0
+
+
+# ---------------------------------------------------------------------------
+# The ruler reads in the same unit as the rest of the viewer
+# ---------------------------------------------------------------------------
+
+def test_ruler_uses_the_viewers_distance_unit(overlay_controller):
+    """The ruler used to read the stored preference directly, so changing it
+    switched the ruler to metres while the scale bar and status bar - which
+    use the viewer's unit - stayed in feet."""
+    overlay_controller.parent.distance_unit = 'm'
+    overlay_controller.parent.settings_service.get_setting.return_value = 'Feet'
+
+    assert overlay_controller._distance_unit() == 'm'
+
+
+def test_ruler_falls_back_to_the_stored_unit_without_a_viewer_unit(overlay_controller):
+    overlay_controller.parent.distance_unit = None
+    overlay_controller.parent.settings_service.get_setting.return_value = 'Meters'
+
+    assert overlay_controller._distance_unit() == 'Meters'
+
+
+def test_ruler_defaults_to_feet_when_nothing_answers(overlay_controller):
+    overlay_controller.parent.distance_unit = None
+    overlay_controller.parent.settings_service.get_setting.side_effect = RuntimeError("boom")
+
+    assert overlay_controller._distance_unit() == 'Feet'

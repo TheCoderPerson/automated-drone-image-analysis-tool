@@ -377,6 +377,56 @@ def test_get_position(image_service):
     assert pos_utm is None or isinstance(pos_utm, str)
 
 
+def _positioned_service(gps):
+    """ImageService at a fixed EXIF position (36.5 N, 118.25 W unless *gps* says otherwise)."""
+    return ImageService(
+        "dummy.jpg",
+        img_array=np.zeros((10, 10, 3), dtype=np.uint8),
+        exif_data={'0th': {piexif.ImageIFD.Make: b'DJI'}, 'GPS': gps}, xmp_data={})
+
+
+_AT_36_5_N_118_25_W = {
+    piexif.GPSIFD.GPSLatitude: ((36, 1), (30, 1), (0, 1)),
+    piexif.GPSIFD.GPSLatitudeRef: b'N',
+    piexif.GPSIFD.GPSLongitude: ((118, 1), (15, 1), (0, 1)),
+    piexif.GPSIFD.GPSLongitudeRef: b'W',
+}
+
+
+@pytest.mark.parametrize('position_format, expected', [
+    ('Lat/Long - Decimal Degrees', '36.500000, -118.250000'),
+    ('Lat/Long - Degrees, Minutes, Seconds', '36°30\'0.00"N 118°15\'0.00"W'),
+    ('UTM', '11S 388053.30 4040134.52'),
+])
+def test_get_position_formats_each_preference(position_format, expected):
+    """The status bar, the PDF and AOI copies all read the image position here."""
+    assert _positioned_service(_AT_36_5_N_118_25_W).get_position(position_format) == expected
+
+
+def test_get_position_matches_the_aoi_and_cursor_formatter():
+    """One formatter for the image position and the AOI/cursor positions, so
+    the status bar and an AOI readout never disagree on layout or precision."""
+    from helpers.LocationInfo import LocationInfo
+    service = _positioned_service(_AT_36_5_N_118_25_W)
+    for position_format in ('Lat/Long - Decimal Degrees', 'Lat/Long - Degrees, Minutes, Seconds', 'UTM'):
+        assert service.get_position(position_format) == \
+            LocationInfo.format_coordinates(36.5, -118.25, position_format)
+
+
+def test_get_position_reads_a_label_older_builds_stored():
+    service = _positioned_service(_AT_36_5_N_118_25_W)
+    assert service.get_position('Lat/Lon - Grados, minutos, segundos') == '36°30\'0.00"N 118°15\'0.00"W'
+
+
+def test_get_position_unknown_format_still_shows_the_position():
+    """It used to return None, which left the status bar without a position."""
+    assert _positioned_service(_AT_36_5_N_118_25_W).get_position('MGRS') == '36.500000, -118.250000'
+
+
+def test_get_position_without_gps_is_none():
+    assert _positioned_service({}).get_position('UTM') is None
+
+
 def test_circle_areas_of_interest(image_service):
     """Test drawing circles on image for areas of interest."""
     areas_of_interest = [

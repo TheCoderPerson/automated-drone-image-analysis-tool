@@ -3,19 +3,23 @@
 
 import cv2
 import numpy as np
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-                               QPushButton, QSlider, QGroupBox, QButtonGroup,
-                               QRadioButton, QSizePolicy)
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QButtonGroup
 from PySide6.QtGui import QImage, QPixmap
 
+from core.views.images.viewer.ui.HeatmapViewerDialog_ui import Ui_HeatmapViewerDialog
 from helpers.TranslationMixin import TranslationMixin
 
 
-class HeatmapViewerDialog(TranslationMixin, QDialog):
-    """Modal dialog showing the AOI detection density heatmap with interactive threshold."""
+class HeatmapViewerDialog(TranslationMixin, QDialog, Ui_HeatmapViewerDialog):
+    """Modal dialog showing the AOI detection density heatmap with interactive threshold.
+
+    The grid resolution chosen here is the one the hot-zone filter uses: the
+    dialog recomputes the shared ``HeatmapService`` rather than a private
+    copy, so what the operator sees is what the filter applies.
+    """
 
     DISPLAY_SIZE = 700
+    GRID_SIZES = (100, 200, 400)
 
     def __init__(self, parent, heatmapService, currentThreshold=75, currentGridSize=200):
         """Initialize the heatmap viewer dialog.
@@ -23,112 +27,34 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         Args:
                 parent: Parent widget.
                 heatmapService: HeatmapService instance with computed heatmap data.
-                currentThreshold: Current percentile threshold (0-100).
+                currentThreshold: Hot-zone threshold, percent of peak density (0-100).
                 currentGridSize: Current grid resolution.
         """
         super().__init__(parent)
+        self.setupUi(self)
         self.heatmapService = heatmapService
-        self.threshold = currentThreshold
-        self.gridSize = currentGridSize
+        self.threshold = int(currentThreshold)
+        self.gridSize = int(currentGridSize)
 
-        self.setWindowTitle(self.tr("AOI Detection Heatmap"))
-        self.setModal(True)
-        self.setMinimumSize(850, 900)
-
-        self._setupUi()
-        self._apply_translations()
-        self._renderHeatmap()
-
-    def _setupUi(self):
-        """Set up the dialog UI."""
-        layout = QVBoxLayout()
-
-        # Heatmap image display
-        self.imageLabel = QLabel()
-        self.imageLabel.setAlignment(Qt.AlignCenter)
-        self.imageLabel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.imageLabel.setMinimumSize(self.DISPLAY_SIZE, self.DISPLAY_SIZE)
-        layout.addWidget(self.imageLabel)
-
-        # Stats label
-        self.statsLabel = QLabel()
-        self.statsLabel.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
-        layout.addWidget(self.statsLabel)
-
-        # Threshold slider
-        thresholdGroup = QGroupBox(self.tr("Threshold"))
-        thresholdLayout = QHBoxLayout()
-
-        thresholdLayout.addWidget(QLabel(self.tr("Percentile:")))
-
-        self.thresholdSlider = QSlider(Qt.Horizontal)
-        self.thresholdSlider.setMinimum(0)
-        self.thresholdSlider.setMaximum(100)
-        self.thresholdSlider.setValue(self.threshold)
-        self.thresholdSlider.setTickPosition(QSlider.TicksBelow)
-        self.thresholdSlider.setTickInterval(25)
-        self.thresholdSlider.valueChanged.connect(self._onThresholdChanged)
-        thresholdLayout.addWidget(self.thresholdSlider)
-
-        self.thresholdLabel = QLabel(f"{self.threshold}%")
-        self.thresholdLabel.setMinimumWidth(40)
-        thresholdLayout.addWidget(self.thresholdLabel)
-
-        thresholdGroup.setLayout(thresholdLayout)
-        layout.addWidget(thresholdGroup)
-
-        # Grid resolution presets
-        resGroup = QGroupBox(self.tr("Grid Resolution"))
-        resLayout = QHBoxLayout()
-
+        # Button ids carry the grid size, which .ui files cannot express.
         self.resButtonGroup = QButtonGroup(self)
-
-        self.lowRadio = QRadioButton(self.tr("Low (100)"))
-        self.medRadio = QRadioButton(self.tr("Medium (200)"))
-        self.highRadio = QRadioButton(self.tr("High (400)"))
-
-        self.resButtonGroup.addButton(self.lowRadio, 100)
-        self.resButtonGroup.addButton(self.medRadio, 200)
-        self.resButtonGroup.addButton(self.highRadio, 400)
-
-        # Set current selection
-        if self.gridSize <= 100:
+        for radio, size in zip((self.lowRadio, self.medRadio, self.highRadio), self.GRID_SIZES):
+            self.resButtonGroup.addButton(radio, size)
+        if self.gridSize <= self.GRID_SIZES[0]:
             self.lowRadio.setChecked(True)
-        elif self.gridSize >= 400:
+        elif self.gridSize >= self.GRID_SIZES[-1]:
             self.highRadio.setChecked(True)
         else:
             self.medRadio.setChecked(True)
 
+        self.thresholdSlider.setValue(self.threshold)
+        self.thresholdLabel.setText(f"{self.threshold}%")
+
+        self.thresholdSlider.valueChanged.connect(self._onThresholdChanged)
         self.resButtonGroup.idClicked.connect(self._onGridResolutionChanged)
+        self.closeButton.clicked.connect(self.accept)
 
-        resLayout.addWidget(self.lowRadio)
-        resLayout.addWidget(self.medRadio)
-        resLayout.addWidget(self.highRadio)
-        resLayout.addStretch()
-
-        resGroup.setLayout(resLayout)
-        layout.addWidget(resGroup)
-
-        # Info label
-        infoLabel = QLabel(self.tr(
-            "Hot zones (colored) show high-density detection areas. "
-            "Gray zones are below the threshold. "
-            "Adjust the threshold to control what counts as a hot zone."
-        ))
-        infoLabel.setWordWrap(True)
-        infoLabel.setStyleSheet("QLabel { color: gray; font-size: 9pt; }")
-        layout.addWidget(infoLabel)
-
-        # Close button
-        buttonLayout = QHBoxLayout()
-        buttonLayout.addStretch()
-
-        closeButton = QPushButton(self.tr("Close"))
-        closeButton.clicked.connect(self.accept)
-        buttonLayout.addWidget(closeButton)
-
-        layout.addLayout(buttonLayout)
-        self.setLayout(layout)
+        self._renderHeatmap()
 
     def _onThresholdChanged(self, value):
         """Handle threshold slider changes."""
@@ -137,22 +63,19 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         self._renderHeatmap()
 
     def _onGridResolutionChanged(self, gridSize):
-        """Handle grid resolution preset changes. Recomputes the heatmap."""
+        """Rebuild the shared heatmap at the chosen resolution and redraw."""
         self.gridSize = gridSize
-        # Recompute with new grid size using the stored images
-        if hasattr(self.heatmapService, '_lastImages') and self.heatmapService._lastImages is not None:
-            self.heatmapService.compute_heatmap(self.heatmapService._lastImages, gridSize=gridSize)
+        self.heatmapService.recompute(gridSize)
         self._renderHeatmap()
 
     def _renderHeatmap(self):
         """Render the heatmap image with current threshold overlay."""
         if not self.heatmapService.is_valid():
             self.imageLabel.setText(self.tr("No heatmap data available"))
+            self.statsLabel.clear()
             return
 
-        heatmapImg, stats = self.heatmapService.generate_heatmap_image(
-            thresholdPercentile=self.threshold
-        )
+        heatmapImg, stats = self.heatmapService.generate_heatmap_image(threshold=self.threshold)
 
         # Scale up to display size
         displayImg = cv2.resize(heatmapImg, (self.DISPLAY_SIZE, self.DISPLAY_SIZE),
@@ -164,14 +87,7 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         cv2.line(displayImg, (center - 20, center), (center + 20, center), crossColor, 1)
         cv2.line(displayImg, (center, center - 20), (center, center + 20), crossColor, 1)
 
-        # Add corner labels
-        cv2.putText(displayImg, "Top-Left", (5, 15),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (180, 180, 180), 1)
-        cv2.putText(displayImg, "Bottom-Right",
-                    (self.DISPLAY_SIZE - 100, self.DISPLAY_SIZE - 8),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (180, 180, 180), 1)
-
-        # Build color bar on the right
+        # Build color bar on the right: top is the peak density, bottom zero.
         barWidth = 30
         barHeight = self.DISPLAY_SIZE - 40
         barTop = 20
@@ -179,58 +95,54 @@ class HeatmapViewerDialog(TranslationMixin, QDialog):
         gradient = np.tile(gradient.reshape(-1, 1), (1, barWidth))
         colorBar = cv2.applyColorMap(gradient, cv2.COLORMAP_JET)
 
-        # Apply threshold mask to color bar too
-        if self.threshold > 0:
-            thresholdRow = int(barHeight * (1.0 - self.threshold / 100.0))
-            dimColor = np.array([40, 40, 40], dtype=np.uint8)
-            colorBar[thresholdRow:] = dimColor
-            # Draw threshold line
-            cv2.line(colorBar, (0, thresholdRow), (barWidth, thresholdRow), (255, 255, 255), 2)
+        # Mark the hot-zone cutoff where it actually sits on the scale: the
+        # threshold is a share of the peak but never below the minimum
+        # hot-zone density, so the slider value alone would misplace it.
+        cutoffRow = int(round(barHeight * (1.0 - self.heatmapService.get_cutoff_fraction(self.threshold))))
+        cutoffRow = max(0, min(barHeight - 1, cutoffRow))
+        colorBar[cutoffRow:] = np.array([40, 40, 40], dtype=np.uint8)
+        cv2.line(colorBar, (0, cutoffRow), (barWidth, cutoffRow), (255, 255, 255), 2)
 
         # Compose final image with color bar
         padding = 10
         totalWidth = self.DISPLAY_SIZE + padding + barWidth + padding
         canvas = np.zeros((self.DISPLAY_SIZE, totalWidth, 3), dtype=np.uint8)
         canvas[:] = (40, 40, 40)
-
-        # Place heatmap
         canvas[:, :self.DISPLAY_SIZE] = displayImg
-
-        # Place color bar
         cbLeft = self.DISPLAY_SIZE + padding
         canvas[barTop:barTop + barHeight, cbLeft:cbLeft + barWidth] = colorBar
-
-        # Color bar labels
-        cv2.putText(canvas, "High", (cbLeft, barTop - 5),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 200), 1)
-        cv2.putText(canvas, "Low", (cbLeft, barTop + barHeight + 15),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 200), 1)
 
         # Draw border around heatmap
         cv2.rectangle(canvas, (0, 0), (self.DISPLAY_SIZE - 1, self.DISPLAY_SIZE - 1),
                       (180, 180, 180), 1)
 
-        # Convert BGR to RGB for Qt
-        rgbImg = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
+        # Convert BGR to RGB for Qt; copy so the pixmap does not borrow numpy memory.
+        rgbImg = np.ascontiguousarray(cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB))
         h, w, ch = rgbImg.shape
-        qImg = QImage(rgbImg.data, w, h, ch * w, QImage.Format_RGB888)
-        pixmap = QPixmap.fromImage(qImg)
+        qImg = QImage(rgbImg.data, w, h, ch * w, QImage.Format_RGB888).copy()
+        self.imageLabel.setPixmap(QPixmap.fromImage(qImg))
 
-        self.imageLabel.setPixmap(pixmap)
+        self.statsLabel.setText(self._statsText(stats))
 
-        # Update stats
+    def _statsText(self, stats):
+        """Translated one-line summary of the heatmap and the current cutoff."""
         plottedAois = stats['totalAois'] - stats['skippedAois']
-        self.statsLabel.setText(
-            f"Images: {stats['totalImages']}  |  "
-            f"AOIs: {plottedAois}/{stats['totalAois']}  |  "
-            f"Grid: {stats['gridSize']}x{stats['gridSize']}"
-        )
+        cutoff = self.heatmapService.get_threshold_cutoff(self.threshold) or 0.0
+        text = self.tr(
+            "Images: {images}  |  AOIs plotted: {plotted} of {total}  |  Grid: {grid}×{grid}  |  "
+            "Peak: {peak} detections  |  Hot-zone cutoff: {cutoff} detections"
+        ).format(images=stats['totalImages'], plotted=plottedAois, total=stats['totalAois'],
+                 grid=stats['gridSize'], peak=f"{stats.get('peakDensity', 0.0):.1f}",
+                 cutoff=f"{cutoff:.1f}")
+        if not self.heatmapService.has_hot_zones(self.threshold):
+            text += "\n" + self.tr("No position reaches the cutoff: nothing is a hot zone at this threshold.")
+        return text
 
     def get_threshold(self):
         """Get the current threshold value.
 
         Returns:
-                int: Threshold percentile (0-100).
+                int: Threshold, percent of peak density (0-100).
         """
         return self.threshold
 

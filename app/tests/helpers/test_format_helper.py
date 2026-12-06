@@ -221,3 +221,38 @@ class TestElevationFormatting:
     ])
     def test_prefers_feet_accepts_both_spellings(self, value, expected):
         assert FormatHelper.prefers_feet(value) is expected
+
+
+class TestDistanceUnits:
+    """Stored DistanceUnit spellings and the Measure tool's formatting."""
+
+    @pytest.mark.parametrize("value,expected", [
+        ('Feet', 'Feet'), ('ft', 'Feet'), (' FEET ', 'Feet'), ('foot', 'Feet'),
+        ('Pies', 'Feet'), ('Piedi', 'Feet'), ('Voet', 'Feet'),
+        ('Meters', 'Meters'), ('m', 'Meters'), ('metres', 'Meters'), ('meter', 'Meters'),
+        ('Metros', 'Meters'), ('Metri', 'Meters'), ('Meter', 'Meters'),
+        ('furlongs', None), ('', None), (None, None), (3, None),
+    ])
+    def test_normalize_distance_unit(self, value, expected):
+        assert FormatHelper.normalize_distance_unit(value) == expected
+
+    @pytest.mark.parametrize("cm,unit,expected", [
+        (2000.0, 'm', '20.00 m'),
+        (100.0, 'Meters', '1.00 m'),
+        (45.0, 'm', '45.0 cm'),
+        (2000.0, 'ft', '65.62 ft'),
+        (30.48, 'Feet', '1.00 ft'),
+        (21.59, 'ft', '8.50 in'),
+    ])
+    def test_format_measured_distance(self, cm, unit, expected):
+        assert FormatHelper.format_measured_distance(cm, unit) == expected
+
+    @pytest.mark.parametrize("m,unit,expected", [
+        (4.2, 'm', '4.20 m'),
+        (0.35, 'm', '35.0 cm'),
+        (-0.5, 'm', '-50.0 cm'),
+        (4.2, 'ft', '13.78 ft'),
+        (None, 'm', '?'),
+    ])
+    def test_format_length(self, m, unit, expected):
+        assert FormatHelper.format_length(m, unit) == expected

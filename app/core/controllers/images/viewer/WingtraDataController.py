@@ -317,9 +317,10 @@ class WingtraDataController(TranslationMixin):
             return
         try:
             xml_service.set_wingtra_geotags(csv_path, status)
-            xml_service.save_xml_file(xml_path)
         except Exception as e:  # noqa: BLE001 - persistence is best-effort
             self.logger.error(f"Could not record Wingtra geotags link in {xml_path}: {e}")
+            return
+        self.parent.save_results("recording the Wingtra geotags link", notify=False)
 
     def _show_toast(self, text: str, msec: int, color: str):
         if hasattr(self.parent, 'status_controller'):

@@ -92,3 +92,39 @@ def test_open_dialog_falls_back_to_bearing_when_no_yaw(app):
 
     args, _ = dialog_cls.call_args
     assert args[3] == pytest.approx(12.0)
+
+
+# ---------------------------------------------------------------------------
+# saving the alignment
+# ---------------------------------------------------------------------------
+
+_CORNERS = [(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0)]
+
+
+def test_saved_alignment_goes_through_the_shared_save_path(app):
+    image = {'path': 'x.jpg'}
+    controller = _controller(image)
+    controller.parent.save_results.return_value = True
+
+    with patch.object(controller, '_toast') as toast:
+        controller._save_alignment(image, {'corners': _CORNERS, 'rotation': 5.0})
+
+    controller.parent.save_results.assert_called_once()
+    assert 'x.jpg' in controller.parent.save_results.call_args[0][0]
+    assert image['fov_alignment']['rotation'] == 5.0
+    toast.assert_called_once()
+
+
+def test_alignment_is_not_announced_as_saved_when_the_write_failed(app):
+    """The unguarded save here raised into the app's excepthook; and a failed
+    write must not be followed by "Image alignment saved"."""
+    image = {'path': 'x.jpg'}
+    controller = _controller(image)
+    controller.parent.save_results.return_value = False
+
+    with patch.object(controller, '_toast') as toast:
+        controller._save_alignment(image, {'corners': _CORNERS, 'rotation': 5.0})
+
+    # Still applied for this session; the save path reported the failure.
+    assert image['fov_alignment']['corners'] == [tuple(c) for c in _CORNERS]
+    toast.assert_not_called()

@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>320</width>
-    <height>260</height>
+    <width>360</width>
+    <height>300</height>
    </rect>
   </property>
   <property name="minimumSize">
@@ -22,7 +22,7 @@
   <property name="modal">
    <bool>false</bool>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="mainLayout">
    <item>
     <widget class="QCheckBox" name="shadow_mode_checkbox">
      <property name="toolTip">
@@ -38,25 +38,58 @@
      <property name="title">
       <string>Ground Sample Distance</string>
      </property>
-     <layout class="QHBoxLayout" name="gsd_layout">
+     <layout class="QVBoxLayout" name="gsdGroupLayout">
       <item>
-       <widget class="QLabel" name="gsd_label">
-        <property name="text">
-         <string>GSD:</string>
-        </property>
-       </widget>
+       <layout class="QHBoxLayout" name="gsdRowLayout">
+        <item>
+         <widget class="QLabel" name="gsd_label">
+          <property name="text">
+           <string>GSD:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="gsd_input">
+          <property name="toolTip">
+           <string>Leave as shown to use this image's own scale, or type a GSD to apply it to every image until you reset it.</string>
+          </property>
+          <property name="placeholderText">
+           <string>Enter GSD value</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="gsd_unit_label">
+          <property name="text">
+           <string>cm/px</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="gsd_reset_button">
+          <property name="toolTip">
+           <string>Discard the GSD you entered and use each image's own scale.</string>
+          </property>
+          <property name="text">
+           <string>Reset</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
       </item>
       <item>
-       <widget class="QLineEdit" name="gsd_input">
-        <property name="placeholderText">
-         <string>Enter GSD value</string>
+       <widget class="QLabel" name="gsd_hint">
+        <property name="styleSheet">
+         <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
         </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLabel" name="gsd_unit_label">
         <property name="text">
-         <string>cm/px</string>
+         <string notr="true"/>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
         </property>
        </widget>
       </item>
@@ -68,7 +101,7 @@
      <property name="title">
       <string>Measurement</string>
      </property>
-     <layout class="QHBoxLayout" name="distance_layout">
+     <layout class="QHBoxLayout" name="distanceLayout">
       <item>
        <widget class="QLabel" name="distance_label">
         <property name="text">
@@ -82,12 +115,12 @@
          <string notr="true">QLabel { font-weight: bold; font-size: 14pt; }</string>
         </property>
         <property name="text">
-         <string>--</string>
+         <string notr="true">--</string>
         </property>
        </widget>
       </item>
       <item>
-       <spacer name="distance_spacer">
+       <spacer name="distanceSpacer">
         <property name="orientation">
          <enum>Qt::Orientation::Horizontal</enum>
         </property>
@@ -107,14 +140,14 @@
      <property name="title">
       <string>Shadow Height Estimate</string>
      </property>
-     <layout class="QVBoxLayout" name="shadow_layout">
+     <layout class="QVBoxLayout" name="shadowLayout">
       <item>
        <widget class="QLabel" name="shadow_height_display">
         <property name="styleSheet">
          <string notr="true">QLabel { font-weight: bold; font-size: 14pt; }</string>
         </property>
         <property name="text">
-         <string>--</string>
+         <string notr="true">--</string>
         </property>
        </widget>
       </item>
@@ -122,6 +155,9 @@
        <widget class="QLabel" name="shadow_details">
         <property name="styleSheet">
          <string notr="true">QLabel { color: gray; font-size: 9pt; }</string>
+        </property>
+        <property name="text">
+         <string notr="true"/>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -132,6 +168,9 @@
        <widget class="QLabel" name="shadow_warnings">
         <property name="styleSheet">
          <string notr="true">QLabel { color: #b8860b; font-size: 9pt; }</string>
+        </property>
+        <property name="text">
+         <string notr="true"/>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -146,6 +185,9 @@
         <property name="text">
          <string>Use Anyway</string>
         </property>
+        <property name="autoDefault">
+         <bool>false</bool>
+        </property>
        </widget>
       </item>
      </layout>
@@ -156,22 +198,28 @@
      <property name="styleSheet">
       <string notr="true">QLabel { color: gray; }</string>
      </property>
+     <property name="text">
+      <string notr="true"/>
+     </property>
      <property name="wordWrap">
       <bool>true</bool>
      </property>
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="button_layout">
+    <layout class="QHBoxLayout" name="buttonLayout">
      <item>
       <widget class="QPushButton" name="clear_button">
        <property name="text">
         <string>Clear</string>
        </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
       </widget>
      </item>
      <item>
-      <spacer name="button_spacer">
+      <spacer name="buttonSpacer">
        <property name="orientation">
         <enum>Qt::Orientation::Horizontal</enum>
        </property>
@@ -188,12 +236,15 @@
        <property name="text">
         <string>Close</string>
        </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
       </widget>
      </item>
     </layout>
    </item>
    <item>
-    <spacer name="bottom_spacer">
+    <spacer name="bottomSpacer">
      <property name="orientation">
       <enum>Qt::Orientation::Vertical</enum>
      </property>

@@ -259,6 +259,9 @@ class UpscaleDialog(TranslationMixin, QDialog):
         self.image_viewer = QtImageViewer(window=self, parent=self)
         self.image_viewer.setMinimumSize(400, 300)
         self.image_viewer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self._adopt_control_scheme()
+        # The hint under the image names the controls, so it follows them.
+        self.image_viewer.controlSchemeChanged.connect(self._update_info_label)
 
         main_layout.addWidget(self.image_viewer)
 
@@ -300,23 +303,48 @@ class UpscaleDialog(TranslationMixin, QDialog):
         # Display directly in the QtImageViewer (it accepts numpy arrays)
         self.image_viewer.setImage(image_array)
 
-        # Update info label
-        height, width = image_array.shape[:2]
+        self._update_info_label()
+
+    def _adopt_control_scheme(self):
+        """Use the operator's Image Viewer Controls preference here too.
+
+        Opened from the results viewer, the dialog registers with it so a
+        preference change made while the dialog is open reaches this image
+        as well. Opened standalone, it reads the setting once.
+        """
+        adopt = getattr(self.parent(), 'adopt_control_scheme', None)
+        if callable(adopt):
+            adopt(self.image_viewer)
+            return
+        try:
+            scheme = self.settings_service.get_setting('ViewerControlScheme', 'classic')
+        except Exception as e:
+            self.logger.warning(f"Could not read the viewer control scheme: {e}")
+            scheme = 'classic'
+        self.image_viewer.set_control_scheme(scheme or 'classic')
+
+    def _update_info_label(self, *_):
+        """Describe the displayed image and how to navigate it."""
+        if self.image_array is None or getattr(self.image_array, 'size', 0) == 0:
+            return
+        height, width = self.image_array.shape[:2]
         orig_h, orig_w = self.original_size
-        self.info_label.setText(
-            self.tr(
-                "Resolution: {width} × {height} pixels | "
-                "Original: {orig_w} × {orig_h} pixels | "
-                "Upscale: {level}x | "
-                "Use mouse wheel to zoom, right-click to pan"
-            ).format(
-                width=width,
-                height=height,
-                orig_w=orig_w,
-                orig_h=orig_h,
-                level=self.current_level,
-            )
+        details = self.tr(
+            "Resolution: {width} × {height} pixels | "
+            "Original: {orig_w} × {orig_h} pixels | "
+            "Upscale: {level}x"
+        ).format(
+            width=width,
+            height=height,
+            orig_w=orig_w,
+            orig_h=orig_h,
+            level=self.current_level,
         )
+        if self.image_viewer.control_scheme() == 'standard':
+            controls = self.tr("Scroll to zoom, drag to pan")
+        else:
+            controls = self.tr("Scroll to zoom, right-drag to pan")
+        self.info_label.setText(f"{details} | {controls}")
 
     def _get_visible_portion(self):
         """

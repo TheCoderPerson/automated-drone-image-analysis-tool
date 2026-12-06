@@ -267,10 +267,13 @@ class GalleryUIComponent(TranslationMixin, QObject):
         # Track when the view has a valid geometry and initial thumbnails are queued
         self._initial_thumbnails_loaded = False
 
-        # Scroll debounce timer for performance
+        # Scroll debounce timer for performance. Connected here, once: it
+        # used to be connected again on every scroll event, so each pause in
+        # scrolling ran the handler once per event since the gallery opened.
         self.scroll_timer = QTimer()
         self.scroll_timer.setSingleShot(True)
         self.scroll_timer.setInterval(100)  # 100ms debounce
+        self.scroll_timer.timeout.connect(self._handle_scroll_end)
 
     def create_gallery_widget(self, parent=None):
         """
@@ -429,28 +432,50 @@ class GalleryUIComponent(TranslationMixin, QObject):
                     self._load_visible_thumbnails()
                     self._initial_thumbnails_loaded = True
 
-    def _update_count_label(self, count):
-        """Update the count label with the number of AOIs."""
+    def _total_count(self, total):
+        """The unfiltered AOI count: given, else the controller's last load."""
+        if total is None and self.gallery_controller is not None:
+            total = getattr(self.gallery_controller, 'total_aoi_count', None)
+        return total if isinstance(total, int) else None
+
+    def _update_count_label(self, count, total=None):
+        """Update the count label with the number of AOIs.
+
+        Shows "N of M" while filters hide some, as the single-image header
+        does - the gallery header used to give no sign of an active filter.
+        """
+        total = self._total_count(total)
         if self.count_label:
-            label = self.tr("AOI") if count == 1 else self.tr("AOIs")
-            self.count_label.setText(
-                self.tr("{count} {label}").format(count=count, label=label)
-            )
+            label = self.tr("AOI") if (total or count) == 1 else self.tr("AOIs")
+            if total is not None and count < total:
+                self.count_label.setText(
+                    self.tr("{filtered} of {total} {label}").format(filtered=count, total=total, label=label))
+            else:
+                self.count_label.setText(
+                    self.tr("{count} {label}").format(count=count, label=label)
+                )
 
         # Also update the main AOI header title when in gallery mode
         if (self.gallery_controller and
                 hasattr(self.gallery_controller.parent, 'gallery_mode') and
                 self.gallery_controller.parent.gallery_mode and
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
-            self._update_main_aoi_header(count)
+            self._update_main_aoi_header(count, total)
 
-    def _update_main_aoi_header(self, count):
+    def _update_main_aoi_header(self, count, total=None):
         """Update the main AOI header title to show gallery mode with count."""
+        total = self._total_count(total)
         if (self.gallery_controller and
                 hasattr(self.gallery_controller.parent, 'areaCountLabel')):
             area_count_label = self.gallery_controller.parent.areaCountLabel
             if area_count_label:
-                # Format: "# Areas of Interest - Gallery Mode" (matching single-image format)
+                if total is not None and count < total:
+                    # Same wording as the single-image header
+                    area_label = self.tr("Area") if total == 1 else self.tr("Areas")
+                    area_count_label.setText(
+                        self.tr("{filtered} of {total} {label}").format(
+                            filtered=count, total=total, label=area_label))
+                    return
                 area_label = (
                     self.tr("Area of Interest")
                     if count == 1
@@ -485,10 +510,8 @@ class GalleryUIComponent(TranslationMixin, QObject):
 
     def _on_scroll(self, value):
         """Handle scroll events for lazy loading."""
-        # Debounce scroll events
-        if self.scroll_timer.isActive():
-            self.scroll_timer.stop()
-        self.scroll_timer.timeout.connect(self._handle_scroll_end)
+        # Debounce scroll events: (re)starting the single-shot timer pushes
+        # the one pending call back to 100 ms after the last event.
         self.scroll_timer.start()
 
     def _handle_scroll_end(self):
@@ -572,6 +595,15 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 if event.key() == Qt.Key_Left:
                     self.gallery_controller.navigate_gallery_aoi(-1)
                     return True
+                # Up/Down open the tile above/below. Left to QListView they
+                # only moved the highlight, leaving the main image on another
+                # AOI while F flagged the highlighted one.
+                if event.key() == Qt.Key_Down:
+                    self.gallery_controller.navigate_gallery_row(1)
+                    return True
+                if event.key() == Qt.Key_Up:
+                    self.gallery_controller.navigate_gallery_row(-1)
+                    return True
                 # Forward global Viewer shortcuts to the parent window so they
                 # fire even when the gallery has keyboard focus. Without this,
                 # QAbstractItemView's keyboard-search feature swallows letter
@@ -579,7 +611,7 @@ class GalleryUIComponent(TranslationMixin, QObject):
                 global_shortcut_keys = {
                     Qt.Key_A, Qt.Key_D, Qt.Key_F, Qt.Key_G, Qt.Key_Z, Qt.Key_C, Qt.Key_R,
                     Qt.Key_H, Qt.Key_M, Qt.Key_E, Qt.Key_W, Qt.Key_O,
-                    Qt.Key_I,
+                    Qt.Key_I, Qt.Key_P, Qt.Key_U,
                 }
                 if event.key() in global_shortcut_keys:
                     window = self.gallery_view.window()
@@ -704,6 +736,26 @@ class GalleryUIComponent(TranslationMixin, QObject):
         except Exception:
             pass
         return super().eventFilter(obj, event)
+
+    def column_count(self):
+        """Return how many tiles the view currently lays out per row.
+
+        Read from the view's own layout rather than derived from widths, so
+        it stays right whatever the splitter, scroll bar and spacing do.
+
+        Returns:
+            int: Tiles per row, at least 1.
+        """
+        model = self.gallery_view.model() if self.gallery_view else None
+        if model is None or model.rowCount() == 0:
+            return 1
+        first_top = self.gallery_view.visualRect(model.index(0, 0)).top()
+        columns = 1
+        for row in range(1, model.rowCount()):
+            if self.gallery_view.visualRect(model.index(row, 0)).top() != first_top:
+                break
+            columns += 1
+        return columns
 
     def refresh_gallery(self):
         """Refresh the gallery display."""

@@ -21,7 +21,7 @@ def overlay_png(tmp_path):
 
 def test_add_pod_overlay_sets_latlonbox_and_href(overlay_png):
     svc = KMLGeneratorService()
-    overlay = svc.add_pod_overlay(overlay_png, BOX, name="POD Coverage",
+    overlay = svc.add_pod_overlay(overlay_png, BOX, name="Estimated Area Coverage (EAC)",
                                   description="desc", href="pod/pod_overlay.png")
     assert float(overlay.latlonbox.north) == BOX["north"]
     assert float(overlay.latlonbox.south) == BOX["south"]

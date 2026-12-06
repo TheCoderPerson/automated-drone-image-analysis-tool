@@ -12,6 +12,7 @@ calls to setZoom/zoomToArea, widget resize, etc.
 
 import os.path
 import importlib
+import weakref
 from PySide6.QtCore import (
     Qt, QRectF, QPoint, QPointF, Signal, QEvent, QSize
 )
@@ -47,6 +48,10 @@ MIN_ZOOM_RECT_SIZE = 10.0  # Minimum size in pixels to prevent degenerate rectan
 MAX_ZOOM_STACK_DEPTH = 50  # Maximum zoom stack depth to prevent memory issues
 MIN_ZOOM_FACTOR = 0.01  # Minimum zoom factor (1% of original)
 MAX_ZOOM_FACTOR = 100.0  # Maximum zoom factor (100x original)
+# QGraphicsView.fitInView() keeps this many viewport pixels clear on every
+# side. Rects derived from the viewport must allow for it, or re-fitting them
+# zooms out a fraction on every step.
+FIT_MARGIN_PX = 2
 
 
 # --------------------------------------------------------------------------- #
@@ -56,12 +61,6 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     # -------------------------- public signals --------------------------- #
     leftMouseButtonPressed = Signal(float, float, object)
     leftMouseButtonReleased = Signal(float, float)
-    # A left click taken by point-capture mode (see begin_point_capture).
-    # Deliberately its own signal: a captured click belongs to the tool that
-    # armed the capture, and must not also reach the ordinary click
-    # consumers on leftMouseButtonPressed (the Measure tool would plant a
-    # measurement point under every captured click).
-    pointCaptured = Signal(float, float, object)
     middleMouseButtonPressed = Signal(float, float)
     middleMouseButtonReleased = Signal(float, float)
     rightMouseButtonPressed = Signal(float, float)
@@ -75,6 +74,9 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     roiSelected = Signal(int)
     # Right-click without drag (both schemes): scene pos, global pos.
     contextMenuRequested = Signal(QPointF, QPoint)
+    # The mouse control scheme changed ('classic' / 'standard'), so hosts
+    # that describe the controls on screen can keep that text current.
+    controlSchemeChanged = Signal(str)
 
     # ------------------------------ init --------------------------------- #
     def __init__(self, window, parent=None, center=None, thumbnail=False):
@@ -132,9 +134,25 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         self.canPan = True
 
         # Point-capture mode: while active, a plain left click emits
-        # pointCaptured instead of starting a region zoom or reaching the
-        # ordinary click consumers. See begin_point_capture().
-        self._point_capture_active = False
+        # leftMouseButtonPressed instead of starting a region zoom (which
+        # normally consumes the press before the signal is reached). See
+        # begin_point_capture(). Capture is held per owner so that one tool
+        # letting go cannot switch it off underneath another that still
+        # needs it; the anonymous flag serves callers that name no owner.
+        self._point_capture_anonymous = False
+        self._point_capture_owners = weakref.WeakSet()
+        # The holds in the order they were taken, for click_is_for: the
+        # tool that took capture last has the clicks until it lets go.
+        # Entries are (weakref to the owner, or None for the anonymous
+        # hold; whether presses on movable items are its clicks too).
+        self._point_capture_order = []
+        # Set when capture consumed a press, so the matching release is
+        # consumed too even if capture ended in between.
+        self._capture_press_consumed = False
+        self._reprojecting = False          # resizeEvent re-entrancy guard
+        # The held zoom rect when the current pan press began, so a press
+        # that turns out to be a click can put back the shake it picked up.
+        self._panStartRect = None
 
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -180,7 +198,13 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         # Familiar Photoshop/Figma fallback: works with any pointing device
         # (single-button mouse, trackpad tap-drag) since it does not need a
         # right button or a scroll gesture.
-        if ev.key() == Qt.Key_Space and not self.thumbnail and self.canPan:
+        #
+        # The host window gets first refusal: the image holds keyboard focus
+        # after every load, so a mode that binds Space itself (Grid Review:
+        # Space = next cell, Shift+Space = previous) would otherwise never
+        # see the key.
+        if (ev.key() == Qt.Key_Space and not self.thumbnail and self.canPan
+                and not self._host_claims_key(ev)):
             if not ev.isAutoRepeat():
                 self._space_held = True
                 if not self._isPanning:
@@ -193,6 +217,21 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             self.window.keyPressEvent(ev)
         else:
             super().keyPressEvent(ev)
+
+    def _host_claims_key(self, ev):
+        """True when the host window wants this key press for itself.
+
+        The host opts in by exposing ``claims_image_key(event, image_viewer)
+        -> bool``; it is passed this widget because one host can back
+        several image viewers (the north-oriented popup shares the results
+        viewer as its host) and a mode bound to one of them has no claim on
+        the others. The host is asked at the moment of the press rather than
+        told to push state here, so there is nothing to keep in sync. Only a
+        literal ``True`` counts: hosts without the hook (and mock windows,
+        whose attributes are all truthy) keep the viewer's own handling.
+        """
+        claims = getattr(self.window, 'claims_image_key', None)
+        return callable(claims) and claims(ev, self) is True
 
     def keyReleaseEvent(self, ev):
         if not self._is_destroyed and ev.key() == Qt.Key_Space and not ev.isAutoRepeat():
@@ -237,10 +276,131 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
                 self.zoomChanged.emit(self._zoom)
 
     def getZoom(self) -> float:
-        """Current zoom factor (1.0 == image fits view in X)."""
+        """Current view scale in screen pixels per image pixel.
+
+        1.0 means one image pixel covers one screen pixel; a large image fit
+        to the window reports well under 1.0. This is NOT the unit setZoom()
+        and zoomToArea() take - use getZoomRelativeToImage() for that.
+        """
         if self._is_destroyed:
             return 1.0
         return self._zoom
+
+    def getZoomRelativeToImage(self) -> float:
+        """Magnification relative to the whole image fit to the view.
+
+        1.0 means un-zoomed; 4.0 means the view shows the image four times
+        larger than the full fit. This is the unit setZoom() and zoomToArea()
+        take, so ``zoomToArea(point, getZoomRelativeToImage())`` re-centres
+        on *point* without changing the on-screen scale.
+        """
+        if self._is_destroyed or not self.zoomStack:
+            return 1.0
+        scene_rect = self._safe_scene_rect()
+        held = self.zoomStack[-1]
+        if not scene_rect or held.width() <= 0 or held.height() <= 0:
+            return 1.0
+        held_fit = self._fit_scale(held.width(), held.height())
+        full_fit = self._fit_scale(scene_rect.width(), scene_rect.height())
+        if held_fit and full_fit:
+            relative = held_fit / full_fit
+        else:
+            # No usable viewport yet (never laid out): fall back to the
+            # shape-only ratio, exact whenever the rect has the image's shape.
+            relative = min(scene_rect.width() / held.width(),
+                           scene_rect.height() / held.height())
+        return max(1.0, relative)
+
+    def _fit_scale(self, width, height):
+        """Scale at which a *width* x *height* scene rect fits the viewport.
+
+        Returns None when the viewport or the rect has no area. Used to
+        compare zoom levels; it ignores fitInView's fixed 2px margin, which
+        cancels in every comparison made with it.
+        """
+        try:
+            viewport = self.viewport().rect()
+        except RuntimeError:
+            self._is_destroyed = True
+            return None
+        if viewport.width() <= 0 or viewport.height() <= 0 or width <= 0 or height <= 0:
+            return None
+        return min(viewport.width() / width, viewport.height() / height)
+
+    def _as_shown(self, rect, scene_rect):
+        """The rect for exactly what the view shows while *rect* is held.
+
+        fitInView(rect, KeepAspectRatio) shows more than *rect* along one axis
+        whenever the two differ in shape, and Qt will not scroll past the
+        image edge, so near an edge the view's centre is not the rect's
+        either. Interactive steps work from this rect, not the held one:
+
+        * Its centre is the view's centre. A pan or a wheel notch measured
+          from a rect pinned against an edge spent the offset first - a dead
+          zone of hundreds of pixels, and an anchor that lurched.
+        * Zoom steps (wheel, + / -) store it. It contains everything on
+          screen, so what the operator was looking at survives a later
+          resize; a narrower rect centred on the view dropped a target near
+          the edge out of the refit.
+        * Zoom-out grows it, i.e. what is on screen. Growing a full-width
+          strip only lengthened it inside an area already visible, so
+          several zoom-out notches changed nothing.
+
+        Re-fitting it reproduces the current scale exactly (it allows for
+        fitInView's margin), and it is computed rather than read back from
+        the view, so whole-pixel scroll rounding cannot accumulate into
+        creep. Pans keep the held rect's size (the zoom level), and
+        programmatic zooms (zoomToArea, zoomToRect, a box zoom) keep their
+        own rect: it is the caller's intent until the operator moves.
+        """
+        try:
+            viewport = self.viewport().rect()
+        except RuntimeError:
+            self._is_destroyed = True
+            return QRectF(rect)
+        usable_w = viewport.width() - 2 * FIT_MARGIN_PX
+        usable_h = viewport.height() - 2 * FIT_MARGIN_PX
+        if usable_w <= 0 or usable_h <= 0 or rect.width() <= 0 or rect.height() <= 0:
+            return QRectF(rect)  # never laid out: nothing is shown yet
+        scale = min(usable_w / rect.width(), usable_h / rect.height())
+        shown = QRectF(0, 0, min(usable_w / scale, scene_rect.width()),
+                       min(usable_h / scale, scene_rect.height()))
+        shown.moveCenter(QPointF(
+            self._view_axis_center(rect.center().x(), viewport.width() / scale,
+                                   scene_rect.left(), scene_rect.width()),
+            self._view_axis_center(rect.center().y(), viewport.height() / scale,
+                                   scene_rect.top(), scene_rect.height())))
+        return shown
+
+    @staticmethod
+    def _view_axis_center(center, visible, start, length):
+        """Where Qt puts the view's centre on one axis when asked for *center*.
+
+        It will not scroll past the image edge, and it centres an image that
+        is narrower than the view.
+        """
+        if visible >= length:
+            return start + length / 2
+        half = visible / 2
+        return min(max(center, start + half), start + length - half)
+
+    @staticmethod
+    def _pan_axis_origin(held, shown, delta):
+        """Where a pan of *delta* along one axis starts: the held rect's centre or the view's.
+
+        They differ only where the view is pinned against an image edge and
+        shows more than the rect. Moving away from that edge must start from
+        the view's centre, or the image stays put until the rect has caught
+        up (the dead zone _as_shown describes). Moving toward it - or not
+        moving on this axis - keeps the rect where it is: the view cannot go
+        that way, and the rect is still framed on whatever was zoomed to
+        there, which a later resize re-fits.
+        """
+        if delta > 0:
+            return max(held, shown)
+        if delta < 0:
+            return min(held, shown)
+        return held
 
     def _safe_scene_rect(self):
         """Safely get scene rect, returning None if destroyed."""
@@ -506,6 +666,10 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         zr.setWidth(new_width)
         zr.setHeight(new_height)
         zr.moveCenter(QPointF(*center_xy))
+        # Shift into the image rather than crop to it. Cropping a rect
+        # centred near an edge shrinks it, and a smaller rect is a deeper
+        # zoom: a corner target came out at twice the requested scale.
+        zr = self._clamp_rect_to_scene(zr, scene_rect)
 
         validated_rect = self._validate_zoom_rect(zr)
         if validated_rect:
@@ -531,38 +695,68 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         self.zoomStack = [validated_rect]
         self.updateViewer()
 
+    def zoomToCircle(self, center_xy, radius, diameter_factor=1.5):
+        """Frame a circle so the view spans *diameter_factor* x its diameter.
+
+        A fixed zoom factor frames a small circle loosely and crops a large
+        one down to its interior; sizing the view from the circle keeps the
+        whole of it, plus a margin of context, on screen at any size. The
+        square window is fitted with the view's aspect-ratio mode, so the
+        stated span holds along the view's shorter side.
+
+        Near an image edge the window is shifted back inside the image rather
+        than cut down, which keeps the zoom level the same for a circle
+        wherever it sits.
+
+        Args:
+            center_xy: (x, y) centre of the circle in scene coordinates.
+            radius (float): Circle radius in scene units.
+            diameter_factor (float): View span as a multiple of the diameter.
+        """
+        if not self.hasImage() or self._recursion_guard or self._is_destroyed:
+            return
+        scene_rect = self._safe_scene_rect()
+        if not scene_rect:
+            return
+
+        side = max(2.0 * float(radius) * float(diameter_factor), MIN_ZOOM_RECT_SIZE)
+        rect = QRectF(0.0, 0.0, side, side)
+        rect.moveCenter(QPointF(*center_xy))
+        self.zoomToRect(self._clamp_rect_to_scene(rect, scene_rect))
+
     def _zoomInAtPos(self, scene_pos, factor=None):
         """Zoom in so that *scene_pos* stays centred on screen."""
         if not self.canZoom or self.thumbnail or not self.hasImage() or self._is_destroyed:
             return
         factor = factor or self.wheelZoomFactor or 1.25
 
-        # Start a fresh zoom‐stack level if necessary
-        if not self.zoomStack:
-            self.zoomStack.append(self.sceneRect())
-        elif len(self.zoomStack) > 1:
-            self.zoomStack[:] = self.zoomStack[-1:]
+        scene_rect = self._safe_scene_rect()
+        if not scene_rect:
+            return
 
-        zr = QRectF(self.zoomStack[-1])  # Make a copy of current zoom rect
-        new_width = zr.width() / factor
-        new_height = zr.height() / factor
+        # Work on a copy and touch the stack only once the step is known to
+        # be valid: bailing out with a freshly pushed full-image rect left
+        # the stack claiming a zoom the view was not showing.
+        base = self.zoomStack[-1] if self.zoomStack else scene_rect
+        new_width = base.width() / factor
+        new_height = base.height() / factor
 
         # Check minimum size
         if new_width < MIN_ZOOM_RECT_SIZE or new_height < MIN_ZOOM_RECT_SIZE:
             return
 
-        zr.setWidth(new_width)
-        zr.setHeight(new_height)
-        zr.moveCenter(scene_pos)        # keep cursor position centred
-
-        validated_rect = self._validate_zoom_rect(zr)
-        if validated_rect:
-            self.zoomStack[-1] = validated_rect
-        else:
+        zr = QRectF(0, 0, new_width, new_height)
+        zr.moveCenter(scene_pos)        # centre on the cursor position
+        # Shift into the image instead of cropping: near an edge a crop
+        # shrank the rect further, so one step zoomed far more than *factor*.
+        validated_rect = self._validate_zoom_rect(self._clamp_rect_to_scene(zr, scene_rect))
+        if not validated_rect:
             return
 
+        self.zoomStack[:] = [self._as_shown(validated_rect, scene_rect)]
         self.updateViewer()
-        self._safe_emit_view_changed()
+        if not self._is_destroyed:
+            self._safe_emit_view_changed()
 
     # ------------------------------------------------------------- #
     #  zoom helper: zoom‑out while keeping scene_pos centred         #
@@ -583,25 +777,49 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             # Already at full‑view → nothing more to zoom out
             return
 
-        if len(self.zoomStack) > 1:
-            self.zoomStack[:] = self.zoomStack[-1:]        # keep only current
+        shown = self._as_shown(self.zoomStack[-1], scene_rect)
+        new_width = shown.width() * factor
+        new_height = shown.height() * factor
 
-        zr = QRectF(self.zoomStack[-1])  # Make a copy
-        zr.setWidth(zr.width() * factor)
-        zr.setHeight(zr.height() * factor)
+        if self._reaches_full_view(new_width, new_height, scene_rect):
+            # Back to the whole image. resetZoom (not a bare stack clear)
+            # so the view is actually refit: clearing alone left the last
+            # zoomed view on screen with an empty stack behind it.
+            self.resetZoom()
+            return
+
+        # A rect may not outgrow the image; grow it in place and shift it
+        # back inside. Cropping it to the image instead made a "zoom out"
+        # near a corner SMALLER than the rect it started from - a zoom in.
+        zr = QRectF(0, 0, min(new_width, scene_rect.width()),
+                    min(new_height, scene_rect.height()))
         zr.moveCenter(scene_pos)
+        validated_rect = self._validate_zoom_rect(self._clamp_rect_to_scene(zr, scene_rect))
+        if not validated_rect:
+            self.resetZoom()
+            return
 
-        validated_rect = self._validate_zoom_rect(zr)
-
-        if not validated_rect or validated_rect.contains(scene_rect):
-            # We're back to full view
-            self.zoomStack.clear()
-        else:
-            self.zoomStack[-1] = validated_rect
-
+        self.zoomStack[:] = [self._as_shown(validated_rect, scene_rect)]
         self.updateViewer()
         if not self._is_destroyed:
             self._safe_emit_view_changed()
+
+    def _reaches_full_view(self, width, height, scene_rect):
+        """True when a *width* x *height* zoom rect shows the whole image.
+
+        Covers both ways of getting there: the rect spans the image, or it
+        is still smaller along one axis but already fits the viewport at the
+        full-image scale (a wide strip in a tall window). Treating the second
+        as zoomed left zoom-out steps that changed nothing on screen.
+        """
+        if width >= scene_rect.width() and height >= scene_rect.height():
+            return True
+        rect_fit = self._fit_scale(min(width, scene_rect.width()),
+                                   min(height, scene_rect.height()))
+        full_fit = self._fit_scale(scene_rect.width(), scene_rect.height())
+        if not rect_fit or not full_fit:
+            return False
+        return rect_fit <= full_fit * (1.0 + 1e-9)
 
     def resetZoom(self):
         if self._is_destroyed:
@@ -661,15 +879,25 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         except RuntimeError:
             self._is_destroyed = True
             return
-        if not self._is_destroyed:
-            # Refit synchronously. updateViewer() runs under _recursion_guard,
-            # so a viewport resize that fitInView itself provokes (an
-            # as-needed scrollbar flipping on/off right at the zoom threshold)
-            # re-enters updateViewer while the guard is set and is absorbed
-            # instead of driving a resize<->fit oscillation. Deferring this to
-            # a timer would move the refit outside the guard and let that
-            # oscillation run across event-loop turns (visible zoom jitter).
-            self.updateViewer()
+        if self._is_destroyed or self._reprojecting:
+            # A resize provoked by the refit below is absorbed here rather
+            # than refitting again (resize<->fit oscillation).
+            return
+        # Re-project synchronously, through the one geometry policy
+        # (reprojectView): a held zoom is re-applied, an un-zoomed view is
+        # refit. updateViewer() alone only covered the first half, so every
+        # viewer without a host window re-fitting on its behalf (Upscale
+        # dialog, north-oriented popup, range viewers) kept its old fit when
+        # resized and cropped or letterboxed the image.
+        #
+        # Deferring this to a timer would let a fit-provoked resize restart
+        # it across event-loop turns (visible zoom jitter); the flag keeps
+        # the whole exchange inside this call instead.
+        self._reprojecting = True
+        try:
+            self.reprojectView()
+        finally:
+            self._reprojecting = False
 
     def showEvent(self, ev):
         try:
@@ -753,14 +981,37 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             return False  # nothing to pan at full-fit
         if pixel_delta.isNull():
             return False  # e.g. a trackpad ScrollEnd carries no delta
-        scale = self.transform().m11() or 1.0
-        zr = QRectF(self.zoomStack[-1])
         # pixelDelta already reflects the OS scroll direction; move the visible
         # window with the scroll, the way a scroll area does.
-        zr.translate(-pixel_delta.x() / scale, -pixel_delta.y() / scale)
+        return self._translate_view(-pixel_delta.x(), -pixel_delta.y())
+
+    def _translate_view(self, dx_pixels, dy_pixels):
+        """Move the visible window by a viewport-pixel delta.
+
+        The one implementation behind drag-pan and Shift+scroll. Returns
+        False only when there is nothing to translate.
+        """
+        if self._is_destroyed or not self.zoomStack:
+            return False
+        if not dx_pixels and not dy_pixels:
+            return False  # a mouse move that did not move must not touch the zoom
         scene_rect = self._safe_scene_rect()
         if not scene_rect:
             return False
+        try:
+            scale = self.transform().m11() or 1.0
+        except RuntimeError:
+            self._is_destroyed = True
+            return False
+        dx, dy = dx_pixels / scale, dy_pixels / scale
+        # The rect keeps its size - that is the zoom level - and moves from
+        # the right place: see _pan_axis_origin.
+        held = self.zoomStack[-1]
+        view_center = self._as_shown(held, scene_rect).center()
+        zr = QRectF(held)
+        zr.moveCenter(QPointF(
+            self._pan_axis_origin(held.center().x(), view_center.x(), dx) + dx,
+            self._pan_axis_origin(held.center().y(), view_center.y(), dy) + dy))
         self.zoomStack[-1] = self._clamp_rect_to_scene(zr, scene_rect)
         self.updateViewer()
         if not self._is_destroyed:
@@ -773,42 +1024,62 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             return
         if factor <= 0:
             return
-        cursor_scene_pos = self.mapToScene(viewport_pos)
-
-        if not self.zoomStack:
-            scene_rect = self._safe_scene_rect()
-            if not scene_rect:
-                return
-            self.zoomStack.append(scene_rect)
-
-        current_zr = self.zoomStack[-1]
-        if current_zr.width() <= 0 or current_zr.height() <= 0:
-            return
-        cursor_ratio_x = (cursor_scene_pos.x() - current_zr.left()) / current_zr.width()
-        cursor_ratio_y = (cursor_scene_pos.y() - current_zr.top()) / current_zr.height()
-
-        new_width = max(current_zr.width() / factor, MIN_ZOOM_RECT_SIZE)
-        new_height = max(current_zr.height() / factor, MIN_ZOOM_RECT_SIZE)
-        new_left = cursor_scene_pos.x() - cursor_ratio_x * new_width
-        new_top = cursor_scene_pos.y() - cursor_ratio_y * new_height
-
         scene_rect = self._safe_scene_rect()
         if not scene_rect:
             return
-        new_zr = QRectF(new_left, new_top, new_width, new_height).intersected(scene_rect)
+
+        current_zr = self.zoomStack[-1] if self.zoomStack else scene_rect
+        if current_zr.width() <= 0 or current_zr.height() <= 0:
+            return
+
+        if factor > 1:
+            # Stop at the minimum rect size without distorting the shape.
+            factor = min(factor, current_zr.width() / MIN_ZOOM_RECT_SIZE,
+                         current_zr.height() / MIN_ZOOM_RECT_SIZE)
+            if factor <= 1.0 + 1e-9:
+                return  # already as deep as the viewer goes
+            new_width = current_zr.width() / factor
+            new_height = current_zr.height() / factor
+        else:
+            # Grow what is on screen, not the rect (see _as_shown).
+            shown = self._as_shown(current_zr, scene_rect)
+            new_width = shown.width() / factor
+            new_height = shown.height() / factor
 
         # Zooming out until the whole scene is visible resets to full view.
-        if factor < 1 and (new_zr == scene_rect or new_zr.contains(scene_rect)):
+        if factor < 1 and self._reaches_full_view(new_width, new_height, scene_rect):
             self.resetZoom()
             return
 
-        if new_zr.isValid():
-            self.zoomStack[-1] = new_zr
-            self.updateViewer()
-            if not self._is_destroyed:
-                self._safe_emit_view_changed()
-        else:
+        # Keep the scene point under the cursor where it is on screen. The
+        # anchor is measured against what the view really shows (the cursor
+        # mapped through the view, and the centre of _as_shown) and NOT
+        # against the held rect: the view shows more than the rect whenever
+        # their shapes differ, so rect-relative ratios put the anchor
+        # somewhere else and the image lurched on the first notch after a
+        # zoom near an edge.
+        cursor_scene_pos = self.mapToScene(viewport_pos)
+        view_center = self._as_shown(current_zr, scene_rect).center()
+        new_center = QPointF(
+            cursor_scene_pos.x() + (view_center.x() - cursor_scene_pos.x()) / factor,
+            cursor_scene_pos.y() + (view_center.y() - cursor_scene_pos.y()) / factor)
+
+        new_zr = QRectF(0, 0, min(new_width, scene_rect.width()),
+                        min(new_height, scene_rect.height()))
+        new_zr.moveCenter(new_center)
+        new_zr = self._validate_zoom_rect(self._clamp_rect_to_scene(new_zr, scene_rect))
+        if not new_zr:
             self.resetZoom()
+            return
+
+        new_zr = self._as_shown(new_zr, scene_rect)
+        if self.zoomStack:
+            self.zoomStack[-1] = new_zr
+        else:
+            self.zoomStack.append(new_zr)
+        self.updateViewer()
+        if not self._is_destroyed:
+            self._safe_emit_view_changed()
 
     def event(self, ev):
         """Route macOS / precision-touchpad pinch gestures to zoom."""
@@ -844,24 +1115,151 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
     #  original file, only whitespace touched so it fits here.             #
     # -------------------------------------------------------------------- #
     # ------------------------- mousePressEvent -------------------------- #
-    def begin_point_capture(self):
-        """Route plain left clicks to pointCaptured.
+    @property
+    def _point_capture_active(self):
+        """True while at least one tool is collecting clicks."""
+        return self._point_capture_anonymous or len(self._point_capture_owners) > 0
 
-        Used by tools that need the user to click points on the image (e.g.
-        the Person Reference shadow trace). The left button normally starts
-        a region zoom, which consumes the press before any click signal is
-        reached - while capture is active the press is emitted on
-        pointCaptured and consumed instead. It is not emitted on
-        leftMouseButtonPressed: another tool listening there (Measure) is
-        not the one that asked for the click. Right-button pan, wheel zoom,
-        and modifier clicks keep working so the user can still navigate to
-        the target.
+    def begin_point_capture(self, owner=None, over_items=True):
+        """Route plain left clicks to leftMouseButtonPressed.
+
+        Used by tools that need the user to click points on the image (the
+        Measure tool, the Person Reference shadow trace). In the classic
+        scheme the left button starts a region zoom, which consumes the press
+        before the click signal is reached - while capture is active the
+        press is emitted and consumed instead. Navigation keeps working so
+        the user can still reach the target: wheel zoom, the zoom keys,
+        right-drag pan and Space + left-drag pan. In the standard scheme the
+        left button is the pan button and already reports a stationary click
+        as leftMouseButtonPressed on release, so capture leaves it alone: a
+        drag pans, a click places a point.
+
+        A double click places the next point instead of resetting the zoom.
+
+        Clicks still go out on leftMouseButtonPressed, to every listener;
+        a tool collecting them checks :meth:`click_is_for` so that, with two
+        tools capturing at once, each click is acted on by one of them.
+
+        Args:
+            owner: The tool asking for clicks. Each owner holds capture
+                independently, so two tools open together do not release
+                each other's; it is held weakly, so a tool that is destroyed
+                without calling end_point_capture cannot strand the viewer
+                in capture mode. None shares one anonymous hold.
+            over_items: Whether a press on a movable scene item (a person
+                tool handle) is this owner's click too. True for the shadow
+                trace, which starts at the person's feet where the anchor
+                handle sits; False for Measure, which must not take a press
+                the operator meant to grab a handle with.
         """
-        self._point_capture_active = True
+        if owner is None:
+            self._point_capture_anonymous = True
+        else:
+            self._point_capture_owners.add(owner)
+        self._forget_capture_hold(owner)
+        key = None if owner is None else weakref.ref(owner)
+        self._point_capture_order.append((key, bool(over_items)))
 
-    def end_point_capture(self):
-        """Restore normal left-click behaviour (region zoom)."""
-        self._point_capture_active = False
+    def end_point_capture(self, owner=None):
+        """Release ``owner``'s hold; normal left-click behaviour returns once
+        no tool holds capture any more. Releasing a hold that was never
+        taken is harmless."""
+        if owner is None:
+            self._point_capture_anonymous = False
+        else:
+            self._point_capture_owners.discard(owner)
+        self._forget_capture_hold(owner)
+
+    def _forget_capture_hold(self, owner):
+        """Drop ``owner``'s entry (and any whose owner has been destroyed)
+        from the capture order."""
+        kept = []
+        for key, over_items in self._point_capture_order:
+            if key is None:
+                if owner is not None:
+                    kept.append((key, over_items))
+                continue
+            held = key()
+            if held is not None and held is not owner:
+                kept.append((key, over_items))
+        self._point_capture_order = kept
+
+    def _capture_foreground(self):
+        """``(owner, over_items)`` of the hold taken last that is still held,
+        or None when no tool holds capture. ``owner`` is None for the
+        anonymous hold."""
+        for key, over_items in reversed(self._point_capture_order):
+            if key is None:
+                if self._point_capture_anonymous:
+                    return None, over_items
+                continue
+            owner = key()
+            if owner is not None and owner in self._point_capture_owners:
+                return owner, over_items
+        return None
+
+    def click_is_for(self, owner):
+        """Whether a click reported now on leftMouseButtonPressed is ``owner``'s.
+
+        With the Measure tool open while the person tool traced a shadow,
+        both were capturing and both acted on every click: each trace click
+        also planted a measurement point. The tool that took capture last
+        has the clicks until it lets go; the other ignores them. With no
+        capture held, or only the anonymous hold, every listener's.
+
+        Args:
+            owner: The tool asking - the object it passed to
+                begin_point_capture.
+        """
+        foreground = self._capture_foreground()
+        return foreground is None or foreground[0] is None or foreground[0] is owner
+
+    def _capture_claims_items(self):
+        """Whether the tool holding capture takes presses on movable scene
+        items as its clicks. False when no tool holds capture."""
+        if not self._point_capture_active:
+            return False
+        foreground = self._capture_foreground()
+        return True if foreground is None else foreground[1]
+
+    def _capture_takes_press(self, ev):
+        """Whether point capture should consume this press as a click.
+
+        An armed AOI creation (the C key) outranks capture: the operator
+        asked for the next press to draw an AOI, and taking it as a point
+        instead left creation armed to ambush a later, unrelated click.
+        """
+        if not self._point_capture_active or ev.button() != Qt.LeftButton:
+            return False
+        if self._space_held and self.canPan:
+            return False  # Space + drag pans in either scheme
+        if self._control_scheme == 'standard' and self.panButton == Qt.LeftButton:
+            return False  # drag pans; a stationary click is emitted on release
+        if self._host_creating_aoi():
+            return False  # the press draws the AOI the operator armed
+        if not self._capture_claims_items() and self._press_is_on_movable_item(ev):
+            return False  # the press grabs the handle (see _press_grabs_item)
+        return True
+
+    def _press_grabs_item(self, ev):
+        """Whether a left press under point capture should drag a scene item.
+
+        True when the tool holding capture leaves presses on movable items to
+        the item (Measure) and the press is on one: the operator is grabbing
+        a person tool handle, which must move rather than become a point.
+        """
+        return (ev.button() == Qt.LeftButton and self._point_capture_active
+                and not (self._space_held and self.canPan)
+                and not self._capture_claims_items()
+                and self._press_is_on_movable_item(ev))
+
+    def _host_creating_aoi(self):
+        """True while the host window has AOI creation armed.
+
+        A literal True only, like _host_claims_key: a mock host's attributes
+        are all truthy.
+        """
+        return getattr(self.window, 'aoi_creation_mode', False) is True
 
     def set_control_scheme(self, scheme):
         """Apply the 'classic' or 'standard' mouse control scheme.
@@ -874,6 +1272,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         """
         if self.thumbnail:
             return
+        previous = self._control_scheme
         if scheme == 'standard':
             self._control_scheme = 'standard'
             self.regionZoomButton = None
@@ -882,6 +1281,12 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             self._control_scheme = 'classic'
             self.regionZoomButton = Qt.LeftButton
             self.panButton = Qt.RightButton
+        if self._control_scheme != previous and not self._is_destroyed:
+            self.controlSchemeChanged.emit(self._control_scheme)
+
+    def control_scheme(self):
+        """The active mouse control scheme: 'classic' or 'standard'."""
+        return self._control_scheme
 
     def _begin_region_zoom(self, ev):
         """Start a rubber-band zoom from this press."""
@@ -924,10 +1329,18 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         # ------------- point capture (takes precedence over every other
         # left-click behaviour while a tool is collecting clicks)
-        if self._point_capture_active and ev.button() == Qt.LeftButton:
+        if self._capture_takes_press(ev):
+            self._capture_press_consumed = True
             scenePos = self.mapToScene(ev.position().toPoint())
-            self.pointCaptured.emit(scenePos.x(), scenePos.y(), self)
+            self.leftMouseButtonPressed.emit(scenePos.x(), scenePos.y(), self)
             ev.accept()
+            return
+
+        # ------------- a handle grabbed while a tool that leaves handles
+        # alone is capturing: drag it, in either scheme, before the region
+        # zoom or pan the left button would otherwise start.
+        if self._press_grabs_item(ev):
+            super().mousePressEvent(ev)
             return
 
         # Check if we're in AOI creation mode (via parent window)
@@ -972,6 +1385,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         if (self._space_held and ev.button() == Qt.LeftButton and self.canPan):
             self._panStartPixel = ev.position().toPoint()
             self._panLastPixel = ev.position().toPoint()
+            self._panStartRect = QRectF(self.zoomStack[-1]) if self.zoomStack else None
             self.setDragMode(QGraphicsView.NoDrag)
             if not self.thumbnail:
                 self.viewport().setCursor(Qt.ClosedHandCursor)
@@ -1001,12 +1415,17 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         if (self.panButton and ev.button() == self.panButton and self.canPan):
             # Standard scheme pans with the LEFT button, which is also how
             # movable scene items (person-tool handles) are dragged. A press
-            # on such an item belongs to the item, not to the pan.
-            if self._control_scheme == 'standard' and self._press_is_on_movable_item(ev):
+            # on such an item belongs to the item, not to the pan - unless
+            # the tool collecting clicks claims those presses too (the shadow
+            # trace, which starts on the anchor handle). A tool that leaves
+            # them to the item (Measure) was already handled above.
+            if (self._control_scheme == 'standard' and not self._capture_claims_items()
+                    and self._press_is_on_movable_item(ev)):
                 super().mousePressEvent(ev)
                 return
             self._panStartPixel = ev.position().toPoint()
             self._panLastPixel = ev.position().toPoint()
+            self._panStartRect = QRectF(self.zoomStack[-1]) if self.zoomStack else None
             self.setDragMode(QGraphicsView.NoDrag)
             if not self.thumbnail:
                 self.viewport().setCursor(Qt.ClosedHandCursor)
@@ -1057,9 +1476,13 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         # ---- point capture: the press never started a region zoom, so the
         # release must not run the zoom-finish logic against stale state.
-        # The press went out on pointCaptured, so there is no matching
-        # leftMouseButtonPressed for a release to pair with.
-        if self._point_capture_active and ev.button() == Qt.LeftButton:
+        # Keyed on the press that was captured, not on capture still being
+        # active: the click itself may have ended the capture (last point of
+        # a trace), and its release still belongs to it.
+        if self._capture_press_consumed and ev.button() == Qt.LeftButton:
+            self._capture_press_consumed = False
+            scenePos = self.mapToScene(ev.position().toPoint())
+            self.leftMouseButtonReleased.emit(scenePos.x(), scenePos.y())
             ev.accept()
             return
 
@@ -1100,6 +1523,14 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
         # leave the pan state stale). The view was translated incrementally in
         # mouseMoveEvent, so there is nothing to reconcile.
         if self._isPanning:
+            # A press-release that never really moved is a click, not a pan.
+            moved = max(abs(ev.position().x() - self._panStartPixel.x()),
+                        abs(ev.position().y() - self._panStartPixel.y()))
+            is_click = moved <= 3 and not self._space_held and not self._is_destroyed
+            if is_click:
+                self._undo_click_shake()
+            self._panStartRect = None
+
             self.setDragMode(QGraphicsView.NoDrag)
             if self.thumbnail:
                 self.viewport().setCursor(Qt.ArrowCursor)
@@ -1112,10 +1543,7 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
                 self._safe_emit_view_changed()
             self._isPanning = False
 
-            # A press-release that never really moved is a click, not a pan.
-            moved = max(abs(ev.position().x() - self._panStartPixel.x()),
-                        abs(ev.position().y() - self._panStartPixel.y()))
-            if moved <= 3 and not self._space_held and not self._is_destroyed:
+            if is_click:
                 scenePos = self.mapToScene(ev.position().toPoint())
                 if ev.button() == Qt.RightButton:
                     # Classic scheme: right button pans, so a stationary
@@ -1174,6 +1602,25 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
 
         super().mouseReleaseEvent(ev)
 
+    def _undo_click_shake(self):
+        """Put back the held zoom a click's few pixels of hand shake moved.
+
+        In the standard scheme a left click and in the classic scheme a right
+        click (the context menu) go through the pan path, so the shake pans
+        the view as it happens. Left there, it shifted a zoom framed on a
+        target - an AOI near the edge, a Grid Review cell - and a later
+        resize could take the target off screen. Only a pure translation is
+        undone: a wheel zoom made while the button was down stays.
+        """
+        start = self._panStartRect
+        if start is None or not self.zoomStack:
+            return
+        held = self.zoomStack[-1]
+        if held == start or held.size() != start.size():
+            return
+        self.zoomStack[-1] = QRectF(start)
+        self.updateViewer()
+
     # ----------------------- contextMenuEvent --------------------------- #
     def contextMenuEvent(self, ev):
         # The context menu is driven exclusively by the no-drag release logic
@@ -1191,9 +1638,18 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             ev.accept()
             return
 
+        # ---- point capture: Qt delivers the second press of a fast pair as
+        # a double click. To a tool collecting points that is simply the
+        # next point - not a zoom reset that also swallows the click.
+        if self._point_capture_active and ev.button() == Qt.LeftButton:
+            self.mousePressEvent(ev)
+            return
+
         scenePos = self.mapToScene(ev.position().toPoint())
         if ev.button() == Qt.LeftButton:
-            self.resetZoom()
+            # Reset is a zoom action: honour canZoom like every other one.
+            if self.canZoom:
+                self.resetZoom()
             if not self._is_destroyed:
                 self.leftMouseButtonDoubleClicked.emit(scenePos.x(), scenePos.y())
         elif ev.button() == Qt.RightButton:
@@ -1239,17 +1695,9 @@ class QtImageViewer(TranslationMixin, QGraphicsView):
             dx = cur.x() - self._panLastPixel.x()
             dy = cur.y() - self._panLastPixel.y()
             self._panLastPixel = cur
-            scale = self.transform().m11() or 1.0
             # Grab-drag: the content follows the cursor, so the view window
-            # (zoom rect) moves opposite to the mouse, scaled to scene units.
-            zr = QRectF(self.zoomStack[-1])
-            zr.translate(-dx / scale, -dy / scale)
-            scene_rect = self._safe_scene_rect()
-            if scene_rect:
-                self.zoomStack[-1] = self._clamp_rect_to_scene(zr, scene_rect)
-                self.updateViewer()
-                if not self._is_destroyed:
-                    self._safe_emit_view_changed()
+            # (zoom rect) moves opposite to the mouse.
+            self._translate_view(-dx, -dy)
 
         scenePos = self.mapToScene(ev.position().toPoint())
         scene_rect = self._safe_scene_rect()

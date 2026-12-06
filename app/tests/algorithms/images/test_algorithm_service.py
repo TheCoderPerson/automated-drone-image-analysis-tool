@@ -680,3 +680,20 @@ def test_representative_color_ragged_detected_pixels_falls_back():
 
     assert result is not None
     assert result['avg_rgb'] == (100, 100, 100)
+
+
+def test_generate_aoi_cache_stores_the_measured_average_colour(algorithm_service, tmp_path):
+    """The stored colour keeps avg_rgb, so a white detection is not filtered as red."""
+    img = np.zeros((100, 100, 3), dtype=np.uint8)
+    img[:, :50] = (0, 0, 220)          # BGR red on the left
+    img[:, 50:] = (240, 240, 240)      # white on the right
+    red = {'center': (25, 50), 'radius': 5}
+    white = {'center': (75, 50), 'radius': 5}
+
+    algorithm_service.generate_aoi_cache(img, str(tmp_path / 'img.jpg'), [red, white], str(tmp_path))
+
+    assert red['color_info']['avg_rgb'] == (220, 0, 0)
+    assert white['color_info']['avg_rgb'] == (240, 240, 240)
+    from core.services.image.AOIFilterService import color_hue
+    assert color_hue(red['color_info']) is not None
+    assert color_hue(white['color_info']) is None

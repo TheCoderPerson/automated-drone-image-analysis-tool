@@ -1577,20 +1577,20 @@ class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog)
         self._trace_points = []
         self._clear_trace_items()
         try:
-            # pointCaptured, not leftMouseButtonPressed: the trace clicks are
-            # this tool's alone. On the shared click signal an open Measure
-            # dialog took each of them as a measurement point too.
-            self.image_viewer.pointCaptured.connect(self._on_trace_click)
+            self.image_viewer.leftMouseButtonPressed.connect(self._on_trace_click)
         except Exception:
             return
         self._trace_connected = True
         # The main image's left button normally starts a region zoom, which
         # consumes the press before any click signal is emitted -
-        # point-capture mode routes plain left clicks to pointCaptured.
+        # point-capture mode reports plain left clicks instead. Held as this
+        # dialog, so an open Measure tool can tell the clicks are the
+        # trace's (QtImageViewer.click_is_for), and claiming presses on the
+        # handles: the trace starts at the feet, on the anchor handle.
         begin_capture = getattr(self.image_viewer, 'begin_point_capture', None)
         if callable(begin_capture):
             try:
-                begin_capture()
+                begin_capture(self)
                 self._trace_capturing = True
             except Exception:
                 pass
@@ -1608,7 +1608,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog)
         if self._trace_connected:
             self._trace_connected = False
             try:
-                self.image_viewer.pointCaptured.disconnect(self._on_trace_click)
+                self.image_viewer.leftMouseButtonPressed.disconnect(self._on_trace_click)
             except Exception:
                 pass
         # Hand the left button back only if this dialog took it: this runs
@@ -1618,7 +1618,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog)
             end_capture = getattr(self.image_viewer, 'end_point_capture', None)
             if callable(end_capture):
                 try:
-                    end_capture()
+                    end_capture(self)
                 except Exception:
                     pass
         if cancelled:
@@ -1639,6 +1639,13 @@ class PersonReferenceDialog(TranslationMixin, QDialog, Ui_PersonReferenceDialog)
     def _on_trace_click(self, x, y, _viewer=None):
         """Collect the two trace clicks: shadow base, then shadow tip."""
         if not self._trace_active:
+            return
+        if _viewer is not None and _viewer is not self.image_viewer:
+            return
+        # A tool that took capture after the trace (Measure, reopened) has
+        # the clicks until it lets go.
+        click_is_for = getattr(self.image_viewer, 'click_is_for', None)
+        if callable(click_is_for) and not click_is_for(self):
             return
         self._trace_points.append((float(x), float(y)))
         self._add_trace_marker(float(x), float(y),

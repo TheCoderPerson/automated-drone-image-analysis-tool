@@ -72,7 +72,7 @@ def test_every_option_round_trips(panel, qtbot):
         target_preset='custom',
         long_side_cm_min=42.0, long_side_cm_max=90.0, short_side_cm_min=25.0, short_side_cm_max=50.0,
         size_tolerance=0.35, angle_tolerance_deg=8.0, min_edge_contrast=14.0, min_edge_support=0.6,
-        use_boxiness=False, min_boxiness=0.5, min_short_side_px=16, min_confidence=65.0,
+        use_boxiness=False, min_boxiness=0.5, use_color_edges=False, min_short_side_px=16, min_confidence=65.0,
         max_detections_per_image=10, fallback_gsd_cm=1.25, debug_output=True,
     )
     panel.load_options(options)
@@ -253,3 +253,73 @@ def test_the_wizard_hands_off_to_the_advanced_panel(wizard, panel):
     assert received['min_confidence'] == SENSITIVITY_TO_CONFIDENCE['high']
     for key in DEFAULT_OPTIONS:
         assert received[key] == handed_off[key]
+
+
+# --- preset label versus stored sizes --------------------------------------------
+
+_RETUNED_TENT = {'target_preset': 'tent_small', 'long_side_cm_min': 250.0, 'long_side_cm_max': 300.0,
+                 'short_side_cm_min': 150.0, 'short_side_cm_max': 200.0}
+
+
+def test_a_preset_saved_with_other_sizes_shows_as_custom_with_those_sizes(panel):
+    """The sizes are what the run searched for; the panel must show and re-emit exactly those."""
+    panel.load_options(_RETUNED_TENT)
+    assert panel.presetComboBox.currentData() == 'custom'
+    assert panel.longMaxSpinBox.value() == 300.0
+    options = panel.get_options()
+    assert options['target_preset'] == 'custom'
+    assert (options['long_side_cm_min'], options['long_side_cm_max'],
+            options['short_side_cm_min'], options['short_side_cm_max']) == (250.0, 300.0, 150.0, 200.0)
+
+
+def test_the_wizard_shows_a_retuned_preset_as_editable_custom_sizes(wizard):
+    wizard.load_options(_RETUNED_TENT)
+    assert wizard.presetComboBox.currentData() == 'custom'
+    assert wizard.customSizeWidget.isEnabled()
+    assert wizard.get_options()['long_side_cm_max'] == 300.0
+
+
+def test_a_preset_saved_with_its_own_sizes_stays_that_preset(panel):
+    sizes = PRESET_SIZES_CM['cooler_box']
+    panel.load_options({'target_preset': 'cooler_box', 'long_side_cm_min': sizes[0], 'long_side_cm_max': sizes[1],
+                        'short_side_cm_min': sizes[2], 'short_side_cm_max': sizes[3]})
+    assert panel.presetComboBox.currentData() == 'cooler_box'
+    assert panel.get_options()['target_preset'] == 'cooler_box'
+
+
+def test_a_preset_round_tripped_through_an_inch_display_stays_that_preset(app, qtbot):
+    with _with_unit('Feet'):
+        widget = RectilinearShapeController(_config(), 'Dark')
+    qtbot.addWidget(widget)
+    _select(widget.presetComboBox, 'suitcase_flat')
+    # What an inch panel would read back off its boxes: two decimals of inches.
+    read_back = {key: round(round(value / 2.54, 2) * 2.54, 2) for key, value in zip(
+        ('long_side_cm_min', 'long_side_cm_max', 'short_side_cm_min', 'short_side_cm_max'),
+        PRESET_SIZES_CM['suitcase_flat'])}
+    widget.load_options(dict(read_back, target_preset='suitcase_flat'))
+    assert widget.get_options()['target_preset'] == 'suitcase_flat'
+
+
+# --- color edges and sensitivity ---------------------------------------------------
+
+def test_color_edges_are_on_by_default_and_round_trip(panel):
+    assert panel.useColorEdgesCheckBox.isChecked()
+    assert panel.get_options()['use_color_edges'] is True
+    panel.useColorEdgesCheckBox.setChecked(False)
+    options = panel.get_options()
+    assert options['use_color_edges'] is False
+    panel.load_options(DEFAULT_OPTIONS)
+    panel.load_options(options)
+    assert not panel.useColorEdgesCheckBox.isChecked()
+
+
+def test_an_xml_false_color_edges_loads_as_off(panel):
+    panel.load_options({'use_color_edges': ''})
+    assert panel.get_options()['use_color_edges'] is False
+
+
+def test_a_threshold_saved_before_the_retune_is_kept_exactly(wizard):
+    """50 was Medium before the levels moved; restored without a sensitivity id it maps to the level now
+    at 50, so the wizard hands back the same threshold the run used."""
+    wizard.load_options({'min_confidence': '50.0'})
+    assert wizard.get_options()['min_confidence'] == 50.0

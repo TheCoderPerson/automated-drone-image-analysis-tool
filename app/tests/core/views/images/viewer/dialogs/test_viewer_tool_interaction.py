@@ -202,14 +202,14 @@ def test_a_second_tool_keeps_its_capture_when_the_first_closes(
     viewer.end_point_capture()
 
 
-def test_escape_restores_zoom_and_pan_after_measure(qtbot, isolated_settings,
-                                                    viewer):
-    """Measure switches zoom and pan off while open. Escape used to leave
-    them off - and the measurement drawn - for the rest of the session."""
-    assert viewer.canZoom and viewer.canPan
+def test_escape_hands_the_left_button_back_after_measure(qtbot, isolated_settings,
+                                                         viewer):
+    """Measure takes the left button for its points while open (point
+    capture; zoom and pan keep working). Escape used to leave the viewer
+    capturing - and the measurement drawn - for the rest of the session."""
     region_zoom_button = viewer.regionZoomButton
     dialog = _measure_dialog(qtbot, viewer)
-    assert viewer.canZoom is False and viewer.canPan is False
+    assert viewer._point_capture_active
     QTest.mouseClick(viewer.viewport(), Qt.LeftButton, Qt.NoModifier,
                      QPoint(300, 300))
     QTest.mouseClick(viewer.viewport(), Qt.LeftButton, Qt.NoModifier,
@@ -219,6 +219,7 @@ def test_escape_restores_zoom_and_pan_after_measure(qtbot, isolated_settings,
     QTest.keyClick(dialog, Qt.Key_Escape)
 
     assert not dialog.isVisible()
+    assert not viewer._point_capture_active
     assert viewer.canZoom is True and viewer.canPan is True
     assert viewer.regionZoomButton == region_zoom_button
     assert _overlay_items(viewer) == []

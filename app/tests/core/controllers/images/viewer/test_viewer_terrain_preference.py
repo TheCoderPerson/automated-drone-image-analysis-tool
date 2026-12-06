@@ -44,11 +44,14 @@ def _stub(stored, current=True, visible=True, image_service=True, dialog=None,
         wingtra_controller=MagicMock(),
         images=[{'path': 'a.jpg'}],
         person_reference_dialog=dialog,
+        measure_dialog=None,
+        _build_measure_context=MagicMock(return_value='context'),
         _current_person_reference_inputs=lambda: (service, 'a.jpg'),
         _person_reference_agl_override=lambda: 45.0,
         source=source,
     )
-    for name in ('_refresh_terrain_dependents', '_read_terrain_source'):
+    for name in ('_refresh_terrain_dependents', '_read_terrain_source',
+                 '_refresh_measure_dialog'):
         setattr(stub, name, MethodType(getattr(Viewer, name), stub))
     stub._terrain_source = (stub._read_terrain_source() if recorded_source is None
                             else recorded_source)
@@ -346,3 +349,27 @@ def test_the_terrain_preference_redraws_the_aoi_ruler():
     Viewer.apply_terrain_elevation_preference(stub)
 
     stub.aoi_overlay_controller.refresh.assert_called_once_with()
+
+
+def test_an_open_measure_tool_is_given_the_new_scale():
+    """Its context carries the terrain switch and the GSD just recomputed;
+    it used to keep measuring at the old setting until the image changed."""
+    order = []
+    stub = _stub(stored=False, current=True)
+    stub.measure_dialog = _open_dialog()
+    stub.image_load_controller.refresh_altitude_readouts.side_effect = (
+        lambda: order.append('readouts'))
+    stub.measure_dialog.set_context.side_effect = lambda context: order.append(context)
+
+    Viewer.apply_terrain_elevation_preference(stub)
+
+    assert order == ['readouts', 'context']
+
+
+def test_a_hidden_measure_tool_is_left_alone():
+    stub = _stub(stored=False, current=True)
+    stub.measure_dialog = _open_dialog(visible=False)
+
+    Viewer.apply_terrain_elevation_preference(stub)
+
+    stub.measure_dialog.set_context.assert_not_called()

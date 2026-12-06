@@ -338,6 +338,9 @@ def _results(tmp_path, *names):
         image['path'] = str(tmp_path / image['name'])
     viewer.xml_service = XmlService(str(xml_path))
     viewer.xml_path = str(xml_path)
+    # The real shared save path, as Viewer.save_results wires it.
+    from core.controllers.images.viewer.ResultsSaveController import ResultsSaveController
+    viewer.save_results = ResultsSaveController(viewer).save
     return viewer
 
 

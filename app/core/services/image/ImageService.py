@@ -1247,11 +1247,15 @@ class ImageService:
 
     def get_position(self, position_format='Lat/Long - Decimal Degrees'):
         """
-        Formats the GPS position based on the specified output format.
+        Formats the image's GPS position the way the PositionFormat preference asks.
+
+        Uses LocationInfo.format_coordinates, the formatter AOI and cursor
+        coordinates use, so the status bar and those readouts agree.
 
         Args:
             position_format (str): One of 'Lat/Long - Decimal Degrees',
-                                   'Lat/Long - Degrees, Minutes, Seconds', or 'UTM'.
+                'Lat/Long - Degrees, Minutes, Seconds' or 'UTM'. Anything
+                else gives decimal degrees (it used to give no position).
 
         Returns:
             str or None: Formatted position string or None if GPS data unavailable.
@@ -1259,18 +1263,7 @@ class ImageService:
         gps_coords = LocationInfo.get_gps(exif_data=self.exif_data)
         if gps_coords is None or gps_coords == {}:
             return None
-
-        if position_format == 'Lat/Long - Decimal Degrees':
-            return f"{gps_coords['latitude']}, {gps_coords['longitude']}"
-        elif position_format == 'Lat/Long - Degrees, Minutes, Seconds':
-            dms = LocationInfo.convert_decimal_to_dms(gps_coords['latitude'], gps_coords['longitude'])
-            return (
-                f"{dms['latitude']['degrees']}°{dms['latitude']['minutes']}'{dms['latitude']['seconds']}\"{dms['latitude']['reference']} "
-                f"{dms['longitude']['degrees']}°{dms['longitude']['minutes']}'{dms['longitude']['seconds']}\"{dms['longitude']['reference']}"
-            )
-        elif position_format == 'UTM':
-            utm = LocationInfo.convert_degrees_to_utm(gps_coords['latitude'], gps_coords['longitude'])
-            return f"{utm['zone_number']}{utm['zone_letter']} {utm['easting']} {utm['northing']}"
+        return LocationInfo.format_coordinates(gps_coords['latitude'], gps_coords['longitude'], position_format)
 
     def get_thermal_data(self, unit):
         """

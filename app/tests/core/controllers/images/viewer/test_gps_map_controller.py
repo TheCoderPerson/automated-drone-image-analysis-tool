@@ -49,6 +49,69 @@ def make_controller():
     return _make
 
 
+# ---------------------------------------------------------------------------
+# Map click-through: centring the image must not throw the zoom away
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def centering_rig(qtbot):
+    """A GPSMapController whose parent holds a real, shown image viewer."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap
+    from core.controllers.images.viewer.GPSMapController import GPSMapController
+    from core.views.images.viewer.widgets.QtImageViewer import QtImageViewer
+
+    class _Host:
+        aoi_creation_mode = False
+
+    image_viewer = QtImageViewer(_Host())
+    qtbot.addWidget(image_viewer)
+    pixmap = QPixmap(4000, 3000)
+    pixmap.fill(Qt.darkGray)
+    image_viewer.setImage(pixmap)
+    image_viewer.resize(800, 600)
+    image_viewer.show()
+    qtbot.waitExposed(image_viewer)
+
+    parent = _Parent()
+    parent.main_image = image_viewer
+    return GPSMapController(parent), image_viewer
+
+
+def test_map_click_keeps_a_deeper_zoom(centering_rig):
+    """getZoom() is screen px per image px (0.2 for a fitted 4000px image),
+    so comparing it with the 2x floor always chose 2x: a 6x view dropped to
+    2x on every map click."""
+    controller, image_viewer = centering_rig
+    image_viewer.zoomToArea((1000, 1000), 6)
+    scale_before = image_viewer.transform().m11()
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(6)
+    assert image_viewer.transform().m11() == pytest.approx(scale_before)
+    assert image_viewer.zoomStack[-1].center().x() == pytest.approx(3000)
+    assert image_viewer.zoomStack[-1].center().y() == pytest.approx(2000)
+
+
+def test_map_click_zooms_an_unzoomed_view_to_the_floor(centering_rig):
+    controller, image_viewer = centering_rig
+    assert image_viewer.zoomStack == []
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(2)
+
+
+def test_map_click_raises_a_shallow_zoom_to_the_floor(centering_rig):
+    controller, image_viewer = centering_rig
+    image_viewer.zoomToArea((1000, 1000), 1.5)
+
+    controller._center_viewer_on_pixel((3000, 2000))
+
+    assert image_viewer.getZoomRelativeToImage() == pytest.approx(2)
+
+
 def test_marker_honors_terrain_pref_off(make_controller):
     result, calls = make_controller(_Parent(use_terrain=False))
     assert calls == [False]
@@ -199,6 +262,9 @@ def _controller_with_marker():
     parent.images = [{'name': 'img1.jpg', 'areas_of_interest': [aoi]}]
     parent.xml_service = MagicMock()
     parent.xml_path = 'results/ADIAT_Data.xml'
+    # The viewer's shared save path (Viewer.save_results): True = written.
+    parent.save_results = MagicMock(return_value=True)
+    parent.status_controller = MagicMock()
     controller = GPSMapController(parent)
     dialog = MagicMock()
     dialog.isVisible.return_value = True
@@ -220,8 +286,10 @@ def test_marker_drag_accept_persists_user_position():
     assert aoi['user_longitude'] == pytest.approx(-117.002)
     assert float(xml_element.get('user_latitude')) == pytest.approx(37.001)
     assert float(xml_element.get('user_longitude')) == pytest.approx(-117.002)
-    parent.xml_service.save_xml_file.assert_called_once_with(parent.xml_path)
+    parent.save_results.assert_called_once()
+    parent.xml_service.save_xml_file.assert_not_called()     # never around the shared path
     controller.update_aoi_on_map.assert_called_once()
+    parent.status_controller.show_toast.assert_called_once()
 
 
 def test_marker_drag_decline_restores_marker():
@@ -232,7 +300,7 @@ def test_marker_drag_decline_restores_marker():
     view.reset_aoi_marker_position.assert_called_once()
     assert 'user_latitude' not in aoi
     assert xml_element.get('user_latitude') is None
-    parent.xml_service.save_xml_file.assert_not_called()
+    parent.save_results.assert_not_called()
 
 
 def test_marker_reset_clears_user_position():
@@ -246,7 +314,7 @@ def test_marker_reset_clears_user_position():
     assert 'user_longitude' not in aoi
     assert xml_element.get('user_latitude') is None
     assert xml_element.get('user_longitude') is None
-    parent.xml_service.save_xml_file.assert_called_once_with(parent.xml_path)
+    parent.save_results.assert_called_once()
 
 
 def test_marker_drag_with_stale_marker_metadata_is_safe():
@@ -257,7 +325,21 @@ def test_marker_drag_with_stale_marker_metadata_is_safe():
     controller.on_aoi_marker_moved(37.001, -117.002)
     view.reset_aoi_marker_position.assert_called_once()
     assert 'user_latitude' not in aoi
-    parent.xml_service.save_xml_file.assert_not_called()
+    parent.save_results.assert_not_called()
+
+
+def test_marker_drag_that_cannot_be_saved_is_not_announced_as_saved():
+    """The save path reports the failure; a success toast must not follow it."""
+    controller, parent, aoi, xml_element, view = _controller_with_marker()
+    parent.save_results.return_value = False
+    with patch('core.controllers.images.viewer.GPSMapController.QMessageBox') as box:
+        box.question.return_value = box.StandardButton.Yes
+        controller.on_aoi_marker_moved(37.001, -117.002)
+    # The correction still applies for this session and is redrawn...
+    assert aoi['user_latitude'] == pytest.approx(37.001)
+    controller.update_aoi_on_map.assert_called_once()
+    # ...but nothing claims it was saved
+    parent.status_controller.show_toast.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

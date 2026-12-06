@@ -1027,12 +1027,66 @@ class AOIService:
         """
         color_info = aoi.get('color_info') if isinstance(aoi, dict) else None
         if color_info and color_info.get('rgb') is not None:
-            return {
+            result = {
                 'rgb': tuple(color_info['rgb']),
                 'hex': color_info.get('hex', ''),
                 'hue_degrees': int(round(float(color_info.get('hue_degrees', 0)))),
             }
+            # The measured average, when the results recorded it, tells a
+            # grey/white AOI (hue meaningless) from a red one.
+            if color_info.get('avg_rgb') is not None:
+                result['avg_rgb'] = tuple(color_info['avg_rgb'])
+            return result
         return self.get_aoi_representative_color(aoi)
+
+    @staticmethod
+    def detection_radius_px(aoi, analysis_padding_px=0) -> float:
+        """Radius of the detection itself, without the analysis padding.
+
+        An AOI's stored ``radius`` is the circle drawn around it, not the
+        size of the thing detected: the image-analysis detector takes the
+        minimum enclosing circle of the detected pixels and adds the run's
+        "AOI radius" setting on top (``AlgorithmService`` and ``MRMapService``
+        both do; a combined AOI is the enclosing circle of circles that each
+        carry it). Measuring that circle overstates a small object several
+        times over - a 6 px detection with the default 15 px padding reads as
+        36 px wide.
+
+        The padding is only removed where it is known to have been added:
+
+        - a reviewer-drawn AOI (``user_created``) is exactly the circle drawn;
+        - an AOI without a ``contour`` did not come from the contour-based
+          detector. Results written from a streaming recording or a Flight
+          Viewer export derive the radius from the detection box with no
+          padding, yet declare a nominal ``aoi_radius`` in their settings, so
+          the settings value alone cannot be trusted.
+
+        Args:
+            aoi (dict): The AOI dictionary.
+            analysis_padding_px: The run's ``aoi_radius`` setting, in pixels.
+
+        Returns:
+            float: Radius in image pixels, never below half a pixel so a
+                one-pixel detection still has a measurable width. 0.0 when
+                the AOI has no usable radius.
+        """
+        try:
+            radius = float(aoi.get('radius') or 0)
+        except (TypeError, ValueError, AttributeError):
+            return 0.0
+        if radius <= 0:
+            return 0.0
+
+        if aoi.get('user_created', False) or not aoi.get('contour'):
+            return radius
+
+        try:
+            padding = float(analysis_padding_px or 0)
+        except (TypeError, ValueError):
+            padding = 0.0
+        if padding <= 0:
+            return radius
+        return max(radius - padding, 0.5)
 
     @staticmethod
     def is_terrain_available() -> bool:

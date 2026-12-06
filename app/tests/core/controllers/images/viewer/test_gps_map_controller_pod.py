@@ -390,7 +390,7 @@ def test_show_pod_inspect_menu_builds_header_limit_and_frame_actions(app):
     texts = _menu_texts(menu)
 
     # Header: POD percent (0.6 -> 60) and look count.
-    assert any('POD' in t and '60' in t and '2' in t for t in texts)
+    assert any('EAC' in t and '60' in t and '2' in t for t in texts)
 
     # Limiting-factor line rendered via _limit_label (LIMIT_CANOPY -> "Canopy").
     label = ctrl._limit_label(LIMIT_CANOPY)
@@ -644,9 +644,9 @@ def test_prompt_skipped_when_offline(app):
     ctrl.map_dialog = MagicMock()
     ctrl._is_offline_only = lambda: True
     ctrl._canopy_service = lambda: None
-    with patch(_QMSGBOX) as mb:
-        ctrl._maybe_prompt_canopy_download()
-    mb.question.assert_not_called()
+    ctrl._ask_canopy_download = MagicMock(return_value=(False, False))
+    ctrl._maybe_prompt_canopy_download()
+    ctrl._ask_canopy_download.assert_not_called()
     assert ctrl._canopy_prompt_shown is False  # not consumed; can ask later
 
 
@@ -655,9 +655,9 @@ def test_prompt_skipped_when_canopy_already_configured(app):
     ctrl.map_dialog = MagicMock()
     ctrl._is_offline_only = lambda: False
     ctrl._canopy_service = lambda: MagicMock()  # configured
-    with patch(_QMSGBOX) as mb:
-        ctrl._maybe_prompt_canopy_download()
-    mb.question.assert_not_called()
+    ctrl._ask_canopy_download = MagicMock(return_value=(False, False))
+    ctrl._maybe_prompt_canopy_download()
+    ctrl._ask_canopy_download.assert_not_called()
 
 
 def test_prompt_yes_triggers_download_and_is_one_time(app):
@@ -666,19 +666,17 @@ def test_prompt_yes_triggers_download_and_is_one_time(app):
     ctrl._is_offline_only = lambda: False
     ctrl._canopy_service = lambda: None  # unconfigured
     ctrl.on_canopy_download_requested = MagicMock()
+    ctrl._ask_canopy_download = MagicMock(return_value=(True, False))
 
-    with patch(_QMSGBOX) as mb:
-        mb.StandardButton = QMessageBox.StandardButton
-        mb.question.return_value = QMessageBox.StandardButton.Yes
-        ctrl._maybe_prompt_canopy_download()
+    ctrl._maybe_prompt_canopy_download()
     ctrl.on_canopy_download_requested.assert_called_once()
     assert ctrl._canopy_prompt_shown is True
 
     # Second open in the same session must not prompt again.
     ctrl.on_canopy_download_requested.reset_mock()
-    with patch(_QMSGBOX) as mb2:
-        ctrl._maybe_prompt_canopy_download()
-    mb2.question.assert_not_called()
+    ctrl._ask_canopy_download.reset_mock()
+    ctrl._maybe_prompt_canopy_download()
+    ctrl._ask_canopy_download.assert_not_called()
     ctrl.on_canopy_download_requested.assert_not_called()
 
 
@@ -688,13 +686,13 @@ def test_prompt_no_does_not_download_but_is_consumed(app):
     ctrl._is_offline_only = lambda: False
     ctrl._canopy_service = lambda: None
     ctrl.on_canopy_download_requested = MagicMock()
+    ctrl._ask_canopy_download = MagicMock(return_value=(False, False))
 
-    with patch(_QMSGBOX) as mb:
-        mb.StandardButton = QMessageBox.StandardButton
-        mb.question.return_value = QMessageBox.StandardButton.No
-        ctrl._maybe_prompt_canopy_download()
+    ctrl._maybe_prompt_canopy_download()
     ctrl.on_canopy_download_requested.assert_not_called()
     assert ctrl._canopy_prompt_shown is True  # answered; won't nag again
+    # "Don't ask again" was not ticked, so nothing was stored
+    ctrl.parent.settings_service.set_setting.assert_not_called()
 
 
 def test_pod_calculate_delegates_to_export_controller(app):
@@ -707,7 +705,7 @@ def test_pod_calculate_delegates_to_export_controller(app):
 
     ctrl.on_pod_calculate_requested()
 
-    expected = os.path.join(os.path.dirname(os.fspath(ctrl.parent.xml_path)), "coverage_pod")
+    expected = os.path.join(os.path.dirname(os.fspath(ctrl.parent.xml_path)), "coverage_eac")
     export.run_pod.assert_called_once_with(expected, show_on_map=True)
 
 
@@ -811,13 +809,20 @@ def test_prompt_body_warns_about_meta_wri_override(app):
     ctrl._is_offline_only = lambda: False
     ctrl._canopy_service = lambda: None
     ctrl.on_canopy_download_requested = MagicMock()
-    with patch(_QMSGBOX) as mb:
-        mb.StandardButton = QMessageBox.StandardButton
-        mb.question.return_value = QMessageBox.StandardButton.No
-        ctrl._maybe_prompt_canopy_download()
-    body = mb.question.call_args.args[2]
-    assert "Meta/WRI" in body
-    assert "LANDFIRE" in body
+    ctrl.map_dialog = None                      # a parentless box, for the test
+    shown = {}
+
+    def answer_no(box):
+        shown['body'] = box.text()
+        shown['checkbox'] = box.checkBox().text()
+        return QMessageBox.StandardButton.No
+
+    with patch.object(QMessageBox, 'exec', answer_no):
+        accepted, dont_ask_again = ctrl._ask_canopy_download()
+    assert (accepted, dont_ask_again) == (False, False)
+    assert "Meta/WRI" in shown['body']
+    assert "LANDFIRE" in shown['body']
+    assert shown['checkbox'] == "Don't ask again"
 
 
 # ---------------------------------------------------------------------------

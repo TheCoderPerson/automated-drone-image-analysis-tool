@@ -6,6 +6,8 @@ mission and look exactly like a mask that excluded everything. None means "no
 opinion" and the callers must treat it that way.
 """
 
+from unittest.mock import MagicMock
+
 import cv2
 import numpy as np
 import pytest
@@ -125,3 +127,58 @@ def test_the_threshold_is_binary(service, tmp_path):
     assert set(np.unique(scaled)) <= {0, 255}
     assert service.contains((7, 5), 10, 10) is True    # 137 > 127
     assert service.contains((2, 5), 10, 10) is False   # 100 <= 127
+
+
+def test_a_load_failure_is_reported_and_logged_once(tmp_path):
+    """A missing mask used to be re-read, and re-warned, for every AOI."""
+    logger = MagicMock()
+    service = MaskFilterService(logger=logger)
+    service.set_mask_path(str(tmp_path / "missing.png"))
+
+    for _ in range(5):
+        assert service.contains((1, 1), 10, 10) is None
+    assert service.load_error() is not None
+
+    assert logger.warning.call_count == 1
+
+
+def test_a_readable_mask_reports_no_error(service, mask_file):
+    service.set_mask_path(mask_file)
+    assert service.load_error() is None
+
+
+def test_no_mask_reports_no_error(service):
+    assert service.load_error() is None
+
+
+def test_a_new_path_clears_the_previous_failure(service, mask_file, tmp_path):
+    service.set_mask_path(str(tmp_path / "missing.png"))
+    assert service.load_error() is not None
+
+    service.set_mask_path(mask_file)
+
+    assert service.load_error() is None
+
+
+def test_a_mask_under_a_non_ascii_folder_loads(service, tmp_path):
+    """cv2.imread cannot open non-ASCII paths on Windows; decoding bytes can."""
+    folder = tmp_path / "máscara_зона"
+    folder.mkdir()
+    path = folder / "mask.png"
+    ok, encoded = cv2.imencode(".png", np.full((4, 4), 255, dtype=np.uint8))
+    assert ok
+    encoded.tofile(str(path))
+
+    service.set_mask_path(str(path))
+
+    assert service.load_error() is None
+    assert service.contains((1, 1), 4, 4) is True
+
+
+def test_is_readable(mask_file, tmp_path):
+    assert MaskFilterService.is_readable(mask_file)
+    assert not MaskFilterService.is_readable(str(tmp_path / "missing.png"))
+    assert not MaskFilterService.is_readable(None)
+    junk = tmp_path / "junk.png"
+    junk.write_bytes(b"not an image")
+    assert not MaskFilterService.is_readable(str(junk))
