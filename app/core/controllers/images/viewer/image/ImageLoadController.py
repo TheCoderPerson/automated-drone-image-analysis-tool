@@ -10,11 +10,14 @@ import qimage2ndarray
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QMessageBox, QApplication
 
+from core.services.AOIInteractionLogService import REASON_IMAGE_CHANGE
 from core.services.LoggerService import LoggerService
-from core.services.image.ImageService import ImageService
+from core.services.image.ImageService import ImageService, get_aoi_circle_thickness
 from core.services.image.ImageHighlightService import ImageHighlightService
+from core.services.image.WingtraDataService import wingtra_agl_ft
 from helpers.LocationInfo import LocationInfo
 from helpers.TranslationMixin import TranslationMixin
+from helpers.FormatHelper import FormatHelper
 
 
 class ImageLoadController(TranslationMixin):
@@ -53,6 +56,12 @@ class ImageLoadController(TranslationMixin):
                 self.parent.magnifying_glass_enabled = self.parent.magnifying_glass.is_enabled()
                 if hasattr(self.parent, 'ui_style_controller'):
                     self.parent.ui_style_controller.update_magnify_button_style()
+
+            # Leaving an image ends the dwell interval of any selected AOI;
+            # a selection on the new image starts its own interval.
+            interaction_log = getattr(self.parent, 'interaction_log', None)
+            if interaction_log is not None:
+                interaction_log.end_current_interval(REASON_IMAGE_CHANGE)
 
             image = self.parent.images[self.parent.current_image]
 
@@ -127,7 +136,8 @@ class ImageLoadController(TranslationMixin):
             # Update overlay
             self._update_overlay(image_service)
 
-            # Refresh tools that depend on GSD (e.g. person size reference)
+            # Refresh tools that depend on GSD (e.g. person size reference).
+            # Stays here: later pipeline steps read current_gsd_service.
             if hasattr(self.parent, '_update_person_overlay_button_enabled'):
                 self.parent._update_person_overlay_button_enabled()
 
@@ -145,8 +155,52 @@ class ImageLoadController(TranslationMixin):
             # timers that used to chase the zoom reset above.
             self._apply_pending_view_zoom()
 
+            # The person overlay anchors on the view centre, so it rebuilds
+            # after the zoom above rather than before it. Event-driven
+            # replacement for the dialog's own 300 ms "let the navigation
+            # land" wait.
+            if hasattr(self.parent, '_refresh_person_reference_dialog'):
+                self.parent._refresh_person_reference_dialog()
+
+            # Surface a pending terrain degradation notice (once per session).
+            # Terrain sampling happens in services and worker threads that
+            # cannot own UI; image load is the steady checkpoint every review
+            # session passes through.
+            self._surface_terrain_degradation()
+
         except Exception as e:
             self._handle_load_error(e, image)
+
+    def _surface_terrain_degradation(self):
+        """Toast the once-per-session local-DEM degradation notice, if any.
+
+        A coverage gap never raises this - only the local DEM failing INSIDE
+        its coverage (bad paths, moved tiles, broken PROJ), where the
+        operator believes they are working at 1 m and silently is not.
+        """
+        try:
+            from core.services.terrain.TerrainService import TerrainService
+            notice = TerrainService.take_degradation_notice()
+        except Exception:
+            return
+        if not notice:
+            return
+        status = getattr(self.parent, 'status_controller', None)
+        if status is None:
+            return
+        provider = notice.get('provider') or self.tr("Local terrain data")
+        if notice.get('degraded_to') == 'flat':
+            message = self.tr(
+                "{provider} is not answering and no fallback terrain is "
+                "available — some calculations assume flat terrain. Check "
+                "the terrain settings in Preferences."
+            ).format(provider=provider)
+        else:
+            message = self.tr(
+                "{provider} is not answering — using ~30 m global terrain "
+                "data instead. Check the terrain settings in Preferences."
+            ).format(provider=provider)
+        status.show_toast(message, 10000, color="#FF9800")
 
     def reload_image_preserving_view(self):
         """
@@ -275,7 +329,8 @@ class ImageLoadController(TranslationMixin):
         if hasattr(self.parent, 'showAOIsButton') and self.parent.showAOIsButton.isChecked():
             augmented_image = image_service.circle_areas_of_interest(
                 self.parent.settings['identifier_color'],
-                image['areas_of_interest']
+                image['areas_of_interest'],
+                thickness=get_aoi_circle_thickness(getattr(self.parent, 'settings_service', None))
             )
         else:
             # Use reference instead of copy to avoid crash
@@ -375,15 +430,32 @@ class ImageLoadController(TranslationMixin):
         """Update metadata displays in status bar."""
         image = self.parent.images[self.parent.current_image]
 
-        # Altitude
-        altitude = image_service.get_relative_altitude(self.parent.distance_unit)
-        if altitude:
-            self.parent.messages['Relative Altitude'] = f"{altitude} {self.parent.distance_unit}"
+        # Altitude, with the plane it is measured from. The same XMP tag
+        # holds height above the takeoff point for DJI imagery and a
+        # terrain-referenced AGL for WALDO-prepassed imagery, and the status
+        # bar used to label both "Relative Altitude".
+        #
+        # Where the metadata carries ATO and the DEM can answer for this
+        # position, both are shown: ATO is what the aircraft reported,
+        # AGL is height above the ground actually being flown over, and
+        # over relief they are materially different numbers.
+        # Wingtra imagery has no altitude of its own; its geotags CSV
+        # supplies a terrain-referenced AGL once loaded.
+        readings = image_service.get_altitude_readings(
+            self.parent.distance_unit,
+            use_terrain=getattr(self.parent, 'use_terrain_elevation', True),
+            terrain_agl_ft=wingtra_agl_ft(image),
+        )
+        self.parent.messages['Relative Altitude'] = FormatHelper.altitude_inline(
+            readings)
 
-            # Check for negative altitude and prompt for custom AGL
-            if altitude < 0 and hasattr(self.parent, 'altitude_controller'):
-                if self.parent.altitude_controller.custom_agl_altitude_ft is None:
-                    self.parent.altitude_controller.prompt_for_custom_altitude(auto_triggered=True)
+        # A negative altitude means the metadata cannot be trusted for GSD;
+        # offer the operator the override once.
+        if (readings.has_value and readings.value < 0
+                and hasattr(self.parent, 'altitude_controller')):
+            if self.parent.altitude_controller.custom_agl_altitude_ft is None:
+                self.parent.altitude_controller.prompt_for_custom_altitude(
+                    auto_triggered=True)
 
         # Gimbal orientation
         direction = image_service.get_camera_yaw()
@@ -392,10 +464,10 @@ class ImageLoadController(TranslationMixin):
         else:
             self.parent.messages['Gimbal Orientation'] = None
 
-        # GSD with custom altitude if available
+        # GSD with custom altitude (or a Wingtra per-image AGL) if available
         custom_alt = None
         if hasattr(self.parent, 'altitude_controller'):
-            custom_alt = self.parent.altitude_controller.get_effective_altitude()
+            custom_alt = self.parent.altitude_controller.get_effective_altitude_for_current_image()
         avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
         if avg_gsd is not None:
             self.parent.messages['Estimated Average GSD'] = f"{avg_gsd}cm/px"
@@ -443,10 +515,10 @@ class ImageLoadController(TranslationMixin):
         """Update overlay with new image data."""
         direction = image_service.get_camera_yaw()
 
-        # Get custom altitude if available
+        # Get custom altitude (or a Wingtra per-image AGL) if available
         custom_alt = None
         if hasattr(self.parent, 'altitude_controller'):
-            custom_alt = self.parent.altitude_controller.get_effective_altitude()
+            custom_alt = self.parent.altitude_controller.get_effective_altitude_for_current_image()
         avg_gsd = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
 
         # Update overlay with new image data - AFTER zoom reset so scene is properly set up

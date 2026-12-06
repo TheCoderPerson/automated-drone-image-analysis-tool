@@ -10,6 +10,7 @@ import tifffile
 from pathlib import Path
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
+from helpers.AOIPixelHelper import circle_box, in_bounds_coordinates, sample_aoi_pixels
 from helpers.MetaDataHelper import MetaDataHelper
 
 from core.services.cache.ThumbnailCacheService import ThumbnailCacheService
@@ -86,6 +87,29 @@ class AlgorithmService:
             return contour
         inverse_scale = 1.0 / self.scale_factor
         return (contour * inverse_scale).astype(np.int32)
+
+    def _extract_valid_coordinates(self, detected_pixels, shape, apply_scale_factor=False):
+        """
+        Convert an AOI's detected_pixels list to in-bounds coordinate arrays.
+
+        Thin wrapper over :func:`helpers.AOIPixelHelper.in_bounds_coordinates`
+        that supplies this service's scale factor. The shared helper is the one
+        implementation of this operation; see its module docstring for why
+        ragged input must not raise.
+
+        Args:
+            detected_pixels: List of (x, y) pixel tuples.
+            shape: Shape of the array these coordinates will index into (height, width, ...).
+            apply_scale_factor: If True, scale coordinates by self.scale_factor before
+                bounds-checking (for detected_pixels stored at original resolution when
+                the target array is at processing resolution).
+
+        Returns:
+            Tuple[np.ndarray, np.ndarray] or Tuple[None, None]: (xs, ys) int arrays of
+            valid, in-bounds coordinates, or (None, None) if there are none.
+        """
+        scale = self.scale_factor if apply_scale_factor else 1.0
+        return in_bounds_coordinates(detected_pixels, shape, scale_factor=scale)
 
     def process_image(self, img, full_path, input_dir, output_dir):
         """
@@ -332,49 +356,39 @@ class AlgorithmService:
                 continue
 
             # Calculate average hue of detected pixels
-            hue_values = []
-            for px, py in detected_pixels:
-                # Ensure pixel coordinates are within image bounds
-                if 0 <= py < hsv_img.shape[0] and 0 <= px < hsv_img.shape[1]:
-                    hue_values.append(hsv_img[py, px, 0])  # H channel
-
-            if len(hue_values) == 0:
+            px_arr, py_arr = self._extract_valid_coordinates(detected_pixels, hsv_img.shape)
+            if px_arr is None:
                 continue
 
-            avg_hue = int(np.mean(hue_values))
+            avg_hue = int(np.mean(hsv_img[py_arr, px_arr, 0]))
 
             # Calculate hue range with wraparound handling
             hue_min = avg_hue - hue_range
             hue_max = avg_hue + hue_range
 
-            # Create circular ROI mask for this AOI
-            center = aoi['center']
-            radius = aoi['radius']
-            roi_mask = np.zeros(mask.shape[:2], dtype=np.uint8)
-            cv2.circle(roi_mask, center, radius, 255, -1)
+            # Restrict to this AOI's circular ROI, working only within its
+            # local bounding box rather than scanning a full-image-sized mask
+            # (the latter turned a per-AOI cost into an O(image size) one).
+            box = circle_box(aoi['center'], aoi['radius'], hsv_img.shape)
+            if box is None:
+                continue
 
-            # Get all pixels within the circular ROI
-            roi_y, roi_x = np.where(roi_mask == 255)
+            roi_hue = hsv_img[box.y_slice, box.x_slice, 0]
 
-            # Check each pixel in ROI for hue match
-            for py, px in zip(roi_y, roi_x):
-                pixel_hue = hsv_img[py, px, 0]
+            # Handle hue wraparound (hue is circular: 0-179 in OpenCV)
+            if hue_min < 0:
+                # Wraparound at lower bound (e.g., hue=5, range=10 -> -5 to 15)
+                # Matches if hue >= (180 + hue_min) OR hue <= hue_max
+                hue_match = (roi_hue >= (180 + hue_min)) | (roi_hue <= hue_max)
+            elif hue_max >= 180:
+                # Wraparound at upper bound (e.g., hue=175, range=10 -> 165 to 185)
+                # Matches if hue >= hue_min OR hue <= (hue_max - 180)
+                hue_match = (roi_hue >= hue_min) | (roi_hue <= (hue_max - 180))
+            else:
+                # No wraparound - simple range check
+                hue_match = (roi_hue >= hue_min) & (roi_hue <= hue_max)
 
-                # Handle hue wraparound (hue is circular: 0-179 in OpenCV)
-                if hue_min < 0:
-                    # Wraparound at lower bound (e.g., hue=5, range=10 -> -5 to 15)
-                    # Matches if hue >= (180 + hue_min) OR hue <= hue_max
-                    if pixel_hue >= (180 + hue_min) or pixel_hue <= hue_max:
-                        expanded_mask[py, px] = 255
-                elif hue_max >= 180:
-                    # Wraparound at upper bound (e.g., hue=175, range=10 -> 165 to 185)
-                    # Matches if hue >= hue_min OR hue <= (hue_max - 180)
-                    if pixel_hue >= hue_min or pixel_hue <= (hue_max - 180):
-                        expanded_mask[py, px] = 255
-                else:
-                    # No wraparound - simple range check
-                    if hue_min <= pixel_hue <= hue_max:
-                        expanded_mask[py, px] = 255
+            expanded_mask[box.y_slice, box.x_slice][box.inside & hue_match] = 255
 
         return expanded_mask
 
@@ -384,7 +398,8 @@ class AlgorithmService:
         image_path: str,
         areas_of_interest: list,
         output_dir: str,
-        thermal: bool = False
+        thermal: bool = False,
+        image_identity: str = None
     ) -> None:
         """Generate and cache thumbnails and color information for all AOIs.
 
@@ -397,6 +412,9 @@ class AlgorithmService:
             areas_of_interest: List of AOI dictionaries from detection.
             output_dir: Output directory where cache folders will be created.
             thermal: Whether this is a thermal image. Defaults to False.
+            image_identity: This image's dataset-relative cache identity, so
+                entries for same-named images in nested flight folders never
+                share a key. None keys on the path-tail fallback.
         """
         import colorsys
 
@@ -412,6 +430,12 @@ class AlgorithmService:
             thumbnail_service = ThumbnailCacheService(dataset_cache_dir=str(thumbnail_cache_dir))
             color_service = ColorCacheService()  # In-memory only - data goes to XML
             temperature_service = TemperatureCacheService() if thermal else None
+            if image_identity:
+                identity_map = {image_path: image_identity}
+                thumbnail_service.set_image_identities(identity_map)
+                color_service.set_image_identities(identity_map)
+                if temperature_service is not None:
+                    temperature_service.set_image_identities(identity_map)
 
             # Convert BGR to RGB for color calculations
             if len(img.shape) == 3 and img.shape[2] == 3:
@@ -498,47 +522,12 @@ class AlgorithmService:
         import colorsys
 
         try:
-            height, width = img_rgb.shape[:2]
-
-            center = aoi.get('center', [0, 0])
-            radius = aoi.get('radius', 0)
-            cx, cy = int(center[0]), int(center[1])
-
-            # Collect RGB values within the AOI (vectorized: the previous
-            # per-pixel Python loops were a measurable cost per AOI on 48MP
-            # frames, multiplied by every AOI of every image in a batch)
-
-            # If we have detected pixels, use those
-            if 'detected_pixels' in aoi and aoi['detected_pixels']:
-                try:
-                    pts = np.asarray(aoi['detected_pixels'], dtype=np.int64)
-                    if pts.ndim != 2 or pts.shape[1] < 2:
-                        raise ValueError('unexpected detected_pixels shape')
-                    xs, ys = pts[:, 0], pts[:, 1]
-                    valid = (xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)
-                    colors = img_rgb[ys[valid], xs[valid]]
-                except (ValueError, TypeError):
-                    # Ragged/malformed entries: fall back to the tolerant
-                    # per-pixel path that skips bad entries instead of failing
-                    fallback = []
-                    for pixel in aoi['detected_pixels']:
-                        if isinstance(pixel, (list, tuple)) and len(pixel) >= 2:
-                            px, py = int(pixel[0]), int(pixel[1])
-                            if 0 <= py < height and 0 <= px < width:
-                                fallback.append(img_rgb[py, px])
-                    colors = np.asarray(fallback)
-            # Otherwise sample within the circle
-            else:
-                y_min = max(0, cy - radius)
-                y_max = min(height, cy + radius + 1)
-                x_min = max(0, cx - radius)
-                x_max = min(width, cx + radius + 1)
-
-                ys, xs = np.ogrid[y_min:y_max, x_min:x_max]
-                in_circle = (xs - cx) ** 2 + (ys - cy) ** 2 <= radius ** 2
-                colors = img_rgb[y_min:y_max, x_min:x_max][in_circle]
-
-            if len(colors) == 0:
+            # Collect RGB values within the AOI. Both paths are vectorized in
+            # AOIPixelHelper: the per-pixel Python loops they replaced were a
+            # measurable cost per AOI on 48MP frames, multiplied by every AOI
+            # of every image in a batch.
+            colors = sample_aoi_pixels(img_rgb, aoi)
+            if colors is None or len(colors) == 0:
                 return None
 
             # Calculate average RGB

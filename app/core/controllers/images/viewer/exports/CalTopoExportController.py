@@ -12,6 +12,7 @@ import cv2
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import QThread, QEventLoop, Signal
+from core.services import AOIDuplicateService
 from core.services.export.CalTopoService import CalTopoService
 from core.services.export.CalTopoAPIService import CalTopoAPIService
 from core.services.export.CalTopoCredentialHelper import CalTopoCredentialHelper
@@ -26,6 +27,8 @@ from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOICompositeService import AOICompositeService
 from core.services.image.CoverageExtentService import CoverageExtentService
+from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_agl_ft
+from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.TranslationMixin import TranslationMixin
@@ -597,9 +600,10 @@ class CalTopoExportController(TranslationMixin):
                         "No coverage area polygons could be calculated.\n\n"
                         "This usually means:\n"
                         "• The images don't have GPS data in their EXIF metadata\n"
-                        "• The images are not nadir (gimbal pitch must be between -85° and -95°)\n"
+                        "• The images are not nadir (gimbal pitch must be between -85° and -95°;\n"
+                        "  WALDO images: boresight within 40° of nadir)\n"
                         "• GSD (ground sample distance) could not be calculated\n\n"
-                        "Please ensure your images have GPS coordinates and are nadir shots."
+                        "Please ensure your images have GPS coordinates and are near-nadir shots."
                     )
                 else:
                     message = self.tr(
@@ -733,6 +737,21 @@ class CalTopoExportController(TranslationMixin):
             pass
         return False
 
+    def _use_terrain(self):
+        """Whether AOI positions and coverage use terrain elevation data."""
+        return getattr(self.parent, 'use_terrain_elevation', True)
+
+    def _identifier_color(self):
+        """RGB of the AOI circle drawn on report photos, as the PDF draws it."""
+        identifier_color = (255, 255, 0)
+        if hasattr(self.parent, 'settings') and isinstance(self.parent.settings, dict):
+            identifier_color = self.parent.settings.get('identifier_color', identifier_color)
+        return identifier_color
+
+    def _duplicate_sightings(self, images):
+        """Primary AOI number -> its other sightings, for marker descriptions."""
+        return AOIDuplicateService.sightings_by_primary(images)
+
     def _prepare_markers(self, images, flagged_aois, include_images=True, aoi_photo_mode='full'):
         """Prepare marker data from flagged AOIs.
 
@@ -753,6 +772,8 @@ class CalTopoExportController(TranslationMixin):
             # The mode decides what gets generated below; record it for diagnosis
             self.logger.info(f"CalTopo AOI photo mode: {aoi_photo_mode}")
 
+        duplicate_sightings = self._duplicate_sightings(images)
+
         for img_idx, aoi_indices in flagged_aois.items():
             if img_idx >= len(images):
                 continue
@@ -770,7 +791,10 @@ class CalTopoExportController(TranslationMixin):
             try:
                 # Create ImageService to extract EXIF data
                 calculated_bearing = image.get('bearing', None)
-                image_service = ImageService(image_path, image.get('mask_path', ''), calculated_bearing=calculated_bearing)
+                # Metadata only: pixels are decoded later, and only if the
+                # composite photo asks for them
+                image_service = ImageService(image_path, image.get('mask_path', ''),
+                                             calculated_bearing=calculated_bearing, defer_load=True)
 
                 # Get GPS from EXIF data
                 exif_data = MetaDataHelper.get_exif_data_piexif(image_path)
@@ -778,10 +802,6 @@ class CalTopoExportController(TranslationMixin):
 
                 if not image_gps:
                     continue
-
-                # Get image dimensions for AOI GPS calculation
-                img_array = image_service.img_array
-                height, width = img_array.shape[:2]
 
                 # Get bearing
                 # Use get_drone_orientation() for nadir shots (gimbal check below ensures nadir)
@@ -805,18 +825,22 @@ class CalTopoExportController(TranslationMixin):
                         except (ValueError, IndexError):
                             pass
 
-                # Calculate GSD if not available
+                # Calculate GSD if not available (a Wingtra image's own AGL
+                # stands in when no override is set)
                 if gsd_cm is None:
-                    gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
+                    gsd_cm = image_service.get_average_gsd(
+                        custom_altitude_ft=resolve_altitude_ft(image, custom_alt))
 
             except Exception:
                 continue
 
-            # Composites reuse this image's already-loaded pixels; build the
-            # shared per-image context once, not per AOI
+            # Composites are the one consumer of this image's pixels (the
+            # first img_array read decodes them); build the shared per-image
+            # context once, not per AOI
             composite_context = None
             if include_images and aoi_photo_mode in ('full', 'both'):
-                composite_context = self._build_composite_context(image, image_path, img_array, bearing)
+                composite_context = self._build_composite_context(
+                    image, image_path, image_service.img_array, bearing)
 
             # Get AOI data
             aois = image.get('areas_of_interest', [])
@@ -837,7 +861,9 @@ class CalTopoExportController(TranslationMixin):
 
                 # Try to calculate precise AOI GPS using AOIService
                 try:
-                    aoi_service = AOIService(image)
+                    # Reuse this image's service: built bare, AOIService
+                    # would decode the full frame again for every AOI.
+                    aoi_service = AOIService(image, image_service=image_service)
 
                     # Get custom altitude if viewer has one set
                     custom_alt_ft = None
@@ -845,10 +871,13 @@ class CalTopoExportController(TranslationMixin):
                         custom_alt_ft = self.parent.custom_agl_altitude_ft
 
                     # Get terrain preference
-                    use_terrain = getattr(self.parent, 'use_terrain_elevation', True)
+                    use_terrain = self._use_terrain()
 
-                    # Calculate AOI GPS coordinates using the convenience method
-                    result = aoi_service.calculate_gps_with_custom_altitude(image, aoi, custom_alt_ft, use_terrain)
+                    # Calculate AOI GPS coordinates using the convenience method;
+                    # a Wingtra image's AGL stands in when no override is set,
+                    # as it does on the GPS map.
+                    result = aoi_service.calculate_gps_with_custom_altitude(
+                        image, aoi, resolve_altitude_ft(image, custom_alt_ft), use_terrain)
 
                     if result:
                         aoi_lat, aoi_lon = result
@@ -897,6 +926,14 @@ class CalTopoExportController(TranslationMixin):
                     f"{confidence_info}"
                     f"{color_info}"
                 )
+                sightings_line = AOIDuplicateService.sightings_line(aoi, duplicate_sightings)
+                if sightings_line:
+                    description += f"{sightings_line}\n"
+                # Only a combined multi-reviewer export sets this; it is never
+                # stored in a results XML
+                review_note = aoi.get('review_note', '')
+                if review_note:
+                    description += f"Review: {review_note}\n"
 
                 marker = {
                     'lat': aoi_lat,
@@ -947,7 +984,8 @@ class CalTopoExportController(TranslationMixin):
                 continue
 
             try:
-                image_service = ImageService(image_path, image.get('mask_path', ''))
+                # Metadata only: location markers never need the decoded pixels
+                image_service = ImageService(image_path, image.get('mask_path', ''), defer_load=True)
                 image_gps = LocationInfo.get_gps(exif_data=image_service.exif_data)
 
                 if not image_gps:
@@ -957,10 +995,15 @@ class CalTopoExportController(TranslationMixin):
                 if hasattr(self.parent, 'custom_agl_altitude_ft') and self.parent.custom_agl_altitude_ft and self.parent.custom_agl_altitude_ft > 0:
                     custom_alt = self.parent.custom_agl_altitude_ft
 
-                if custom_alt is not None and custom_alt > 0:
-                    altitude_ft = custom_alt
-                else:
-                    altitude_ft = image_service.get_relative_altitude(distance_unit='ft')
+                # The reference plane travels with the value - see
+                # KMLGeneratorService for why all three cases differ.
+                # Resolved by the service, rendered by FormatHelper - see
+                # KMLGeneratorService for why both planes are exported.
+                readings = image_service.get_altitude_readings(
+                    'ft',
+                    use_terrain=self._use_terrain(),
+                    custom_altitude_ft=custom_alt, offline_only=False,
+                    terrain_agl_ft=wingtra_agl_ft(image))
 
                 gimbal_pitch = image_service.get_camera_pitch()
                 gimbal_yaw = image_service.get_camera_yaw()
@@ -969,8 +1012,8 @@ class CalTopoExportController(TranslationMixin):
                 description += f"Image: {image_name}\n"
                 description += f"GPS: {image_gps['latitude']:.6f}, {image_gps['longitude']:.6f}\n"
 
-                if altitude_ft:
-                    description += f"Altitude: {altitude_ft:.1f} ft AGL\n"
+                for line in FormatHelper.altitude_lines(readings):
+                    description += f"{line}\n"
                 if gimbal_pitch is not None:
                     description += f"Gimbal Pitch: {gimbal_pitch:.1f}°\n"
                 if gimbal_yaw is not None:
@@ -1018,7 +1061,7 @@ class CalTopoExportController(TranslationMixin):
                 return polygons
 
             # Create coverage extent service (honor the terrain-elevation preference)
-            use_terrain = getattr(self.parent, 'use_terrain_elevation', True)
+            use_terrain = self._use_terrain()
             coverage_service = CoverageExtentService(custom_altitude_ft=custom_alt, logger=self.logger, use_terrain=use_terrain)
 
             # Calculate coverage extents using only non-hidden images
@@ -1089,15 +1132,11 @@ class CalTopoExportController(TranslationMixin):
             else:
                 source_array = ImageService(source_path, image.get('mask_path', '')).img_array
 
-            # Same identifier color the PDF uses for the AOI circle
-            identifier_color = (255, 255, 0)
-            if hasattr(self.parent, 'settings') and isinstance(self.parent.settings, dict):
-                identifier_color = self.parent.settings.get('identifier_color', identifier_color)
-
             return {
                 'img_array_bgr': cv2.cvtColor(source_array, cv2.COLOR_RGB2BGR),
                 'bearing': bearing,
-                'identifier_color': identifier_color,
+                # Same identifier color the PDF uses for the AOI circle
+                'identifier_color': self._identifier_color(),
                 'cache_key': source_path,
             }
         except Exception as e:

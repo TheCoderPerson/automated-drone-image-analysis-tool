@@ -19,36 +19,78 @@ from core.services.LoggerService import LoggerService
 from core.services.streaming.FingerprintStore import FingerprintStore, PeerRecord
 from core.services.streaming.FlightSessionStore import FlightSessionStore
 from core.services.streaming.signaling import (
-    DEFAULT_WORKER_URL,
-    HttpSignalingChannel,
-    InMemorySignalingChannel,
     SignalingChannel,
+    default_signaling_channel,
 )
 from core.controllers.flight.FlightTileController import FlightTileController
 from core.controllers.flight.MissionGalleryController import MissionGalleryController
 from core.views.flight.FlightViewerWindow import FlightViewerWindow
 
 
-def _prewarm_webrtc_imports() -> None:
-    """Force the heavy WebRTC native libraries to load on a worker thread.
+# Guards the once-per-process import below. Cheap: contended only if two
+# viewer windows are constructed at the same moment, and the work inside is
+# a no-op after the first call.
+_IMPORT_LOCK = threading.Lock()
+_webrtc_imports_loaded: Optional[bool] = None
 
-    First-time import of ``aiortc`` pulls in PyAV (FFmpeg native bindings),
-    ``cryptography`` (a Rust extension), ``aioice``, and ``pyee``. Each
-    module's init runs with the GIL held, so loading them on demand inside
-    :meth:`WebRTCStreamService.run` competes with the Qt main thread the
-    moment the operator clicks Connect — visible as a ~1s UI freeze.
-    Doing it ahead of time on a background thread amortises the cost
-    while the operator is reading the pairing dialog.
+
+def ensure_webrtc_imports() -> bool:
+    """Load aiortc and its native dependencies, on the calling thread.
+
+    Returns True once the imports are resident (or were already), False
+    when aiortc is not installed in this environment.
+
+    **This must stay on the Qt main thread.** It used to run on a daemon
+    thread so the first Connect click did not pay ~1s of native-library
+    load time, and that cost the interpreter roughly 40% of full test runs
+    with ``Windows fatal exception: code 0x80000003``.
+
+    The mechanism, from the faulthandler dumps: importing ``aiortc`` pulls
+    in PyAV (FFmpeg bindings), ``cryptography`` (a Rust extension),
+    ``aioice`` and ``dnspython`` — hundreds of modules, allocating enough
+    to guarantee a cyclic-GC pass mid-import. PySide6 installs its own
+    ``__feature_import__`` as ``builtins.__import__`` process-wide, so all
+    of that runs inside Qt's import hook, while the Qt main thread is in
+    C++ with the GIL released destroying QObjects. Both dumps put
+    ``Garbage-collecting`` directly above the import machinery — with
+    different frames beneath it (shiboken's ``feature_import`` in one,
+    ``dataclasses._create_fn`` in the other), so the site is wherever the
+    collector landed rather than the fault itself.
+
+    Note what this is *not*: a rule that worker threads may not allocate.
+    :class:`~core.services.streaming.VideoRecordingService.VideoRecorder`
+    copies and encodes frames on a ``QThread`` at 30 fps without trouble.
+    The hazard is specifically **module import** off the main thread —
+    Qt's import hook plus native extension initialisation on the stack
+    while Qt mutates its own object graph elsewhere.
+
+    Joining the thread earlier only narrows the window: there is no safe
+    moment to be part-way through a native import on one thread while Qt
+    tears down objects on another. Importing here removes the second
+    thread, and with it the class of failure. The ~1s is paid once, when
+    the Flight Viewer window opens, where a brief hitch reads as the
+    window loading.
+
+    It also protects :meth:`WebRTCStreamService.run`, which imports aiortc
+    on its own ``QThread``: once these modules are in ``sys.modules`` that
+    call is a dict lookup, with no native init and no allocation storm.
     """
-    try:
-        import aiortc  # noqa: F401
-        from aiortc.sdp import candidate_from_sdp  # noqa: F401
-    except ImportError:
-        # aiortc isn't installed in this environment — first Connect
-        # will surface the same ImportError via the service's normal
-        # ``_require_aiortc`` path. Don't crash the viewer window over
-        # missing deps; just skip the warmup.
-        return
+    global _webrtc_imports_loaded
+    with _IMPORT_LOCK:
+        if _webrtc_imports_loaded is not None:
+            return _webrtc_imports_loaded
+        try:
+            import aiortc  # noqa: F401
+            from aiortc.sdp import candidate_from_sdp  # noqa: F401
+        except ImportError:
+            # aiortc isn't installed in this environment — the first
+            # Connect will surface the same ImportError via the service's
+            # normal ``_require_aiortc`` path. Don't fail the viewer
+            # window over missing deps.
+            _webrtc_imports_loaded = False
+            return False
+        _webrtc_imports_loaded = True
+        return True
 
 
 # Plan §19.4.1: ``state`` / ``geometry`` under a versioned key. The ``v1``
@@ -86,6 +128,7 @@ class FlightViewerController(QObject):
         self.window.toggleMapRequested.connect(self._toggle_map)
         self.window.saveLayoutRequested.connect(self.save_layout)
         self.window.restoreLayoutRequested.connect(self.restore_layout)
+        self.window.openRecordingRequested.connect(self._open_recording)
         self.window.openImageAnalysisRequested.connect(self._open_image_analysis)
         self.window.openStreamingDetectorRequested.connect(self._open_streaming_detector)
         self.window.helpRequested.connect(self._open_help)
@@ -95,6 +138,8 @@ class FlightViewerController(QObject):
 
         # feed_id -> controller mapping; feed_id is the pairing code in v1
         self._tile_controllers: Dict[str, FlightTileController] = {}
+        # feed_id -> operator-facing label, used to name aircraft on the map
+        self._feed_display_names: Dict[str, str] = {}
         # Keep dialogs alive while they're in flight
         self._dialogs: List[object] = []
 
@@ -126,14 +171,10 @@ class FlightViewerController(QObject):
         # Apply any persisted layout on construction (plan §15 M3).
         self.restore_layout()
 
-        # Kick off the WebRTC import warmup on a daemon thread so the
-        # first Connect click doesn't pay ~1s of native-library load
-        # time. Daemon = won't keep the process alive on shutdown.
-        threading.Thread(
-            target=_prewarm_webrtc_imports,
-            name="adiat-webrtc-prewarm",
-            daemon=True,
-        ).start()
+        # Load the WebRTC native libraries now, on this (main) thread, so
+        # the first Connect click doesn't pay ~1s of load time. Must not be
+        # moved to a worker thread - see ensure_webrtc_imports().
+        ensure_webrtc_imports()
 
     # ------------------------------------------------------------------
     # window lifecycle
@@ -385,10 +426,15 @@ class FlightViewerController(QObject):
         # per track. Bridge straight to the Mission Gallery's
         # ``upsert_thumb`` so the row's image refreshes in place.
         controller.thumbReady.connect(self._on_thumb_ready)
+        # Live aircraft position + flight path on the shared map. Keyed by
+        # pairing code so a multi-feed session renders one aircraft and one
+        # trail per drone rather than a single jumping marker.
+        controller.telemetryReceived.connect(self._on_telemetry_for_map)
         # Tile renames + telemetry-derived names → propagate to the
         # gallery's Feed filter dropdown AND every row that already
         # carries this feed's pairing code.
         controller.feedDisplayNameChanged.connect(self.gallery.set_feed_display_name)
+        controller.feedDisplayNameChanged.connect(self._remember_feed_display_name)
         # Plan §20 session-continuity wiring. ``sessionEstablished``
         # fires once per pairing as soon as the publisher's
         # ``session_id`` lands on any envelope; we persist the
@@ -451,6 +497,14 @@ class FlightViewerController(QObject):
         if controller is not None and controller.tile is not None:
             self.window.remove_tile(controller.tile)
         self.gallery.deregister_feed(code)
+        self._feed_display_names.pop(code, None)
+        # Retire this feed's aircraft marker and trail; detection pins stay,
+        # since those locations remain relevant after the feed drops.
+        try:
+            self.window.map_dock.clear_aircraft(code)
+            self.window.map_dock.clear_track(code)
+        except Exception:  # noqa: BLE001 - teardown must not raise
+            pass
         # Drop the dialog/controller pair reference once the tile is gone.
         self._dialogs = [
             (ctrl, dlg) for (ctrl, dlg) in self._dialogs if ctrl is not controller
@@ -626,6 +680,27 @@ class FlightViewerController(QObject):
             self.logger.error(f"Flight Viewer: open Image Analysis failed: {exc}")
             self._show_navigation_error(self.tr("Image Analysis"), exc)
 
+    def _open_recording(self) -> None:
+        """Pick a past recording and watch it in the Replay window.
+
+        The tile's own "Replay Recording" only covers a recording made in
+        this session; this is how yesterday's flight gets opened - the
+        library lists every recording the app has made, and Browse covers
+        a bundle copied from another machine.
+        """
+        try:
+            from core.controllers.streaming.ReplayWindow import open_replay
+            from core.services.streaming.RecordingLibrary import RecordingLibrary
+            from core.views.streaming.RecordingsDialog import RecordingsDialog
+            from PySide6.QtWidgets import QDialog
+
+            dialog = RecordingsDialog(RecordingLibrary().recent(), parent=self.window)
+            if dialog.exec() == QDialog.Accepted and dialog.selected_video:
+                open_replay(dialog.selected_video)
+        except Exception as exc:  # noqa: BLE001 - surface to user, never crash
+            self.logger.error(f"Flight Viewer: open recording failed: {exc}")
+            self._show_navigation_error(self.tr("Recording Replay"), exc)
+
     def _open_streaming_detector(self) -> None:
         """Open the Streaming Detector window; keep the Flight Viewer up."""
         try:
@@ -689,6 +764,27 @@ class FlightViewerController(QObject):
             return
         self.window.map_dock.add_detection(detection)
         if not self.window.map_dock.isVisible():
+            self.window.show_map_dock()
+
+    def _remember_feed_display_name(self, feed_id: str, label: str) -> None:
+        """Cache a feed's operator-facing label for the map tooltip."""
+        if feed_id and isinstance(label, str) and label.strip():
+            self._feed_display_names[feed_id] = label.strip()
+
+    def _on_telemetry_for_map(self, feed_id: str, envelope: dict) -> None:
+        """Move this feed's aircraft marker and extend its flight path.
+
+        Keyed by ``feed_id`` (the pairing code) so several tiles render
+        several aircraft with independent trails. Reveals the dock on the
+        first geo-tagged envelope, matching the detection behaviour above.
+        """
+        if not isinstance(envelope, dict):
+            return
+        label = self._feed_display_names.get(feed_id) or feed_id
+        plotted = self.window.map_dock.update_aircraft(
+            envelope, feed_id=feed_id, label=label
+        )
+        if plotted and not self.window.map_dock.isVisible():
             self.window.show_map_dock()
 
     def _on_gallery_row_activated(self, detection: dict) -> None:
@@ -817,33 +913,9 @@ class FlightViewerController(QObject):
     def _default_signaling_channel() -> SignalingChannel:
         """Pick the signaling backend based on operator configuration.
 
-        Production default is :class:`HttpSignalingChannel` pointed at the
-        canonical ``signal.adiat.app`` Cloudflare Worker. Operators can
-        override via ``config.toml``:
-
-        .. code-block:: toml
-
-            [signaling]
-            base_url = "https://my-self-hosted-worker.example/"
-
-        See plan §17 for the file location. If ``httpx`` is not installed
-        (development environment without WebRTC deps), falls back to the
-        :class:`InMemorySignalingChannel` so the UI still loads.
+        Thin delegate to :func:`core.services.streaming.signaling.\
+default_signaling_channel` — the ADIAT Flight streaming source resolves
+        its Worker the same way, so the config lookup (``config.toml``
+        ``[signaling] base_url``, see plan §17) lives in one place.
         """
-        url = DEFAULT_WORKER_URL
-        try:
-            from helpers.AppConfig import get_section
-
-            signaling_cfg = get_section("signaling")
-            override = signaling_cfg.get("base_url")
-            if isinstance(override, str) and override.strip():
-                url = override.strip()
-        except Exception:  # pragma: no cover - defensive
-            pass
-
-        try:
-            return HttpSignalingChannel(base_url=url)
-        except ImportError:
-            # httpx not installed yet — fall back to the in-process channel
-            # so the rest of the Flight Viewer still works in a dev environment.
-            return InMemorySignalingChannel()
+        return default_signaling_channel()

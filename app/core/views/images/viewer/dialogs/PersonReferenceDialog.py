@@ -22,12 +22,13 @@ import math
 import cv2
 import numpy as np
 
-from PySide6.QtCore import Qt, QRectF, QPointF
+from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
 from PySide6.QtGui import QPen, QColor, QBrush, QPainterPath, QPolygonF
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget,
     QGroupBox, QComboBox, QSpinBox, QFormLayout, QCheckBox, QGraphicsPathItem,
-    QGraphicsEllipseItem, QGraphicsItem, QColorDialog,
+    QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QColorDialog,
+    QApplication,
 )
 
 from helpers.TranslationMixin import TranslationMixin
@@ -40,7 +41,9 @@ from core.services import PersonModel
 from core.services.shadow.PersonShadow import compute_shadow_ground_points
 from core.services.shadow.SolarPosition import (
     resolve_capture_utc, get_solar_position, SolarTimeUnresolvable,
+    timezone_name_for_position,
 )
+from core.services.shadow.ShadowTimeSolver import solve_time_for_shadow_azimuth
 
 # Persisted setting keys. The overlay is a recurring reference tool, so the
 # user's last choices (colour, size class, which poses/shadow/terrain are on)
@@ -87,6 +90,37 @@ RECUMBENT_THICKNESS_FRACTION = 0.12
 # the camera is oblique enough that the full 3D upright figure reads correctly
 # and is projected instead.
 NADIR_PITCH_TOLERANCE_DEG = 15.0
+
+# The rotation handle orbits the anchor at this multiple of the person's
+# height, so it clears the silhouette at any size while staying close by.
+ROTATION_HANDLE_DISTANCE_FACTOR = 1.3
+
+
+def person_rotation_from_ground_vector(d_north, d_east, offset_deg=0.0):
+    """Compass heading (degrees) of a ground vector, wrapped to [0, 360).
+
+    Sibling of the ruler's ``ruler_angle_from_drag`` but computed on the
+    GROUND PLANE rather than in screen space: person rotation is a compass
+    heading (local +y maps to North at rotation 0), and screen angles drift
+    from ground headings by the camera yaw on oblique shots.
+
+    Args:
+        d_north (float): Northward component, metres.
+        d_east (float): Eastward component, metres.
+        offset_deg (float): Grab offset subtracted so the person does not
+            jump to the cursor at drag start.
+
+    Returns:
+        float: Heading in [0, 360).
+    """
+    return (math.degrees(math.atan2(d_east, d_north)) - offset_deg) % 360.0
+
+
+# Gap (image px) between the reference person's anchor and the edge of the
+# selected AOI: an anchor landing on the AOI is shifted aside by the AOI's
+# radius plus this clearance, so the overlay never covers the detection it
+# is being compared against.
+AOI_CLEARANCE_PX = 40.0
 
 
 def _build_recumbent_path(height_cm):
@@ -226,6 +260,51 @@ class _AnchorHandle(QGraphicsEllipseItem):
         return super().itemChange(change, value)
 
 
+class _RotationHandle(QGraphicsEllipseItem):
+    """Draggable marker that rotates the person about the anchor.
+
+    Dragging computes a ground-plane heading from the anchor's foot point to
+    the cursor's ground point, so the rotation stays exact on oblique cameras
+    (a screen-space angle would drift by the camera yaw). The dialog re-seats
+    the handle on its orbit after every render; while the user drags, the
+    ItemPositionChange return value is what keeps it glued to the orbit.
+    """
+
+    def __init__(self, dialog, radius=7):
+        super().__init__(-radius, -radius, 2 * radius, 2 * radius)
+        self._dialog = dialog
+        self.setZValue(1004)
+        self.setBrush(QBrush(QColor(90, 200, 255, 220)))
+        self.setPen(QPen(QColor(20, 60, 90), 2))
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFlag(QGraphicsItem.ItemIsMovable, True)
+        self.setFlag(QGraphicsItem.ItemSendsGeometryChanges, True)
+        self.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
+        self._grab_offset_deg = 0.0
+
+    def mousePressEvent(self, event):
+        # Capture where on the orbit the user grabbed, so the rotation
+        # follows the drag instead of snapping the handle under the cursor.
+        dialog = self._dialog
+        if dialog is not None:
+            heading = dialog._heading_at_scene_pos(self.pos())
+            if heading is not None:
+                self._grab_offset_deg = (heading - dialog.rotation_deg) % 360.0
+            else:
+                self._grab_offset_deg = 0.0
+        super().mousePressEvent(event)
+
+    def itemChange(self, change, value):
+        if (change == QGraphicsItem.ItemPositionChange
+                and self._dialog is not None
+                and not self._dialog._updating_rotation_handle):
+            constrained = self._dialog._on_rotation_handle_dragged(
+                value, self._grab_offset_deg)
+            if constrained is not None:
+                return constrained
+        return super().itemChange(change, value)
+
+
 class PersonReferenceDialog(TranslationMixin, QDialog):
     """Dialog for placing perspective-projected person silhouettes on the image."""
 
@@ -259,6 +338,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.sun_error = None
         self.sun_time_source = None
 
+        # Shadow-trace state: the user can trace a real shadow on the image
+        # (base of the caster, then shadow tip) and the solved time of day
+        # overrides the - possibly wrong - camera clock for sun rendering.
+        self._capture_utc = None          # resolved capture moment (UTC)
+        self._trace_override_utc = None   # solved time from a traced shadow
+        self._trace_active = False
+        self._trace_connected = False     # click signal currently connected
+        self._trace_points = []           # image-pixel clicks, base first
+        self._trace_items = []            # scene items visualising the trace
+
         # DEM terrain state for the current image.
         self.terrain_service = None
         self.terrain_nadir_elev = None
@@ -273,6 +362,16 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.anchor_item = None
         self.pose_items = {}   # 'standing'|'recumbent'|'sitting' -> QGraphicsPathItem
         self.shadow_item = None
+        self.rotation_handle_item = None
+        # Guards the seat-the-handle setPos against re-entering the drag path.
+        self._updating_rotation_handle = False
+
+        # Holds the inputs between update_for_image and the rebuild, so
+        # closeEvent can drop a request that arrived as the dialog went away
+        # (a rebuild into a closed dialog re-adds overlay items nothing
+        # would ever remove). It used to be a 300 ms deferral; the Viewer
+        # now calls in at the right moment - see update_for_image.
+        self._pending_image = None
 
         self._setup_ui()
         self._connect_signals()
@@ -370,6 +469,24 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.adjust_clock_button = QPushButton(self.tr("Adjust camera clock..."))
         self.adjust_clock_button.setVisible(False)
 
+        # WALDO imagery: attach the pilot's ForeFlight track log to stamp
+        # true per-image bank/pitch and GPS-accurate capture times.
+        self.flight_log_button = QPushButton(self.tr("Flight track log..."))
+        self.flight_log_button.setToolTip(self.tr(
+            "Attach a ForeFlight track log CSV to stamp true aircraft "
+            "attitude (bank/pitch) and GPS-accurate capture times onto "
+            "these images."))
+        self.flight_log_button.setVisible(False)
+
+        # Trace a real shadow in the image to recover the true time of day
+        # (works even when the camera clock is wrong).
+        self.trace_shadow_button = QPushButton(self.tr("Trace shadow..."))
+        self.trace_shadow_button.setToolTip(self.tr(
+            "Derive the time of day from a real shadow: click the base of "
+            "an object casting a shadow (rock, tree, post), then the tip of "
+            "its shadow. The solved time drives the rendered shadows."))
+        self.trace_shadow_button.setEnabled(False)
+
         instructions = QLabel(self.tr(
             "Drag the white handle to position the reference person. "
             "Silhouettes are drawn at true ground scale for this image's "
@@ -380,9 +497,13 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
 
         button_row = QHBoxLayout()
         self.recenter_button = QPushButton(self.tr("Recenter"))
+        self.recenter_button.setToolTip(self.tr(
+            "Bring the reference person to the center of the current view"))
         self.close_button = QPushButton(self.tr("Close"))
         button_row.addWidget(self.recenter_button)
+        button_row.addWidget(self.trace_shadow_button)
         button_row.addWidget(self.adjust_clock_button)
+        button_row.addWidget(self.flight_log_button)
         button_row.addStretch()
         button_row.addWidget(self.close_button)
 
@@ -409,6 +530,8 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.color_button.clicked.connect(self._on_color_button_clicked)
         self.recenter_button.clicked.connect(self._recenter)
         self.adjust_clock_button.clicked.connect(self._on_adjust_clock)
+        self.flight_log_button.clicked.connect(self._on_flight_log)
+        self.trace_shadow_button.clicked.connect(self._on_trace_shadow_clicked)
         self.close_button.clicked.connect(self.close)
 
     def _is_waldo_image(self) -> bool:
@@ -455,11 +578,116 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                         {'decision': 'accepted',
                          'face_shift_h': dialog.accepted_face_shift_h,
                          'tz_text': dialog.accepted_tz_text})
+                # A changed clock invalidates any applied flight-log stamps
+                # (their signature records the correction the fit used) -
+                # silently re-apply a remembered log against the new clock.
+                self._reapply_flight_log_if_remembered(paths)
+                self._invalidate_viewer_caches()
                 self._resolve_sun()
                 self._update_sun_label()
                 self._on_params_changed()
         except Exception as e:
             LoggerService().error(f"PersonReferenceDialog: clock adjustment failed - {e}")
+
+    def _waldo_folder_paths(self):
+        """All WALDO image paths in this image's folder (sorted)."""
+        import glob as _glob
+        import os as _os
+        from core.services.waldo import WaldoMetadataService
+        folder = _os.path.dirname(self.image_path)
+        return [p for p in sorted(_glob.glob(_os.path.join(folder, '*.jpg')))
+                if WaldoMetadataService.is_waldo_image(p) is not None]
+
+    def _invalidate_viewer_caches(self):
+        """Drop viewer caches built from the (just restamped) attitude XMP."""
+        try:
+            from core.controllers.images.viewer.WaldoPrePassController import (
+                invalidate_attitude_caches,
+            )
+            invalidate_attitude_caches(self.parent())
+        except Exception as e:
+            LoggerService().error(f"PersonReferenceDialog: cache invalidation failed - {e}")
+
+    def _reapply_flight_log_if_remembered(self, paths):
+        """Silently re-run the flight-log stage when this folder has one attached."""
+        import os as _os
+        from core.services.waldo import (
+            WaldoMetadataService, WaldoClockDecisions, WaldoFlightLogDecisions,
+        )
+        from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
+        from core.views.images.viewer.dialogs.WaldoFlightLogDialog import (
+            WaldoFlightLogDialog,
+        )
+        try:
+            decision = WaldoFlightLogDecisions.get_decision(
+                WaldoClockDecisions.folder_key_for(paths[0]))
+            log_path = (decision or {}).get('log_path')
+            if (decision or {}).get('decision') != 'accepted' or not log_path:
+                return
+            if not _os.path.isfile(log_path):
+                return
+            service = WaldoMetadataService(terrain_service=None)
+            dialog = WaldoFlightLogDialog(
+                self, service, WaldoFlightLogService(), paths, [log_path],
+                auto_apply=True)
+            dialog.exec()
+        except Exception as e:
+            LoggerService().error(f"PersonReferenceDialog: flight-log re-apply failed - {e}")
+
+    def _on_flight_log(self):
+        """Attach (or re-run) a ForeFlight track log for this image's folder.
+
+        Discovers candidate CSVs near the folder; falls back to a file picker
+        when none are found. After an apply, viewer caches rebuild so the
+        FOV boxes / AOI positions reflect the new attitude immediately.
+        """
+        from PySide6.QtWidgets import QFileDialog
+        from core.services.waldo import WaldoClockDecisions, WaldoFlightLogDecisions
+        from core.services.waldo import WaldoMetadataService
+        from core.services.waldo.WaldoFlightLog import WaldoFlightLogService
+        from core.views.images.viewer.dialogs.WaldoFlightLogDialog import (
+            WaldoFlightLogDialog,
+        )
+        import os as _os
+        try:
+            paths = self._waldo_folder_paths()
+            if not paths:
+                return
+            folder_key = WaldoClockDecisions.folder_key_for(paths[0])
+            flight_service = WaldoFlightLogService()
+
+            candidates = []
+            remembered = WaldoFlightLogDecisions.get_decision(folder_key)
+            remembered_path = (remembered or {}).get('log_path')
+            if remembered_path and _os.path.isfile(remembered_path):
+                candidates.append(remembered_path)
+            candidates.extend(p for p in flight_service.candidate_files(
+                _os.path.dirname(paths[0])) if p not in candidates)
+            if not candidates:
+                picked, _filter = QFileDialog.getOpenFileName(
+                    self, self.tr("Select ForeFlight track log"),
+                    _os.path.dirname(paths[0]),
+                    self.tr("Track logs (*.csv);;All files (*.*)"))
+                if not picked:
+                    return
+                candidates = [picked]
+
+            service = WaldoMetadataService(terrain_service=None)
+            dialog = WaldoFlightLogDialog(
+                self, service, flight_service, paths, candidates, auto_apply=False)
+            dialog.exec()
+            if dialog.applied and dialog.fit is not None:
+                if dialog.remember_choice:
+                    WaldoFlightLogDecisions.store_decision(folder_key, {
+                        'decision': 'accepted',
+                        'log_path': dialog.fit.log_path,
+                    })
+                self._invalidate_viewer_caches()
+                self._resolve_sun()
+                self._update_sun_label()
+                self._on_params_changed()
+        except Exception as e:
+            LoggerService().error(f"PersonReferenceDialog: flight-log attach failed - {e}")
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -474,8 +702,15 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             self._position_adjusted = True
 
     # ---------------- image / camera / sun ----------------
-    def _load_image(self, image_service, image_path, agl_override_m):
-        """Build the camera model and sun position for an image, then render."""
+    def _load_image(self, image_service, image_path, agl_override_m,
+                    allow_auto_zoom=True):
+        """Build the camera model and sun position for an image, then render.
+
+        Args:
+            allow_auto_zoom: whether the legibility auto-zoom may run. It is
+                suppressed on image changes that land in an already-zoomed
+                view (the navigation's zoom must not be hijacked).
+        """
         self.image_path = image_path
         self.camera = CameraModel.from_image_service(image_service, agl_override_m)
         self._resolve_sun()
@@ -492,7 +727,8 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             ))
         else:
             self._show_status(None)
-            self._ensure_reference_visible()
+            if allow_auto_zoom:
+                self._ensure_reference_visible()
 
     def _reference_bounds_scene(self):
         """United scene-space bounding rect of the visible silhouettes, or None.
@@ -547,9 +783,42 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         ))
 
     def update_for_image(self, image_service, image_path, agl_override_m=None):
-        """Rebuild the camera/sun for a newly selected image (called by Viewer)."""
+        """Rebuild the camera/sun for a newly selected image (called by Viewer).
+
+        Rebuilt immediately, because the caller has already arrived at the
+        right moment: ``Viewer._refresh_person_reference_dialog`` runs as the
+        load pipeline's final step, after any zoom the navigation requested.
+        The person is therefore placed at the final view centre - the AOI,
+        for a gallery click.
+
+        This used to wait 300 ms instead. The wait dated from when the zoom
+        arrived through a transient ``viewChanged`` handler that offered
+        nothing to wait on; rebuilding before it landed anchored the person
+        at the pre-zoom centre and the legibility auto-zoom stomped the AOI
+        zoom (field report). ``load_image_with_zoom`` turned that into an
+        explicit handoff, so the ordering is now simply correct - and a
+        delay that was long enough on one machine never was on another.
+        """
+        self._reset_trace_state()
         self._clear_items()
-        self._load_image(image_service, image_path, agl_override_m)
+        self._pending_image = (image_service, image_path, agl_override_m)
+        self._apply_pending_image()
+
+    def _apply_pending_image(self):
+        """Tail of update_for_image; a no-op once the request is dropped.
+
+        The legibility auto-zoom is never run here: it exists so the tool
+        does not look inert on FIRST open, but once the dialog is up an
+        image change is part of the operator's own navigation (arrow keys,
+        gallery zoom-to-AOI) and the view must stay exactly where that
+        navigation put it. Recenter brings the person in on demand.
+        """
+        if self._pending_image is None:
+            return
+        image_service, image_path, agl_override_m = self._pending_image
+        self._pending_image = None
+        self._load_image(image_service, image_path, agl_override_m,
+                         allow_auto_zoom=False)
 
     def _resolve_sun(self):
         """Resolve the sun elevation/azimuth from the image capture metadata."""
@@ -557,6 +826,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.sun_az = None
         self.sun_error = None
         self.sun_time_source = None
+        self._capture_utc = None
         if not self.image_path:
             self.sun_error = self.tr("no image loaded")
             return
@@ -581,6 +851,11 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         except SolarTimeUnresolvable:
             self.sun_error = self.tr("capture time / timezone not in metadata")
             return
+        self._capture_utc = utc
+        # A time solved from a traced shadow beats the camera clock.
+        if self._trace_override_utc is not None:
+            utc = self._trace_override_utc
+            source = 'shadow_trace'
         self.sun_time_source = source
         try:
             elev, az = get_solar_position(self.drone_lat, self.drone_lon, utc)
@@ -593,6 +868,10 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
     def _update_sun_label(self):
         """Refresh the sun-info line and enable/disable the shadow toggle."""
         self.adjust_clock_button.setVisible(self._is_waldo_image())
+        self.flight_log_button.setVisible(self._is_waldo_image())
+        self.trace_shadow_button.setEnabled(
+            self.camera is not None and self.drone_lat is not None
+            and self._capture_utc is not None)
         if self.sun_elev is not None and self.sun_elev > 0:
             text = self.tr(
                 "Sun at capture: {elev:.0f}° above horizon, "
@@ -604,6 +883,9 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             elif self.sun_time_source == 'waldo_corrected':
                 text += " " + self.tr(
                     "Using repaired capture time (camera clock fault).")
+            elif self.sun_time_source == 'shadow_trace':
+                text += " " + self.tr(
+                    "Time of day derived from the traced shadow.")
             self.sun_label.setText(text)
             self.shadow_check.setEnabled(True)
         else:
@@ -625,6 +907,10 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self.anchor_item = _AnchorHandle(self)
         self.anchor_item.setPos(self._default_anchor_scene())
         scene.addItem(self.anchor_item)
+
+        self.rotation_handle_item = _RotationHandle(self)
+        self.rotation_handle_item.setToolTip(self.tr("Drag to rotate the person"))
+        scene.addItem(self.rotation_handle_item)
 
         # Shadow sits below the silhouettes; silhouettes below the handle.
         self.shadow_item = QGraphicsPathItem()
@@ -650,7 +936,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                 except Exception:
                     pass
         self.pose_items.clear()
-        for attr in ('shadow_item', 'anchor_item'):
+        for attr in ('shadow_item', 'anchor_item', 'rotation_handle_item'):
             item = getattr(self, attr, None)
             if item is not None and scene is not None:
                 try:
@@ -895,6 +1181,106 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             rec_item.setVisible(path is not None)
 
         self._render_shadows(height_cm, height_m, foot)
+        self._position_rotation_handle()
+
+    # ---------------- rotation handle ----------------
+    def _heading_at_scene_pos(self, scene_pos):
+        """Ground heading (deg from North) from the anchor's foot to a pixel.
+
+        Args:
+            scene_pos (QPointF): Scene (image pixel) position.
+
+        Returns:
+            float | None: Heading in [0, 360), or None when either point
+            cannot be cast to the ground (no camera, above-horizon ray).
+        """
+        if self.camera is None:
+            return None
+        foot = self._foot_ned()
+        if foot is None:
+            return None
+        target = None
+        if self._terrain_active():
+            target = self._terrain_foot_ned(scene_pos.x(), scene_pos.y())
+        if target is None:
+            target = self.camera.pixel_to_ground(scene_pos.x(), scene_pos.y())
+        if target is None:
+            return None
+        d_north = target[0] - foot[0]
+        d_east = target[1] - foot[1]
+        if abs(d_north) < 1e-9 and abs(d_east) < 1e-9:
+            return None
+        return person_rotation_from_ground_vector(d_north, d_east)
+
+    def _rotation_handle_orbit_pos(self):
+        """Scene position of the rotation handle on its orbit, or None.
+
+        The handle rides at ROTATION_HANDLE_DISTANCE_FACTOR x person height
+        along the current heading, projected through the same camera path as
+        the silhouettes, so it tracks anchor moves, zoom and obliquity.
+        """
+        if self.camera is None or self.anchor_item is None:
+            return None
+        foot = self._foot_ned()
+        if foot is None:
+            return None
+        distance_m = ROTATION_HANDLE_DISTANCE_FACTOR * (self._selected_height_cm() / 100.0)
+        points = self._orient([(0.0, distance_m, 0.0)])
+        pixels = self._project_person_local(points, foot)
+        if not pixels:
+            return None
+        return QPointF(float(pixels[0][0]), float(pixels[0][1]))
+
+    def _position_rotation_handle(self):
+        """Seat the rotation handle on its orbit; hide it when unprojectable.
+
+        During a drag the ItemPositionChange return value seats the handle,
+        so the guarded setPos here is skipped (it would re-enter the drag).
+        """
+        handle = self.rotation_handle_item
+        if handle is None:
+            return
+        pos = self._rotation_handle_orbit_pos()
+        if pos is None:
+            handle.setVisible(False)
+            return
+        handle.setVisible(True)
+        if not self._updating_rotation_handle:
+            self._updating_rotation_handle = True
+            try:
+                handle.setPos(pos)
+            finally:
+                self._updating_rotation_handle = False
+
+    def _on_rotation_handle_dragged(self, proposed_scene_pos, grab_offset_deg):
+        """Constrain a handle drag: update the rotation, return the orbit pos.
+
+        Args:
+            proposed_scene_pos (QPointF): Where the drag wants to move the
+                handle (unconstrained).
+            grab_offset_deg (float): Offset captured at drag start.
+
+        Returns:
+            QPointF | None: The position the handle must take (on its orbit),
+            or None to leave the move unconstrained (no camera/foot).
+        """
+        heading = self._heading_at_scene_pos(proposed_scene_pos)
+        if heading is None:
+            # Keep the previous rotation for unresolvable cursor positions
+            # (e.g. an above-horizon ray on an oblique shot).
+            return self._rotation_handle_orbit_pos()
+        new_rotation = int(round(heading - grab_offset_deg)) % 360
+        if new_rotation != self.rotation_deg:
+            self.rotation_deg = new_rotation
+            self.rotation_spin.blockSignals(True)
+            self.rotation_spin.setValue(new_rotation)
+            self.rotation_spin.blockSignals(False)
+            self._updating_rotation_handle = True
+            try:
+                self._render_all()
+            finally:
+                self._updating_rotation_handle = False
+        return self._rotation_handle_orbit_pos()
 
     def _render_shadows(self, height_cm, height_m, foot):
         """Re-project the shadow of every enabled pose into one shadow shape."""
@@ -993,13 +1379,64 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
             return self.image_viewer.sceneRect().center()
 
     def _default_anchor_scene(self):
-        """Initial person placement: the ground point directly under the drone.
+        """Person placement for open and Recenter: the current view centre.
 
-        The nadir projects to a compact, upright silhouette, so the overlay
-        opens sensibly no matter how the image is zoomed when the tool is
-        triggered (previously it dropped the person at the zoomed viewport
-        centre, which lands off-nadir and looks like an elongated smear).
-        Falls back to the image centre, then the viewport centre.
+        Opening the tool must not yank the operator away from the area
+        they are inspecting (field report: opening while zoomed to an AOI
+        panned the view to the image centre) - the person appears where
+        they are already looking, clamped to the image bounds. Falls back
+        to the nadir placement when the view centre cannot be determined.
+        """
+        try:
+            point = self._viewport_center_scene()
+            x = float(point.x())
+            y = float(point.y())
+            if self.camera is not None:
+                x = min(max(x, 0.0), float(self.camera.width))
+                y = min(max(y, 0.0), float(self.camera.height))
+            return self._avoid_selected_aoi(QPointF(x, y))
+        except Exception:
+            return self._avoid_selected_aoi(self._nadir_anchor_scene())
+
+    def _avoid_selected_aoi(self, point):
+        """Nudge an anchor point off the currently selected AOI.
+
+        Clicking an AOI centres the view on it, so a view-centre placement
+        would sit the person exactly on top of the find. When the anchor
+        falls within the AOI's radius + AOI_CLEARANCE_PX, shift it level
+        with the AOI to its left; when that leaves the image, to its right.
+        """
+        try:
+            viewer = self._parent_viewer
+            aoi_index = viewer.aoi_controller.selected_aoi_index
+            if aoi_index is None or aoi_index < 0:
+                return point
+            image = viewer.images[viewer.current_image]
+            aoi = image['areas_of_interest'][aoi_index]
+            aoi_x = float(aoi['center'][0])
+            aoi_y = float(aoi['center'][1])
+            radius = float(aoi.get('radius', 0) or 0)
+        except Exception:
+            return point
+        clearance = radius + AOI_CLEARANCE_PX
+        dx = point.x() - aoi_x
+        dy = point.y() - aoi_y
+        if (dx * dx + dy * dy) > clearance * clearance:
+            return point  # anchor is not on the AOI - leave it alone
+        left_x = aoi_x - clearance
+        if left_x >= 0.0:
+            return QPointF(left_x, aoi_y)
+        right_x = aoi_x + clearance
+        if self.camera is not None:
+            right_x = min(right_x, float(self.camera.width))
+        return QPointF(right_x, aoi_y)
+
+    def _nadir_anchor_scene(self):
+        """Fallback placement: the ground point directly under the drone.
+
+        The nadir projects to a compact, upright silhouette, so the
+        overlay still opens sensibly when the view centre is unusable.
+        Falls back further to the image centre.
         """
         if self.camera is not None:
             nadir = self.camera.project(0.0, 0.0, self.camera.agl_m)
@@ -1009,7 +1446,7 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
                         and 0.0 <= v <= self.camera.height):
                     return QPointF(u, v)
             return QPointF(self.camera.width / 2.0, self.camera.height / 2.0)
-        return self._viewport_center_scene()
+        return QPointF(0.0, 0.0)
 
     def _show_status(self, message):
         if message:
@@ -1038,11 +1475,228 @@ class PersonReferenceDialog(TranslationMixin, QDialog):
         self._render_all()
 
     def _recenter(self):
+        """Bring the reference person into the user's current view.
+
+        The user pans/zooms to the spot they are inspecting and hits
+        Recenter to pull the overlay there - the same placement rule the
+        tool uses when it opens.
+        """
         if self.anchor_item is not None:
             self.anchor_item.setPos(self._default_anchor_scene())
             self._render_all()
 
+    # ---------------- shadow trace ----------------
+    def _on_trace_shadow_clicked(self):
+        """Start/cancel a shadow trace, or clear an applied traced time."""
+        if self._trace_active:
+            self._end_trace(cancelled=True)
+            return
+        if self._trace_override_utc is not None:
+            self._reset_trace_state()
+            self._resolve_sun()
+            self._update_sun_label()
+            self._on_params_changed()
+            return
+        self._begin_trace()
+
+    def _begin_trace(self):
+        """Arm the two-click trace on the main image viewer."""
+        self._trace_points = []
+        self._clear_trace_items()
+        try:
+            self.image_viewer.leftMouseButtonPressed.connect(self._on_trace_click)
+        except Exception:
+            return
+        self._trace_connected = True
+        # The main image's left button normally starts a region zoom, which
+        # consumes the press before leftMouseButtonPressed is emitted -
+        # point-capture mode routes plain left clicks to the signal instead.
+        begin_capture = getattr(self.image_viewer, 'begin_point_capture', None)
+        if callable(begin_capture):
+            try:
+                begin_capture()
+            except Exception:
+                pass
+        self._trace_active = True
+        self.trace_shadow_button.setText(self.tr("Cancel trace"))
+        self._show_status(self.tr(
+            "Shadow trace: on the image, click the BASE of an object casting "
+            "a shadow (rock, tree, post), then click the TIP of its shadow."))
+
+    def _end_trace(self, cancelled=False):
+        """Disarm the trace clicks; optionally discard what was traced."""
+        self._trace_active = False
+        # Only disconnect when actually connected: a blind disconnect makes
+        # Qt print a RuntimeWarning on every image change.
+        if self._trace_connected:
+            self._trace_connected = False
+            try:
+                self.image_viewer.leftMouseButtonPressed.disconnect(self._on_trace_click)
+            except Exception:
+                pass
+        end_capture = getattr(self.image_viewer, 'end_point_capture', None)
+        if callable(end_capture):
+            try:
+                end_capture()
+            except Exception:
+                pass
+        if cancelled:
+            self._trace_points = []
+            self._clear_trace_items()
+            self.trace_shadow_button.setText(self.tr("Trace shadow..."))
+            self._show_status(None)
+
+    def _reset_trace_state(self):
+        """Drop the trace override and visuals (image change / clear / close)."""
+        self._end_trace(cancelled=True)
+        self._trace_override_utc = None
+        self.trace_shadow_button.setText(self.tr("Trace shadow..."))
+
+    def _on_trace_click(self, x, y, _viewer=None):
+        """Collect the two trace clicks: shadow base, then shadow tip."""
+        if not self._trace_active:
+            return
+        self._trace_points.append((float(x), float(y)))
+        self._add_trace_marker(float(x), float(y),
+                               first=len(self._trace_points) == 1)
+        if len(self._trace_points) < 2:
+            self._show_status(self.tr(
+                "Shadow trace: now click the TIP of the shadow."))
+            return
+        self._end_trace()
+        self._draw_trace_line()
+        self._solve_traced_shadow()
+
+    def _add_trace_marker(self, x, y, first):
+        """Drop a fixed-screen-size dot where the user clicked."""
+        scene = getattr(self.image_viewer, 'scene', None)
+        if scene is None:
+            return
+        radius = 5.0
+        item = QGraphicsEllipseItem(-radius, -radius, 2 * radius, 2 * radius)
+        item.setPos(QPointF(x, y))
+        color = QColor('#ff9800') if first else QColor('#ffc107')
+        item.setBrush(QBrush(color))
+        item.setPen(QPen(QColor(0, 0, 0), 1))
+        item.setZValue(1101)
+        item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+        scene.addItem(item)
+        self._trace_items.append(item)
+
+    def _draw_trace_line(self):
+        """Draw the traced base->tip line (kept visible for comparison with
+        the rendered shadow)."""
+        scene = getattr(self.image_viewer, 'scene', None)
+        if scene is None or len(self._trace_points) != 2:
+            return
+        (x1, y1), (x2, y2) = self._trace_points
+        line = QGraphicsLineItem(x1, y1, x2, y2)
+        pen = QPen(QColor('#ff9800'), 2, Qt.DashLine)
+        pen.setCosmetic(True)
+        line.setPen(pen)
+        line.setZValue(1100)
+        scene.addItem(line)
+        self._trace_items.append(line)
+
+    def _clear_trace_items(self):
+        """Remove the trace visuals from the scene."""
+        scene = getattr(self.image_viewer, 'scene', None)
+        for item in self._trace_items:
+            if scene is not None:
+                try:
+                    scene.removeItem(item)
+                except Exception:
+                    pass
+        self._trace_items = []
+
+    def _traced_shadow_azimuth(self):
+        """World azimuth of the traced shadow (base -> tip), or None.
+
+        Both clicks are cast onto the ground through the same CameraModel
+        used to render the person and its shadow, so the traced azimuth and
+        the rendered shadow live in the same frame - after applying the
+        solved time the rendered shadow lines up with the traced line.
+        """
+        if self.camera is None or len(self._trace_points) != 2:
+            return None
+        base = self.camera.pixel_to_ground(*self._trace_points[0])
+        tip = self.camera.pixel_to_ground(*self._trace_points[1])
+        if base is None or tip is None:
+            return None
+        d_north = tip[0] - base[0]
+        d_east = tip[1] - base[1]
+        if abs(d_north) < 1e-9 and abs(d_east) < 1e-9:
+            return None
+        return math.degrees(math.atan2(d_east, d_north)) % 360.0
+
+    def _format_local_time(self, utc_dt):
+        """Format a UTC moment as local wall time at the drone's position."""
+        try:
+            from zoneinfo import ZoneInfo
+            tz_name = timezone_name_for_position(self.drone_lat, self.drone_lon)
+            if tz_name:
+                return utc_dt.astimezone(ZoneInfo(tz_name)).strftime('%H:%M %Z')
+        except Exception:
+            pass
+        return utc_dt.strftime('%H:%M UTC')
+
+    def _solve_traced_shadow(self):
+        """Invert the traced shadow to a time of day and apply it."""
+        shadow_az = self._traced_shadow_azimuth()
+        if shadow_az is None:
+            self._reset_trace_state()
+            self._show_status(self.tr(
+                "Shadow trace: the traced points could not be projected to "
+                "the ground - try two points further apart."))
+            return
+        if self._capture_utc is None or self.drone_lat is None:
+            self._reset_trace_state()
+            self._show_status(self.tr(
+                "Shadow trace: the image is missing the capture date or GPS "
+                "position needed to solve the time."))
+            return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            solution = solve_time_for_shadow_azimuth(
+                self.drone_lat, self.drone_lon, self._capture_utc, shadow_az)
+        except Exception as e:
+            solution = None
+            self.logger.error(f"Shadow trace: solver failed - {e}")
+        finally:
+            QApplication.restoreOverrideCursor()
+        if solution is None:
+            self._reset_trace_state()
+            self._show_status(self.tr(
+                "Shadow trace: no daylight sun position matches that "
+                "direction on the capture date. Check the traced direction "
+                "(base first, then shadow tip)."))
+            return
+        self._trace_override_utc = solution.utc
+        self.trace_shadow_button.setText(self.tr("Clear traced time"))
+        message = self.tr(
+            "Time solved from the traced shadow: {time} "
+            "(sun azimuth {az:.0f}°, {elev:.0f}° above horizon)."
+        ).format(time=self._format_local_time(solution.utc),
+                 az=solution.sun_azimuth_deg,
+                 elev=solution.sun_elevation_deg)
+        if solution.direction_flipped:
+            message += " " + self.tr(
+                "The traced direction looked reversed and was interpreted "
+                "tip-to-base.")
+        if solution.ambiguous:
+            message += " " + self.tr(
+                "Note: another time of day matches this direction almost "
+                "as well.")
+        self._show_status(message)
+        self._resolve_sun()
+        self._update_sun_label()
+        self._on_params_changed()
+
     # ---------------- close ----------------
     def closeEvent(self, event):
+        # A pending image-change rebuild must not fire into a closed dialog
+        # (it would re-add overlay items that nothing would ever remove).
+        self._pending_image = None
+        self._reset_trace_state()
         self._clear_items()
         super().closeEvent(event)

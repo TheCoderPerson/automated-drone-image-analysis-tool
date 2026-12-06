@@ -67,6 +67,327 @@ def test_process_video_invalid_file(video_parser_service):
         assert True  # If we get here, no exception was raised
 
 
+class TestTelemetryResolution:
+    """Location data now resolves without an explicit metadata file.
+
+    Newer DJI aircraft embed telemetry in the MP4 rather than writing a
+    ``.SRT`` sidecar, so a card-pull of just the video used to lose all
+    GPS. These cover the resolution paths and the status reporting the
+    dialog shows the operator.
+    """
+
+    RESOLVER = 'core.services.VideoParserService.load_telemetry_for_video'
+
+    def _service(self, tmpdir, metadata_path=''):
+        return VideoParserService(
+            id=1,
+            video=os.path.join(tmpdir, 'v.mp4'),
+            metadata_path=metadata_path,
+            output=tmpdir,
+            interval=1.0,
+        )
+
+    def _resolution(self, source, count=3, detail=''):
+        from core.services.telemetry.DjiSrtParser import DjiSrtSample
+        from core.services.telemetry.TelemetrySourceResolver import TelemetryResolution
+        from core.services.telemetry.TelemetryTrack import TelemetryTrack
+
+        track = TelemetryTrack.from_dji_samples([
+            DjiSrtSample(
+                start_seconds=float(i), end_seconds=float(i) + 0.03,
+                latitude=30.0 + i, longitude=-97.0 - i,
+                altitude_msl_m=200.0 + i, altitude_ato_m=15.0,
+            )
+            for i in range(count)
+        ])
+        return TelemetryResolution(
+            track=track, source=source, path='/tmp/x.SRT',
+            detail=detail or f'{count} fixes',
+        )
+
+    def test_embedded_source_is_reported(self):
+        from core.services.telemetry.TelemetrySourceResolver import SOURCE_EMBEDDED
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir)
+            messages = []
+            service.sig_msg.connect(messages.append)
+
+            with patch(self.RESOLVER,
+                       return_value=self._resolution(SOURCE_EMBEDDED)):
+                track = service._resolve_telemetry()
+
+            assert track is not None
+            assert any('embedded' in m.lower() for m in messages)
+
+    def test_sidecar_source_is_reported(self):
+        from core.services.telemetry.TelemetrySourceResolver import SOURCE_SIDECAR
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir)
+            messages = []
+            service.sig_msg.connect(messages.append)
+
+            with patch(self.RESOLVER,
+                       return_value=self._resolution(SOURCE_SIDECAR)):
+                service._resolve_telemetry()
+
+            assert any('x.SRT' in m for m in messages)
+
+    def test_missing_telemetry_returns_none(self):
+        from core.services.telemetry.TelemetrySourceResolver import (
+            SOURCE_NONE, TelemetryResolution,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir)
+            with patch(self.RESOLVER, return_value=TelemetryResolution(
+                    track=None, source=SOURCE_NONE)):
+                assert service._resolve_telemetry() is None
+
+    def test_unreadable_explicit_file_warns(self):
+        from core.services.telemetry.TelemetrySourceResolver import (
+            SOURCE_EXPLICIT_FILE, TelemetryResolution,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir, metadata_path='chosen.srt')
+            messages = []
+            service.sig_msg.connect(messages.append)
+
+            with patch(self.RESOLVER, return_value=TelemetryResolution(
+                    track=None, source=SOURCE_EXPLICIT_FILE,
+                    detail='selected SRT contained no usable telemetry')):
+                assert service._resolve_telemetry() is None
+
+            assert any('Warning' in m for m in messages)
+
+    def test_resolver_failure_is_survivable(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir)
+            service.logger = MagicMock()
+            with patch(self.RESOLVER, side_effect=OSError('boom')):
+                assert service._resolve_telemetry() is None
+
+
+class TestLegacySrtDelegate:
+    """``_parse_srt_file`` keeps its historical dict shape for callers."""
+
+    CLASSIC = (
+        '1\n'
+        '00:00:00,000 --> 00:00:00,033\n'
+        '<font size="28">FrameCnt: 1, DiffTime: 33ms\n'
+        '2023-05-01 10:00:00,000\n'
+        '[latitude: 30.100000] [longtitude: -97.200000] [altitude: 210.5] </font>\n'
+    )
+
+    def test_returns_datetime_anchored_dicts(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            srt = os.path.join(tmpdir, 'a.srt')
+            with open(srt, 'w') as handle:
+                handle.write(self.CLASSIC)
+
+            service = VideoParserService(1, 'v.mp4', srt, tmpdir, 1.0)
+            rows = service._parse_srt_file(srt)
+
+            assert len(rows) == 1
+            row = rows[0]
+            assert set(row) == {'start', 'end', 'timestamp', 'latitude',
+                                'longitude', 'altitude', 'relative_altitude'}
+            assert row['start'].year == 1900
+            # start/end stay anchored to the fake 1900 epoch (they are offsets
+            # into the video); 'timestamp' is the cue's real wall clock.
+            assert row['timestamp'] == datetime(2023, 5, 1, 10, 0, 0)
+            assert row['latitude'] == pytest.approx(30.1)
+            assert row['longitude'] == pytest.approx(-97.2)
+            assert row['altitude'] == pytest.approx(210.5)
+
+    def test_now_parses_the_embedded_four_line_variant(self):
+        """Previously returned an empty list for this layout."""
+        embedded = (
+            '1\n'
+            '00:00:00,000 --> 00:00:00,033\n'
+            'FrameCnt: 0 2026-07-25 14:38:26.477\n'
+            '[latitude: 30.648730] [longitude: -97.675867] '
+            '[rel_alt: 14.885 abs_alt: 207.027]\n'
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            srt = os.path.join(tmpdir, 'b.srt')
+            with open(srt, 'w') as handle:
+                handle.write(embedded)
+
+            service = VideoParserService(1, 'v.mp4', srt, tmpdir, 1.0)
+            rows = service._parse_srt_file(srt)
+
+            assert len(rows) == 1
+            assert rows[0]['altitude'] == pytest.approx(207.027)
+
+    def test_missing_file_returns_none(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = VideoParserService(1, 'v.mp4', '', tmpdir, 1.0)
+            assert service._parse_srt_file(os.path.join(tmpdir, 'nope.srt')) is None
+
+
+class TestCsvFlightLog:
+    """CSV reading is shared with the streaming window's metadata-file path.
+
+    The shape this method returns is load-bearing: ``process_video`` and
+    ``_find_closest_csv_entry`` have consumed ``utc_time`` /
+    ``latitude`` / ``longitude`` / ``altitude_m`` since the Skydio path was
+    added, so the delegation must not change it.
+    """
+
+    SKYDIO = (
+        'Datetime (UTC),Latitude,Longitude,GPS Altitude (ft MSL)\n'
+        '2026-07-25T14:38:26Z,30.648730,-97.675867,679.2\n'
+        '2026-07-25T14:38:27Z,30.648740,-97.675877,682.5\n'
+    )
+
+    def _service(self, tmpdir, csv_path):
+        return VideoParserService(1, os.path.join(tmpdir, 'v.mp4'),
+                                  csv_path, tmpdir, 1.0)
+
+    def _write(self, tmpdir, text, name='flight.csv'):
+        path = os.path.join(tmpdir, name)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        return path
+
+    def test_detects_the_csv_format(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir, 'log.csv')
+            assert service._detect_metadata_format('log.csv') == 'csv'
+            assert service._detect_metadata_format('a.SRT') == 'srt'
+            assert service._detect_metadata_format('') is None
+
+    def test_returns_the_historical_entry_shape(self):
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, self.SKYDIO)
+            service = self._service(tmpdir, csv_path)
+            start = datetime(2026, 7, 25, 14, 38, 26, tzinfo=timezone.utc)
+
+            with patch('core.services.VideoParserService.get_video_creation_time',
+                       return_value=start):
+                video_start, entries = service._parse_csv_flight_log(
+                    csv_path, 'v.mp4')
+
+            assert video_start == start
+            assert len(entries) == 2
+            entry = entries[0]
+            assert {'utc_time', 'latitude', 'longitude', 'altitude_m'} <= set(entry)
+            assert entry['latitude'] == pytest.approx(30.648730)
+            # Feet in the log, metres in the entry.
+            assert entry['altitude_m'] == pytest.approx(679.2 * 0.3048)
+
+    def test_a_relative_only_log_yields_no_absolute_altitude(self):
+        """The entry shape's 'altitude_m' feeds EXIF GPSAltitude, which is an
+        absolute height. A log with only a relative column has none, and the
+        relative reading is not a stand-in for one."""
+        text = (
+            "Datetime (UTC),Latitude,Longitude,Relative Altitude (m)\n"
+            "2026-07-25T14:38:26Z,30.1,-97.1,42.0\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, text)
+            service = self._service(tmpdir, csv_path)
+            start = datetime(2026, 7, 25, 14, 38, 26, tzinfo=timezone.utc)
+
+            with patch('core.services.VideoParserService.get_video_creation_time',
+                       return_value=start):
+                _video_start, entries = service._parse_csv_flight_log(
+                    csv_path, 'v.mp4')
+
+            entry = entries[0]
+            assert entry['altitude_m'] is None
+            assert entry['altitude_ato_m'] == pytest.approx(42.0)
+            assert entry['altitude_agl_terrain_m'] is None
+
+    def test_a_terrain_agl_log_keeps_its_own_reference(self):
+        """'Altitude (m AGL)' is above the terrain, not above the ramp."""
+        text = (
+            "Datetime (UTC),Latitude,Longitude,Altitude (m AGL)\n"
+            "2026-07-25T14:38:26Z,30.1,-97.1,42.0\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, text)
+            service = self._service(tmpdir, csv_path)
+            start = datetime(2026, 7, 25, 14, 38, 26, tzinfo=timezone.utc)
+
+            with patch('core.services.VideoParserService.get_video_creation_time',
+                       return_value=start):
+                _video_start, entries = service._parse_csv_flight_log(
+                    csv_path, 'v.mp4')
+
+            entry = entries[0]
+            assert entry['altitude_agl_terrain_m'] == pytest.approx(42.0)
+            assert entry['altitude_ato_m'] is None
+
+    def test_entries_feed_the_closest_match_lookup(self):
+        """The delegated rows must still be sortable/searchable by time."""
+        from datetime import datetime, timedelta, timezone
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, self.SKYDIO)
+            service = self._service(tmpdir, csv_path)
+            start = datetime(2026, 7, 25, 14, 38, 26, tzinfo=timezone.utc)
+
+            with patch('core.services.VideoParserService.get_video_creation_time',
+                       return_value=start):
+                _video_start, entries = service._parse_csv_flight_log(
+                    csv_path, 'v.mp4')
+
+            match = service._find_closest_csv_entry(
+                entries, start + timedelta(seconds=1))
+            assert match['latitude'] == pytest.approx(30.648740)
+
+    def test_missing_columns_are_reported_and_abort(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, 'Time,Alt\n1,2\n')
+            service = self._service(tmpdir, csv_path)
+            messages = []
+            service.sig_msg.connect(messages.append)
+
+            assert service._parse_csv_flight_log(csv_path, 'v.mp4') is None
+            assert any('missing required columns' in m for m in messages)
+
+    def test_a_zero_coordinate_is_a_real_position(self):
+        """Regression: the CSV branch tested coordinates for truth, so a
+        flight on the prime meridian or the equator lost its geotag. The SRT
+        branch in the same method already used ``is not None``."""
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = self._write(tmpdir, (
+                'Datetime (UTC),Latitude,Longitude,GPS Altitude (ft MSL)\n'
+                '2026-07-25T14:38:26Z,0.0,0.0,679.2\n'
+            ))
+            service = self._service(tmpdir, csv_path)
+            start = datetime(2026, 7, 25, 14, 38, 26, tzinfo=timezone.utc)
+
+            with patch('core.services.VideoParserService.get_video_creation_time',
+                       return_value=start):
+                _video_start, entries = service._parse_csv_flight_log(
+                    csv_path, 'v.mp4')
+
+            entry = entries[0]
+            assert entry['latitude'] == 0.0 and entry['longitude'] == 0.0
+            # The guard the frame loop applies must accept this row.
+            assert (entry['latitude'] is not None
+                    and entry['longitude'] is not None)
+
+    def test_unreadable_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            service = self._service(tmpdir, 'nope.csv')
+            messages = []
+            service.sig_msg.connect(messages.append)
+
+            assert service._parse_csv_flight_log(
+                os.path.join(tmpdir, 'nope.csv'), 'v.mp4') is None
+            assert any('Error' in m for m in messages)
+
+
 # --- SRT telemetry parsing --------------------------------------------------
 #
 # Two DJI subtitle layouts are in the field. Older files give every field its
@@ -323,6 +644,75 @@ def test_frames_without_a_reported_agl_claim_no_make(video_parser_service):
 
     helper.add_xmp_fields.assert_not_called()
     assert helper.add_gps_data.call_args.kwargs['make'] is None
+
+
+# --- which altitude goes in which tag --------------------------------------
+#
+# drone-dji:RelativeAltitude carries either a height above the takeoff point
+# or a genuine terrain-referenced AGL, and AltitudeType is what records which.
+# AbsoluteAltitude and EXIF GPSAltitude are sea-level tags, and used to be
+# filled from the relative reading whenever the aircraft reported no abs_alt -
+# a frame then claimed to have been shot 15 m above sea level.
+
+REL_ONLY_PAYLOAD = (
+    '<font size="28">[latitude: 39.483487] [longitude: 73.585195] '
+    '[rel_alt: 15.500] </font>'
+)
+
+
+def test_no_absolute_altitude_means_no_absolute_tags(video_parser_service):
+    """The height above takeoff still lands; nothing is invented for MSL."""
+    entry = _srt_entry(REL_ONLY_PAYLOAD).replace(
+        '00:00:00,000 --> 00:00:01,000', '00:00:00,000 --> 00:00:10,000')
+
+    helper, _messages = _drive_process_video(video_parser_service, srt_text=entry)
+
+    _path, fields = helper.add_xmp_fields.call_args.args
+    written = {tag: value for _ns, tag, value in fields}
+    assert written['RelativeAltitude'] == '+15.5000'
+    assert 'AbsoluteAltitude' not in written
+    # EXIF GPSAltitude is absolute too, so the position is written alone.
+    assert helper.add_gps_data.call_args.args[3] is None
+    # The frame still carries drone-dji fields, so it still needs a make.
+    assert helper.add_gps_data.call_args.kwargs['make'] == 'DJI'
+
+
+def test_an_unmarked_relative_altitude_stays_takeoff_relative():
+    """No AltitudeType tag means ATO - what every DJI frame is."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        service = VideoParserService(1, 'v.mp4', '', tmpdir, 1.0)
+        with patch('core.services.VideoParserService.MetaDataHelper') as helper:
+            service._stamp_relative_altitude('f.jpg', 15.5, 4563.5)
+        _path, fields = helper.add_xmp_fields.call_args.args
+        written = {tag: value for _ns, tag, value in fields}
+        assert set(written) == {'RelativeAltitude', 'AbsoluteAltitude'}
+        assert written['AbsoluteAltitude'] == '+4563.5000'
+
+
+def test_a_terrain_referenced_height_is_marked_as_terrain():
+    """A log that resolved its own AGL puts a different quantity in the same
+    tag. Unmarked, ImageService.get_altitude_reference reads it back as ATO
+    and the operator is shown the wrong plane."""
+    from helpers.MetaDataHelper import XMP_ALTITUDE_TYPE_TERRAIN
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        service = VideoParserService(1, 'v.mp4', '', tmpdir, 1.0)
+        with patch('core.services.VideoParserService.MetaDataHelper') as helper:
+            service._stamp_relative_altitude(
+                'f.jpg', 95.0, None, terrain_referenced=True)
+        _path, fields = helper.add_xmp_fields.call_args.args
+        written = {tag: value for _ns, tag, value in fields}
+        assert written['AltitudeType'] == XMP_ALTITUDE_TYPE_TERRAIN
+        assert written['RelativeAltitude'] == '+95.0000'
+        assert 'AbsoluteAltitude' not in written
+
+
+def test_a_terrain_agl_outranks_ato_for_the_stamped_height():
+    """Clearance and image scale depend on height above the ground, so where
+    the source resolved both, the terrain figure is the one stamped."""
+    assert VideoParserService._height_above_ground(120.0, 95.0) == (95.0, True)
+    assert VideoParserService._height_above_ground(120.0, None) == (120.0, False)
+    assert VideoParserService._height_above_ground(None, None) == (None, False)
 
 
 def test_a_failed_xmp_write_does_not_lose_the_frame(video_parser_service):

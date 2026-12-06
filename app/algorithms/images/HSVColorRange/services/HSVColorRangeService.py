@@ -82,60 +82,11 @@ class HSVColorRangeService(AlgorithmService):
         Returns:
             Binary mask as numpy array (0 or 255).
         """
-        h, s, v = hsv_ranges['h'], hsv_ranges['s'], hsv_ranges['v']
-        h_minus, h_plus = hsv_ranges['h_minus'], hsv_ranges['h_plus']
-        s_minus, s_plus = hsv_ranges['s_minus'], hsv_ranges['s_plus']
-        v_minus, v_plus = hsv_ranges['v_minus'], hsv_ranges['v_plus']
-
-        # Calculate bounds in OpenCV format (H: 0-179, S: 0-255, V: 0-255)
-        h_center = int(h * 179)
-        s_center = int(s * 255)
-        v_center = int(v * 255)
-
-        # Calculate hue range without clamping to detect wrapping
-        # h_minus/h_plus are fractions of 360 degrees, convert to OpenCV scale (0-179)
-        h_low = h_center - int(h_minus * 179)
-        h_high = h_center + int(h_plus * 179)
-        s_low = max(0, s_center - int(s_minus * 255))
-        s_high = min(255, s_center + int(s_plus * 255))
-        v_low = max(0, v_center - int(v_minus * 255))
-        v_high = min(255, v_center + int(v_plus * 255))
-
-        # Handle hue wrapping if necessary
-        if h_low < 0 or h_high > 179:
-            # Hue wraps around (e.g., 350° to 10° or 0° with -30 to +30)
-            # Create two masks to cover the wrapped range
-            if h_low < 0:
-                # Wraps at the lower end: convert negative to wrapped value
-                # E.g., h_low = -15 becomes 165 (180 + (-15) = 165)
-                h_low_wrapped = 180 + h_low
-                mask1 = cv2.inRange(hsv_image,
-                                    np.array([h_low_wrapped, s_low, v_low], dtype=np.uint8),
-                                    np.array([179, s_high, v_high], dtype=np.uint8))
-            else:
-                # No wrap at lower end, use normal range up to 179
-                mask1 = cv2.inRange(hsv_image,
-                                    np.array([h_low, s_low, v_low], dtype=np.uint8),
-                                    np.array([179, s_high, v_high], dtype=np.uint8))
-
-            if h_high > 179:
-                # Wraps at the upper end: take modulo to get wrapped value
-                # E.g., h_high = 195 becomes 15 (195 - 180 = 15)
-                h_high_wrapped = h_high - 180
-                mask2 = cv2.inRange(hsv_image,
-                                    np.array([0, s_low, v_low], dtype=np.uint8),
-                                    np.array([h_high_wrapped, s_high, v_high], dtype=np.uint8))
-            else:
-                # No wrap at upper end, use normal range from 0
-                mask2 = cv2.inRange(hsv_image,
-                                    np.array([0, s_low, v_low], dtype=np.uint8),
-                                    np.array([h_high, s_high, v_high], dtype=np.uint8))
-
-            return cv2.bitwise_or(mask1, mask2)
-        else:
-            lower_bound = np.array([h_low, s_low, v_low], dtype=np.uint8)
-            upper_bound = np.array([h_high, s_high, v_high], dtype=np.uint8)
-            return cv2.inRange(hsv_image, lower_bound, upper_bound)
+        mask = None
+        for lower, upper in ColorUtils.hsv_ranges_to_bounds(hsv_ranges):
+            span = cv2.inRange(hsv_image, lower, upper)
+            mask = span if mask is None else cv2.bitwise_or(mask, span)
+        return mask
 
     def process_image(self, img, full_path, input_dir, output_dir):
         """Process a single image to identify areas within one or more HSV color ranges.
@@ -466,44 +417,24 @@ class HSVColorRangeService(AlgorithmService):
         # Add confidence to each AOI
         for aoi in areas_of_interest:
             detected_pixels = aoi.get('detected_pixels', [])
-            if len(detected_pixels) > 0:
-                # Extract distances for this AOI's pixels
-                # NOTE: detected_pixels are in ORIGINAL resolution, but hsv_distances are in PROCESSING resolution
-                # Need to transform coordinates back to processing resolution for lookup
-                aoi_distances = []
-                for pixel in detected_pixels:
-                    x_orig, y_orig = int(pixel[0]), int(pixel[1])
+            # NOTE: detected_pixels are in ORIGINAL resolution, but hsv_distances are in PROCESSING resolution
+            # Need to transform coordinates back to processing resolution for lookup
+            xs, ys = self._extract_valid_coordinates(detected_pixels, hsv_distances.shape, apply_scale_factor=True)
 
-                    # Transform back to processing resolution
-                    if self.scale_factor != 1.0:
-                        x = int(x_orig * self.scale_factor)
-                        y = int(y_orig * self.scale_factor)
-                    else:
-                        x, y = x_orig, y_orig
+            if xs is not None:
+                # Calculate mean distance for this AOI
+                mean_distance = np.mean(hsv_distances[ys, xs])
 
-                    if 0 <= y < hsv_distances.shape[0] and 0 <= x < hsv_distances.shape[1]:
-                        aoi_distances.append(hsv_distances[y, x])
+                # Normalize to 0-100 scale (INVERTED: lower distance = better match = higher confidence)
+                normalized_score = ((max_distance - mean_distance) / distance_range) * 100.0
 
-                if len(aoi_distances) > 0:
-                    # Calculate mean distance for this AOI
-                    mean_distance = np.mean(aoi_distances)
-
-                    # Normalize to 0-100 scale (INVERTED: lower distance = better match = higher confidence)
-                    normalized_score = ((max_distance - mean_distance) / distance_range) * 100.0
-
-                    # Add confidence fields to AOI
-                    aoi['confidence'] = round(normalized_score, 1)
-                    aoi['score_type'] = 'color_distance'
-                    aoi['raw_score'] = round(float(mean_distance), 3)
-                    aoi['score_method'] = 'mean'
-                else:
-                    # No valid pixels, set low confidence
-                    aoi['confidence'] = 0.0
-                    aoi['score_type'] = 'color_distance'
-                    aoi['raw_score'] = 0.0
-                    aoi['score_method'] = 'mean'
+                # Add confidence fields to AOI
+                aoi['confidence'] = round(normalized_score, 1)
+                aoi['score_type'] = 'color_distance'
+                aoi['raw_score'] = round(float(mean_distance), 3)
+                aoi['score_method'] = 'mean'
             else:
-                # No detected pixels, set low confidence
+                # No detected pixels, or none fell within bounds: set low confidence
                 aoi['confidence'] = 0.0
                 aoi['score_type'] = 'color_distance'
                 aoi['raw_score'] = 0.0

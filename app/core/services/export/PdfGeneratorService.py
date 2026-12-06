@@ -13,6 +13,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkRe
 
 import os
 import cv2
+import html
 import numpy as np
 from io import BytesIO
 from datetime import datetime
@@ -24,12 +25,15 @@ from pathlib import Path
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from helpers.FormatHelper import FormatHelper
 from helpers.LocationInfo import LocationInfo
 from helpers.ColorUtils import ColorUtils
+from core.services import AOIDuplicateService
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService
 from core.services.image.AOICompositeService import AOICompositeService
+from core.services.image.WingtraDataService import resolve_altitude_ft, wingtra_agl_ft
 from helpers.MetaDataHelper import MetaDataHelper
 
 import traceback
@@ -196,6 +200,10 @@ class PdfGeneratorService:
         self.include_images_without_flagged_aois = include_images_without_flagged_aois
         self.map_tile_source = map_tile_source if map_tile_source in ("map", "satellite") else "map"
         self.images = images  # Store the images to use for PDF generation
+        # Primary AOI number -> other sightings (AOIDuplicateService.sightings_by_primary).
+        # Built by the caller from the FULL image list: self.images is the
+        # report's filtered copy and no longer holds the duplicates.
+        self.duplicate_sightings = {}
         self.story = []
         self.doc = None
         self._initialize_styles()
@@ -412,6 +420,35 @@ class PdfGeneratorService:
                 total_aois += len(img.get('areas_of_interest', []))
         return total_aois
 
+    def _altitude_metadata(self, readings):
+        """The altitude run of an image's metadata line, planes spelled out.
+
+        The phrase, not the abbreviation: CLAUDE.md 2.11 puts PDF alongside
+        KML and CalTopo among the surfaces that name the plane in full,
+        because a printed report is read away from the app by someone with
+        no tooltip to hover and no reason to know what "ATO" means. The DEM
+        AGL is worded exactly as ``FormatHelper.altitude_lines`` words it
+        for the other two exports, so three exports of one mission read
+        alike.
+
+        Args:
+            readings (AltitudeReadings): The planes that apply to this
+                image, as ``ImageService`` resolved them.
+
+        Returns:
+            str: Pipe-terminated fragment, ready to concatenate.
+        """
+        unit = self.viewer.distance_unit
+        text = ""
+        # AGL leads, for the same reason the other exports lead with it: a
+        # report is read by someone who cannot see the launch point.
+        if readings.has_terrain_agl:
+            terrain_agl_str = self._report_value(readings.terrain_agl, unit)
+            text += f"AGL (above the terrain, from DEM): {terrain_agl_str} | "
+        label = FormatHelper.altitude_reference_phrase(readings.reference)
+        text += f"{label}: {self._report_value(readings.value, unit)} | "
+        return text
+
     @staticmethod
     def _report_value(value, unit):
         """Format a metadata value for the report, or "N/A" when there isn't one.
@@ -497,19 +534,28 @@ class PdfGeneratorService:
             # "Nonecm/px" in the report, and a missing yaw fell back to 0,
             # which reads as a real due-north heading rather than an absence.
             position_str = image_service.get_position(self.viewer.position_format) or "N/A"
-            agl_str = self._report_value(
-                image_service.get_relative_altitude(self.viewer.distance_unit),
-                self.viewer.distance_unit
-            )
+            # ATO for a DJI image, AGL for a WALDO-prepassed one, plus the
+            # DEM-derived AGL beside an ATO figure. The service resolves
+            # which planes apply; a printed report is read away from the app,
+            # so neither is left implied.
+            # A Wingtra image has no altitude of its own; the per-image AGL
+            # from its geotags CSV labels it and sizes its GSD.
+            readings = image_service.get_altitude_readings(
+                self.viewer.distance_unit,
+                use_terrain=getattr(self.viewer, 'use_terrain_elevation', True),
+                offline_only=False,
+                terrain_agl_ft=wingtra_agl_ft(img))
             orientation_str = self._report_value(image_service.get_camera_yaw(), "°")
-            gsd_str = self._report_value(image_service.get_average_gsd(), "cm/px")
+            gsd_str = self._report_value(
+                image_service.get_average_gsd(custom_altitude_ft=wingtra_agl_ft(img)), "cm/px")
 
             # Add image header once per image (not per AOI)
             self.story.append(Paragraph(img['name'], self.h3))
 
             # Add metadata as separate paragraph
             metadata_text = f"GPS Coordinates: {position_str} (camera's position, not ground location) | "
-            metadata_text += f"AGL: {agl_str} | Drone Orientation: {orientation_str} | Estimated Average GSD: {gsd_str}"
+            metadata_text += self._altitude_metadata(readings)
+            metadata_text += f"Drone Orientation: {orientation_str} | Estimated Average GSD: {gsd_str}"
             self.story.append(Paragraph(metadata_text, self.styles['Normal']))
             self.story.append(Spacer(1, 10))
 
@@ -590,6 +636,15 @@ class PdfGeneratorService:
                 if user_comment:
                     metadata_lines.append(f"<b>Comment:</b> {user_comment}")
 
+                # Other images this object was detected in (marked duplicates)
+                metadata_lines.extend(self._duplicate_metadata_lines(aoi))
+
+                # Multi-reviewer note (set by the combined report's merge;
+                # never present on single-run data or in the results XML)
+                review_note = aoi.get('review_note', '')
+                if review_note:
+                    metadata_lines.append(f"<b>Review:</b> {review_note}")
+
                 # Add metadata as paragraph
                 if metadata_lines:
                     metadata_text = "<br/>".join(metadata_lines)
@@ -614,6 +669,23 @@ class PdfGeneratorService:
                 image_service = self._image_service_cache[cache_key]
                 if hasattr(image_service, 'img_array') and image_service.img_array is not None:
                     image_service.img_array = None
+
+    def _duplicate_metadata_lines(self, aoi):
+        """Report lines tying an AOI to its other sightings.
+
+        A primary lists every image/AOI number marked as its duplicate; a
+        duplicate (reported only when the report includes unflagged AOIs)
+        names its primary.
+        """
+        lines = []
+        sightings = AOIDuplicateService.sightings_for(aoi, self.duplicate_sightings)
+        if sightings:
+            sightings_text = html.escape(AOIDuplicateService.format_sightings(sightings), quote=False)
+            lines.append(f"<b>Also seen in:</b> {sightings_text}")
+        duplicate_of = AOIDuplicateService.get_duplicate_of(aoi)
+        if duplicate_of is not None and duplicate_of in self.duplicate_sightings:
+            lines.append(f"<b>Duplicate of:</b> AOI #{duplicate_of}")
+        return lines
 
     def _initialize_styles(self):
         """Initialize paragraph styles for the document."""
@@ -1014,11 +1086,15 @@ class PdfGeneratorService:
             # Get original image path (not mask/thumbnail)
             original_path = img.get('original_path', img['path']) if 'original_path' in img else img['path']
 
-            # Create image dict for AOIService
-            image_dict = {
-                'path': original_path,
-                'mask_path': img.get('mask_path', '')
-            }
+            # Preserve the viewer's image metadata, only substituting the
+            # original path. Rebuilding the dict from scratch silently dropped
+            # fov_alignment (the operator's hand-aligned footprint) and any
+            # XML-recovered bearing, so the report recomputed AOI coordinates
+            # from the raw camera metadata the operator had already corrected
+            # - and handed field teams positions ~100 m off.
+            image_dict = dict(img)
+            image_dict['path'] = original_path
+            image_dict.setdefault('mask_path', '')
 
             # Reuse ImageService if available (optimization)
             cache_key = original_path
@@ -1036,8 +1112,11 @@ class PdfGeneratorService:
             # Get terrain preference
             use_terrain = getattr(self.viewer, 'use_terrain_elevation', True)
 
-            # Calculate AOI GPS coordinates using the convenience method
-            result = aoi_service.calculate_gps_with_custom_altitude(image_dict, aoi, custom_alt_ft, use_terrain)
+            # Calculate AOI GPS coordinates using the convenience method; a
+            # Wingtra image's AGL stands in when no override is set, as it
+            # does on the GPS map.
+            result = aoi_service.calculate_gps_with_custom_altitude(
+                image_dict, aoi, resolve_altitude_ft(image_dict, custom_alt_ft), use_terrain)
 
             if result:
                 lat, lon = result

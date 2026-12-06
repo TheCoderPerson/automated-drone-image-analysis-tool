@@ -76,6 +76,62 @@ def resolve_log_level():
     return logging.DEBUG
 
 
+def resolve_console_log_level():
+    """Resolve the console handler's level.
+
+    Separate from the logger's own level so the file log stays verbose
+    while the console stays readable. ``ADIAT_CONSOLE_LOG_LEVEL`` wins;
+    otherwise the console shows WARNING and above. ``OFF`` silences it.
+    """
+    env = os.environ.get('ADIAT_CONSOLE_LOG_LEVEL', '').strip().upper()
+    if env in _LEVELS:
+        return _LEVELS[env]
+    return logging.WARNING
+
+
+def qt_message_handler(mode, context, message):
+    """Route one of Qt's own messages into the ADIAT log.
+
+    Some Qt failures are reported only here: "QThread: Destroyed while
+    thread is still running" arrives as a fatal message just before Qt
+    aborts the process. Qt's default handler writes to stderr, which the
+    windowed build does not have, so those crashes left adiat_logs.txt
+    with nothing to say.
+    """
+    from PySide6.QtCore import QtMsgType  # local: keeps Qt out of non-GUI importers
+
+    log = LoggerService()
+    if mode == QtMsgType.QtFatalMsg:
+        log.error(f"Qt fatal error, the process is about to abort: {message}")
+    elif mode == QtMsgType.QtCriticalMsg:
+        log.error(f"Qt: {message}")
+    elif mode == QtMsgType.QtWarningMsg:
+        log.warning(f"Qt: {message}")
+    else:
+        log.debug(f"Qt: {message}")
+
+
+def install_qt_message_handler():
+    """Send Qt's messages to the ADIAT log instead of stderr."""
+    from PySide6.QtCore import qInstallMessageHandler
+    qInstallMessageHandler(qt_message_handler)
+
+
+def fatal_excepthook(exctype, value, tb):
+    """The app's sys.excepthook: log the uncaught exception, then exit.
+
+    It used to print the traceback to stderr, which the windowed build does
+    not have, so a crash left adiat_logs.txt with nothing to say about it.
+    os._exit guarantees a non-zero exit instead of a hung app.
+    """
+    try:
+        text = "".join(traceback.format_exception(exctype, value, tb))
+        LoggerService().logger.critical(f"Uncaught exception, ADIAT is exiting:\n{text}")
+    except Exception:
+        traceback.print_exception(exctype, value, tb)
+    os._exit(1)
+
+
 class LoggerService:
     """Service to write errors and warnings to an application log file.
 
@@ -108,6 +164,14 @@ class LoggerService:
             )
             stdoutHandler.setFormatter(stdoutFmt)
             fileHandler.setFormatter(stdoutFmt)
+            # The console shows what an operator or developer must notice;
+            # the file keeps the full trace for troubleshooting. Without
+            # this split a source run prints every DEBUG/INFO diagnostic
+            # (terrain indexing, anchor resolution, acquisition skips) over
+            # the top of whatever is being worked on, which trains people
+            # to ignore the console entirely. ``ADIAT_CONSOLE_LOG_LEVEL``
+            # overrides it when the stream itself is what you are watching.
+            stdoutHandler.setLevel(resolve_console_log_level())
             self.logger.addHandler(stdoutHandler)
             self.logger.addHandler(fileHandler)
             # Baked in by build type (see resolve_log_level): prod/packaged

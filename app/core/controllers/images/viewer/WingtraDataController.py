@@ -1,116 +1,65 @@
-"""
-WingtraDataController - Handles Wingtra CSV data loading and session management.
+"""WingtraDataController - the operator's side of loading a Wingtra CSV.
 
-Manages CSV parsing, image matching, per-image AGL computation via terrain
-elevation, and provides override values for orientation and GSD calculations.
+Prompts for the file, reports what matched, and writes the result into the
+viewer's image dicts so every downstream consumer (R-key rotation, the GPS
+map, KML export, coverage extent) picks it up through the ordinary
+``image['bearing']`` path.
+
+The CSV is found for the operator when the results open
+(:meth:`WingtraDataController.auto_load_on_open`); Shift+W remains the
+manual route.
+
+The reading, matching and altitude work lives in
+:mod:`core.services.image.WingtraDataService` - it is parsing and I/O, not UI
+orchestration (CLAUDE.md 2.1) - and this class keeps the accessors
+``ImageService`` calls into.
 """
 
-import csv
 import os
-from dataclasses import dataclass, field
-from typing import Dict, Optional, List, Tuple
+from typing import Dict, Optional, List
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QApplication, QFileDialog, QMessageBox, QDialog, QInputDialog
+)
 
 from core.services.LoggerService import LoggerService
-from core.services.terrain.TerrainService import TerrainService
+from core.services.image.WingtraDataService import (
+    GEOTAGS_DECLINED,
+    GEOTAGS_LOADED,
+    METERS_TO_FEET,
+    WingtraCsvCandidate,
+    WingtraImageData,
+    apply_geotag,
+    compute_agl,
+    find_wingtra_csvs,
+    is_wingtra_image,
+    kappa_to_bearing,
+    match_image_names,
+    parse_wingtra_csv,
+    summarize_errors,
+)
 from core.views.images.viewer.dialogs.WingtraDataDialog import WingtraDataDialog
+from helpers.TranslationMixin import TranslationMixin
+
+# Example names shown when nothing matched; enough to spot a naming
+# mismatch, few enough to stay readable in a message box.
+_EXAMPLE_NAMES = 3
 
 
-METERS_TO_FEET = 3.28084
-
-
-@dataclass
-class WingtraImageData:
-    """Wingtra orientation and position data for a single image."""
-    image_name: str
-    latitude: float
-    longitude: float
-    altitude_asl: float  # meters (above sea level, from CSV)
-    omega: float         # roll (degrees)
-    phi: float           # pitch (degrees)
-    kappa: float         # yaw (degrees)
-    accuracy_h: float
-    accuracy_v: float
-    altitude_agl: Optional[float] = field(default=None)  # meters (computed)
-
-
-class WingtraDataController:
+class WingtraDataController(TranslationMixin):
     """Controller for managing Wingtra CSV data overrides."""
-
-    REQUIRED_COLUMNS = [
-        'image', 'latitude', 'longitude', 'altitude',
-        'omega', 'phi', 'kappa'
-    ]
-
-    # Alternate column name mappings (case-insensitive, supports partial matches)
-    # Wingtra format: "# image name", "latitude [decimal degrees]", etc.
-    COLUMN_ALIASES = {
-        'image': ['# image name', 'image name', 'image', 'image_name', 'filename', 'name', 'file'],
-        'latitude': ['latitude [decimal degrees]', 'latitude', 'lat'],
-        'longitude': ['longitude [decimal degrees]', 'longitude', 'lon', 'long'],
-        'altitude': ['altitude [meter]', 'altitude [meters]', 'altitude', 'altitude_asl', 'alt', 'elevation'],
-        'omega': ['omega [degrees]', 'omega [degree]', 'omega', 'roll'],
-        'phi': ['phi [degrees]', 'phi [degree]', 'phi', 'pitch'],
-        'kappa': ['kappa [degrees]', 'kappa [degree]', 'kappa', 'yaw', 'heading'],
-        'accuracy_h': ['accuracy horizontal [meter]', 'accuracy horizontal [meters]',
-                       'accuracy_h', 'accuracy_horizontal', 'h_accuracy', 'horizontal_accuracy'],
-        'accuracy_v': ['accuracy vertical [meter]', 'accuracy vertical [meters]',
-                       'accuracy_v', 'accuracy_vertical', 'v_accuracy', 'vertical_accuracy']
-    }
 
     def __init__(self, parent_viewer):
         """Initialize the Wingtra data controller."""
         self.parent = parent_viewer
         self.logger = LoggerService()
 
-        # Session-only storage (not persisted to XML)
+        # Session-only storage. Only the CSV's path is persisted (in
+        # ADIAT_Data.xml); the data is re-read from it on each open.
         self.image_data: Dict[str, WingtraImageData] = {}
         self.csv_path: Optional[str] = None
         self.is_active: bool = False  # True when Wingtra data is loaded
-        self._terrain_service: Optional[TerrainService] = None
-
-    def _get_terrain_service(self) -> Optional[TerrainService]:
-        """Lazily initialize terrain service."""
-        if self._terrain_service is None:
-            try:
-                self._terrain_service = TerrainService()
-            except Exception as e:
-                self.logger.warning(f"Could not initialize terrain service: {e}")
-        return self._terrain_service
-
-    def _compute_agl_for_images(self, image_data: Dict[str, WingtraImageData]) -> int:
-        """Compute per-image AGL using terrain elevation lookup.
-
-        For each image, AGL = ASL altitude (from CSV) - ground elevation.
-        Uses the geoid to convert between ellipsoidal (GPS/CSV) and
-        orthometric (terrain) heights when available.
-
-        Args:
-            image_data: Dict of image name -> WingtraImageData
-
-        Returns:
-            Number of images where AGL was computed successfully.
-        """
-        terrain = self._get_terrain_service()
-        if terrain is None:
-            return 0
-
-        computed = 0
-        for data in image_data.values():
-            result = terrain.get_elevation(data.latitude, data.longitude)
-            if result.source == 'terrain' and result.elevation_m is not None:
-                # CSV altitude is typically ellipsoidal (WGS84).
-                # Terrain elevation is orthometric (EGM96).
-                # Convert CSV altitude to orthometric for a proper AGL.
-                asl_orthometric = data.altitude_asl
-                if result.geoid_undulation_m is not None:
-                    asl_orthometric = data.altitude_asl - result.geoid_undulation_m
-
-                data.altitude_agl = max(1.0, asl_orthometric - result.elevation_m)
-                computed += 1
-
-        return computed
 
     def _get_distance_unit(self) -> str:
         """Get user's preferred distance unit."""
@@ -120,20 +69,31 @@ class WingtraDataController:
                 return 'm'
         return 'ft'
 
-    def prompt_and_load_csv(self):
-        """Show file dialog and load Wingtra CSV data."""
-        # Get initial directory from settings if available
+    def _result_image_names(self) -> List[str]:
+        """Filenames of the loaded results, for matching against the CSV."""
+        return [img.get('name', '') for img in self.parent.images
+                if img.get('name')]
+
+    def prompt_and_load_csv(self, start_dir: Optional[str] = None):
+        """Show file dialog and load Wingtra CSV data.
+
+        Args:
+            start_dir: Folder to open the dialog in; the last folder a CSV was
+                picked from when None (Shift+W).
+        """
         initial_dir = ""
-        if hasattr(self.parent, 'settings_service'):
+        if start_dir and os.path.isdir(start_dir):
+            initial_dir = start_dir
+        elif hasattr(self.parent, 'settings_service'):
             initial_dir = self.parent.settings_service.get_setting('LastWingtraFolder', '')
             if initial_dir and not os.path.exists(initial_dir):
                 initial_dir = ""
 
         file_path, _ = QFileDialog.getOpenFileName(
             self.parent,
-            "Select Wingtra CSV File",
+            self.tr("Select Wingtra CSV File"),
             initial_dir,
-            "CSV files (*.csv);;All files (*.*)"
+            self.tr("CSV files (*.csv);;All files (*.*)")
         )
 
         if not file_path:
@@ -143,244 +103,298 @@ class WingtraDataController:
         if hasattr(self.parent, 'settings_service'):
             self.parent.settings_service.set_setting('LastWingtraFolder', os.path.dirname(file_path))
 
-        # Parse and validate CSV
-        parsed_data, errors = self._parse_csv(file_path)
+        self.load_csv(file_path, confirm=True)
+
+    def auto_load_on_open(self):
+        """Load, or offer, the run's Wingtra geotags when the results open.
+
+        Shift+W is undiscoverable, and without the geotags every Wingtra
+        footprint, bearing and AGL is quietly wrong. So, in order:
+
+        - results already linked to a CSV reload it without asking (or stay
+          quiet, if the operator declined it before);
+        - otherwise a geotags CSV beside the source images is offered;
+        - otherwise, for imagery that says it is Wingtra, the operator is
+          asked whether to browse for the CSV.
+        """
+        if not self.parent.images:
+            return
+
+        link = self._get_geotags_link()
+        if link is not None:
+            if link['status'] == GEOTAGS_DECLINED:
+                return
+            if link['status'] == GEOTAGS_LOADED and os.path.isfile(link['csv_path']):
+                self.load_csv(link['csv_path'], confirm=False)
+                return
+            # A linked CSV that has since moved falls through to a fresh search.
+
+        image_paths = [img['path'] for img in self.parent.images if img.get('path')]
+        candidates = find_wingtra_csvs(image_paths, self._result_image_names())
+
+        if not candidates:
+            if image_paths and is_wingtra_image(image_paths[0]):
+                self._ask_to_browse(os.path.dirname(image_paths[0]))
+            return
+
+        chosen = self._ask_to_load(candidates)
+        if chosen is None:
+            self._set_geotags_link(candidates[0].path, GEOTAGS_DECLINED)
+            return
+        self.load_csv(chosen.path, confirm=False)
+
+    def load_csv(self, file_path: str, confirm: bool) -> bool:
+        """Read a Wingtra CSV, match it to the results and apply it.
+
+        Args:
+            file_path: The geotags CSV.
+            confirm: Show the match summary and let the operator cancel. False
+                when they have already agreed to this file.
+
+        Returns:
+            True when the data was applied.
+        """
+        parsed_data, errors = parse_wingtra_csv(file_path)
 
         if errors:
             self._show_parse_errors(errors)
-            return
+            return False
 
         if not parsed_data:
             QMessageBox.warning(
                 self.parent,
-                "Empty CSV",
-                "The CSV file contains no valid data rows."
+                self.tr("Empty CSV"),
+                self.tr("The CSV file contains no valid data rows.")
             )
-            return
+            return False
 
-        # Match to current result images
-        matched, unmatched_csv, unmatched_images = self._match_images(parsed_data)
+        matched, unmatched_csv, unmatched_images = match_image_names(
+            parsed_data, self._result_image_names())
 
         if not matched:
             self._show_no_matches_error(unmatched_csv, unmatched_images)
-            return
+            return False
 
-        # Compute per-image AGL from terrain elevation
-        agl_count = self._compute_agl_for_images(matched)
+        # Frames that produced no AOI need a bearing and an AGL too: coverage
+        # extent and POD are computed over the whole flight, not the results.
+        source_only, _, _ = match_image_names(
+            parsed_data, self._source_only_image_names())
+        applied = dict(source_only)
+        applied.update(matched)
 
-        # Show match summary dialog
-        dialog = WingtraDataDialog(
-            self.parent,
-            matched_count=len(matched),
-            unmatched_csv_count=len(unmatched_csv),
-            unmatched_images_count=len(unmatched_images),
-            agl_computed_count=agl_count,
-            distance_unit=self._get_distance_unit()
-        )
+        # Per-image AGL from terrain elevation, geoid-corrected. A terrain
+        # lookup per image takes seconds on a full flight.
+        app = QApplication.instance()
+        if app is not None:
+            app.setOverrideCursor(Qt.WaitCursor)
+        try:
+            compute_agl(applied, logger=self.logger)
+        finally:
+            if app is not None:
+                app.restoreOverrideCursor()
+        # Reported against the results, which is what the operator matched.
+        agl_count = sum(1 for data in matched.values() if data.altitude_agl is not None)
 
-        if dialog.exec() != QDialog.Accepted:
-            return  # User cancelled
+        if confirm:
+            dialog = WingtraDataDialog(
+                self.parent,
+                matched_count=len(matched),
+                unmatched_csv_count=len(unmatched_csv),
+                unmatched_images_count=len(unmatched_images),
+                agl_computed_count=agl_count,
+                distance_unit=self._get_distance_unit()
+            )
+
+            if dialog.exec() != QDialog.Accepted:
+                return False  # User cancelled
 
         # Store the data
-        self.image_data = matched
+        self.image_data = applied
         self.csv_path = file_path
         self.is_active = True
 
         # Inject bearing and AGL into image dicts so all consumers pick them up
-        self._inject_into_image_dicts(matched)
+        self._inject_into_image_dicts(applied)
 
-        # Show success toast
-        if hasattr(self.parent, 'status_controller'):
-            msg = f"Wingtra data loaded: {len(matched)} images matched"
-            if agl_count > 0:
-                msg += f", {agl_count} AGL computed"
-            self.parent.status_controller.show_toast(msg, 3000, color="#00C853")
+        # Remember the link so reopening these results reloads it.
+        self._set_geotags_link(file_path, GEOTAGS_LOADED)
+
+        if agl_count > 0:
+            msg = self.tr(
+                "Wingtra data loaded: {matched} images matched, "
+                "{agl} AGL computed"
+            ).format(matched=len(matched), agl=agl_count)
+        else:
+            msg = self.tr(
+                "Wingtra data loaded: {matched} images matched"
+            ).format(matched=len(matched))
+        self._show_toast(msg, 3000, color="#00C853")
 
         # Reload current image to apply overrides
         if hasattr(self.parent, 'image_load_controller'):
             self.parent.image_load_controller.load_image()
+        return True
 
-    def _parse_csv(self, file_path: str) -> Tuple[Dict[str, WingtraImageData], List[str]]:
-        """
-        Parse Wingtra CSV file.
+    def _ask_to_load(self, candidates: List[WingtraCsvCandidate]) -> Optional[WingtraCsvCandidate]:
+        """Ask whether to load the geotags found; with several, which one.
 
         Returns:
-            tuple: (parsed_data dict keyed by filename, error_list)
+            The chosen candidate, or None when the operator declined.
         """
-        parsed_data = {}
-        errors = []
+        total = len(self._result_image_names())
+        title = self.tr("Wingtra Geotags Found")
+        later = self.tr("You can also load geotags later with Shift+W.")
 
+        if len(candidates) == 1:
+            candidate = candidates[0]
+            text = self.tr(
+                "Wingtra geotags found - Load?\n\n"
+                "{file}\n"
+                "{matched} of {total} images in these results match.\n\n"
+                "{later}"
+            ).format(file=candidate.path, matched=candidate.matched_count,
+                     total=total, later=later)
+            answer = QMessageBox.question(
+                self.parent, title, text,
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            return candidate if answer == QMessageBox.Yes else None
+
+        items = [
+            self.tr("{file} ({matched} of {total} images match)").format(
+                file=os.path.basename(c.path), matched=c.matched_count, total=total)
+            for c in candidates
+        ]
+        text = self.tr(
+            "Wingtra geotags found - Load?\n\n"
+            "More than one geotags file matches these results. Choose one, "
+            "or Cancel to skip.\n\n"
+            "{later}"
+        ).format(later=later)
+        item, ok = QInputDialog.getItem(self.parent, title, text, items, 0, False)
+        if not ok or item not in items:
+            return None
+        return candidates[items.index(item)]
+
+    def _ask_to_browse(self, start_dir: str):
+        """Wingtra imagery with no geotags CSV nearby: offer to pick one.
+
+        Declining is remembered so reopening the results does not ask again;
+        cancelling the file dialog is not, since the operator wanted the file
+        and may simply not have found it yet.
+        """
+        answer = QMessageBox.question(
+            self.parent,
+            self.tr("Wingtra Imagery"),
+            self.tr(
+                "Load Wingtra GeoTag .csv file?\n\n"
+                "These results are Wingtra imagery. Its geotags CSV supplies the "
+                "camera orientation and altitude needed for accurate footprints, "
+                "bearings and AGL.\n\n"
+                "You can also load it later with Shift+W."
+            ),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer != QMessageBox.Yes:
+            self._set_geotags_link('', GEOTAGS_DECLINED)
+            return
+        self.prompt_and_load_csv(start_dir)
+
+    def _get_geotags_link(self) -> Optional[dict]:
+        """The CSV these results are linked to in ADIAT_Data.xml, if any."""
+        xml_service = getattr(self.parent, 'xml_service', None)
+        if xml_service is None:
+            return None
+        return xml_service.get_wingtra_geotags()
+
+    def _set_geotags_link(self, csv_path: str, status: str):
+        """Record the CSV link in ADIAT_Data.xml so the next open honours it.
+
+        A write failure costs only the convenience on reopen, so it is
+        logged rather than shown.
+        """
+        xml_service = getattr(self.parent, 'xml_service', None)
+        xml_path = getattr(self.parent, 'xml_path', None)
+        if xml_service is None or not xml_path:
+            return
         try:
-            with open(file_path, 'r', newline='', encoding='utf-8-sig') as f:
-                reader = csv.DictReader(f)
+            xml_service.set_wingtra_geotags(csv_path, status)
+            xml_service.save_xml_file(xml_path)
+        except Exception as e:  # noqa: BLE001 - persistence is best-effort
+            self.logger.error(f"Could not record Wingtra geotags link in {xml_path}: {e}")
 
-                # Validate columns exist
-                if not reader.fieldnames:
-                    errors.append("CSV file has no header row")
-                    return {}, errors
-
-                # Map actual column names to expected names
-                column_map = self._build_column_map(reader.fieldnames)
-
-                missing = [col for col in self.REQUIRED_COLUMNS if col not in column_map]
-                if missing:
-                    errors.append(f"Missing required columns: {', '.join(missing)}")
-                    return {}, errors
-
-                # Parse rows
-                for row_num, row in enumerate(reader, start=2):
-                    try:
-                        image_name = row[column_map['image']].strip()
-                        if not image_name:
-                            continue
-
-                        # Get accuracy values (optional)
-                        accuracy_h = 0.0
-                        accuracy_v = 0.0
-                        if 'accuracy_h' in column_map:
-                            try:
-                                accuracy_h = float(row[column_map['accuracy_h']])
-                            except (ValueError, KeyError):
-                                pass
-                        if 'accuracy_v' in column_map:
-                            try:
-                                accuracy_v = float(row[column_map['accuracy_v']])
-                            except (ValueError, KeyError):
-                                pass
-
-                        data = WingtraImageData(
-                            image_name=image_name,
-                            latitude=float(row[column_map['latitude']]),
-                            longitude=float(row[column_map['longitude']]),
-                            altitude_asl=float(row[column_map['altitude']]),
-                            omega=float(row[column_map['omega']]),
-                            phi=float(row[column_map['phi']]),
-                            kappa=float(row[column_map['kappa']]),
-                            accuracy_h=accuracy_h,
-                            accuracy_v=accuracy_v
-                        )
-                        parsed_data[image_name] = data
-
-                    except (ValueError, KeyError) as e:
-                        errors.append(f"Row {row_num}: {str(e)}")
-
-        except FileNotFoundError:
-            errors.append(f"File not found: {file_path}")
-        except Exception as e:
-            errors.append(f"Error reading CSV: {str(e)}")
-
-        return parsed_data, errors
-
-    def _build_column_map(self, fieldnames: List[str]) -> Dict[str, str]:
-        """Build mapping from expected column names to actual CSV headers."""
-        column_map = {}
-        lower_fields = {f.lower().strip(): f for f in fieldnames}
-
-        for expected, aliases in self.COLUMN_ALIASES.items():
-            for alias in aliases:
-                if alias.lower() in lower_fields:
-                    column_map[expected] = lower_fields[alias.lower()]
-                    break
-
-        return column_map
-
-    def _match_images(self, parsed_data: Dict[str, WingtraImageData]) -> Tuple[Dict[str, WingtraImageData], List[str], List[str]]:
-        """
-        Match CSV image names to result images.
-
-        Returns:
-            tuple: (matched_dict keyed by result image name, unmatched_csv_names, unmatched_image_names)
-        """
-        matched = {}
-
-        # Get result image names
-        result_names = set()
-        result_name_map = {}  # lowercase -> original name
-        for img in self.parent.images:
-            name = img.get('name', '')
-            if name:
-                result_names.add(name)
-                result_name_map[name.lower()] = name
-
-        # Match CSV entries to result images
-        matched_csv_names = set()
-        for csv_name, data in parsed_data.items():
-            # Try exact match first
-            if csv_name in result_names:
-                matched[csv_name] = data
-                matched_csv_names.add(csv_name)
-            else:
-                # Try case-insensitive match
-                csv_lower = csv_name.lower()
-                if csv_lower in result_name_map:
-                    result_name = result_name_map[csv_lower]
-                    matched[result_name] = data
-                    matched_csv_names.add(csv_name)
-
-        # Find unmatched
-        unmatched_csv = [name for name in parsed_data.keys() if name not in matched_csv_names]
-        matched_result_names = set(matched.keys())
-        unmatched_images = [name for name in result_names if name not in matched_result_names]
-
-        return matched, unmatched_csv, unmatched_images
+    def _show_toast(self, text: str, msec: int, color: str):
+        if hasattr(self.parent, 'status_controller'):
+            self.parent.status_controller.show_toast(text, msec, color=color)
 
     def _show_parse_errors(self, errors: List[str]):
         """Show CSV parsing errors to user."""
-        error_text = "\n".join(errors[:10])
-        if len(errors) > 10:
-            error_text += f"\n... and {len(errors) - 10} more errors"
-
         QMessageBox.critical(
             self.parent,
-            "CSV Parse Error",
-            f"Failed to parse Wingtra CSV:\n\n{error_text}"
+            self.tr("CSV Parse Error"),
+            self.tr("Failed to parse Wingtra CSV:\n\n{errors}").format(
+                errors=summarize_errors(errors))
         )
 
     def _show_no_matches_error(self, unmatched_csv: List[str], unmatched_images: List[str]):
         """Show error when no images match."""
         # Show a few example names to help debugging
-        csv_examples = unmatched_csv[:3] if unmatched_csv else []
-        img_examples = list(unmatched_images)[:3] if unmatched_images else []
+        csv_examples = list(unmatched_csv)[:_EXAMPLE_NAMES]
+        img_examples = list(unmatched_images)[:_EXAMPLE_NAMES]
 
-        msg = (
-            f"No images in the CSV match the current results.\n\n"
-            f"CSV images: {len(unmatched_csv)}\n"
-            f"Result images: {len(unmatched_images)}\n\n"
-        )
+        msg = self.tr(
+            "No images in the CSV match the current results.\n\n"
+            "CSV images: {csv_count}\n"
+            "Result images: {image_count}\n\n"
+        ).format(csv_count=len(unmatched_csv), image_count=len(unmatched_images))
 
         if csv_examples:
-            msg += f"CSV examples: {', '.join(csv_examples)}\n"
+            msg += self.tr("CSV examples: {names}\n").format(
+                names=', '.join(csv_examples))
         if img_examples:
-            msg += f"Result examples: {', '.join(img_examples)}\n"
+            msg += self.tr("Result examples: {names}\n").format(
+                names=', '.join(img_examples))
 
-        msg += "\nEnsure image filenames in the CSV match exactly."
+        msg += self.tr("\nEnsure image filenames in the CSV match exactly.")
 
         QMessageBox.warning(
             self.parent,
-            "No Matching Images",
+            self.tr("No Matching Images"),
             msg
         )
 
+    def _image_dicts(self):
+        """Every image dict a geotag can land in: the results, then the
+        flight's frames that produced no AOI (``parent.source_images``). A
+        frame with an AOI is the same dict object in both lists, so each is
+        yielded once."""
+        seen = set()
+        source_images = getattr(self.parent, 'source_images', None) or []
+        for image in list(self.parent.images) + list(source_images):
+            if id(image) in seen:
+                continue
+            seen.add(id(image))
+            yield image
+
+    def _source_only_image_names(self) -> List[str]:
+        """Filenames of the flight's frames that are not in the results."""
+        result_ids = {id(image) for image in self.parent.images}
+        source_images = getattr(self.parent, 'source_images', None) or []
+        return [image.get('name', '') for image in source_images
+                if id(image) not in result_ids and image.get('name')]
+
     def _inject_into_image_dicts(self, matched: Dict[str, WingtraImageData]):
-        """Inject bearing and per-image AGL into self.parent.images dicts and gps_data.
+        """Inject bearing and per-image AGL into every image dict and gps_data.
 
         This ensures all consumers (R-key rotation, GPS map, KML export,
-        coverage extent) automatically get the Wingtra orientation data
+        coverage extent, POD) automatically get the Wingtra orientation data
         through the standard image['bearing'] path.
         """
-        # Build lookup from image name -> image dict for quick access
-        for image in self.parent.images:
+        for image in self._image_dicts():
             name = image.get('name', '')
             data = matched.get(name)
             if data is None:
                 continue
 
-            # Convert kappa (CCW, photogrammetric) to bearing (CW, geographic)
-            bearing = (-data.kappa) % 360
-            image['bearing'] = bearing
-
-            if data.altitude_agl is not None:
-                image['wingtra_agl_ft'] = data.altitude_agl * METERS_TO_FEET
+            apply_geotag(image, data)
 
         # Also update gps_data entries (separate list used by GPS map)
         if hasattr(self.parent, 'gps_map_controller'):
@@ -406,8 +420,7 @@ class WingtraDataController:
         """Get camera yaw as geographic bearing (CW from North)."""
         data = self.get_wingtra_data(image_name)
         if data:
-            # Convert kappa (CCW, photogrammetric) to bearing (CW, geographic)
-            return (-data.kappa) % 360
+            return kappa_to_bearing(data.kappa)
         return None
 
     def get_camera_pitch(self, image_name: str) -> Optional[float]:
@@ -445,7 +458,7 @@ class WingtraDataController:
     def clear_data(self):
         """Clear all Wingtra data and deactivate overrides."""
         # Remove injected values from image dicts
-        for image in self.parent.images:
+        for image in self._image_dicts():
             image.pop('bearing', None)
             image.pop('wingtra_agl_ft', None)
 
