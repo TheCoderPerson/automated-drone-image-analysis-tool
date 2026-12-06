@@ -141,3 +141,22 @@ def test_flight_log_not_now_and_dont_ask_again(qtbot):
         assert dlg.declined is True
         assert dlg.never_ask is never
         assert dlg.remember_choice is False
+
+
+def test_flight_log_confirmation_shows_each_cameras_clock(qtbot):
+    """#14: the two camera bodies keep separate clocks; the operator sees both,
+    and a camera that did not fit is called out rather than hidden."""
+    from core.services.waldo.WaldoFlightLog import FlightLogFit
+    dlg = WaldoFlightLogDialog(None, _CancellableService(), WaldoFlightLogService(),
+                               PATHS, ["/x/log.csv"])
+    qtbot.addWidget(dlg)
+    single = dlg._clock_lines(FlightLogFit("log.csv", "ab", True, clock_offset_s=-17.0))
+    assert single == ["Camera clock is 17.0 s ahead of GPS time"]
+
+    fit = FlightLogFit("log.csv", "ab", True, clock_offset_s=-17.0,
+                       camera_offsets_s={0: -17.0, 1: None},
+                       camera_track_dist_m={0: 3.0, 1: 4200.0})
+    lines = dlg._clock_lines(fit)
+    assert len(lines) == 2
+    assert "right pod" in lines[0] and "17.0 s ahead of" in lines[0]
+    assert "left pod" in lines[1] and "4200 m" in lines[1] and "unrefined" in lines[1]

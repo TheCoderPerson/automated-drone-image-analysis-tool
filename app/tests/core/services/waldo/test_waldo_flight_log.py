@@ -331,3 +331,77 @@ def test_log_without_attitude_still_refines_the_clock(tmp_path):
     assert math.isclose(fit.clock_offset_s, 17.0, abs_tol=1.0)
     assert fit.attitude_reliable is False
     assert (fit.bank_min_deg, fit.bank_max_deg) == (0.0, 0.0)
+
+
+# --------------------------------------------------------------------------
+# #14: each WALDO camera body keeps its own clock
+# --------------------------------------------------------------------------
+
+def _two_camera_images(track, cam0_fast_s, cam1_fast_s, cam1_count=16):
+    """Interleaved captures from both pods, each body's clock fast by its own amount."""
+    images, cameras = [], []
+    for k in range(20, 220, 12):
+        pos = WaldoFlightLogService.interpolate_position(track, T0 + k)
+        images.append((T0 + k + cam0_fast_s, pos[0], pos[1]))
+        cameras.append(0)
+    for k in range(26, 26 + 12 * cam1_count, 12):
+        pos = WaldoFlightLogService.interpolate_position(track, T0 + k)
+        images.append((T0 + k + cam1_fast_s, pos[0], pos[1]))
+        cameras.append(1)
+    return images, cameras
+
+
+def test_calibrate_fits_each_camera_clock(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=-3.0)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+    assert math.isclose(fit.offset_for(1), 3.0, abs_tol=0.2)
+    assert fit.mean_track_dist_m < 2.0
+    assert fit.matched_fraction == 1.0
+
+    # Fitted together, one offset could not serve both clocks.
+    pooled = svc.calibrate(log, images)
+    assert pooled.camera_offsets_s == {}
+    assert pooled.mean_track_dist_m > 100.0
+
+
+def test_a_camera_whose_clock_does_not_fit_is_marked_not_borrowed(tmp_path):
+    """Camera 1's clock is two hours out: its images never meet the track,
+    and the log must still serve camera 0 without shifting camera 1."""
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=7200.0)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+    assert fit.offset_for(1) is None
+    assert fit.camera_track_dist_m[1] == float('inf')
+    assert 0.4 < fit.matched_fraction < 0.6
+
+
+def test_a_camera_too_sparse_to_fit_borrows_the_fitted_clock(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    track = svc.parse(log)
+    images, cameras = _two_camera_images(track, cam0_fast_s=17.0, cam1_fast_s=17.0, cam1_count=2)
+
+    fit = svc.calibrate(log, images, cameras=cameras)
+    assert fit.accepted is True
+    assert fit.offset_for(1) == fit.offset_for(0)
+    assert math.isclose(fit.offset_for(0), -17.0, abs_tol=0.2)
+
+
+def test_no_camera_fitting_rejects_the_log(tmp_path):
+    svc = WaldoFlightLogService()
+    log = _write_log(tmp_path / "log.csv", _line_rows(300))
+    images = [(T0 + 60.0 + k, 36.5, -117.5) for k in range(0, 120, 10)]  # ~70 km away
+    fit = svc.calibrate(log, images, cameras=[k % 2 for k in range(len(images))])
+    assert fit.accepted is False
+    assert "track" in fit.reason

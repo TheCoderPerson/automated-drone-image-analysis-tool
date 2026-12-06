@@ -252,3 +252,40 @@ def test_constants_fallback_removes_stale_aircraft_attitude(captured_writes):
     assert fields["AttitudeSource"] == ATTITUDE_SOURCE_CONSTANTS
     assert "FlightPitchDegree" in fields and fields["FlightPitchDegree"] is None
     assert "FlightRollDegree" in fields and fields["FlightRollDegree"] is None
+
+
+# --------------------------------------------------------------------------
+# #14: per-camera clock offsets
+# --------------------------------------------------------------------------
+
+def _present(writes, tag):
+    return any(name == tag for _path, fields in writes for _ns, name, _value in fields)
+
+
+def test_apply_uses_each_cameras_own_clock(captured_writes):
+    svc = WaldoMetadataService()
+    fit = _fit(camera_offsets_s={0: -17.0, 1: -5.0})
+    rec = _record(path="E:/img/1_000_00_010.jpg", name="1_000_00_010.jpg", cam_idx=1,
+                  capture_epoch=T0 + 55.0, gimbal_yaw_deg=0.0)
+    result = svc.apply_flight_log_attitude([rec], fit, _track())
+    assert result.processed == 1
+    assert _field(captured_writes, "ClockOffsetSeconds") == "-5.00"
+    assert _field(captured_writes, "CaptureUtcRefined") == "2023-11-14T22:14:10+00:00"
+    assert _field(captured_writes, "AttitudeSource") == ATTITUDE_SOURCE_TRACKLOG
+    assert "clocks cam 0 -17.0 s, cam 1 -5.0 s" in result.notes[0]
+
+
+def test_apply_leaves_an_unfitted_camera_unrefined(captured_writes):
+    svc = WaldoMetadataService()
+    fit = _fit(camera_offsets_s={0: -17.0, 1: None})
+    rec = _record(path="E:/img/1_000_00_010.jpg", name="1_000_00_010.jpg", cam_idx=1,
+                  capture_epoch=T0 + 7255.0, gimbal_yaw_deg=0.0)
+    result = svc.apply_flight_log_attitude([rec], fit, _track())
+    assert result.processed == 1
+    # Removed, not shifted by camera 0's clock.
+    assert _present(captured_writes, "CaptureUtcRefined")
+    assert _field(captured_writes, "CaptureUtcRefined") is None
+    assert _present(captured_writes, "ClockOffsetSeconds")
+    assert _field(captured_writes, "ClockOffsetSeconds") is None
+    assert _field(captured_writes, "AttitudeSource") == ATTITUDE_SOURCE_CONSTANTS
+    assert any("camera 1" in w and "clock" in w for w in result.warnings)

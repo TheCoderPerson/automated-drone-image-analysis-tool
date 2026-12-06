@@ -129,7 +129,9 @@ SYNTHESIS_INPUTS_XMP = "SynthesisInputs"
 # Bump to re-apply flight-log attitude on stamped datasets when this stage's
 # algorithm changes (independent of WALDO_PROCESSOR_VERSION, which would
 # force a full re-synthesis of every log-less dataset too).
-FLIGHTLOG_STAGE_VERSION = "1"
+#   2: the clock offset is fitted per camera body (each keeps its own clock);
+#      v1 stamped one offset fitted over both cameras.
+FLIGHTLOG_STAGE_VERSION = "2"
 
 # Composed roll beyond this bound falls back to the constant mount attitude:
 # every consumer treats |roll| > 90 as DJI's inverted-gimbal encoding
@@ -715,6 +717,11 @@ class WaldoMetadataService:
         Images the log cannot cover (outside its window, steep-bank guard,
         unreliable attitude channel) are restamped with the constant mount
         attitude instead - never left holding a stale composition.
+
+        Each image uses its own camera's clock offset (``fit.offset_for``).
+        A camera whose images did not fit the track keeps the constant
+        mount attitude and loses any refined capture time: shifting it by
+        the other camera's clock would stamp a wrong time.
         """
         result = WaldoProcessResult()
         cancel_cb = cancel_cb or (lambda: False)
@@ -723,6 +730,7 @@ class WaldoMetadataService:
             return result
 
         stats = {'composed': 0, 'constants': 0}
+        unfitted: Dict[Optional[int], int] = {}
         total = len(records)
         for i, rec in enumerate(records):
             if cancel_cb():
@@ -746,22 +754,32 @@ class WaldoMetadataService:
                 continue
 
             level_roll = (-OUTWARD_ROLL_DEG) if rec.cam_idx == 0 else (+OUTWARD_ROLL_DEG)
+            offset = fit.offset_for(rec.cam_idx)
             fields = [
                 (WALDO_NAMESPACE_URI, FLIGHTLOG_SIGNATURE_XMP, signature),
-                (WALDO_NAMESPACE_URI, CLOCK_OFFSET_SECONDS_XMP, f"{fit.clock_offset_s:+.2f}"),
                 (WALDO_NAMESPACE_URI, LEVEL_YAW_XMP, f"{level_yaw:+.4f}"),
                 (WALDO_NAMESPACE_URI, LEVEL_YAW_VERSION_XMP, rec.processor_version or "?"),
             ]
-            if rec.capture_epoch is not None:
-                refined = datetime.fromtimestamp(
-                    round(rec.capture_epoch + fit.clock_offset_s), tz=timezone.utc)
-                fields.append((WALDO_NAMESPACE_URI, CLOCK_REFINED_UTC_XMP,
-                               refined.strftime("%Y-%m-%dT%H:%M:%S+00:00")))
+            if offset is None:
+                # This camera's clock did not fit the track: no refinement,
+                # and none left over from an earlier fit.
+                fields.extend([
+                    (WALDO_NAMESPACE_URI, CLOCK_OFFSET_SECONDS_XMP, None),
+                    (WALDO_NAMESPACE_URI, CLOCK_REFINED_UTC_XMP, None),
+                ])
+                unfitted[rec.cam_idx] = unfitted.get(rec.cam_idx, 0) + 1
+            else:
+                fields.append((WALDO_NAMESPACE_URI, CLOCK_OFFSET_SECONDS_XMP, f"{offset:+.2f}"))
+                if rec.capture_epoch is not None:
+                    refined = datetime.fromtimestamp(
+                        round(rec.capture_epoch + offset), tz=timezone.utc)
+                    fields.append((WALDO_NAMESPACE_URI, CLOCK_REFINED_UTC_XMP,
+                                   refined.strftime("%Y-%m-%dT%H:%M:%S+00:00")))
 
             sample = None
-            if fit.attitude_reliable and rec.capture_epoch is not None:
+            if fit.attitude_reliable and rec.capture_epoch is not None and offset is not None:
                 sample = WaldoFlightLogService.sample_attitude(
-                    track, rec.capture_epoch + fit.clock_offset_s, fit.attitude_lag_s)
+                    track, rec.capture_epoch + offset, fit.attitude_lag_s)
 
             composed = None
             if sample is not None and sample.in_coverage and sample.bank_deg is not None:
@@ -806,8 +824,21 @@ class WaldoMetadataService:
                 continue
             result.processed += 1
 
+        for cam_idx, count in sorted(unfitted.items(), key=lambda kv: str(kv[0])):
+            result.warnings.append(QCoreApplication.translate(
+                "WaldoMetadataService",
+                "{count} image(s) from {camera} do not lie on the track log at any clock "
+                "offset: their capture time and attitude were left unrefined. Check that "
+                "camera's clock.").format(count=count, camera=self.camera_label(cam_idx)))
+
         if result.processed:
-            note = (f"Flight log applied: clock {fit.clock_offset_s:+.1f} s, "
+            fitted = sorted(((cam, off) for cam, off in fit.camera_offsets_s.items()
+                             if off is not None), key=lambda kv: str(kv[0]))
+            if len(fitted) > 1:
+                clock = "clocks " + ", ".join(f"cam {cam} {off:+.1f} s" for cam, off in fitted)
+            else:
+                clock = f"clock {fit.clock_offset_s:+.1f} s"
+            note = (f"Flight log applied: {clock}, "
                     f"attitude lag {fit.attitude_lag_s:+.0f} s, "
                     f"{stats['composed']} images with measured attitude, "
                     f"{stats['constants']} kept mount constants")

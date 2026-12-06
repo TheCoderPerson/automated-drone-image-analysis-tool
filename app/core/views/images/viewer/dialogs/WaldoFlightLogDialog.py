@@ -63,8 +63,11 @@ class _CalibrateWorker(QThread):
             if cancelled:
                 self.finished_with_result.emit((None, None, [], "cancelled"))
                 return
-            images = [(r.capture_epoch, r.lat, r.lon) for r in records
+            usable = [r for r in records
                       if r.error is None and r.capture_epoch is not None and r.lat is not None]
+            images = [(r.capture_epoch, r.lat, r.lon) for r in usable]
+            # Each WALDO camera body keeps its own clock: fit them apart.
+            cameras = [r.cam_idx for r in usable]
             if not images:
                 self.finished_with_result.emit(
                     (None, None, records, self.tr("No images with resolvable GPS + capture time.")))
@@ -76,7 +79,7 @@ class _CalibrateWorker(QThread):
                     return
                 self.progress.emit(0, 0, self.tr("Calibrating {name}...").format(
                     name=log_path.rsplit('\\', 1)[-1].rsplit('/', 1)[-1]))
-                fit = self._flight_service.calibrate(log_path, images)
+                fit = self._flight_service.calibrate(log_path, images, cameras=cameras)
                 if fit.accepted:
                     track = self._flight_service.parse(log_path)
                     self.finished_with_result.emit((fit, track, records, None))
@@ -263,13 +266,9 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
             self._start_apply()
             return
 
-        offset = fit.clock_offset_s
-        clock_line = self.tr(
-            "Camera clock is {n:.1f} s {direction} of GPS time").format(
-                n=abs(offset), direction=self.tr("ahead") if offset < 0 else self.tr("behind"))
-        lines = [
-            self.tr("Track log: {name}").format(name=fit.log_path),
-            clock_line,
+        lines = [self.tr("Track log: {name}").format(name=fit.log_path)]
+        lines.extend(self._clock_lines(fit))
+        lines += [
             self.tr("Images sit {d:.0f} m from the flight track on average "
                     "({p:.0%} matched)").format(d=fit.mean_track_dist_m,
                                                 p=fit.matched_fraction),
@@ -297,6 +296,31 @@ class WaldoFlightLogDialog(WaldoWorkerDialog):
         self._decline_button.setVisible(True)
         self._never_button.setVisible(True)
         self._cancel_button.setVisible(False)
+
+    def _clock_lines(self, fit: FlightLogFit) -> List[str]:
+        """One clock line for the folder, or one per camera body when the
+        fit separated them (each WALDO camera keeps its own clock)."""
+        def direction(offset):
+            return self.tr("ahead of") if offset < 0 else self.tr("behind")
+
+        if len(fit.camera_offsets_s) < 2:
+            offset = fit.clock_offset_s
+            return [self.tr("Camera clock is {n:.1f} s {direction} GPS time").format(
+                n=abs(offset), direction=direction(offset))]
+        lines = []
+        for cam_idx in sorted(fit.camera_offsets_s, key=str):
+            offset = fit.camera_offsets_s[cam_idx]
+            camera = WaldoMetadataService.camera_label(cam_idx)
+            if offset is None:
+                lines.append(self.tr(
+                    "Images from {camera} do not lie on this track (mean distance "
+                    "{d:.0f} m): their capture time and attitude stay unrefined. "
+                    "Check that camera's clock.").format(
+                        camera=camera, d=fit.camera_track_dist_m.get(cam_idx, float('nan'))))
+            else:
+                lines.append(self.tr("Clock of {camera} is {n:.1f} s {direction} GPS time").format(
+                    camera=camera, n=abs(offset), direction=direction(offset)))
+        return lines
 
     # ------------------------------------------------------------------
     # Apply phase
