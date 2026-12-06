@@ -783,7 +783,13 @@ class CoordinatorWindow(TranslationMixin, QMainWindow):
         try:
             # Imported lazily to avoid a circular import at module load time.
             from core.controllers.images.viewer.Viewer import Viewer
-            self.batch_viewer = Viewer(
+            # Replacing a viewer deletes it without a closeEvent; close it so it
+            # stops its threads. One that refuses to close (review changes it
+            # could not save, kept open by the user) is left in place.
+            previous = getattr(self, 'batch_viewer', None)
+            if previous is not None and not previous.close():
+                return
+            viewer = Viewer(
                 Path(xml_path),
                 self.settings_service.get_setting('PositionFormat'),
                 self.settings_service.get_setting('TemperatureUnit'),
@@ -791,7 +797,13 @@ class CoordinatorWindow(TranslationMixin, QMainWindow):
                 False,
                 self.theme
             )
-            self.batch_viewer.show()
+            # A viewer whose load the user cancelled (missing source images
+            # not located) has already said so and is not a window to show.
+            if viewer.load_cancelled:
+                self.batch_viewer = None
+            else:
+                self.batch_viewer = viewer
+                viewer.show()
         except Exception as e:
             self.logger.error(f"Error opening batch in viewer: {e}")
             QMessageBox.critical(

@@ -884,24 +884,57 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             self._open_coordinator(self._search_project_path)
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
-        file = pathlib.Path(self.results_path)
-        if file.is_file():
-            position_format = self.settings_service.get_setting('PositionFormat')
-            temperature_unit = self.settings_service.get_setting('TemperatureUnit')
-            distance_unit = self.settings_service.get_setting('DistanceUnit')
-            # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
-            self.viewer = Viewer(file, position_format, temperature_unit, distance_unit, False,
-                                 self.settings_service.get_setting('Theme'))
-            self.viewer.show()
-        else:
+        # try/finally: every way out of here - a viewer that declined to open,
+        # one that refused to close, an error - must give the cursor back.
+        try:
+            file = pathlib.Path(self.results_path)
+            if file.is_file():
+                position_format = self.settings_service.get_setting('PositionFormat')
+                temperature_unit = self.settings_service.get_setting('TemperatureUnit')
+                distance_unit = self.settings_service.get_setting('DistanceUnit')
+                # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
+                # A viewer that refuses to close (review changes it could not save, and the user
+                # chose to keep it open) must not be replaced: it would be deleted while running.
+                if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                    return
+                self.viewer = self._show_if_opened(
+                    Viewer(file, position_format, temperature_unit, distance_unit, False,
+                           self.settings_service.get_setting('Theme')))
+            else:
+                self._show_error(
+                    self.tr(
+                        "Could not parse XML file. Check file paths in \"{file_name}\""
+                    ).format(file_name="ADIAT_Data.xml")
+                )
+        except Exception as e:
+            # Same handling as _open_viewer_from_path: an error opening the
+            # results (an unreadable file, for one) is reported, not left to
+            # the excepthook that ends the application.
+            self.logger.error(f"Error opening viewer for {self.results_path}: {e}")
             self._show_error(
-                self.tr(
-                    "Could not parse XML file. Check file paths in \"{file_name}\""
-                ).format(file_name="ADIAT_Data.xml")
+                self.tr("Failed to open viewer: {error}").format(error=str(e))
             )
-        QApplication.restoreOverrideCursor()
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    @staticmethod
+    def _show_if_opened(viewer):
+        """Show a newly built results viewer, unless it declined to open.
+
+        The viewer cancels its own load when the user gives up locating
+        missing source images. It has then already told the user and cleaned
+        up, and is only partly built: showing it raised from showEvent.
+
+        Args:
+            viewer: The Viewer just constructed.
+
+        Returns:
+            The viewer, now shown, or None when its load was cancelled.
+        """
+        if viewer.load_cancelled:
+            return None
+        viewer.show()
+        return viewer
 
     def _add_log_entry(self, text):
         """
@@ -1313,9 +1346,11 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
             theme = self.settings_service.get_setting('Theme')
 
             # Replacing a viewer deletes it without a closeEvent; close it so it stops its threads.
-            if getattr(self, 'viewer', None) is not None:
-                self.viewer.close()
-            self.viewer = Viewer(
+            # A viewer that refuses to close (review changes it could not save, and the user
+            # chose to keep it open) must not be replaced: it would be deleted while running.
+            if getattr(self, 'viewer', None) is not None and not self.viewer.close():
+                return
+            self.viewer = self._show_if_opened(Viewer(
                 xml_path,
                 position_format,
                 temperature_unit,
@@ -1323,8 +1358,7 @@ class MainWindow(TranslationMixin, QMainWindow, Ui_MainWindow):
                 False,  # show_hidden
                 theme,
                 recovery_session=getattr(self, '_recovery_session', None)
-            )
-            self.viewer.show()
+            ))
 
         except Exception as e:
             self.logger.error(f"Error opening viewer: {e}")

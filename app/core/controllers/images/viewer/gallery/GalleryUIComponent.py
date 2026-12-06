@@ -267,10 +267,13 @@ class GalleryUIComponent(TranslationMixin, QObject):
         # Track when the view has a valid geometry and initial thumbnails are queued
         self._initial_thumbnails_loaded = False
 
-        # Scroll debounce timer for performance
+        # Scroll debounce timer for performance. Connected here, once: it
+        # used to be connected again on every scroll event, so each pause in
+        # scrolling ran the handler once per event since the gallery opened.
         self.scroll_timer = QTimer()
         self.scroll_timer.setSingleShot(True)
         self.scroll_timer.setInterval(100)  # 100ms debounce
+        self.scroll_timer.timeout.connect(self._handle_scroll_end)
 
     def create_gallery_widget(self, parent=None):
         """
@@ -485,10 +488,8 @@ class GalleryUIComponent(TranslationMixin, QObject):
 
     def _on_scroll(self, value):
         """Handle scroll events for lazy loading."""
-        # Debounce scroll events
-        if self.scroll_timer.isActive():
-            self.scroll_timer.stop()
-        self.scroll_timer.timeout.connect(self._handle_scroll_end)
+        # Debounce scroll events: (re)starting the single-shot timer pushes
+        # the one pending call back to 100 ms after the last event.
         self.scroll_timer.start()
 
     def _handle_scroll_end(self):

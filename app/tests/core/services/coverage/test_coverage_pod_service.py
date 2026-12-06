@@ -261,7 +261,7 @@ def test_canopy_lowers_pod_and_records_source():
     assert result.stats['canopy']['source'] == 'TEST_CHM'
     assert base_result.stats['canopy']['source'] == 'none'
     # Foliage attenuation must reduce mean POD relative to the bare-earth run.
-    assert result.stats['mean_pod_covered'] < base_result.stats['mean_pod_covered']
+    assert result.stats['mean_eac_covered'] < base_result.stats['mean_eac_covered']
 
 
 def test_canopy_sample_none_skips_canopy_but_processes():
@@ -278,8 +278,8 @@ def test_canopy_sample_none_skips_canopy_but_processes():
     # Source name still reflects the configured provider even when sampling missed.
     assert result.stats['canopy']['source'] == 'EMPTY_CHM'
     # No CHM/cover -> transmittance 1.0 -> POD unchanged vs. bare earth.
-    assert result.stats['mean_pod_covered'] == pytest.approx(
-        base_result.stats['mean_pod_covered'])
+    assert result.stats['mean_eac_covered'] == pytest.approx(
+        base_result.stats['mean_eac_covered'])
 
 
 def test_canopy_sample_raises_logs_warning_and_skips_canopy():

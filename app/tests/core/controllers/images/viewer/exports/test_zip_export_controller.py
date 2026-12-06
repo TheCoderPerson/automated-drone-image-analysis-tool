@@ -603,3 +603,146 @@ def test_augmented_export_writes_a_named_close_up_per_aoi():
         written = sorted(os.listdir(os.path.join(staging, "aoi_thumbnails")))
 
     assert written == ["DJI_0001_AOI2.jpg", "DJI_0001_AOI42.jpg"]
+
+
+# ---------------------------------------------------------------------------
+# Native export must not touch the viewer's live results document
+# ---------------------------------------------------------------------------
+
+def _native_results(tmp_path):
+    """A results folder with two source images and a parent over the live XML."""
+    import xml.etree.ElementTree as ET
+    from core.services.XmlService import XmlService
+
+    input_dir = tmp_path / "input"
+    results_dir = tmp_path / "out" / "ADIAT_Results"
+    input_dir.mkdir()
+    results_dir.mkdir(parents=True)
+    root = ET.Element("data")
+    ET.SubElement(root, "settings", {"input_dir": str(input_dir), "thermal": "False"})
+    images_xml = ET.SubElement(root, "images")
+    for name in ("a.jpg", "b.jpg"):
+        (input_dir / name).write_bytes(b"jpeg")
+        image_xml = ET.SubElement(images_xml, "image", {"path": str(input_dir / name), "hidden": "False"})
+        ET.SubElement(image_xml, "areas_of_interest",
+                      {"center": "(5, 5)", "radius": "3", "area": "9", "number": "1", "flagged": "False"})
+    xml_path = results_dir / "ADIAT_Data.xml"
+    ET.ElementTree(root).write(xml_path)
+
+    parent = _parent()
+    parent.xml_path = str(xml_path)
+    parent.xml_service = XmlService(str(xml_path))
+    return parent, xml_path, input_dir
+
+
+def _run_native_export(controller, images, staging):
+    controller._export_native_prepare(images, staging)
+    for image in images:
+        controller._export_native_copy_one(image, staging)
+    controller._export_native_finalize(staging)
+    return os.path.join(staging, "ADIAT_Results", "ADIAT_Data.xml")
+
+
+def test_native_export_leaves_the_live_results_document_untouched(tmp_path):
+    """The export rewrote image paths on the viewer's own XML tree, so the
+    next flag or comment saved "../images/<name>" into ADIAT_Data.xml and the
+    next open could not find any source image."""
+    import xml.etree.ElementTree as ET
+    from core.services.XmlService import XmlService
+
+    parent, xml_path, input_dir = _native_results(tmp_path)
+    controller = ZipExportController(parent)
+    live = parent.xml_service
+    images = live.get_images()
+    before = ET.tostring(live.xml.getroot())
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    exported_xml = _run_native_export(controller, images, str(staging))
+
+    # Byte-for-byte the same document, same element objects.
+    assert ET.tostring(live.xml.getroot()) == before
+    assert images[0]["xml"].get("path") == str(input_dir / "a.jpg")
+
+    # The bundle still carries the portable, relative paths.
+    exported_paths = [el.get("path") for el in ET.parse(exported_xml).getroot().find("images")]
+    assert exported_paths == ["../images/a.jpg", "../images/b.jpg"]
+    assert (staging / "images" / "a.jpg").exists()
+
+    # The regression: an ordinary save after the export keeps the real paths on disk.
+    live.save_xml_file(str(xml_path))
+    assert [image["path"] for image in XmlService(str(xml_path)).get_images()] == [
+        str(input_dir / "a.jpg"), str(input_dir / "b.jpg")]
+
+
+def test_native_export_twice_in_a_session_gives_the_same_paths(tmp_path):
+    """With the live tree rewritten, a second export resolved its already
+    relative paths against the wrong folder."""
+    import xml.etree.ElementTree as ET
+
+    parent, _xml_path, _input_dir = _native_results(tmp_path)
+    controller = ZipExportController(parent)
+    images = parent.xml_service.get_images()
+    exported = []
+    for run in ("one", "two"):
+        staging = tmp_path / run
+        staging.mkdir()
+        xml = _run_native_export(controller, images, str(staging))
+        exported.append([el.get("path") for el in ET.parse(xml).getroot().find("images")])
+
+    assert exported[0] == exported[1] == ["../images/a.jpg", "../images/b.jpg"]
+
+
+def test_native_export_carries_the_review_as_the_viewer_shows_it(tmp_path):
+    """The copy is taken from the live document, not re-read from disk: a
+    flag a failed save has not written yet still travels in the bundle."""
+    import xml.etree.ElementTree as ET
+
+    parent, _xml_path, _input_dir = _native_results(tmp_path)
+    controller = ZipExportController(parent)
+    images = parent.xml_service.get_images()
+    images[1]["areas_of_interest"][0]["xml"].set("flagged", "True")   # not saved to disk
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    exported_xml = _run_native_export(controller, images, str(staging))
+
+    flags = [el.find("areas_of_interest").get("flagged")
+             for el in ET.parse(exported_xml).getroot().find("images")]
+    assert flags == ["False", "True"]
+
+
+def test_export_zip_copies_the_document_before_the_worker_starts(tmp_path):
+    """The copy is made on the calling (GUI) thread, so the export thread
+    never reads the document the viewer keeps saving."""
+    parent, _xml_path, _input_dir = _native_results(tmp_path)
+    parent._show_toast = MagicMock()
+    controller = ZipExportController(parent)
+    images = parent.xml_service.get_images()
+    seen = {}
+
+    def thread_factory(ctrl, imgs, mode, output):
+        seen["snapshot"] = ctrl._native_xml_snapshot
+        return MagicMock()
+
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.QFileDialog"
+    ) as MockFile, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ExportProgressDialog"
+    ) as MockProgressDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportThread",
+        side_effect=thread_factory,
+    ):
+        MockDialog.return_value.exec.return_value = QDialog.Accepted
+        MockDialog.return_value.get_export_mode.return_value = "native"
+        MockDialog.return_value.should_include_images_without_flagged_aois.return_value = True
+        MockFile.getSaveFileName.return_value = (str(tmp_path / "out.zip"), "*.zip")
+        MockProgressDialog.return_value.exec.return_value = QDialog.Accepted
+
+        assert controller.export_zip(images) is True
+
+    assert seen["snapshot"] is not None
+    assert seen["snapshot"] is not parent.xml_service
+    assert seen["snapshot"].xml is not parent.xml_service.xml

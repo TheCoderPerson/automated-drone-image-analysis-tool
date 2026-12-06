@@ -157,3 +157,45 @@ def test_open_in_maps_falls_back_to_viewer_coords(app):
         controller.open_in_maps()
     url = mock_desktop.openUrl.call_args.args[0].toString()
     assert '1.0,2.0' in url
+
+
+# ---------------------------------------------------------------------------
+# View in Google Earth: the camera pose only frames the view
+# ---------------------------------------------------------------------------
+
+_COORDS = 'core.controllers.images.viewer.CoordinateController'
+
+
+def test_open_in_earth_survives_an_image_file_that_has_gone(app):
+    """It re-read the image from disk; with the file gone the error left the
+    button's slot for the excepthook that ends the application."""
+    controller, parent, _ = _controller()
+    with patch(f'{_COORDS}.ImageService', side_effect=FileNotFoundError(2, 'No such file')), \
+            patch(f'{_COORDS}.QDesktopServices') as desktop, \
+            patch(f'{_COORDS}.tempfile.mkstemp') as mkstemp, \
+            patch(f'{_COORDS}.os.fdopen'):
+        mkstemp.return_value = (3, 'view.kml')
+        controller.open_in_earth((10.5, -20.25))
+
+    desktop.openUrl.assert_called_once()
+
+
+def test_open_in_earth_uses_the_metadata_already_loaded(app):
+    controller, parent, _ = _controller()
+    parent.current_image_service = MagicMock()
+    parent.current_image_service.get_camera_yaw.return_value = 45.0
+    parent.current_image_service.get_camera_pitch.return_value = -90.0
+    parent.current_image_service.get_asl_altitude.return_value = 120.0
+    parent.current_image_service.get_camera_hfov.return_value = 70.0
+    written = []
+    handle = MagicMock()
+    handle.__enter__.return_value.write.side_effect = written.append
+    with patch(f'{_COORDS}.ImageService') as service_cls, \
+            patch(f'{_COORDS}.QDesktopServices'), \
+            patch(f'{_COORDS}.tempfile.mkstemp', return_value=(3, 'view.kml')), \
+            patch(f'{_COORDS}.os.fdopen', return_value=handle):
+        controller.open_in_earth((10.5, -20.25))
+
+    service_cls.assert_not_called()
+    assert '<heading>45.0</heading>' in written[0]
+    assert '<longitude>-20.25</longitude>' in written[0]

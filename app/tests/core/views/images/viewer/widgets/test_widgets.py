@@ -1021,10 +1021,14 @@ def test_offline_missing_tile_uses_cached_ancestor(fallback_loader):
 
 def test_offline_with_no_ancestor_emits_gray(fallback_loader):
     loader, emitted, cache = fallback_loader
+    stand_ins = []
+    loader.tile_placeholder.connect(lambda x, y, z, pm: stand_ins.append((x, y, z, pm)))
     loader.set_offline_only(True)
     loader.load_tile(10, 10, 20)
-    assert len(emitted) == 1
-    pixel = emitted[0][3].toImage().pixelColor(5, 5)
+    # Gray is a failed fetch: placeholder channel, never the imagery channel.
+    assert emitted == []
+    assert len(stand_ins) == 1
+    pixel = stand_ins[0][3].toImage().pixelColor(5, 5)
     assert (pixel.red(), pixel.green(), pixel.blue()) == (200, 200, 200)
 
 

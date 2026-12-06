@@ -614,3 +614,249 @@ def test_setting_the_wingtra_geotags_link_replaces_the_old_one(sample_xml):
 
     assert service.get_wingtra_geotags() == {'csv_path': "b.csv", 'status': "loaded"}
     assert len(service.xml.getroot().findall('wingtra_geotags')) == 1
+
+
+# ---------------------------------------------------------------------------
+# save_xml_file: atomic replace
+# ---------------------------------------------------------------------------
+
+def _folder_files(folder):
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_save_replaces_the_file_and_leaves_no_temporary_files(sample_xml):
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    service.save_xml_file(sample_xml)
+
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_write_that_fails_part_way_leaves_the_results_file_intact(sample_xml, monkeypatch):
+    """Disk full / share dropped mid-write: the old in-place write truncated
+    the file first, so the results no longer parsed at all."""
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    def failing_write(fh, *args, **kwargs):
+        fh.write(b"<data><settings")
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(service.xml, "write", failing_write)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert sample_xml.read_bytes() == before
+    assert len(XmlService(sample_xml).get_images()) == 2
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_full_disk_when_creating_the_temporary_file_does_not_truncate(sample_xml, monkeypatch):
+    """Only a permission refusal may fall back to writing in place."""
+    import builtins
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    real_open = builtins.open
+
+    def open_without_space(path, mode="r", *args, **kwargs):
+        if "x" in mode:
+            raise OSError(28, "No space left on device")
+        return real_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(builtins, "open", open_without_space)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert sample_xml.read_bytes() == before
+
+
+def test_save_falls_back_to_writing_in_place_when_the_folder_refuses_new_files(sample_xml, monkeypatch):
+    """A writable results file in a folder that accepts no new files saved
+    fine before the atomic write and must keep saving."""
+    import builtins
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    real_open = builtins.open
+
+    def open_without_create(path, mode="r", *args, **kwargs):
+        if "x" in mode:
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(builtins, "open", open_without_create)
+
+    service.save_xml_file(sample_xml)
+
+    monkeypatch.undo()
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+
+
+def test_save_retries_a_move_that_is_refused_for_a_moment(sample_xml, monkeypatch):
+    """Windows: a virus scanner holding the just-written temporary file makes
+    the move fail with PermissionError until it lets go."""
+    import core.services.XmlService as xml_service_module
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    real_replace = os.replace
+    attempts = []
+
+    def replace_after_two_refusals(source, destination):
+        attempts.append(source)
+        if len(attempts) <= 2:
+            raise PermissionError(13, "The process cannot access the file")
+        return real_replace(source, destination)
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", (0.05, 0.1, 0.2, 0.4))
+    monkeypatch.setattr(xml_service_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(os, "replace", replace_after_two_refusals)
+
+    service.save_xml_file(sample_xml)
+
+    assert len(attempts) == 3
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+@pytest.mark.parametrize("delays", [(), (0.05, 0.1)], ids=["no-retries", "retries-exhausted"])
+def test_save_falls_back_to_writing_in_place_when_the_move_stays_refused(sample_xml, monkeypatch, delays):
+    """A save that works the old way beats a refusal on every review change."""
+    import core.services.XmlService as xml_service_module
+    service = XmlService(sample_xml)
+    service.get_images()[0]["xml"].set("hidden", "True")
+    attempts = []
+
+    def always_refused(source, destination):
+        attempts.append(source)
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", delays)
+    monkeypatch.setattr(xml_service_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(os, "replace", always_refused)
+
+    service.save_xml_file(sample_xml)
+
+    assert len(attempts) == len(delays) + 1
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+def test_a_move_that_fails_for_another_reason_is_not_retried(sample_xml, monkeypatch):
+    import core.services.XmlService as xml_service_module
+    before = sample_xml.read_bytes()
+    service = XmlService(sample_xml)
+    attempts = []
+
+    def device_error(source, destination):
+        attempts.append(source)
+        raise OSError(5, "Input/output error")
+    monkeypatch.setattr(xml_service_module, "_REPLACE_RETRY_DELAYS", (0.05, 0.1))
+    monkeypatch.setattr(os, "replace", device_error)
+
+    with pytest.raises(OSError):
+        service.save_xml_file(sample_xml)
+
+    assert len(attempts) == 1
+    assert sample_xml.read_bytes() == before
+    assert _folder_files(sample_xml.parent) == ["test.xml"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_save_keeps_the_results_file_permissions(sample_xml):
+    os.chmod(sample_xml, 0o640)
+    service = XmlService(sample_xml)
+
+    service.save_xml_file(sample_xml)
+
+    assert (os.stat(sample_xml).st_mode & 0o777) == 0o640
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+def test_save_through_a_link_rewrites_the_real_file(sample_xml, tmp_path):
+    link = tmp_path / "link.xml"
+    os.symlink(sample_xml, link)
+    service = XmlService(link)
+    service.get_images()[0]["xml"].set("hidden", "True")
+
+    service.save_xml_file(link)
+
+    assert os.path.islink(link)
+    assert XmlService(sample_xml).get_images()[0]["hidden"] is True
+
+
+# ---------------------------------------------------------------------------
+# user_created: which AOIs the reviewer drew (and may delete)
+# ---------------------------------------------------------------------------
+
+def _aoi_file(tmp_path, aoi_elements):
+    path = tmp_path / "aois.xml"
+    path.write_text(f'<data><images><image path="a.jpg">{aoi_elements}</image></images></data>')
+    return path
+
+
+def _user_created_flags(path):
+    return [aoi["user_created"] for aoi in XmlService(path).get_images()[0]["areas_of_interest"]]
+
+
+def test_a_detection_without_stored_pixels_is_not_user_created(tmp_path):
+    """Detections over 100 pixels are saved without 'detected_pixels'; the
+    viewer used to take that absence as "hand-drawn" and offer to delete them."""
+    service = XmlService()
+    service.add_image_to_xml({"path": "a.jpg", "aois": [
+        {"center": (30, 20), "radius": 8, "area": 60.0, "detected_pixels": [(10 + i, 20) for i in range(60)]},
+        {"center": (30, 25), "radius": 14, "area": 400.0,
+         "detected_pixels": [(10 + i % 40, 20 + i // 40) for i in range(400)]},
+    ]})
+    path = tmp_path / "detections.xml"
+    service.save_xml_file(path)
+
+    aois = XmlService(path).get_images()[0]["areas_of_interest"]
+
+    assert "detected_pixels" in aois[0] and "detected_pixels" not in aois[1]
+    assert [aoi["user_created"] for aoi in aois] == [False, False]
+
+
+def test_a_hand_drawn_aoi_is_user_created(tmp_path):
+    """Current format: the viewer writes user_created="True"."""
+    path = _aoi_file(tmp_path, '<area_of_interest center="(5, 5)" radius="3" area="18.8" user_created="True"/>')
+
+    assert _user_created_flags(path) == [True]
+
+
+def test_a_hand_drawn_aoi_without_the_flag_is_still_user_created(tmp_path):
+    """Read-compatibility: without the attribute, the element name the viewer
+    gives a hand-drawn AOI (<area_of_interest>) identifies it; the analysis
+    writes <areas_of_interest>."""
+    path = _aoi_file(
+        tmp_path,
+        '<area_of_interest center="(5, 5)" radius="3" area="18.8"/>'
+        '<areas_of_interest center="(9, 9)" radius="14" area="400.0"/>')
+
+    assert _user_created_flags(path) == [True, False]
+
+
+def test_the_flag_wins_over_the_element_name(tmp_path):
+    path = _aoi_file(
+        tmp_path,
+        '<area_of_interest center="(5, 5)" radius="3" area="18.8" user_created="False"/>'
+        '<areas_of_interest center="(9, 9)" radius="14" area="400.0" user_created="True"/>')
+
+    assert _user_created_flags(path) == [False, True]
+
+
+def test_an_aoi_drawn_in_the_viewer_reloads_as_user_created(tmp_path):
+    """End to end over the real writer: draw, save, reopen."""
+    from unittest.mock import MagicMock, patch
+    import numpy as np
+
+    path = _aoi_file(tmp_path, '<areas_of_interest center="(9, 9)" radius="14" area="400.0" number="1"/>')
+    service = XmlService(path)
+    viewer = MagicMock()
+    viewer.images = service.get_images()
+    viewer.current_image = 0
+    viewer.current_image_array = np.zeros((100, 100, 3), dtype=np.uint8)
+    viewer.save_results = lambda operation, notify=True: service.save_xml_file(path) or True
+    with patch("core.controllers.images.viewer.aoi.AOIController.AOIUIComponent"):
+        from core.controllers.images.viewer.aoi.AOIController import AOIController
+        AOIController(viewer).create_aoi_from_circle(50, 50, 10)
+
+    assert _user_created_flags(path) == [False, True]

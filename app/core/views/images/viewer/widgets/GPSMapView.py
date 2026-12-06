@@ -5,6 +5,7 @@ This widget renders map tiles, GPS points, connection lines, and handles user in
 """
 
 import math
+from collections import OrderedDict
 from PySide6.QtWidgets import (
     QGraphicsView, QGraphicsScene, QGraphicsEllipseItem, QGraphicsPathItem,
     QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsPolygonItem, QWidget,
@@ -26,6 +27,20 @@ OVERLAY_LAYER_Z = {
     'trails': -93,
     'usfs_trails': -92,
 }
+# The tile level is right while the view draws its tiles between these scales;
+# outside the band the next level up/down is sharper/lighter. The band is wider
+# than one level (2x) so a level change does not immediately flip back.
+TILE_SCALE_STEP_UP = 1.5
+TILE_SCALE_STEP_DOWN = 0.67
+# Decoded tiles kept in memory for instant redraw when a level is revisited
+# (256x256 RGBA is ~260 KB each). Beyond this the least recently used go; the
+# disk cache still has them.
+MAX_MEMORY_TILES = 600
+# Most tiles one sweep may request. A sweep normally needs far fewer (the tile
+# level follows the view scale; a maximized 4K window at the bottom of the
+# scale band needs about 390); this only bounds the burst while the view is
+# far out of step with its tiles, e.g. mid-way through a fast wheel zoom.
+MAX_SWEEP_TILES = 400
 from core.views.images.viewer.widgets.MapTileLoader import MapTileLoader
 from core.services.image.ImageService import ImageService
 from core.services.image.AOIService import AOIService, _get_terrain_service
@@ -77,10 +92,16 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         # Map tile loader
         self.tile_loader = MapTileLoader(offline_only=self.offline_only)
         self.tile_loader.tile_loaded.connect(self.on_tile_loaded)
+        self.tile_loader.tile_placeholder.connect(self.on_tile_placeholder)
 
         # Map tiles storage - keep tiles from all zoom levels
         self.tile_items = {}  # Dictionary of (x, y, zoom): QGraphicsPixmapItem
-        self.all_tile_items = {}  # Cache all tiles ever loaded
+        # Decoded tiles by (x, y, zoom, source), least recently used first.
+        self.all_tile_items = OrderedDict()
+        # Base tiles on screen as gray stand-ins because their fetch failed.
+        # Never kept as imagery, so they are requested again when the level is
+        # revisited or the map comes back online.
+        self.failed_tile_keys = set()
 
         # Transparent overlay layers (roads / MVUM / trails), one loader per
         # enabled overlay so each keeps its own source and error throttling.
@@ -116,6 +137,14 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         # Zoom FOV box for current visible viewport
         self.zoom_fov_box = None
         self._fov_cache = None  # Cached FOV params: gsd_m, width, height, bearing, lat, lon
+        # The drawn FOV box as geography: {'corners': [(lat, lon), ...],
+        # 'tooltip': str}. A tile-level change re-projects it from here
+        # instead of re-reading the image's metadata.
+        self._fov_geo = None
+        # Metadata reader for the current image (path, ImageService), shared by
+        # the bearing lookup and the FOV box so a navigation reads the file's
+        # metadata once and never decodes its pixels.
+        self._metadata_service_cache = None
         self._last_visible_rect = None  # Last visible rect for map zoom redraws
 
         # POD coverage overlay (a georeferenced EPSG:3857 raster as a pixmap item)
@@ -161,11 +190,45 @@ class GPSMapView(TranslationMixin, QGraphicsView):
 
     def set_offline_mode(self, offline_only: bool):
         """Toggle offline behavior for tile loading."""
+        was_offline = self.offline_only
         self.offline_only = bool(offline_only)
         if hasattr(self, "tile_loader"):
             self.tile_loader.set_offline_only(self.offline_only)
         for loader in getattr(self, "overlay_loaders", {}).values():
             loader.set_offline_only(self.offline_only)
+        if was_offline and not self.offline_only:
+            # Back online: everything that could not be fetched is worth
+            # asking for again.
+            self.retry_failed_tiles()
+
+    def retry_failed_tiles(self):
+        """Forget tiles whose fetch failed and request the visible ones again."""
+        for key in list(self.failed_tile_keys):
+            item = self.tile_items.pop(key, None)
+            if item is not None:
+                try:
+                    if item.scene() == self.scene:
+                        self.scene.removeItem(item)
+                except RuntimeError:
+                    pass
+        self.failed_tile_keys.clear()
+        for name in list(self.overlay_failed_tiles):
+            self.overlay_failed_tiles[name] = set()
+        self.load_visible_tiles()
+
+    def _remember_tile(self, cache_key, pixmap):
+        """Keep a decoded tile for instant redraw, within MAX_MEMORY_TILES."""
+        self.all_tile_items[cache_key] = pixmap
+        self.all_tile_items.move_to_end(cache_key)
+        while len(self.all_tile_items) > MAX_MEMORY_TILES:
+            self.all_tile_items.popitem(last=False)
+
+    def _recall_tile(self, cache_key):
+        """A remembered tile (marking it recently used), or None."""
+        pixmap = self.all_tile_items.get(cache_key)
+        if pixmap is not None:
+            self.all_tile_items.move_to_end(cache_key)
+        return pixmap
 
     def set_overlays(self, names):
         """Enable exactly the named transparent overlays (roads/MVUM/trails).
@@ -239,9 +302,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             return
         # A real result clears any remembered failure for this tile.
         self.overlay_failed_tiles.get(name, set()).discard((x_tile, y_tile, zoom))
-        cache_key = (x_tile, y_tile, zoom, name)
-        if cache_key not in self.all_tile_items:
-            self.all_tile_items[cache_key] = pixmap
+        self._remember_tile((x_tile, y_tile, zoom, name), pixmap)
 
         items = self.overlay_tile_items.setdefault(name, {})
         key = (x_tile, y_tile, zoom)
@@ -460,11 +521,22 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         """
         Set GPS data and render the map.
 
+        The first data set is rendered and framed from scratch. Later ones
+        (a flag, a hidden state or an alignment changed) only redraw the
+        markers: the zoom, the centre and the tiles on screen are the user's
+        and stay where they are.
+
         Args:
             gps_data: List of GPS data dictionaries
             current_image_index: Index in gps_data list of currently selected image (can be None)
             aoi_color: Color to use for highlighting current image
         """
+        previous = self.gps_data
+        had_map = bool(previous) and bool(self.point_items)
+        old_current = None
+        if had_map and 0 <= self.current_image_index < len(previous):
+            old_current = previous[self.current_image_index]
+
         self.gps_data = gps_data
         self.current_image_index = current_image_index if current_image_index is not None else -1
         if aoi_color:
@@ -473,15 +545,71 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         # Calculate bounds
         self.calculate_bounds()
 
-        # Render map and points
-        self.render_map()
+        if had_map and gps_data:
+            self._refresh_markers(previous, old_current)
+        else:
+            # Render map and points
+            self.render_map()
 
-        # Initialize current image state (bearing, FOV, etc.)
-        if self.current_image_index >= 0:
-            self.set_current_image(self.current_image_index)
+            # Initialize current image state (bearing, FOV, etc.)
+            if self.current_image_index >= 0:
+                self.set_current_image(self.current_image_index)
 
         # Ensure compass is created after data is loaded
         self._ensure_compass_created()
+
+    @staticmethod
+    def _fov_inputs(entry):
+        """What an entry's FOV box is computed from; a change means redraw."""
+        if not entry:
+            return None
+        return (entry.get('image_path'), entry.get('bearing'), entry.get('wingtra_agl_ft'),
+                entry.get('fov_alignment'), entry.get('width'), entry.get('height'))
+
+    def _refresh_markers(self, previous, old_current):
+        """Redraw the image markers for refreshed data without moving the view.
+
+        Args:
+            previous: The gps_data list being replaced.
+            old_current: Its current-image entry, or None.
+        """
+        # Bearings this view read from the files itself are not in the
+        # refreshed entries; carry them over rather than read the files again.
+        known = {d.get('image_path'): d.get('bearing') for d in previous
+                 if d.get('image_path') and d.get('bearing') is not None}
+        for data in self.gps_data:
+            if data.get('bearing') is None and data.get('image_path') in known:
+                data['bearing'] = known[data['image_path']]
+
+        for item in self.point_items:
+            try:
+                if item.scene() == self.scene:
+                    self.scene.removeItem(item)
+            except RuntimeError:
+                pass
+        self.point_items = []
+        if self.path_item is not None:
+            try:
+                if self.path_item.scene() == self.scene:
+                    self.scene.removeItem(self.path_item)
+            except RuntimeError:
+                pass
+            self.path_item = None
+        self.draw_gps_points()
+
+        new_current = None
+        if 0 <= self.current_image_index < len(self.gps_data):
+            new_current = self.gps_data[self.current_image_index]
+        old_path = old_current.get('image_path') if old_current else None
+        new_path = new_current.get('image_path') if new_current else None
+        if old_current is None or new_current is None or old_path != new_path:
+            # The refresh also changed which image is current: that is a
+            # navigation, and is shown like one.
+            self.set_current_image(self.current_image_index)
+        elif self._fov_inputs(old_current) != self._fov_inputs(new_current):
+            # Same image, but what its FOV box is drawn from changed (a saved
+            # alignment, an imported bearing).
+            self.set_current_image(self.current_image_index, center=False)
 
     def calculate_bounds(self):
         """Calculate the geographic bounds of all GPS points."""
@@ -636,9 +764,13 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         # Clear existing items
         self.scene.clear()
         self.point_items = []
+        self.path_item = None
         self.aoi_marker = None
         self.fov_box = None
+        self.zoom_fov_box = None
+        self.pod_overlay_item = None
         self.tile_items = {}
+        self.failed_tile_keys = set()
         # scene.clear() dropped the overlay tile items too; the visible-tiles
         # sweep repopulates enabled overlays from cache/network.
         self.overlay_tile_items = {}
@@ -685,10 +817,14 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         if self.min_lat is None:
             return
 
-        # Get visible bounds with padding
+        # Tiles are only worth requesting at the level that matches the view
+        # scale. If the view has moved off it (a wheel burst, a fit), switch
+        # first; the switch schedules this sweep again at the right level.
+        if self._check_tile_zoom_level():
+            return
+
+        # Get visible bounds
         view_rect = self.mapToScene(self.viewport().rect()).boundingRect()
-        padding = 512
-        view_rect = view_rect.adjusted(-padding, -padding, padding, padding)
 
         # Convert to lat/lon
         top_left = view_rect.topLeft()
@@ -711,40 +847,41 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             visible_max_lat, visible_max_lon, self.current_zoom
         )
 
-        # Add buffer and limit tile count
-        buffer_tiles = 2
+        # One tile of margin all round, so a small pan has tiles waiting
+        buffer_tiles = 1
+        last_tile = 2 ** self.current_zoom - 1
         min_tile_x = max(0, min_tile_x - buffer_tiles)
         min_tile_y = max(0, min_tile_y - buffer_tiles)
-        max_tile_x = min(2 ** self.current_zoom - 1, max_tile_x + buffer_tiles)
-        max_tile_y = min(2 ** self.current_zoom - 1, max_tile_y + buffer_tiles)
+        max_tile_x = min(last_tile, max_tile_x + buffer_tiles)
+        max_tile_y = min(last_tile, max_tile_y + buffer_tiles)
 
-        # Limit to 7x7 grid (49 tiles)
-        tile_count = (max_tile_x - min_tile_x + 1) * (max_tile_y - min_tile_y + 1)
-        if tile_count > 49:
+        # The range follows the window: a fixed 7x7 grid left the edges of
+        # any window much larger than 800x600 blank. Only a view far out of
+        # step with its tile level is trimmed, around its centre and in
+        # proportion.
+        cols = max_tile_x - min_tile_x + 1
+        rows = max_tile_y - min_tile_y + 1
+        if cols * rows > MAX_SWEEP_TILES:
+            shrink = math.sqrt(MAX_SWEEP_TILES / float(cols * rows))
+            half_cols = max(1, int(cols * shrink) // 2)
+            half_rows = max(1, int(rows * shrink) // 2)
             center_x = (min_tile_x + max_tile_x) // 2
             center_y = (min_tile_y + max_tile_y) // 2
-            range_limit = 3
-            min_tile_x = max(0, center_x - range_limit)
-            max_tile_x = min(2 ** self.current_zoom - 1, center_x + range_limit)
-            min_tile_y = max(0, center_y - range_limit)
-            max_tile_y = min(2 ** self.current_zoom - 1, center_y + range_limit)
+            min_tile_x = max(0, center_x - half_cols)
+            max_tile_x = min(last_tile, center_x + half_cols)
+            min_tile_y = max(0, center_y - half_rows)
+            max_tile_y = min(last_tile, center_y + half_rows)
 
         # Load tiles
         for x in range(min_tile_x, max_tile_x + 1):
             for y in range(min_tile_y, max_tile_y + 1):
                 key = (x, y, self.current_zoom)
                 if key not in self.tile_items:
-                    cache_key = (x, y, self.current_zoom, self.tile_loader.tile_source)
-                    if cache_key in self.all_tile_items:
+                    remembered = self._recall_tile(
+                        (x, y, self.current_zoom, self.tile_loader.tile_source))
+                    if remembered is not None:
                         # Use cached tile
-                        lat, lon = self.tile_loader.tile_to_lat_lon(x, y, self.current_zoom)
-                        scene_pos = self.lat_lon_to_scene(lat, lon)
-
-                        tile_item = QGraphicsPixmapItem(self.all_tile_items[cache_key])
-                        tile_item.setPos(scene_pos)
-                        tile_item.setZValue(-100)
-                        self.scene.addItem(tile_item)
-                        self.tile_items[key] = tile_item
+                        self._add_tile_item(key, remembered)
                     else:
                         # Load from network/disk
                         self.tile_loader.load_tile(x, y, self.current_zoom)
@@ -763,12 +900,36 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                         # Known failures are not re-hammered every pan; a
                         # layer toggle clears them (_remove_overlay_tiles).
                         continue
-                    cache_key = (x, y, self.current_zoom, name)
-                    if cache_key in self.all_tile_items:
+                    remembered = self._recall_tile((x, y, self.current_zoom, name))
+                    if remembered is not None:
                         self._on_overlay_tile_loaded(
-                            name, x, y, self.current_zoom, self.all_tile_items[cache_key])
+                            name, x, y, self.current_zoom, remembered)
                     else:
+                        # Past the overlay's own deepest level the loader
+                        # serves a crop of that level; it never asks the
+                        # server for a tile it does not have.
                         loader.load_tile(x, y, self.current_zoom)
+
+    def _add_tile_item(self, key, pixmap):
+        """Put a base tile on the scene at its place for the current level."""
+        x_tile, y_tile, zoom = key
+        lat, lon = self.tile_loader.tile_to_lat_lon(x_tile, y_tile, zoom)
+        tile_item = QGraphicsPixmapItem(pixmap)
+        tile_item.setPos(self.lat_lon_to_scene(lat, lon))
+        tile_item.setZValue(-100)
+        self.scene.addItem(tile_item)
+        self.tile_items[key] = tile_item
+
+    def _remove_tile_item(self, key):
+        """Take a base tile off the scene."""
+        item = self.tile_items.pop(key, None)
+        if item is None:
+            return
+        try:
+            if item.scene() == self.scene:
+                self.scene.removeItem(item)
+        except RuntimeError:
+            pass
 
     def on_tile_loaded(self, x_tile, y_tile, zoom, pixmap):
         """
@@ -780,25 +941,40 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             pixmap: Tile image
         """
         key = (x_tile, y_tile, zoom)
-        cache_key = (x_tile, y_tile, zoom, self.tile_loader.tile_source)
 
-        # Store in global cache
-        if cache_key not in self.all_tile_items:
-            self.all_tile_items[cache_key] = pixmap
+        # Keep for instant redraw when this level is revisited
+        self._remember_tile((x_tile, y_tile, zoom, self.tile_loader.tile_source), pixmap)
 
         # Only add to scene if it's for current zoom level
+        if zoom != self.current_zoom:
+            return
+        if key in self.tile_items:
+            if key not in self.failed_tile_keys:
+                return
+            # Imagery for a tile that is on screen as a failure stand-in
+            self._remove_tile_item(key)
+        self.failed_tile_keys.discard(key)
+        self._add_tile_item(key, pixmap)
+
+    def on_tile_placeholder(self, x_tile, y_tile, zoom, pixmap):
+        """
+        Show the stand-in for a base tile that could not be fetched.
+
+        The stand-in fills the gap but is not remembered as imagery, so the
+        tile is requested again when this level is next drawn or the map
+        comes back online. (Kept as imagery, one failed fetch left that tile
+        gray for the rest of the session.)
+
+        Args:
+            x_tile, y_tile: Tile coordinates
+            zoom: Zoom level
+            pixmap: Gray stand-in tile
+        """
+        key = (x_tile, y_tile, zoom)
         if zoom != self.current_zoom or key in self.tile_items:
             return
-
-        # Calculate position and add to scene
-        lat, lon = self.tile_loader.tile_to_lat_lon(x_tile, y_tile, zoom)
-        scene_pos = self.lat_lon_to_scene(lat, lon)
-
-        tile_item = QGraphicsPixmapItem(pixmap)
-        tile_item.setPos(scene_pos)
-        tile_item.setZValue(-100)
-        self.scene.addItem(tile_item)
-        self.tile_items[key] = tile_item
+        self._add_tile_item(key, pixmap)
+        self.failed_tile_keys.add(key)
 
     def draw_gps_points(self):
         """Draw GPS points and connection lines."""
@@ -890,12 +1066,16 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             self.scene.addItem(point_item)
             self.point_items.append(point_item)
 
-    def set_current_image(self, gps_list_index):
+    def set_current_image(self, gps_list_index, center=True):
         """
         Update the currently highlighted image.
 
         Args:
-            gps_list_index: Index in the gps_data list of the image to highlight
+            gps_list_index: Index in the gps_data list of the image to
+                highlight, or None/-1 when the viewer's image is not on the
+                map (it has no GPS position).
+            center: Centre the map on the image. False when the same image is
+                being redrawn, so the user's view is left alone.
         """
         old_bearing = self.current_bearing
         self.current_image_index = gps_list_index if gps_list_index is not None else -1
@@ -922,15 +1102,22 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         self._update_point_appearances()
 
         # Center on current point
-        if 0 <= self.current_image_index < len(self.point_items):
+        if center and 0 <= self.current_image_index < len(self.point_items):
             self.centerOn(self.point_items[self.current_image_index].pos())
 
         # Update FOV box
         self.update_fov_box(self.current_image_index)
 
-        # Clear zoom FOV box when switching images
-        self._last_visible_rect = None
-        self.clear_zoom_fov_box()
+        if center:
+            # Clear zoom FOV box when switching images
+            self._last_visible_rect = None
+            self.clear_zoom_fov_box()
+        elif self._last_visible_rect is not None:
+            # Same image: redraw its zoom box from the new FOV geometry
+            self.update_zoom_fov_box(self._last_visible_rect)
+
+        # The view may now show map it has no tiles for (re-centred, rotated)
+        self.load_visible_tiles()
 
         # Ensure compass stays in correct position
         self._ensure_compass_created()
@@ -984,10 +1171,42 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             float: Bearing in degrees (0-360), or None if not available
         """
         try:
-            image_service = ImageService(image_path, '', calculated_bearing=calculated_bearing)
-            return image_service.get_camera_yaw()
+            return self._metadata_service(image_path, calculated_bearing).get_camera_yaw()
         except Exception:
             return None
+
+    def _metadata_service(self, image_path, calculated_bearing=None):
+        """ImageService for an image's metadata only - its pixels are never decoded.
+
+        The bearing lookup and the FOV box both need the current image's
+        EXIF/XMP. Building a full ImageService for each decoded the whole
+        frame, twice per navigation, on the GUI thread. One deferred service
+        is shared instead, and replaced when another image becomes current.
+        """
+        cached = self._metadata_service_cache
+        if cached is not None and cached[0] == image_path:
+            service = cached[1]
+            service.calculated_bearing = calculated_bearing
+            return service
+        service = ImageService(image_path, '', calculated_bearing=calculated_bearing,
+                               defer_load=True)
+        self._metadata_service_cache = (image_path, service)
+        return service
+
+    def invalidate_image_metadata(self):
+        """Forget what was read from the image files and redraw from them.
+
+        For callers that have rewritten image metadata (the WALDO pre-pass):
+        bearings and FOV geometry read earlier no longer describe the files.
+        """
+        self._metadata_service_cache = None
+        self._fov_cache = None
+        self._fov_geo = None
+        for entry in self.gps_data:
+            if isinstance(entry, dict) and 'bearing' in entry:
+                entry['bearing'] = None
+        if 0 <= self.current_image_index < len(self.gps_data):
+            self.set_current_image(self.current_image_index, center=False)
 
     def set_tile_source(self, source):
         """
@@ -1007,6 +1226,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 except RuntimeError:
                     pass
         self.tile_items = {}
+        self.failed_tile_keys = set()
 
         # The new source may not serve the current zoom (satellite goes one
         # level deeper than the street map) - step down before reloading.
@@ -1107,6 +1327,11 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             self.scale(self.zoom_scale, self.zoom_scale)
             self.centerOn(center_x, center_y)
 
+        # Framing the points sets the view scale; pick the tile level that
+        # scale needs. Without this the map opened on tiles several levels
+        # too coarse, stretched 3-5x.
+        self._check_tile_zoom_level()
+
         # Schedule tile loading
         self.load_visible_tiles()
 
@@ -1140,13 +1365,24 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             self._position_compass()
             self.compass_container.raise_()
 
+    # View movement per arrow-key press, as pan() arguments (pan(dx, dy)
+    # slides the map content by +dx/+dy, i.e. moves the view the other way).
+    ARROW_KEY_PAN_STEP = 50
+    ARROW_KEY_PANS = {
+        Qt.Key.Key_Left: (ARROW_KEY_PAN_STEP, 0),
+        Qt.Key.Key_Right: (-ARROW_KEY_PAN_STEP, 0),
+        Qt.Key.Key_Up: (0, ARROW_KEY_PAN_STEP),
+        Qt.Key.Key_Down: (0, -ARROW_KEY_PAN_STEP),
+    }
+
     def pan(self, dx, dy):
         """
         Pan the view by the given amount.
 
         Args:
-            dx: Horizontal pan amount
-            dy: Vertical pan amount
+            dx: Horizontal pan amount (positive slides the map right, so the
+                view moves west on a north-up map)
+            dy: Vertical pan amount (positive slides the map down)
         """
         self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - dx)
         self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dy)
@@ -1159,7 +1395,18 @@ class GPSMapView(TranslationMixin, QGraphicsView):
 
     def wheelEvent(self, event: QWheelEvent):
         """Handle mouse wheel for zooming."""
-        zoom_factor = 1.15 if event.angleDelta().y() > 0 else 0.85
+        delta = event.angleDelta().y()
+        if delta == 0:
+            # A sideways swipe / tilt wheel, or the begin/end marker of a
+            # trackpad gesture. Not a zoom - reading "not up" as "down" zoomed
+            # the map out 15% on each of them. The base class scrolls
+            # sideways for the first and ignores the second.
+            super().wheelEvent(event)
+            return
+        # One wheel notch (120) is 15% either way, so a notch in and a notch
+        # out return to the same scale; a trackpad's small deltas zoom in
+        # proportion instead of a full step each.
+        zoom_factor = 1.15 ** (max(-480, min(480, delta)) / 120.0)
         self.zoom_scale *= zoom_factor
         self.scale(zoom_factor, zoom_factor)
 
@@ -1193,16 +1440,30 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             self.compass_container.raise_()
 
     def _check_tile_zoom_level(self):
-        """Check if we need to change tile zoom level based on current scale."""
-        if self.zoom_scale > 1.5:
-            target_zoom = min(self.tile_loader.max_zoom(), self.current_zoom + 1)
-        elif self.zoom_scale < 0.67:
-            target_zoom = max(1, self.current_zoom - 1)
-        else:
-            return  # Current tiles are fine
+        """Move to the tile level the current view scale calls for.
 
-        if target_zoom != self.current_zoom:
-            self._change_tile_zoom_level(target_zoom)
+        Steps as many levels as the scale is off by: one level per check left
+        the tiles permanently behind a fast zoom (12 wheel notches ended 16x
+        upscaled).
+
+        Returns:
+            bool: True when the tile level changed (tile loading has been
+            rescheduled for the new level).
+        """
+        target_zoom = self.current_zoom
+        scale = self.zoom_scale
+        max_zoom = self.tile_loader.max_zoom()
+        while scale > TILE_SCALE_STEP_UP and target_zoom < max_zoom:
+            target_zoom += 1
+            scale /= 2.0
+        while scale < TILE_SCALE_STEP_DOWN and target_zoom > 1:
+            target_zoom -= 1
+            scale *= 2.0
+
+        if target_zoom == self.current_zoom:
+            return False  # Current tiles are fine
+        self._change_tile_zoom_level(target_zoom)
+        return True
 
     def _change_tile_zoom_level(self, target_zoom):
         """
@@ -1230,6 +1491,9 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 except RuntimeError:
                     pass
         self.tile_items = {}
+        # Stand-ins for failed fetches went with them; coming back to this
+        # level asks for those tiles again.
+        self.failed_tile_keys = set()
 
         # Overlay tiles are zoom-specific too - drop and let the sweep reload
         for name in list(self.overlay_tile_items):
@@ -1279,9 +1543,10 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         new_center = self.lat_lon_to_scene(view_center_lat, view_center_lon)
         self.centerOn(new_center)
 
-        # Update FOV box
-        if 0 <= self.current_image_index < len(self.gps_data):
-            self.update_fov_box(self.current_image_index)
+        # Re-project the FOV box to the new level's scene coordinates. (It
+        # used to be recomputed from the image file here - a full image
+        # decode on every tile-level change.)
+        self._reproject_fov_box()
 
         # Redraw zoom FOV box with updated scene coordinates
         if self._last_visible_rect is not None:
@@ -1509,10 +1774,17 @@ class GPSMapView(TranslationMixin, QGraphicsView):
 
     def keyPressEvent(self, event):
         """Handle key press events for navigation."""
-        if event.key() == Qt.Key.Key_Home:
+        key = event.key()
+        if key == Qt.Key.Key_Home:
             self.fit_all_points()
-        elif event.key() == Qt.Key.Key_R:
+        elif key == Qt.Key.Key_R:
             self.toggle_rotation()
+        elif key in self.ARROW_KEY_PANS:
+            # Arrow keys move the view in the arrow's direction. Handled here,
+            # for the focused map only: as dialog-wide shortcuts they were
+            # taken from whichever control had focus (the opacity slider
+            # could not be moved by keyboard), and Left/Right were reversed.
+            self.pan(*self.ARROW_KEY_PANS[key])
         else:
             super().keyPressEvent(event)
 
@@ -1542,6 +1814,9 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         if center_point is not None:
             self.centerOn(center_point)
 
+        # A rotated view shows different ground at its corners
+        self.load_visible_tiles()
+
         # Ensure compass stays in correct position after rotation
         self._ensure_compass_created()
         if self.compass_container:
@@ -1566,6 +1841,16 @@ class GPSMapView(TranslationMixin, QGraphicsView):
     def scrollContentsBy(self, dx, dy):
         """Handle scroll events (called for ALL scrolling including drag-to-pan)."""
         super().scrollContentsBy(dx, dy)
+        # Any scroll - a hand-drag, the arrow keys, centring on another image
+        # - can expose map that has no tiles yet. Started only when idle, not
+        # restarted, so a long drag fills in as it goes instead of waiting
+        # for the hand to stop. (Dragging used to request no tiles at all.)
+        try:
+            tile_timer = getattr(self, 'tile_timer', None)
+            if tile_timer is not None and not tile_timer.isActive():
+                tile_timer.start(100)
+        except RuntimeError:
+            pass  # the view is being torn down and its timer is already gone
         # Reposition compass after any scroll
         if self.compass_container:
             self._position_compass()
@@ -1642,22 +1927,26 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             self.aoi_marker = None
         self.aoi_data = None
 
-    def _fov_flat_corners(self, corners_m, bearing, image_lat, image_lon):
-        """Convert corners in meters (relative to image center) to scene points using flat projection."""
+    @staticmethod
+    def _fov_flat_corners_gps(corners_m, bearing, image_lat, image_lon):
+        """Convert corners in meters (relative to image center) to (lat, lon) using flat projection."""
         bearing_rad = math.radians(-bearing)
         cos_b = math.cos(bearing_rad)
         sin_b = math.sin(bearing_rad)
         earth_radius = 6371000
-        corners_scene = []
+        corners_gps = []
         for x, y in corners_m:
             x_rot = x * cos_b - y * sin_b
             y_rot = x * sin_b + y * cos_b
             delta_lat = y_rot / earth_radius * (180 / math.pi)
             delta_lon = x_rot / (earth_radius * math.cos(math.radians(image_lat))) * (180 / math.pi)
-            corner_lat = image_lat + delta_lat
-            corner_lon = image_lon + delta_lon
-            corners_scene.append(self.lat_lon_to_scene(corner_lat, corner_lon))
-        return corners_scene
+            corners_gps.append((image_lat + delta_lat, image_lon + delta_lon))
+        return corners_gps
+
+    def _fov_flat_corners(self, corners_m, bearing, image_lat, image_lon):
+        """Convert corners in meters (relative to image center) to scene points using flat projection."""
+        return [self.lat_lon_to_scene(lat, lon)
+                for lat, lon in self._fov_flat_corners_gps(corners_m, bearing, image_lat, image_lon)]
 
     def _generate_edge_pixels(self, corners_px, gsd_m, terrain_res_m=38.0):
         """Generate pixel coords along rect edges, spaced at terrain resolution.
@@ -1682,6 +1971,22 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 t = s / num_steps
                 edge_pixels.append((x0 + t * dx, y0 + t * dy))
         return edge_pixels
+
+    def _altitude_override_ft(self):
+        """The operator's manual AGL override in feet, or None.
+
+        Read from the viewer (this view's dialog's parent), where every
+        other surface reads it.
+        """
+        try:
+            parent = self.parent()
+            viewer = parent.parent() if parent is not None else None
+            override = getattr(viewer, 'custom_agl_altitude_ft', None)
+            if isinstance(override, (int, float)) and override > 0:
+                return float(override)
+        except Exception:  # noqa: BLE001 - the box falls back to the image's own altitude
+            pass
+        return None
 
     def _use_terrain_enabled(self):
         """Read the viewer's terrain-elevation preference (default True).
@@ -1718,6 +2023,13 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         except Exception:  # noqa: BLE001
             return 'Feet'
 
+    def _format_ground_distance(self, meters):
+        """A ground distance in the operator's DistanceUnit preference."""
+        if FormatHelper.prefers_feet(self._distance_unit()):
+            return self.tr("{value} ft").format(
+                value=f"{meters * FormatHelper.METERS_TO_FEET:.0f}")
+        return self.tr("{value} m").format(value=f"{meters:.1f}")
+
     def update_fov_box(self, image_index):
         """
         Update the Field of View box for the current image.
@@ -1725,10 +2037,13 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         Args:
             image_index: Index of the current image, or -1 to clear
         """
-        # Clear existing FOV box
-        if self.fov_box and self.fov_box in self.scene.items():
-            self.scene.removeItem(self.fov_box)
-            self.fov_box = None
+        # Clear the existing FOV box, and the geometry it was drawn from. The
+        # zoom box is built from that geometry: left behind when this image
+        # turns out to have no FOV, it drew the previous image's zoom box
+        # over the previous image's position.
+        self.clear_fov_box()
+        self._fov_cache = None
+        self._fov_geo = None
 
         if image_index < 0 or image_index >= len(self.gps_data):
             return
@@ -1749,46 +2064,39 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             refinement = current_data.get('fov_alignment')
             if (refinement and refinement.get('corners')
                     and validate_alignment(refinement['corners'])):
-                corners_scene = [
-                    self.lat_lon_to_scene(lat, lon)
-                    for lat, lon in refinement['corners']
-                ]
                 self._fov_cache = {
                     'mode': 'refined',
                     'fov_alignment': refinement,
                     'width': current_data.get('width'),
                     'height': current_data.get('height'),
                 }
-                self._add_fov_polygon(corners_scene, "Image FOV\nProjection: User-aligned")
+                self._set_fov_box(
+                    [(lat, lon) for lat, lon in refinement['corners']],
+                    self.tr("Image FOV") + "\n" + self.tr("Projection: User-aligned"))
                 return
-
-            # Get custom altitude if available
-            custom_alt = None
-            if hasattr(self, 'parent') and hasattr(self.parent(), 'parent'):
-                parent_viewer = self.parent().parent()
-                if hasattr(parent_viewer, 'custom_agl_altitude_ft'):
-                    custom_alt = parent_viewer.custom_agl_altitude_ft
-                    if custom_alt and custom_alt <= 0:
-                        custom_alt = None
 
             # Get bearing and per-image AGL from the image dict if available
             calculated_bearing = current_data.get('bearing')
             wingtra_agl_ft = current_data.get('wingtra_agl_ft')
 
-            image_service = ImageService(image_path, '', calculated_bearing=calculated_bearing)
-
-            # Get GSD - use per-image AGL (e.g. Wingtra) if available, else custom
-            if wingtra_agl_ft is not None:
+            # The operator's manual override wins, then the per-image AGL
+            # (e.g. Wingtra) - the order AOI geolocation uses
+            # (resolve_altitude_ft), so the box and the AOI marker agree.
+            custom_alt = self._altitude_override_ft()
+            if custom_alt is None:
                 custom_alt = wingtra_agl_ft
+
+            # Metadata only: nothing below needs the pixels
+            image_service = self._metadata_service(image_path, calculated_bearing)
+
             gsd_cm = image_service.get_average_gsd(custom_altitude_ft=custom_alt)
             if gsd_cm is None or gsd_cm <= 0:
                 return
 
-            img_array = image_service.img_array
-            if img_array is None:
+            # Image size from the file header
+            width, height = image_service.get_image_size()
+            if not width or not height:
                 return
-
-            height, width = img_array.shape[:2]
 
             # Calculate dimensions in meters
             gsd_m = gsd_cm / 100.0
@@ -1874,7 +2182,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             }
 
             # Try raycast approach with camera intrinsics
-            corners_scene = []
+            corners_gps = []
             terrain_res_m = 38.0
             if intrinsics and effective_agl > 0:
                 focal_mm = intrinsics['focal_length_mm']
@@ -1933,7 +2241,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                             pass
 
                 if raycast_ok:
-                    corners_scene = [self.lat_lon_to_scene(lat, lon) for lat, lon in edge_gps]
+                    corners_gps = list(edge_gps)
                     has_raycast = True
                     self._fov_cache.update({
                         'has_raycast': True,
@@ -1953,7 +2261,7 @@ class GPSMapView(TranslationMixin, QGraphicsView):
 
             # Fallback to flat GSD approach
             if not has_raycast:
-                corners_scene = self._fov_flat_corners(
+                corners_gps = self._fov_flat_corners_gps(
                     [(- width_m / 2, -height_m / 2),
                      (width_m / 2, -height_m / 2),
                      (width_m / 2, height_m / 2),
@@ -1961,12 +2269,16 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                     bearing, image_lat, image_lon
                 )
 
-            # Build the tooltip and create the FOV polygon.
-            tooltip = "Image FOV\n"
-            tooltip += f"Dimensions: {width}x{height} pixels\n"
-            tooltip += f"Ground Coverage: {width_m:.1f}m x {height_m:.1f}m\n"
-            tooltip += f"GSD: {gsd_cm:.2f} cm/px\n"
-            tooltip += f"Bearing: {bearing:.1f}°"
+            # Build the tooltip and create the FOV polygon. Ground distances
+            # follow the operator's DistanceUnit like every other surface.
+            tooltip = self.tr("Image FOV") + "\n"
+            tooltip += self.tr("Dimensions: {width}x{height} pixels").format(
+                width=width, height=height) + "\n"
+            tooltip += self.tr("Ground Coverage: {width} x {height}").format(
+                width=self._format_ground_distance(width_m),
+                height=self._format_ground_distance(height_m)) + "\n"
+            tooltip += self.tr("GSD: {gsd} cm/px").format(gsd=f"{gsd_cm:.2f}") + "\n"
+            tooltip += self.tr("Bearing: {bearing}°").format(bearing=f"{bearing:.1f}")
             if terrain_elevation is not None:
                 # Operator's own units, like every other altitude surface.
                 unit = self._distance_unit()
@@ -1987,9 +2299,9 @@ class GPSMapView(TranslationMixin, QGraphicsView):
                 tooltip += f"\n{self.tr('Terrain')}: {terrain_text} {msl}"
                 tooltip += f"\n{self.tr('Effective')} {agl}: {agl_text}"
             if has_raycast:
-                tooltip += "\nProjection: Raycast"
+                tooltip += "\n" + self.tr("Projection: Raycast")
 
-            self._add_fov_polygon(corners_scene, tooltip)
+            self._set_fov_box(corners_gps, tooltip)
 
         except Exception as e:
             self.logger.error(f"update_fov_box failed: {e}")
@@ -1999,6 +2311,25 @@ class GPSMapView(TranslationMixin, QGraphicsView):
         if self.fov_box and self.fov_box in self.scene.items():
             self.scene.removeItem(self.fov_box)
             self.fov_box = None
+
+    def _set_fov_box(self, corners_gps, tooltip):
+        """Draw the FOV box from (lat, lon) corners and remember it as geography.
+
+        Args:
+            corners_gps: List of (lat, lon) polygon corners.
+            tooltip: Tooltip text for the FOV box.
+        """
+        self._fov_geo = {'corners': list(corners_gps), 'tooltip': tooltip}
+        self._add_fov_polygon(
+            [self.lat_lon_to_scene(lat, lon) for lat, lon in corners_gps], tooltip)
+
+    def _reproject_fov_box(self):
+        """Redraw the FOV box at the current tile level from its stored geography."""
+        self.clear_fov_box()
+        if self._fov_geo:
+            self._add_fov_polygon(
+                [self.lat_lon_to_scene(lat, lon) for lat, lon in self._fov_geo['corners']],
+                self._fov_geo['tooltip'])
 
     def _add_fov_polygon(self, corners_scene, tooltip):
         """Create the FOV box from scene-space corners and add it to the scene.
@@ -2200,7 +2531,10 @@ class GPSMapView(TranslationMixin, QGraphicsView):
             visH_m = visible_rect.height() * gsd_m
             tooltip = self.tr("Zoom FOV") + "\n"
             tooltip += f"{self.tr('Visible')}: {visible_rect.width():.0f}x{visible_rect.height():.0f} px\n"
-            tooltip += f"{self.tr('Ground')}: {visW_m:.1f}m x {visH_m:.1f}m"
+            tooltip += "{label}: {width} x {height}".format(
+                label=self.tr('Ground'),
+                width=self._format_ground_distance(visW_m),
+                height=self._format_ground_distance(visH_m))
             self._add_zoom_fov_polygon(corners_scene, tooltip)
 
         except Exception:

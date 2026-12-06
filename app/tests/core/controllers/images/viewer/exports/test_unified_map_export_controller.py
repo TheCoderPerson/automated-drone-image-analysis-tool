@@ -294,7 +294,7 @@ def test_export_to_kml_file_dialog_cancelled(controller):
 def test_pod_dir_for_kml():
     import os
     d = UnifiedMapExportController._pod_dir_for_kml(os.path.join("out", "mission.kml"))
-    assert d == os.path.join("out", "mission_coverage_pod")
+    assert d == os.path.join("out", "mission_coverage_eac")
 
 
 def _make_result(cancelled=False, skipped=None, image_count=1,
@@ -379,11 +379,11 @@ def test_on_pod_completed_populates_cache_with_fingerprint(controller):
 def test_run_pod_public_wrapper_delegates(controller):
     """run_pod (the GPS-map entry point) drives the same POD flow as Map Export."""
     controller._run_pod_export = MagicMock()
-    controller.run_pod("C:/results/coverage_pod")
-    controller._run_pod_export.assert_called_once_with("C:/results/coverage_pod", True)
+    controller.run_pod("C:/results/coverage_eac")
+    controller._run_pod_export.assert_called_once_with("C:/results/coverage_eac", True)
     controller._run_pod_export.reset_mock()
-    controller.run_pod("C:/results/coverage_pod", show_on_map=False)
-    controller._run_pod_export.assert_called_once_with("C:/results/coverage_pod", False)
+    controller.run_pod("C:/results/coverage_eac", show_on_map=False)
+    controller._run_pod_export.assert_called_once_with("C:/results/coverage_eac", False)
 
 
 def test_pod_only_export_is_valid(controller):
@@ -602,7 +602,7 @@ def _controller_with_kml_context(tmp_path, target_name="export.kml"):
     ctrl = UnifiedMapExportController(_parent())
     ctrl._kml_pod_target = str(tmp_path / target_name)
     ctrl._last_kml_service = MagicMock()
-    ctrl._pod_last_output_dir = str(tmp_path / "export_coverage_pod")
+    ctrl._pod_last_output_dir = str(tmp_path / "export_coverage_eac")
     return ctrl
 
 
@@ -613,7 +613,7 @@ def test_on_pod_finished_embeds_overlay_for_kml_export(tmp_path):
     kml_path = ctrl._kml_pod_target
     ctrl.pod_progress_dialog = MagicMock()
     result = _make_result()
-    result.stats = {"mean_pod_covered": 0.62}
+    result.stats = {"mean_eac_covered": 0.62}
     ctrl._pending_pod_result = result
     ctrl._show_pod_on_map_requested = False
 
@@ -623,12 +623,12 @@ def test_on_pod_finished_embeds_overlay_for_kml_export(tmp_path):
 
     mock_png.assert_called_once()
     png_path = mock_png.call_args.args[1]
-    assert png_path.endswith("pod_overlay.png")
+    assert png_path.endswith("eac_overlay.png")
     kml_service.add_pod_overlay.assert_called_once()
     kwargs = kml_service.add_pod_overlay.call_args.kwargs
     assert kwargs["packed"] is False
     # Relative sidecar href, forward slashes, pointing into the POD folder.
-    assert kwargs["href"] == "export_coverage_pod/pod_overlay.png"
+    assert kwargs["href"] == "export_coverage_eac/eac_overlay.png"
     assert "62" in kwargs["description"]
     kml_service.save_kml.assert_called_once_with(kml_path)
     assert ctrl._kml_pod_target is None   # one-shot
@@ -730,13 +730,13 @@ def test_export_dialog_kml_with_pod_sets_embed_target(controller, tmp_path):
 
 def test_pod_summary_clean_run_is_green(controller):
     msg, color = controller._pod_completion_summary(_make_result())
-    assert msg == "POD coverage complete"
+    assert msg == "EAC complete"
     assert color == "#00C853"
 
 
 def test_pod_summary_none_result_is_generic_green(controller):
     msg, color = controller._pod_completion_summary(None)
-    assert msg == "POD coverage complete"
+    assert msg == "EAC complete"
     assert color == "#00C853"
 
 
@@ -817,7 +817,7 @@ def test_pod_summary_tolerates_a_legacy_result_without_altitude_fields(controlle
 
     msg, color = controller._pod_completion_summary(result)
 
-    assert msg == "POD coverage complete"
+    assert msg == "EAC complete"
     assert color == "#00C853"
 
 

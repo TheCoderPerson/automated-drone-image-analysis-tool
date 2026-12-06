@@ -256,3 +256,33 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+# ---------------------------------------------------------------------------
+# Offline Only
+# ---------------------------------------------------------------------------
+
+def test_toggling_offline_only_persists_it_and_pushes_it_to_the_viewer(preferences):
+    """An open GPS map used to learn about the change only when it was reopened."""
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_called_once_with('OfflineOnly', True)
+    preferences.parent.viewer.apply_offline_only.assert_called_once_with()
+
+
+def test_toggling_offline_only_without_a_viewer_still_persists(preferences):
+    preferences.parent.viewer = None
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('OfflineOnly', True)
+
+
+def test_toggling_offline_only_tolerates_a_viewer_without_the_hook(preferences):
+    preferences.parent.viewer = MagicMock(spec=[])
+
+    preferences.offlineOnlyCheckBox.setChecked(True)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('OfflineOnly', True)

@@ -100,7 +100,7 @@ class CoveragePodService:
         anchor, anchor_reason = self._resolve_altitude_anchor(images)
         if anchor is not None:
             self.logger.info(
-                f"POD: takeoff elevation resolved to {anchor:.0f} m; camera "
+                f"EAC: takeoff elevation resolved to {anchor:.0f} m; camera "
                 "elevation is anchored there rather than to the ground under "
                 "each frame.")
 
@@ -110,7 +110,7 @@ class CoveragePodService:
             if progress_callback:
                 name = image.get('name', f"Image {idx + 1}")
                 progress_callback(idx, total + _FINALIZE_TICKS,
-                                  f"Calculating POD for {name}...")
+                                  f"Calculating EAC for {name}...")
 
             name = image.get('name', str(idx))
             if image.get('hidden', False):
@@ -229,16 +229,16 @@ class CoveragePodService:
                 timings['kernel'] += t_kernel
                 if processed <= 3 or processed % 25 == 0:
                     self.logger.info(
-                        f"POD frame '{name}' ({dem.shape[1]}x{dem.shape[0]} cells): "
+                        f"EAC frame '{name}' ({dem.shape[1]}x{dem.shape[0]} cells): "
                         f"geom={t_geom * 1000:.0f}ms dem={t_dem * 1000:.0f}ms "
                         f"canopy={t_canopy * 1000:.0f}ms kernel={t_kernel * 1000:.0f}ms")
             except Exception as e:
-                self.logger.error(f"POD frame '{name}' failed: {e}")
+                self.logger.error(f"EAC frame '{name}' failed: {e}")
                 skipped.append((name, SKIP_ERROR))
 
         if processed:
             self.logger.info(
-                f"POD timing totals over {processed} frames: "
+                f"EAC timing totals over {processed} frames: "
                 f"geom={timings['geom']:.1f}s dem={timings['dem']:.1f}s "
                 f"canopy={timings['canopy']:.1f}s kernel={timings['kernel']:.1f}s")
 
@@ -266,7 +266,7 @@ class CoveragePodService:
         stats['dem_fallback_frames'] = dem_fallback
         if dem_fallback:
             self.logger.info(
-                f"POD: {dem_fallback} frame(s) outside the local DEM used the "
+                f"EAC: {dem_fallback} frame(s) outside the local DEM used the "
                 "online elevation fallback.")
 
         # Where each frame's camera elevation came from (see _resolve_cam_elev).
@@ -276,19 +276,19 @@ class CoveragePodService:
         nadir_frames = alt_sources.get('agl_nadir', 0)
         if anchored:
             self.logger.info(
-                f"POD: {anchored}/{processed} frame(s) used takeoff-anchored camera "
+                f"EAC: {anchored}/{processed} frame(s) used takeoff-anchored camera "
                 f"elevation; {nadir_frames} fell back to DEM(nadir)+reported AGL, "
                 f"{alt_sources.get('agl_override', 0)} used an explicit AGL override.")
         elif nadir_frames:
             self.logger.warning(
-                f"POD: no validated takeoff elevation ({anchor_reason}) - all "
+                f"EAC: no validated takeoff elevation ({anchor_reason}) - all "
                 f"{nadir_frames} frame(s) used DEM(nadir)+reported AGL, which assumes "
-                "the ground under the drone sits at takeoff elevation. POD is "
+                "the ground under the drone sits at takeoff elevation. EAC is "
                 "optimistic over ground below launch elevation and pessimistic above "
                 "it.")
         if agl_disagree:
             self.logger.info(
-                f"POD: {agl_disagree} frame(s) had a true height above the ground "
+                f"EAC: {agl_disagree} frame(s) had a true height above the ground "
                 f"below differing from the reported AGL by more than "
                 f"{_AGL_DISAGREE_LOG_M:.0f} m (relief between takeoff and the frame).")
 
@@ -303,7 +303,7 @@ class CoveragePodService:
             }
             if canopy_fraction < 0.999:
                 self.logger.info(
-                    f"POD: canopy data covered {canopy_fraction * 100:.0f}% of the "
+                    f"EAC: canopy data covered {canopy_fraction * 100:.0f}% of the "
                     f"searched area ({canopy_frames_missing} frame(s) had none); "
                     "uncovered ground was treated as bare (no attenuation).")
 

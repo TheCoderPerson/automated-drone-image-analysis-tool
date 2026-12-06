@@ -42,7 +42,7 @@ def small_result():
 
 def test_pod_geotiff_roundtrip(tmp_path, small_result):
     spec, result = small_result
-    path = str(tmp_path / "coverage_pod.tif")
+    path = str(tmp_path / "coverage_eac.tif")
     rgba = pod_to_rgba(result.pod, result.look_count, result.params)
     writers.write_pod_geotiff(path, rgba, result.transform, result.params)
 
@@ -57,7 +57,7 @@ def test_pod_geotiff_roundtrip(tmp_path, small_result):
         assert alpha[0, 0] == 0
         # The covered patch is opaque.
         assert alpha[spec.height // 2, spec.width // 2] > 0
-        assert ds.tags().get("ADIAT_PRODUCT") == "coverage_pod"
+        assert ds.tags().get("ADIAT_PRODUCT") == "coverage_eac"
 
 
 def test_pod_overlay_png_roundtrip(tmp_path, small_result):
@@ -95,7 +95,7 @@ def test_pod_overlay_png_roundtrip(tmp_path, small_result):
 
 def test_pod_values_geotiff_roundtrip(tmp_path, small_result):
     spec, result = small_result
-    path = str(tmp_path / "coverage_pod_values.tif")
+    path = str(tmp_path / "coverage_eac_values.tif")
     writers.write_pod_values_geotiff(path, result.pod, result.look_count,
                                      result.transform, result.params)
     with rasterio.open(path) as ds:
@@ -109,7 +109,7 @@ def test_pod_values_geotiff_roundtrip(tmp_path, small_result):
         # Actual probabilities are queryable where looked; NaN elsewhere.
         assert band[looked] == pytest.approx(result.pod[looked], abs=1e-6)
         assert np.isnan(band[~looked]).all()
-        assert ds.tags()["ADIAT_PRODUCT"] == "coverage_pod_values"
+        assert ds.tags()["ADIAT_PRODUCT"] == "coverage_eac_values"
 
 
 def test_looks_geotiff_roundtrip(tmp_path, small_result):
@@ -147,7 +147,7 @@ def test_build_stats_keys_and_area(small_result):
     spec, result = small_result
     stats = result.stats
     assert set(stats["area_sqm"].keys()) == {
-        "looks_ge_1", "pod_ge_0_25", "pod_ge_0_50", "pod_ge_0_75"}
+        "looks_ge_1", "eac_ge_0_25", "eac_ge_0_50", "eac_ge_0_75"}
     # Covered area = number of looked cells * ~9 m^2 (3 m cells), within Mercator scale.
     assert stats["area_sqm"]["looks_ge_1"] > 0
     assert stats["skipped_counts"]["no_dem"] == 2
@@ -166,7 +166,7 @@ def test_compute_gap_polygons_inside_hull(small_result):
 
 def test_write_all_outputs(tmp_path, small_result):
     spec, result = small_result
-    out = str(tmp_path / "coverage_pod")
+    out = str(tmp_path / "coverage_eac")
     paths = writers.write_all_outputs(result, out)
     assert set(paths.keys()) == {"pod", "pod_values", "looks", "gaps", "stats"}
     for p in paths.values():
@@ -239,7 +239,7 @@ def test_compute_gap_polygons_min_area_cells_filters_small_gaps():
 
 
 def test_build_stats_mean_pod_zero_when_nothing_covered():
-    """With no covered cells, mean_pod_covered is 0.0 and covered area is 0."""
+    """With no covered cells, mean_eac_covered is 0.0 and covered area is 0."""
     spec = _edge_spec()
     # Non-zero POD values, but look_count is all zero -> nothing is 'covered'.
     pod = np.full((spec.height, spec.width), 0.80, dtype=np.float32)
@@ -248,7 +248,29 @@ def test_build_stats_mean_pod_zero_when_nothing_covered():
     stats = writers.build_stats(
         pod, look, spec.transform, skipped=[], gap_polygons=[], params=params,
         canopy_source="none", terrain_info={"name": "NAVD88"})
-    assert stats["mean_pod_covered"] == 0.0
+    assert stats["mean_eac_covered"] == 0.0
     assert stats["area_sqm"]["looks_ge_1"] == 0.0
     assert stats["gaps"]["count"] == 0
     assert stats["gaps"]["area_sqm"] == 0.0
+
+
+def test_products_are_named_eac_not_pod(tmp_path, small_result):
+    """The product is called EAC (Estimated Area Coverage) in everything an
+    operator opens or shares: file names, GeoTIFF tags, stats and gap keys."""
+    import json
+    import os
+
+    _spec, result = small_result
+    paths = writers.write_all_outputs(result, str(tmp_path / "coverage_eac"))
+
+    names = sorted(os.path.basename(p) for p in paths.values())
+    assert names == ["coverage_eac.tif", "coverage_eac_values.tif", "coverage_gaps.geojson",
+                     "coverage_looks.tif", "stats.json"]
+    with open(paths["stats"], encoding="utf-8") as fh:
+        stats = json.load(fh)
+    with open(paths["gaps"], encoding="utf-8") as fh:
+        gaps = fh.read()
+    assert "mean_eac_covered" in stats
+    assert "pod" not in " ".join(stats["area_sqm"])
+    assert "pod_threshold" not in gaps
+    assert not any("pod" in name.lower() for name in names)

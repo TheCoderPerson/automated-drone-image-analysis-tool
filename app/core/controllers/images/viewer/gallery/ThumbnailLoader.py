@@ -65,6 +65,12 @@ class ThumbnailLoader(QObject):
         self.total_loaded = 0
         self.total_pending = 0
 
+        # Thumbnails are addressed by (image index, AOI index). invalidate()
+        # advances this when those indices stop meaning what they did; a load
+        # that was started before it reports back under a stale address and
+        # is dropped.
+        self._generation = 0
+
     def queue_thumbnail(self, image_idx: int, aoi_idx: int,
                         image_path: str, aoi_data: Dict,
                         xml_path: str = None,
@@ -163,8 +169,15 @@ class ThumbnailLoader(QObject):
                     image_path: str, aoi_data: Dict):
         """Start loading a single thumbnail."""
         try:
+            generation = self._generation
+
             # Create worker with callback
             def on_complete(cache_key: str, icon: Optional[QIcon]):
+                if generation != self._generation:
+                    # Started before invalidate(): (image_idx, aoi_idx) may
+                    # now be another AOI. Its entry in loading_set went with
+                    # the queue, so the tile simply asks again.
+                    return
                 if icon:
                     self.thumbnail_ready.emit(image_idx, aoi_idx, icon)
                     self.total_loaded += 1
@@ -221,6 +234,17 @@ class ThumbnailLoader(QObject):
         self.high_priority_queue.clear()
         self.loading_set.clear()  # Also clear loading set so items can be re-queued
         self.batch_timer.stop()
+
+    def invalidate(self):
+        """Drop queued loads and disown the ones already running.
+
+        For a rebuild of the gallery's item list, after which an
+        (image index, AOI index) pair can address a different AOI (an AOI was
+        deleted or added). A worker that is still running would otherwise
+        deliver its thumbnail to whichever AOI holds that address now.
+        """
+        self.clear_queue()
+        self._generation += 1
 
     def reprioritize_visible(self, visible_items: List[Tuple[int, int, str, Dict]]):
         """
