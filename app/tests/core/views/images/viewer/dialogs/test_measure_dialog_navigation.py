@@ -60,6 +60,22 @@ def _click(viewer, pos):
     viewer.mouseReleaseEvent(_mouse(QEvent.MouseButtonRelease, pos, buttons=Qt.NoButton))
 
 
+def _wheel_zoom(viewer, notches=1):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QWheelEvent
+    point = QPointF(400, 300)
+    viewer.wheelEvent(QWheelEvent(point, point, QPoint(0, 0), QPoint(0, 120 * notches),
+                                  Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+
+
+def _style(item):
+    """(brush colour or None for hollow, pen colour) of a marker or line."""
+    brush = None
+    if hasattr(item, 'brush') and item.brush().style() != Qt.NoBrush:
+        brush = item.brush().color().name()
+    return brush, item.pen().color().name()
+
+
 def test_opening_measure_leaves_pan_and_zoom_enabled(viewer, qtbot):
     dialog = _dialog(qtbot, viewer)
 
@@ -190,6 +206,55 @@ def test_measure_does_not_end_another_tools_capture(viewer, qtbot):
     dialog.close()
 
     assert viewer._point_capture_active
+
+
+def test_shadow_markers_keep_their_colours_when_zooming(viewer, qtbot):
+    """Zooming rebuilt the markers in the distance palette: the gold base disc
+    and hollow tip ring became red discs and the gold line green."""
+    dialog = _dialog(qtbot, viewer)
+    dialog.shadow_mode_checkbox.setChecked(True)
+
+    _click(viewer, (300, 200))
+    base_style = _style(dialog.point1_item)
+    _wheel_zoom(viewer)
+    assert _style(dialog.point1_item) == base_style
+
+    _click(viewer, (500, 350))
+    tip_style, line_style = _style(dialog.point2_item), _style(dialog.line_item)
+    assert tip_style[0] is None, "the tip is a hollow ring"
+    _wheel_zoom(viewer, notches=2)
+
+    assert _style(dialog.point1_item) == base_style
+    assert _style(dialog.point2_item) == tip_style
+    assert _style(dialog.line_item) == line_style
+
+
+@pytest.mark.parametrize('shadow', [False, True])
+def test_markers_stay_the_same_size_on_screen_when_zooming(viewer, qtbot, shadow):
+    dialog = _dialog(qtbot, viewer)
+    dialog.shadow_mode_checkbox.setChecked(shadow)
+    _click(viewer, (300, 200))
+    _click(viewer, (500, 350))
+
+    def screen_width(item):
+        """The item's width in viewport pixels, however it is drawn."""
+        transform = item.deviceTransform(viewer.viewportTransform())
+        return transform.mapRect(item.boundingRect()).width()
+
+    def screen_pen(item):
+        pen = item.pen()
+        return pen.widthF() if pen.isCosmetic() else pen.widthF() * viewer.getZoom()
+
+    def on_screen():
+        return (screen_width(dialog.point1_item),
+                screen_pen(dialog.point2_item),
+                screen_pen(dialog.line_item))
+
+    before = on_screen()
+    _wheel_zoom(viewer, notches=3)
+
+    assert on_screen() == pytest.approx(before)
+    assert dialog.point1_item.scene() is viewer.scene, "still drawn after the zoom"
 
 
 def test_releasing_twice_is_harmless(viewer, qtbot):

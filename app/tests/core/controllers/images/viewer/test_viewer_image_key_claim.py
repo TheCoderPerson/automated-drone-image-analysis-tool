@@ -75,9 +75,9 @@ def rig(app, qtbot):
         controller.parent = None
 
 
-def _send_space(image, modifiers=Qt.NoModifier):
+def _send_space(image, modifiers=Qt.NoModifier, auto_repeat=False):
     """Deliver Space the way Qt does to the focused widget."""
-    QApplication.sendEvent(image, QKeyEvent(QEvent.KeyPress, Qt.Key_Space, modifiers))
+    QApplication.sendEvent(image, QKeyEvent(QEvent.KeyPress, Qt.Key_Space, modifiers, '', auto_repeat))
 
 
 def test_space_on_the_focused_image_advances_grid_review(rig):
@@ -89,6 +89,21 @@ def test_space_on_the_focused_image_advances_grid_review(rig):
 
     assert controller.current_cell == 1, "Space must reach grid review from the image"
     assert image._space_held is False, "and must not arm hold-to-pan as well"
+
+
+def test_holding_space_on_the_focused_image_advances_one_cell(rig):
+    """Before Space reached grid review from the image, the image ate the
+    auto-repeats; now they must not each mark a cell reviewed."""
+    _host, image, controller = rig
+    controller.activate()
+
+    _send_space(image)
+    for _ in range(15):
+        _send_space(image, auto_repeat=True)
+
+    assert controller.current_cell == 1
+    assert controller.parent.images[0]['grid_review']['reviewed'] == {0}
+    assert image._space_held is False, "a held Space does not arm the pan either"
 
 
 def test_shift_space_on_the_focused_image_steps_grid_review_back(rig):

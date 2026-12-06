@@ -128,6 +128,12 @@ class GridReviewController(TranslationMixin, QObject):
         if not self.active:
             return False
 
+        if key == Qt.Key_Space and modifiers in (Qt.NoModifier, Qt.ShiftModifier) and e.isAutoRepeat():
+            # One cell per press. A held Space would otherwise advance - and,
+            # with auto-mark on, mark reviewed - a cell per auto-repeat, many
+            # a second and on into the next images: coverage recorded for
+            # cells nobody looked at. Consumed, so it does not pan either.
+            return True
         if key == Qt.Key_Space and modifiers == Qt.ShiftModifier:
             self._retreat()
             return True

@@ -130,20 +130,24 @@ def test_pan_keeps_zoom_level_and_stops_at_the_image_edge(app, qtbot):
     assert _visible(viewer).left() == pytest.approx(0, abs=2 / _scale(viewer))
 
 
-def test_stack_matches_the_view_after_a_pan_into_the_edge(app, qtbot):
-    """Readers of zoomStack (image reloads, resize) must get what is shown."""
+def test_stack_reproduces_the_view_after_a_pan_into_the_edge(app, qtbot):
+    """Readers of zoomStack (the next image load re-applies it) get what is shown."""
     viewer = _viewer(qtbot)
     viewer.zoomToArea((IMAGE_W / 2, IMAGE_H / 2), 6)
 
     for _ in range(40):
         _drag(viewer, (300, 300), (800, 300))
+    shown = _visible(viewer)
 
-    held = viewer.zoomStack[-1].center()
-    shown = _visible(viewer).center()
+    viewer.updateViewer()                      # re-apply the held rect as a reload does
+
+    reapplied = _visible(viewer)
     tolerance = 2 / _scale(viewer)
-    assert held.x() == pytest.approx(shown.x(), abs=tolerance)
-    assert held.y() == pytest.approx(shown.y(), abs=tolerance)
+    assert reapplied.left() == pytest.approx(shown.left(), abs=tolerance)
+    assert reapplied.top() == pytest.approx(shown.top(), abs=tolerance)
     assert viewer.sceneRect().contains(viewer.zoomStack[-1])
+    assert viewer.zoomStack[-1].left() == pytest.approx(0, abs=tolerance), \
+        "the rect sits against the edge the view was panned into"
 
 
 def test_reversing_at_the_edge_moves_the_image_immediately(app, qtbot):
@@ -228,13 +232,21 @@ def test_wheel_zoom_out_to_full_view_refits(app, qtbot):
 
 
 def test_wheel_zoom_stops_at_the_minimum_without_changing_shape(app, qtbot):
+    """Capping each side at the minimum separately used to squash the rect."""
     viewer = _viewer(qtbot, image=(400, 300), size=(400, 300))
     for _ in range(60):
         _wheel(viewer, (200, 150))
+    deepest = _scale(viewer)
+
+    _wheel(viewer, (200, 150))
 
     held = viewer.zoomStack[-1]
+    assert _scale(viewer) == pytest.approx(deepest), "zoom stops at the limit"
     assert min(held.width(), held.height()) == pytest.approx(MIN_ZOOM_RECT_SIZE)
-    assert held.width() / held.height() == pytest.approx(400 / 300)
+    # A wheel step holds what is on screen: the viewport's shape, less
+    # fitInView's margin - not a rect squashed against the limit.
+    usable = viewer.viewport().rect().adjusted(2, 2, -2, -2)
+    assert held.width() / held.height() == pytest.approx(usable.width() / usable.height(), rel=1e-6)
 
 
 # --------------------------------------------------------------------------- #
@@ -251,8 +263,11 @@ def test_zoom_out_near_a_corner_zooms_out(app, qtbot):
     viewer._zoomOutAtPos(QPointF(10, 10))
 
     held = viewer.zoomStack[-1]
-    assert held.width() == pytest.approx(held_before.width() * viewer.wheelZoomFactor)
-    assert held.height() == pytest.approx(held_before.height() * viewer.wheelZoomFactor)
+    # The rect grows from what was on screen (the viewport's shape), so it
+    # is never smaller than the old rect grown by the factor...
+    assert held.width() >= held_before.width() * viewer.wheelZoomFactor - 1e-6
+    assert held.height() >= held_before.height() * viewer.wheelZoomFactor - 1e-6
+    # ...and the on-screen scale drops by exactly the factor.
     assert _scale(viewer) == pytest.approx(scale_before / viewer.wheelZoomFactor, rel=1e-6)
     assert viewer.sceneRect().contains(held)
 
@@ -265,8 +280,6 @@ def test_zoom_in_at_a_corner_steps_by_exactly_the_factor(app, qtbot):
     viewer._zoomInAtPos(QPointF(0, 0))
 
     held = viewer.zoomStack[-1]
-    assert held.width() == pytest.approx(IMAGE_W / viewer.wheelZoomFactor)
-    assert held.height() == pytest.approx(IMAGE_H / viewer.wheelZoomFactor)
     assert viewer.sceneRect().contains(held)
     assert _visible(viewer).contains(QPointF(1, 1)), "the corner must still be in view"
     assert _scale(viewer) / fit_scale == pytest.approx(viewer.wheelZoomFactor, rel=1e-6)
@@ -436,6 +449,138 @@ def test_resize_reprojects_once_even_if_the_refit_resizes_again(app, qtbot):
 
     assert calls == [1]
     assert viewer._reprojecting is False, "the guard must be released afterwards"
+
+
+# --------------------------------------------------------------------------- #
+#  A held zoom stays framed on its target                                      #
+#                                                                              #
+#  The zoom stack is re-fitted on every resize, so whatever moves the held     #
+#  rect decides what a resize keeps on screen. A click, or a pan that cannot   #
+#  go anywhere, must not move it; a zoom step must keep what is on screen.     #
+# --------------------------------------------------------------------------- #
+
+def _press_move_release(viewer, start, end, button):
+    viewer.mousePressEvent(_mouse(QEvent.MouseButtonPress, start, button, button))
+    viewer.mouseMoveEvent(_mouse(QEvent.MouseMove, end, Qt.NoButton, button))
+    viewer.mouseReleaseEvent(_mouse(QEvent.MouseButtonRelease, end, button, Qt.NoButton))
+
+
+def _target_on_screen_after_resize(viewer, target, size=(420, 800)):
+    viewer.resize(*size)
+    QApplication.processEvents()
+    return _visible(viewer).contains(QPointF(*target))
+
+
+@pytest.mark.parametrize("scheme, button, signal", [
+    ('standard', Qt.LeftButton, 'leftMouseButtonPressed'),   # a click on the image
+    ('classic', Qt.RightButton, 'contextMenuRequested'),     # a click for the menu
+])
+def test_a_shaky_click_does_not_move_a_held_zoom(app, qtbot, scheme, button, signal):
+    """A click's 2px of hand shake panned the view and re-framed the zoom."""
+    viewer = _viewer(qtbot)
+    viewer.set_control_scheme(scheme)
+    target = (150, IMAGE_H / 2)
+    _zoom_near_left_edge(viewer)
+    held = QRectF(viewer.zoomStack[-1])
+    clicks = []
+    getattr(viewer, signal).connect(lambda *a: clicks.append(a))
+
+    _press_move_release(viewer, (500, 300), (498, 301), button)
+
+    assert len(clicks) == 1, "it is still a click"
+    assert viewer.zoomStack == [held]
+    assert _target_on_screen_after_resize(viewer, target)
+
+
+def test_a_click_made_while_wheel_zooming_keeps_the_zoom(app, qtbot):
+    """Only shake is undone: a wheel zoom made with the button down stays."""
+    viewer = _viewer(qtbot)
+    viewer.set_control_scheme('standard')
+    viewer.zoomToArea((IMAGE_W / 2, IMAGE_H / 2), 4)
+    viewer.mousePressEvent(_mouse(QEvent.MouseButtonPress, (500, 300), Qt.LeftButton, Qt.LeftButton))
+    _wheel(viewer, (500, 300))
+    zoomed = QRectF(viewer.zoomStack[-1])
+
+    viewer.mouseReleaseEvent(_mouse(QEvent.MouseButtonRelease, (500, 300), Qt.LeftButton, Qt.NoButton))
+
+    assert viewer.zoomStack == [zoomed]
+
+
+def test_panning_into_the_edge_the_view_is_pinned_to_changes_nothing(app, qtbot):
+    viewer = _viewer(qtbot)
+    _zoom_near_left_edge(viewer)
+    held = QRectF(viewer.zoomStack[-1])
+    shown = _visible(viewer)
+
+    _drag(viewer, (400, 300), (600, 300))     # pull the image right: toward the left edge
+
+    assert viewer.zoomStack == [held]
+    assert _visible(viewer) == shown
+
+
+def test_a_small_pan_keeps_the_held_zoom_size(app, qtbot):
+    """A pan never changes the zoom level, which the rect's size carries."""
+    viewer = _viewer(qtbot)
+    _zoom_near_left_edge(viewer)
+    held = QRectF(viewer.zoomStack[-1])
+
+    _drag(viewer, (600, 300), (560, 300))
+
+    assert viewer.zoomStack[-1].size() == held.size()
+
+
+@pytest.mark.parametrize("zoom", ['wheel', 'plus_key'])
+def test_zooming_near_an_edge_keeps_the_target_through_a_resize(app, qtbot, zoom):
+    """The stored rect was narrower than the view and centred on it, so a
+    target near the edge - in view - was outside it and the refit lost it."""
+    viewer = _viewer(qtbot)
+    target = (60, IMAGE_H / 2)
+    for _ in range(3):
+        cursor = viewer.mapFromScene(QPointF(*target))
+        if zoom == 'wheel':
+            _wheel(viewer, (cursor.x(), cursor.y()))
+        else:
+            viewer._zoomInAtPos(QPointF(*target))
+    assert _visible(viewer).contains(QPointF(*target))
+
+    assert _target_on_screen_after_resize(viewer, target)
+
+
+def test_a_zoom_step_holds_exactly_what_is_on_screen(app, qtbot):
+    """Re-applying the held rect (the next image load does) changes nothing."""
+    viewer = _viewer(qtbot)
+    _zoom_near_left_edge(viewer)
+    _wheel(viewer, (200, 300))
+    shown, scale = _visible(viewer), _scale(viewer)
+
+    viewer.updateViewer()
+
+    assert _scale(viewer) == pytest.approx(scale, rel=1e-9)
+    assert _visible(viewer).left() == pytest.approx(shown.left(), abs=1 / scale)
+    assert _visible(viewer).top() == pytest.approx(shown.top(), abs=1 / scale)
+
+
+@pytest.mark.parametrize("zoom_out", ['wheel', 'minus_key'])
+def test_zooming_out_of_a_strip_changes_the_view_every_step(app, qtbot, zoom_out):
+    """Growing a full-width strip's rect lengthened it inside an area that was
+    already on screen: the first six notches changed nothing."""
+    viewer = _viewer(qtbot, size=(1600, 600))
+    viewer.zoomToRect(QRectF(0, 1350, IMAGE_W, 300))     # a box zoom across the image
+    full_fit = None
+    scales = [_scale(viewer)]
+    for _ in range(12):
+        if zoom_out == 'wheel':
+            _wheel(viewer, (800, 300), notches=-1)
+        else:
+            viewer._zoomOutAtPos(QPointF(IMAGE_W / 2, IMAGE_H / 2))
+        scales.append(_scale(viewer))
+        if not viewer.zoomStack:
+            full_fit = scales[-1]
+            break
+
+    assert full_fit is not None, "zooming out must get back to the whole image"
+    steps = list(zip(scales, scales[1:]))
+    assert all(after < before for before, after in steps), f"a step changed nothing: {scales}"
 
 
 # --------------------------------------------------------------------------- #
