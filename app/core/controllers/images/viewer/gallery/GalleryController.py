@@ -234,6 +234,14 @@ class GalleryController:
             # Finalize gallery load (apply sorting/filtering)
             self._finalize_gallery_load()
 
+            # Colours the gallery had to work out itself (a results file
+            # written without them, a hand-drawn AOI) are now on the AOIs'
+            # XML elements. Saving them makes that a one-off: without it
+            # every open of such a file decoded all its images again.
+            # Best-effort, like the other load-time backfills.
+            if self.model.take_stored_color_count():
+                self.parent.save_results("storing calculated AOI colours", notify=False)
+
         except Exception as e:
             self.logger.error(f"Error completing color calculation: {e}")
 
