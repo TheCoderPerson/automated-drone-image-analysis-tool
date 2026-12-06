@@ -256,3 +256,129 @@ def test_changing_circle_thickness_tolerates_a_viewer_without_the_hook(preferenc
     preferences.AOICircleThicknessSpinBox.setValue(9)
 
     preferences.parent.settings_service.set_setting.assert_any_call('AOICircleThickness', 9)
+
+
+# ---------------------------------------------------------------------------
+# Pixel highlight color and opacity
+# ---------------------------------------------------------------------------
+
+def _preferences_with(qtbot, **stored):
+    parent = _make_parent()
+    base_get_setting = parent.settings_service.get_setting.side_effect
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored[key] if key in stored else base_get_setting(key, default))
+    dialog = Preferences(parent)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.fixture
+def color_picker(monkeypatch):
+    """Stand in for the color picker; returns what the test tells it to."""
+    from PySide6.QtGui import QColor
+    from core.controllers import Preferences as preferences_module
+
+    state = {'result': QColor(), 'calls': []}
+
+    def get_color(initial, parent=None, title=''):
+        state['calls'].append((initial.red(), initial.green(), initial.blue()))
+        return state['result']
+
+    monkeypatch.setattr(preferences_module.QColorDialog, 'getColor', staticmethod(get_color))
+    return state
+
+
+def test_pixel_highlight_defaults_to_the_analysis_color_at_70_percent(preferences):
+    """With nothing stored, the highlight is what it always was."""
+    assert preferences.pixelHighlightOpacitySpinBox.value() == 70
+    assert preferences.pixelHighlightColorButton.text() == "Analysis Color"
+    assert preferences.pixelHighlightColorButton.styleSheet() == ""
+    assert not preferences.pixelHighlightColorResetButton.isEnabled()
+
+
+def test_pixel_highlight_loads_the_stored_values(qtbot):
+    dialog = _preferences_with(qtbot, PixelHighlightColor='255,255,0', PixelHighlightOpacity='45')
+
+    assert dialog.pixelHighlightOpacitySpinBox.value() == 45
+    assert "rgb(255, 255, 0)" in dialog.pixelHighlightColorButton.styleSheet()
+    assert dialog.pixelHighlightColorButton.text() == ""
+    assert dialog.pixelHighlightColorResetButton.isEnabled()
+
+
+def test_unreadable_stored_pixel_highlight_values_show_the_defaults(qtbot):
+    dialog = _preferences_with(qtbot, PixelHighlightColor='not a color', PixelHighlightOpacity='abc')
+
+    assert dialog.pixelHighlightOpacitySpinBox.value() == 70
+    assert dialog.pixelHighlightColorButton.text() == "Analysis Color"
+
+
+def test_opening_preferences_stores_no_pixel_highlight_value(preferences):
+    stored_keys = [call.args[0] for call in preferences.parent.settings_service.set_setting.call_args_list]
+
+    assert 'PixelHighlightColor' not in stored_keys
+    assert 'PixelHighlightOpacity' not in stored_keys
+
+
+def test_changing_pixel_highlight_opacity_persists_it_and_pushes_it_to_the_viewer(preferences):
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    preferences.pixelHighlightOpacitySpinBox.setValue(40)
+
+    preferences.parent.settings_service.set_setting.assert_called_once_with('PixelHighlightOpacity', 40)
+    # Preferences never asks the viewer to switch the overlay on.
+    preferences.parent.viewer.apply_pixel_highlight_settings.assert_called_once_with()
+
+
+def test_choosing_a_pixel_highlight_color_persists_it_and_pushes_it_to_the_viewer(preferences, color_picker):
+    from PySide6.QtGui import QColor
+    color_picker['result'] = QColor(255, 128, 0)
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    preferences.pixelHighlightColorButton.click()
+
+    preferences.parent.settings_service.set_setting.assert_called_once_with('PixelHighlightColor', '255,128,0')
+    preferences.parent.viewer.apply_pixel_highlight_settings.assert_called_once_with()
+
+
+def test_cancelling_the_color_picker_stores_nothing(preferences, color_picker):
+    preferences.parent.settings_service.set_setting.reset_mock()
+
+    preferences.pixelHighlightColorButton.click()   # the picker returns an invalid color
+
+    preferences.parent.settings_service.set_setting.assert_not_called()
+    preferences.parent.viewer.apply_pixel_highlight_settings.assert_not_called()
+
+
+def test_the_color_picker_opens_on_the_stored_color(qtbot, color_picker):
+    dialog = _preferences_with(qtbot, PixelHighlightColor='0,85,255')
+
+    dialog.pixelHighlightColorButton.click()
+
+    assert color_picker['calls'] == [(0, 85, 255)]
+
+
+def test_use_analysis_color_clears_the_stored_color_and_pushes_it_to_the_viewer(qtbot):
+    dialog = _preferences_with(qtbot, PixelHighlightColor='255,255,0')
+
+    dialog.pixelHighlightColorResetButton.click()
+
+    dialog.parent.settings_service.set_setting.assert_any_call('PixelHighlightColor', '')
+    dialog.parent.viewer.apply_pixel_highlight_settings.assert_called_once_with()
+
+
+def test_changing_pixel_highlight_without_a_viewer_still_persists(preferences):
+    preferences.parent.viewer = None
+
+    preferences.pixelHighlightOpacitySpinBox.setValue(40)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('PixelHighlightOpacity', 40)
+
+
+def test_changing_pixel_highlight_tolerates_a_viewer_without_the_hook(preferences):
+    """The streaming window also opens Preferences; anything without the
+    hook just keeps the setting for the next results viewer."""
+    preferences.parent.viewer = MagicMock(spec=[])
+
+    preferences.pixelHighlightOpacitySpinBox.setValue(40)
+
+    preferences.parent.settings_service.set_setting.assert_any_call('PixelHighlightOpacity', 40)

@@ -686,3 +686,100 @@ def test_augmented_export_falls_back_to_magenta_without_an_identifier_colour():
     blue, green, red = (int(c) for c in exported[27, 50])
     assert red > 200 and blue > 200
     assert green < 60
+
+
+# ---------------------------------------------------------------------------
+# Augmented export: pixel highlight colour and opacity
+# ---------------------------------------------------------------------------
+
+def _run_export_zip(controller):
+    images = [{"path": "a.jpg", "hidden": False, "areas_of_interest": []}]
+    with patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportDialog"
+    ) as MockDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.QFileDialog"
+    ) as MockFile, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ExportProgressDialog"
+    ) as MockProgressDialog, patch(
+        "core.controllers.images.viewer.exports.ZipExportController.ZipExportThread"
+    ):
+        MockDialog.return_value.exec.return_value = QDialog.Accepted
+        MockDialog.return_value.get_export_mode.return_value = "augmented"
+        MockDialog.return_value.should_include_images_without_flagged_aois.return_value = True
+        MockFile.getSaveFileName.return_value = ("/out.zip", "*.zip")
+        MockProgressDialog.return_value.exec.return_value = QDialog.Accepted
+        controller.export_zip(images)
+
+
+def test_export_zip_snapshots_the_pixel_highlight_before_starting_the_thread():
+    """The render thread must not read QSettings, so export_zip captures the
+    reviewer's colour and opacity on the GUI thread."""
+    parent = _parent()
+    stored = {'PixelHighlightColor': '255,255,0', 'PixelHighlightOpacity': '40'}
+    parent.settings_service.get_setting.side_effect = lambda key, default=None: stored.get(key, default)
+    controller = ZipExportController(parent)
+
+    _run_export_zip(controller)
+
+    assert controller._pixel_highlight == ((255, 255, 0), 0.4)
+
+
+def test_export_zip_with_no_preference_snapshots_the_analysis_colour_at_70_percent():
+    parent = _parent()   # identifier_color is red
+    parent.settings_service.get_setting.side_effect = lambda key, default=None: default
+    controller = ZipExportController(parent)
+
+    _run_export_zip(controller)
+
+    assert controller._pixel_highlight == ((255, 0, 0), 0.7)
+
+
+def _export_highlighted(controller, tmp_dir):
+    """Export one black image whose mask covers its left half; returns the JPEG (BGR)."""
+    import cv2
+    import numpy as np
+    import tifffile
+
+    src_path = os.path.join(tmp_dir, "src.tif")  # lossless, and piexif-readable
+    cv2.imwrite(src_path, np.zeros((100, 100, 3), dtype=np.uint8))
+    mask = np.zeros((100, 100), dtype=np.uint8)
+    mask[:, :50] = 255
+    mask_path = os.path.join(tmp_dir, "mask.tif")
+    tifffile.imwrite(mask_path, mask)
+    staging = os.path.join(tmp_dir, "staging")
+    with patch("core.controllers.images.viewer.exports.ZipExportController.MetaDataHelper"):
+        controller._export_augmented_one(
+            {"path": src_path, "mask_path": mask_path, "areas_of_interest": []}, staging)
+    return cv2.imread(os.path.join(staging, "images", "src.jpg"))
+
+
+def test_augmented_export_highlights_in_the_reviewers_colour_and_opacity():
+    """An exported image must look the way the viewer showed it."""
+    parent = _parent()   # identifier_color is red
+    parent.showAOIsButton.isChecked.return_value = False
+    parent.showPOIsButton.isChecked.return_value = True
+    controller = ZipExportController(parent)
+    controller._pixel_highlight = ((0, 0, 255), 1.0)   # solid blue
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        exported = _export_highlighted(controller, tmp_dir)
+
+    blue, green, red = (int(c) for c in exported[50, 20])   # well inside the mask
+    assert blue > 200 and red < 60 and green < 60
+    assert all(int(c) < 40 for c in exported[50, 80])      # outside the mask: still black
+
+
+def test_augmented_export_without_a_snapshot_keeps_the_analysis_colour_at_70_percent():
+    """A caller that renders without going through export_zip gets the
+    overlay as it was before the preference existed."""
+    parent = _parent()   # identifier_color is red
+    parent.showAOIsButton.isChecked.return_value = False
+    parent.showPOIsButton.isChecked.return_value = True
+    controller = ZipExportController(parent)
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        exported = _export_highlighted(controller, tmp_dir)
+
+    blue, green, red = (int(c) for c in exported[50, 20])
+    assert 150 < red < 205          # 70 % of 255 = 178, softened by JPEG
+    assert blue < 60 and green < 60

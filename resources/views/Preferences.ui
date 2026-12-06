@@ -246,6 +246,111 @@ Also applies to images exported with AOIs drawn on them.</string>
        </widget>
       </item>
       <item>
+       <widget class="QWidget" name="pixelHighlightColorWidget" native="true">
+        <layout class="QHBoxLayout" name="horizontalLayout_pixelHighlightColor">
+         <item>
+          <widget class="QLabel" name="pixelHighlightColorLabel">
+           <property name="font">
+            <font>
+             <pointsize>10</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>Color that pixels of interest are highlighted in when Show Pixels of Interest is on in the results viewer.</string>
+           </property>
+           <property name="text">
+            <string>Pixel Highlight Color:</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pixelHighlightColorButton">
+           <property name="font">
+            <font>
+             <pointsize>10</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>Choose the color that pixels of interest are highlighted in.
+• Default: the color each analysis was run with
+This is a viewing preference: it applies to every result you open and is not saved in the result file.
+Also in the results viewer: right-click the Show Pixels of Interest button.
+Also applies to images exported with pixels of interest highlighted.</string>
+           </property>
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pixelHighlightColorResetButton">
+           <property name="font">
+            <font>
+             <pointsize>10</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>Go back to highlighting in the color each analysis was run with.</string>
+           </property>
+           <property name="text">
+            <string>Use Analysis Color</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="pixelHighlightOpacityWidget" native="true">
+        <layout class="QHBoxLayout" name="horizontalLayout_pixelHighlightOpacity">
+         <item>
+          <widget class="QLabel" name="pixelHighlightOpacityLabel">
+           <property name="font">
+            <font>
+             <pointsize>10</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>How strongly the highlight covers the photo when Show Pixels of Interest is on in the results viewer.</string>
+           </property>
+           <property name="text">
+            <string>Pixel Highlight Opacity(%):</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QSpinBox" name="pixelHighlightOpacitySpinBox">
+           <property name="font">
+            <font>
+             <pointsize>10</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>Set how strongly the highlight covers the photo.
+• Range: 10 to 100 percent
+• Default: 70 percent
+100 percent paints the pixels of interest solid; lower values let the photo show through.
+Also in the results viewer: right-click the Show Pixels of Interest button.
+Also applies to images exported with pixels of interest highlighted.</string>
+           </property>
+           <property name="keyboardTracking">
+            <bool>false</bool>
+           </property>
+           <property name="minimum">
+            <number>10</number>
+           </property>
+           <property name="maximum">
+            <number>100</number>
+           </property>
+           <property name="value">
+            <number>70</number>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
        <widget class="QWidget" name="positionFormatWidget" native="true">
         <layout class="QHBoxLayout" name="horizontalLayout_4">
          <item>

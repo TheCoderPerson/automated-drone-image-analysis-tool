@@ -12,7 +12,112 @@ import tifffile
 
 from core.services.LoggerService import LoggerService
 from helpers.AOIPixelHelper import in_bounds_coordinates
-from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
+from helpers.ColorUtils import ColorUtils, DEFAULT_IDENTIFIER_COLOR
+
+# How the Show Pixels of Interest overlay is drawn. These are the reviewer's
+# preferences, stored with SettingsService: they are never written into a
+# result file, so changing them alters neither the analysis nor what another
+# reviewer sees when opening the same results.
+#
+# The colour is stored as "r,g,b". An empty or missing value means "use the
+# colour the analysis was run with", which is what the overlay has always done.
+PIXEL_HIGHLIGHT_COLOR_SETTING = 'PixelHighlightColor'
+# Strength of the overlay in percent: 100 paints the detected pixels solid,
+# lower values let the photo show through. 70 is the strength the overlay was
+# hard-coded to before this became a setting.
+PIXEL_HIGHLIGHT_OPACITY_SETTING = 'PixelHighlightOpacity'
+DEFAULT_PIXEL_HIGHLIGHT_OPACITY = 70
+# Below 10 % the overlay is too faint to tell from the photo, which would read
+# as "nothing was detected" with the button lit.
+MIN_PIXEL_HIGHLIGHT_OPACITY = 10
+MAX_PIXEL_HIGHLIGHT_OPACITY = 100
+
+
+def normalize_pixel_highlight_opacity(value):
+    """Coerce a stored highlight opacity to a whole percentage within bounds.
+
+    QSettings returns strings on some platforms, and a missing or corrupt
+    value must fall back to the default rather than break image display.
+    """
+    try:
+        opacity = int(round(float(value)))
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_PIXEL_HIGHLIGHT_OPACITY
+    return max(MIN_PIXEL_HIGHLIGHT_OPACITY, min(MAX_PIXEL_HIGHLIGHT_OPACITY, opacity))
+
+
+def get_pixel_highlight_opacity(settings_service):
+    """Return the reviewer's highlight opacity preference in percent, or the default."""
+    if settings_service is None:
+        return DEFAULT_PIXEL_HIGHLIGHT_OPACITY
+    return normalize_pixel_highlight_opacity(
+        settings_service.get_setting(PIXEL_HIGHLIGHT_OPACITY_SETTING, DEFAULT_PIXEL_HIGHLIGHT_OPACITY))
+
+
+def set_pixel_highlight_opacity(settings_service, value):
+    """Store the highlight opacity preference; returns the percentage stored."""
+    opacity = normalize_pixel_highlight_opacity(value)
+    settings_service.set_setting(PIXEL_HIGHLIGHT_OPACITY_SETTING, opacity)
+    return opacity
+
+
+def get_pixel_highlight_color(settings_service):
+    """Return the reviewer's highlight colour preference.
+
+    Returns:
+        tuple[int, int, int] or None: The chosen RGB colour, or None when the
+            reviewer has not chosen one (or the stored value is unreadable)
+            and the overlay follows the analysis colour.
+    """
+    if settings_service is None:
+        return None
+    return ColorUtils.normalize_rgb(settings_service.get_setting(PIXEL_HIGHLIGHT_COLOR_SETTING, ''))
+
+
+def set_pixel_highlight_color(settings_service, rgb):
+    """Store the highlight colour preference.
+
+    Args:
+        settings_service: SettingsService to store it with.
+        rgb: Anything ColorUtils.normalize_rgb accepts, or None to go back to
+            the analysis colour.
+
+    Returns:
+        tuple[int, int, int] or None: The colour stored, None when cleared.
+    """
+    color = ColorUtils.normalize_rgb(rgb)
+    settings_service.set_setting(PIXEL_HIGHLIGHT_COLOR_SETTING, ColorUtils.rgb_to_setting(color) or '')
+    return color
+
+
+def resolve_pixel_highlight(settings_service, identifier_color=None):
+    """Work out the colour and strength to draw the highlight overlay with.
+
+    Args:
+        settings_service: SettingsService holding the reviewer's preferences,
+            or None for the defaults.
+        identifier_color: The colour the analysis was run with, from the
+            result file. Used when the reviewer has not chosen a colour.
+
+    Returns:
+        tuple[tuple[int, int, int], float]: RGB colour and blend strength
+            (0.1-1.0) for apply_mask_highlight / highlight_aoi_pixels.
+    """
+    color = get_pixel_highlight_color(settings_service)
+    if color is None:
+        color = ColorUtils.normalize_rgb(identifier_color) or DEFAULT_IDENTIFIER_COLOR
+    return color, get_pixel_highlight_opacity(settings_service) / 100.0
+
+
+def _blend_strength(alpha):
+    """A blend strength as a float within 0-1; anything unusable is the default."""
+    try:
+        alpha = float(alpha)
+    except (TypeError, ValueError):
+        return DEFAULT_PIXEL_HIGHLIGHT_OPACITY / 100.0
+    if alpha != alpha:  # NaN
+        return DEFAULT_PIXEL_HIGHLIGHT_OPACITY / 100.0
+    return max(0.0, min(1.0, alpha))
 
 
 class ImageHighlightService:
@@ -68,7 +173,8 @@ class ImageHighlightService:
 
     @staticmethod
     def apply_mask_highlight(image_array, mask_path, identifier_color=DEFAULT_IDENTIFIER_COLOR,
-                             areas_of_interest=None, mask=None):
+                             areas_of_interest=None, mask=None,
+                             alpha=DEFAULT_PIXEL_HIGHLIGHT_OPACITY / 100.0):
         """
         Applies a mask overlay to highlight detected pixels.
 
@@ -80,6 +186,9 @@ class ImageHighlightService:
             areas_of_interest (list, optional): Not used currently, but kept for future filtering.
             mask (np.ndarray, optional): The mask as read_mask() returned it, for
                 callers that already hold it; mask_path is not read again.
+            alpha (float): Highlight strength, 0-1: the share of the highlight
+                colour in each detected pixel. 1 paints it solid. Defaults to
+                the 70 % the overlay has always been drawn at.
 
         Returns:
             np.ndarray: The image array with mask applied. The input is returned
@@ -105,8 +214,9 @@ class ImageHighlightService:
         # Create a blended overlay where mask pixels are highlighted
         mask_indices = mask > 0
         if np.any(mask_indices):
-            # Blend 70% highlight color with 30% original image for visibility
-            alpha = 0.7  # Highlight strength
+            # Blend the highlight colour into the photo: at the default 0.7,
+            # 70% highlight colour and 30% original image.
+            alpha = _blend_strength(alpha)
             highlighted_image[mask_indices] = (
                 highlighted_image[mask_indices] * (1 - alpha) + rgb_color * alpha
             ).astype(np.uint8)
@@ -114,7 +224,7 @@ class ImageHighlightService:
         return highlighted_image
 
     @staticmethod
-    def highlight_aoi_pixels(image_array, areas_of_interest, highlight_color=DEFAULT_IDENTIFIER_COLOR):
+    def highlight_aoi_pixels(image_array, areas_of_interest, highlight_color=DEFAULT_IDENTIFIER_COLOR, alpha=1.0):
         """
         Highlights detected pixels within areas of interest.
 
@@ -122,6 +232,8 @@ class ImageHighlightService:
             image_array (np.ndarray): The input image array.
             areas_of_interest (list): List of AOI dictionaries with detected_pixels.
             highlight_color (tuple): RGB color tuple for highlighting (default: magenta).
+            alpha (float): Highlight strength, 0-1. The default paints the
+                pixels solid, as this function always has.
 
         Returns:
             np.ndarray: The image array with highlighted pixels.
@@ -141,7 +253,13 @@ class ImageHighlightService:
         ]
         xs, ys = in_bounds_coordinates(all_pixels, highlighted_image.shape)
         if xs is not None:
-            highlighted_image[ys, xs] = highlight_color_array
+            alpha = _blend_strength(alpha)
+            if alpha >= 1.0:
+                highlighted_image[ys, xs] = highlight_color_array
+            else:
+                highlighted_image[ys, xs] = (
+                    highlighted_image[ys, xs] * (1 - alpha) + highlight_color_array * alpha
+                ).astype(np.uint8)
 
         return highlighted_image
 

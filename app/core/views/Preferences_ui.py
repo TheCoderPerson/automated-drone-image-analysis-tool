@@ -135,6 +135,54 @@ class Ui_Preferences(object):
 
         self.verticalLayout_2.addWidget(self.circleThicknessWidget)
 
+        self.pixelHighlightColorWidget = QWidget(self.mainWidget)
+        self.pixelHighlightColorWidget.setObjectName(u"pixelHighlightColorWidget")
+        self.horizontalLayout_pixelHighlightColor = QHBoxLayout(self.pixelHighlightColorWidget)
+        self.horizontalLayout_pixelHighlightColor.setObjectName(u"horizontalLayout_pixelHighlightColor")
+        self.pixelHighlightColorLabel = QLabel(self.pixelHighlightColorWidget)
+        self.pixelHighlightColorLabel.setObjectName(u"pixelHighlightColorLabel")
+        self.pixelHighlightColorLabel.setFont(font)
+
+        self.horizontalLayout_pixelHighlightColor.addWidget(self.pixelHighlightColorLabel)
+
+        self.pixelHighlightColorButton = QPushButton(self.pixelHighlightColorWidget)
+        self.pixelHighlightColorButton.setObjectName(u"pixelHighlightColorButton")
+        self.pixelHighlightColorButton.setFont(font)
+
+        self.horizontalLayout_pixelHighlightColor.addWidget(self.pixelHighlightColorButton)
+
+        self.pixelHighlightColorResetButton = QPushButton(self.pixelHighlightColorWidget)
+        self.pixelHighlightColorResetButton.setObjectName(u"pixelHighlightColorResetButton")
+        self.pixelHighlightColorResetButton.setFont(font)
+
+        self.horizontalLayout_pixelHighlightColor.addWidget(self.pixelHighlightColorResetButton)
+
+
+        self.verticalLayout_2.addWidget(self.pixelHighlightColorWidget)
+
+        self.pixelHighlightOpacityWidget = QWidget(self.mainWidget)
+        self.pixelHighlightOpacityWidget.setObjectName(u"pixelHighlightOpacityWidget")
+        self.horizontalLayout_pixelHighlightOpacity = QHBoxLayout(self.pixelHighlightOpacityWidget)
+        self.horizontalLayout_pixelHighlightOpacity.setObjectName(u"horizontalLayout_pixelHighlightOpacity")
+        self.pixelHighlightOpacityLabel = QLabel(self.pixelHighlightOpacityWidget)
+        self.pixelHighlightOpacityLabel.setObjectName(u"pixelHighlightOpacityLabel")
+        self.pixelHighlightOpacityLabel.setFont(font)
+
+        self.horizontalLayout_pixelHighlightOpacity.addWidget(self.pixelHighlightOpacityLabel)
+
+        self.pixelHighlightOpacitySpinBox = QSpinBox(self.pixelHighlightOpacityWidget)
+        self.pixelHighlightOpacitySpinBox.setObjectName(u"pixelHighlightOpacitySpinBox")
+        self.pixelHighlightOpacitySpinBox.setFont(font)
+        self.pixelHighlightOpacitySpinBox.setKeyboardTracking(False)
+        self.pixelHighlightOpacitySpinBox.setMinimum(10)
+        self.pixelHighlightOpacitySpinBox.setMaximum(100)
+        self.pixelHighlightOpacitySpinBox.setValue(70)
+
+        self.horizontalLayout_pixelHighlightOpacity.addWidget(self.pixelHighlightOpacitySpinBox)
+
+
+        self.verticalLayout_2.addWidget(self.pixelHighlightOpacityWidget)
+
         self.positionFormatWidget = QWidget(self.mainWidget)
         self.positionFormatWidget.setObjectName(u"positionFormatWidget")
         self.horizontalLayout_4 = QHBoxLayout(self.positionFormatWidget)
@@ -436,6 +484,34 @@ class Ui_Preferences(object):
 "Heavier circles are easier to spot when the whole image is in view.\n"
 "The circle grows outward, so it does not cover more of the detection.\n"
 "Also applies to images exported with AOIs drawn on them.", None))
+#endif // QT_CONFIG(tooltip)
+#if QT_CONFIG(tooltip)
+        self.pixelHighlightColorLabel.setToolTip(QCoreApplication.translate("Preferences", u"Color that pixels of interest are highlighted in when Show Pixels of Interest is on in the results viewer.", None))
+#endif // QT_CONFIG(tooltip)
+        self.pixelHighlightColorLabel.setText(QCoreApplication.translate("Preferences", u"Pixel Highlight Color:", None))
+#if QT_CONFIG(tooltip)
+        self.pixelHighlightColorButton.setToolTip(QCoreApplication.translate("Preferences", u"Choose the color that pixels of interest are highlighted in.\n"
+"\u2022 Default: the color each analysis was run with\n"
+"This is a viewing preference: it applies to every result you open and is not saved in the result file.\n"
+"Also in the results viewer: right-click the Show Pixels of Interest button.\n"
+"Also applies to images exported with pixels of interest highlighted.", None))
+#endif // QT_CONFIG(tooltip)
+        self.pixelHighlightColorButton.setText("")
+#if QT_CONFIG(tooltip)
+        self.pixelHighlightColorResetButton.setToolTip(QCoreApplication.translate("Preferences", u"Go back to highlighting in the color each analysis was run with.", None))
+#endif // QT_CONFIG(tooltip)
+        self.pixelHighlightColorResetButton.setText(QCoreApplication.translate("Preferences", u"Use Analysis Color", None))
+#if QT_CONFIG(tooltip)
+        self.pixelHighlightOpacityLabel.setToolTip(QCoreApplication.translate("Preferences", u"How strongly the highlight covers the photo when Show Pixels of Interest is on in the results viewer.", None))
+#endif // QT_CONFIG(tooltip)
+        self.pixelHighlightOpacityLabel.setText(QCoreApplication.translate("Preferences", u"Pixel Highlight Opacity(%):", None))
+#if QT_CONFIG(tooltip)
+        self.pixelHighlightOpacitySpinBox.setToolTip(QCoreApplication.translate("Preferences", u"Set how strongly the highlight covers the photo.\n"
+"\u2022 Range: 10 to 100 percent\n"
+"\u2022 Default: 70 percent\n"
+"100 percent paints the pixels of interest solid; lower values let the photo show through.\n"
+"Also in the results viewer: right-click the Show Pixels of Interest button.\n"
+"Also applies to images exported with pixels of interest highlighted.", None))
 #endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
         self.positionFormatLabel.setToolTip(QCoreApplication.translate("Preferences", u"Format for displaying geographic coordinates throughout the application.\n"

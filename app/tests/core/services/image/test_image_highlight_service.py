@@ -7,7 +7,19 @@ Tests image highlighting and augmentation functionality.
 import pytest
 import numpy as np
 from unittest.mock import patch, MagicMock
-from core.services.image.ImageHighlightService import ImageHighlightService
+from core.services.image.ImageHighlightService import (
+    ImageHighlightService,
+    DEFAULT_PIXEL_HIGHLIGHT_OPACITY,
+    PIXEL_HIGHLIGHT_COLOR_SETTING,
+    PIXEL_HIGHLIGHT_OPACITY_SETTING,
+    get_pixel_highlight_color,
+    get_pixel_highlight_opacity,
+    normalize_pixel_highlight_opacity,
+    resolve_pixel_highlight,
+    set_pixel_highlight_color,
+    set_pixel_highlight_opacity,
+)
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 
 
 @pytest.fixture
@@ -207,3 +219,203 @@ def test_mask_highlight_defaults_to_the_shared_identifier_colour(test_image):
 
     assert DEFAULT_IDENTIFIER_COLOR == (255, 0, 255)
     assert tuple(result[0, 0]) == (178, 0, 178)
+
+
+# ---------------------------------------------------------------------------
+# Highlight colour and opacity: the reviewer's preference
+# ---------------------------------------------------------------------------
+
+class _Settings:
+    """A SettingsService stand-in holding plain values."""
+
+    def __init__(self, **values):
+        self.values = dict(values)
+
+    def get_setting(self, name, default_value=None):
+        value = self.values.get(name)
+        return value if value is not None else default_value
+
+    def set_setting(self, name, value):
+        self.values[name] = value
+
+
+def test_the_default_opacity_is_the_strength_the_overlay_always_had():
+    """Nothing stored must draw exactly what was drawn before the setting existed."""
+    assert DEFAULT_PIXEL_HIGHLIGHT_OPACITY == 70
+
+
+@pytest.mark.parametrize('stored, expected', [
+    (70, 70),
+    ('45', 45),          # QSettings hands numbers back as strings on some platforms
+    (45.4, 45),
+    ('62.6', 63),
+    (10, 10),
+    (100, 100),
+    (5, 10),             # too faint to tell from the photo
+    (0, 10),
+    (-20, 10),
+    (250, 100),
+    (None, 70),
+    ('', 70),
+    ('abc', 70),
+    (float('nan'), 70),
+    (float('inf'), 70),
+    ([50], 70),
+])
+def test_normalize_pixel_highlight_opacity(stored, expected):
+    assert normalize_pixel_highlight_opacity(stored) == expected
+
+
+def test_opacity_without_a_settings_service_is_the_default():
+    assert get_pixel_highlight_opacity(None) == 70
+
+
+def test_opacity_is_read_from_the_stored_preference():
+    assert get_pixel_highlight_opacity(_Settings(**{PIXEL_HIGHLIGHT_OPACITY_SETTING: '35'})) == 35
+
+
+def test_opacity_never_stored_is_the_default():
+    assert get_pixel_highlight_opacity(_Settings()) == 70
+
+
+def test_set_opacity_stores_a_whole_percentage_within_bounds():
+    settings = _Settings()
+
+    assert set_pixel_highlight_opacity(settings, 3) == 10
+    assert settings.values[PIXEL_HIGHLIGHT_OPACITY_SETTING] == 10
+    assert set_pixel_highlight_opacity(settings, 55) == 55
+    assert settings.values[PIXEL_HIGHLIGHT_OPACITY_SETTING] == 55
+
+
+@pytest.mark.parametrize('stored', [None, '', 'not a colour', '300,0,0', '1,2', (1, 2), 12])
+def test_no_usable_stored_colour_means_follow_the_analysis_colour(stored):
+    assert get_pixel_highlight_color(_Settings(**{PIXEL_HIGHLIGHT_COLOR_SETTING: stored})) is None
+
+
+def test_colour_without_a_settings_service_is_none():
+    assert get_pixel_highlight_color(None) is None
+
+
+@pytest.mark.parametrize('stored', ['255,255,0', '(255, 255, 0)', (255, 255, 0), [255, 255, 0], ['255', '255', '0']])
+def test_stored_colour_is_read_in_every_form_a_colour_has_been_saved_in(stored):
+    assert get_pixel_highlight_color(_Settings(**{PIXEL_HIGHLIGHT_COLOR_SETTING: stored})) == (255, 255, 0)
+
+
+def test_set_colour_stores_the_shared_r_g_b_spelling_and_reads_back():
+    settings = _Settings()
+
+    assert set_pixel_highlight_color(settings, (0, 128, 255)) == (0, 128, 255)
+
+    assert settings.values[PIXEL_HIGHLIGHT_COLOR_SETTING] == '0,128,255'
+    assert get_pixel_highlight_color(settings) == (0, 128, 255)
+
+
+def test_clearing_the_colour_goes_back_to_the_analysis_colour():
+    settings = _Settings(**{PIXEL_HIGHLIGHT_COLOR_SETTING: '0,128,255'})
+
+    assert set_pixel_highlight_color(settings, None) is None
+
+    assert settings.values[PIXEL_HIGHLIGHT_COLOR_SETTING] == ''
+    assert get_pixel_highlight_color(settings) is None
+
+
+def test_storing_something_that_is_not_a_colour_clears_the_preference():
+    """A bad value must not be left behind for every later image load to trip over."""
+    settings = _Settings(**{PIXEL_HIGHLIGHT_COLOR_SETTING: '0,128,255'})
+
+    assert set_pixel_highlight_color(settings, 'chartreuse') is None
+    assert settings.values[PIXEL_HIGHLIGHT_COLOR_SETTING] == ''
+
+
+def test_with_nothing_set_the_highlight_is_the_analysis_colour_at_70_percent():
+    """The behaviour before the settings existed, for every reviewer who never opens them."""
+    assert resolve_pixel_highlight(_Settings(), (0, 255, 0)) == ((0, 255, 0), 0.7)
+    assert resolve_pixel_highlight(None, (0, 255, 0)) == ((0, 255, 0), 0.7)
+
+
+def test_a_chosen_colour_and_opacity_win_over_the_analysis_colour():
+    settings = _Settings(**{PIXEL_HIGHLIGHT_COLOR_SETTING: '255,255,0', PIXEL_HIGHLIGHT_OPACITY_SETTING: 40})
+
+    assert resolve_pixel_highlight(settings, (0, 255, 0)) == ((255, 255, 0), 0.4)
+
+
+@pytest.mark.parametrize('analysis_colour', [None, '', 'bogus', (1, 2)])
+def test_an_analysis_without_a_usable_colour_falls_back_to_the_shared_default(analysis_colour):
+    assert resolve_pixel_highlight(_Settings(), analysis_colour) == (DEFAULT_IDENTIFIER_COLOR, 0.7)
+
+
+def test_the_analysis_colour_is_accepted_as_it_is_stored_in_a_result_file():
+    """XmlService hands identifier_color back as a tuple; older paths as a string."""
+    assert resolve_pixel_highlight(_Settings(), '(0, 85, 255)')[0] == (0, 85, 255)
+
+
+def _masked_image():
+    image = np.full((20, 20, 3), 200, dtype=np.uint8)
+    mask = np.zeros((20, 20), dtype=np.uint8)
+    mask[5:10, 5:10] = 255
+    return image, mask
+
+
+@pytest.mark.parametrize('alpha, expected', [
+    (1.0, (255, 0, 0)),      # solid
+    (0.7, (238, 60, 60)),    # 200 * 0.3 + 255 * 0.7 = 238.5, 200 * 0.3 = 60
+    (0.5, (227, 100, 100)),
+    (0.1, (205, 180, 180)),
+])
+def test_mask_highlight_blends_at_the_requested_strength(alpha, expected):
+    image, mask = _masked_image()
+
+    out = ImageHighlightService.apply_mask_highlight(image, '', (255, 0, 0), mask=mask, alpha=alpha)
+
+    assert tuple(int(c) for c in out[7, 7]) == pytest.approx(expected, abs=1)
+    assert tuple(int(c) for c in out[0, 0]) == (200, 200, 200)   # outside the mask: untouched
+    assert tuple(int(c) for c in image[7, 7]) == (200, 200, 200)  # the input is not modified
+
+
+def test_mask_highlight_without_a_strength_is_70_percent():
+    image, mask = _masked_image()
+
+    default = ImageHighlightService.apply_mask_highlight(image, '', (255, 0, 0), mask=mask)
+    explicit = ImageHighlightService.apply_mask_highlight(image, '', (255, 0, 0), mask=mask, alpha=0.7)
+
+    assert np.array_equal(default, explicit)
+
+
+@pytest.mark.parametrize('alpha, expected', [
+    (None, (238, 60, 60)),          # unusable: the default strength
+    ('abc', (238, 60, 60)),
+    (float('nan'), (238, 60, 60)),
+    (7, (255, 0, 0)),               # past solid is solid
+    (-1, (200, 200, 200)),          # below nothing is nothing
+])
+def test_mask_highlight_survives_an_unusable_strength(alpha, expected):
+    image, mask = _masked_image()
+
+    out = ImageHighlightService.apply_mask_highlight(image, '', (255, 0, 0), mask=mask, alpha=alpha)
+
+    assert tuple(int(c) for c in out[7, 7]) == pytest.approx(expected, abs=1)
+
+
+def _aoi_with_pixels():
+    return [{'center': (7, 7), 'radius': 3, 'area': 4,
+             'detected_pixels': [(6, 6), (7, 6), (6, 7), (7, 7)]}]
+
+
+def test_legacy_pixel_highlight_is_solid_unless_told_otherwise():
+    """Callers that pass no strength keep the solid highlight this path always drew."""
+    image = np.full((20, 20, 3), 200, dtype=np.uint8)
+
+    out = ImageHighlightService.highlight_aoi_pixels(image, _aoi_with_pixels(), (255, 0, 0))
+
+    assert tuple(int(c) for c in out[7, 7]) == (255, 0, 0)
+    assert tuple(int(c) for c in out[0, 0]) == (200, 200, 200)
+
+
+def test_legacy_pixel_highlight_blends_at_the_requested_strength():
+    image = np.full((20, 20, 3), 200, dtype=np.uint8)
+
+    out = ImageHighlightService.highlight_aoi_pixels(image, _aoi_with_pixels(), (255, 0, 0), 0.5)
+
+    assert tuple(int(c) for c in out[6, 6]) == pytest.approx((227, 100, 100), abs=1)
+    assert tuple(int(c) for c in out[0, 0]) == (200, 200, 200)
+    assert tuple(int(c) for c in image[6, 6]) == (200, 200, 200)

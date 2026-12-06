@@ -308,7 +308,8 @@ class HelpDialog(TranslationMixin, QDialog):
                     </tr>
                     <tr>
                         <td>{icon_html('show_pois')} Show POIs</td>
-                        <td>Highlight pixels of interest on the main image (same as H key).</td>
+                        <td>Highlight pixels of interest on the main image (same as H key).
+                        Right-click the button to set the highlight color and opacity.</td>
                     </tr>
                     <tr>
                         <td>{icon_html('gps_map')} GPS Map</td>

@@ -489,3 +489,113 @@ def test_refresh_falls_back_to_a_reload_without_this_images_cached_photo(cached_
 
     controller.reload_image_preserving_view.assert_called_once_with()
     parent.main_image.setImage.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+#  Show Pixels of Interest in the reviewer's colour and opacity
+#
+#  Both are viewer preferences (SettingsService), read on every draw. With
+#  neither set the overlay is what it always was: the analysis colour at 70 %.
+# ---------------------------------------------------------------------------
+
+def _highlight_settings(parent, **stored):
+    stored.setdefault('AOICircleThickness', '2')
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored.get(key, default))
+
+
+def _full_mask(tmp_path):
+    import numpy as np
+    return _mask_tiff(tmp_path / 'm.tif', np.full((8, 8), 255, dtype=np.uint8))
+
+
+def test_the_highlight_uses_the_reviewers_colour_and_opacity(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)   # analysis colour is red
+    _highlight_settings(parent, PixelHighlightColor='0,0,255', PixelHighlightOpacity='40')
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, _full_mask(tmp_path))
+
+    assert tuple(int(c) for c in result[0, 0]) == (0, 0, 102)   # 40 % blue over black
+
+
+def test_only_an_opacity_set_keeps_the_analysis_colour(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    _highlight_settings(parent, PixelHighlightOpacity=100)
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, _full_mask(tmp_path))
+
+    assert tuple(int(c) for c in result[0, 0]) == (255, 0, 0)
+
+
+@pytest.mark.parametrize('stored', [
+    {},
+    {'PixelHighlightColor': '', 'PixelHighlightOpacity': ''},
+    {'PixelHighlightColor': 'not a colour', 'PixelHighlightOpacity': 'abc'},
+])
+def test_unset_or_unreadable_preferences_draw_the_analysis_colour_at_70_percent(tmp_path, stored):
+    """A corrupt preference must never stop the photo being shown, or change
+    the overlay a reviewer who never opened the settings has always seen."""
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    _highlight_settings(parent, **stored)
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, _full_mask(tmp_path))
+
+    assert tuple(int(c) for c in result[0, 0]) == (178, 0, 0)
+
+
+def test_a_viewer_without_a_settings_service_draws_the_default_highlight(tmp_path):
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    parent.settings_service = None
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': []}, _full_mask(tmp_path))
+
+    assert tuple(int(c) for c in result[0, 0]) == (178, 0, 0)
+
+
+def test_results_without_a_mask_follow_the_same_preference():
+    """Results written before detection masks existed list the pixels on each
+    AOI. One setting has to mean the same thing for every result opened."""
+    import numpy as np
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    _highlight_settings(parent, PixelHighlightColor='0,0,255', PixelHighlightOpacity=50)
+    aois = [{'center': (3, 3), 'radius': 2, 'area': 1, 'detected_pixels': [(3, 2)]}]
+
+    result = controller._apply_augmentations(service, {'areas_of_interest': aois}, '')
+
+    assert tuple(int(c) for c in result[2, 3]) == (0, 0, 127)   # (x=3, y=2): 50 % blue over black
+    assert tuple(int(c) for c in result[0, 0]) == (0, 0, 0)
+
+
+def test_a_preference_change_shows_on_the_next_cached_redraw(tmp_path):
+    """Live apply: the dialog stores the value and asks for a redraw from
+    memory. The mask is not read from disk again for it."""
+    import numpy as np
+    from unittest.mock import patch
+    from core.services.image.ImageHighlightService import ImageHighlightService
+
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    controller, parent, service = _poi_controller(image)
+    stored = {}
+    _highlight_settings(parent, **stored)
+    parent.settings_service.get_setting.side_effect = (
+        lambda key, default=None: stored.get(key, default))
+    mask_path = _full_mask(tmp_path)
+    first = controller._apply_augmentations(service, {'areas_of_interest': []}, mask_path)
+
+    stored['PixelHighlightOpacity'] = 100
+    with patch.object(ImageHighlightService, 'read_mask', wraps=ImageHighlightService.read_mask) as read_mask:
+        second = controller._apply_augmentations(
+            service, {'areas_of_interest': []}, mask_path, reread_mask=False)
+
+    assert tuple(int(c) for c in first[0, 0]) == (178, 0, 0)
+    assert tuple(int(c) for c in second[0, 0]) == (255, 0, 0)
+    read_mask.assert_not_called()

@@ -47,6 +47,7 @@ from core.controllers.images.viewer.image.ImageLoadController import ImageLoadCo
 from core.controllers.images.viewer.grid.GridReviewController import GridReviewController
 from core.controllers.images.viewer.AOIOverlayController import AOIOverlayController
 from core.controllers.images.viewer.PixelInfoController import PixelInfoController
+from core.controllers.images.viewer.PixelHighlightController import PixelHighlightController
 from core.controllers.images.viewer.ThermalDataController import ThermalDataController
 from core.controllers.images.viewer.ThermalHistogramController import ThermalHistogramController
 from core.controllers.images.viewer.ColorHistogramController import ColorHistogramController
@@ -263,6 +264,7 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         self.thermal_histogram_controller = ThermalHistogramController(self)
         self.color_histogram_controller = ColorHistogramController(self)
         self.pixel_info_controller = PixelInfoController(self)
+        self.pixel_highlight_controller = PixelHighlightController(self)
         self.image_load_controller = ImageLoadController(self)
         self.grid_review_controller = GridReviewController(self)
         self.altitude_controller = AltitudeController(self)
@@ -517,6 +519,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         # Close person reference dialog if open
         if hasattr(self, 'person_reference_dialog') and self.person_reference_dialog:
             self.person_reference_dialog.close()
+
+        # Close the pixel highlight settings dialog if open
+        if hasattr(self, 'pixel_highlight_controller'):
+            self.pixel_highlight_controller.close_dialog()
 
         # Clean up neighbor tracking controller
         if hasattr(self, 'neighbor_tracking_controller'):
@@ -1434,9 +1440,17 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             # Connect the POIs button
             if hasattr(self, 'showPOIsButton'):
                 self.showPOIsButton.clicked.connect(self._on_show_pois_clicked)
+                # Two strings, so the first line keeps the translation it
+                # already has in every shipped language.
                 self.showPOIsButton.setToolTip(
                     self.tr("Show Pixels of Interest (H or Ctrl+I)")
+                    + "\n"
+                    + self.tr("Right-click to set the highlight color and opacity")
                 )
+                # Right-click opens the highlight color and opacity settings.
+                self.showPOIsButton.setContextMenuPolicy(Qt.CustomContextMenu)
+                self.showPOIsButton.customContextMenuRequested.connect(
+                    self._on_show_pois_context_menu)
                 # Initialize button styling
                 self._update_show_pois_button_style()
 
@@ -1501,6 +1515,36 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
             return
         if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
             return
+        self.image_load_controller.refresh_image_preserving_view_from_cache()
+
+    def apply_pixel_highlight_settings(self, show_overlay=False):
+        """Redraw the current image with the pixel highlight color and opacity settings.
+
+        Pushed by the viewer's own highlight settings dialog and by the
+        Preferences dialog, so a change shows immediately. The drawing reads
+        the settings itself, so applying them is a redraw from the cached
+        image, and only when the overlay is on: with it off there is nothing
+        of the highlight on screen to redraw.
+
+        Args:
+            show_overlay (bool): Switch Show Pixels of Interest on first. The
+                viewer's own dialog asks for this: a reviewer moving its
+                opacity slider with the overlay off would otherwise see
+                nothing happen. Preferences does not, so changing a setting
+                there never alters what the viewer is showing.
+        """
+        if hasattr(self, 'pixel_highlight_controller'):
+            # An open settings dialog follows a change made in Preferences.
+            self.pixel_highlight_controller.sync_dialog()
+        if not self.isVisible() or not hasattr(self, 'showPOIsButton'):
+            return
+        if getattr(self, 'main_image', None) is None or getattr(self, 'current_image', None) is None:
+            return
+        if not self.showPOIsButton.isChecked():
+            if not show_overlay:
+                return
+            self.showPOIsButton.setChecked(True)
+            self._update_show_pois_button_style()
         self.image_load_controller.refresh_image_preserving_view_from_cache()
 
     def _load_initial_image(self):
@@ -1758,6 +1802,10 @@ class Viewer(TranslationMixin, QMainWindow, Ui_Viewer):
         """Handle Show POIs button click - update styling and toggle highlight."""
         self._update_show_pois_button_style()
         self._highlight_pixels_change(self.showPOIsButton.isChecked())
+
+    def _on_show_pois_context_menu(self, _position=None):
+        """Right-click on the Show POIs button - open the highlight color and opacity settings."""
+        self.pixel_highlight_controller.open_dialog()
 
     def _on_show_aois_clicked(self):
         """Handle Show AOIs button click - update styling and toggle circles."""

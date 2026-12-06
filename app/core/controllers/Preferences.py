@@ -1,14 +1,21 @@
 import os
 import shutil
 
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
+    QColorDialog, QDialog, QFileDialog, QMessageBox, QComboBox, QHBoxLayout, QVBoxLayout, QLabel, QWidget,
     QPushButton, QLineEdit, QGroupBox
 )
 from core.views.Preferences_ui import Ui_Preferences
 from core.services.LoggerService import LoggerService
 from core.services.SettingsService import SettingsService
 from core.services.image.ImageService import AOI_CIRCLE_THICKNESS_SETTING, get_aoi_circle_thickness
+from core.services.image.ImageHighlightService import (
+    get_pixel_highlight_color,
+    get_pixel_highlight_opacity,
+    set_pixel_highlight_color,
+    set_pixel_highlight_opacity,
+)
 from core.services.terrain import (
     TerrainProviderFactory,
     PROVIDER_USGS_3DEP_LOCAL,
@@ -22,6 +29,7 @@ from core.services.terrain.CanopyServiceFactory import (
     CANOPY_KIND_NONE,
     DEFAULT_CANOPY_KIND,
 )
+from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.PickleHelper import PickleHelper
 from helpers.TranslationMixin import TranslationMixin
 
@@ -260,6 +268,8 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.themeComboBox.setCurrentText(self.parent.settings_service.get_setting('Theme'))
         self.AOIRadiusSpinBox.setValue(int(self.parent.settings_service.get_setting('AOIRadius', 15)))
         self.AOICircleThicknessSpinBox.setValue(get_aoi_circle_thickness(self.parent.settings_service))
+        self.pixelHighlightOpacitySpinBox.setValue(get_pixel_highlight_opacity(self.parent.settings_service))
+        self._show_pixel_highlight_color()
         self.positionFormatComboBox.setCurrentText(self.parent.settings_service.get_setting('PositionFormat'))
 
         # Image viewer control scheme. Items are populated in code with stable
@@ -345,6 +355,9 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         self.maxAOIsSpinBox.valueChanged.connect(self._update_max_aois)
         self.AOIRadiusSpinBox.valueChanged.connect(self._update_aoi_radius)
         self.AOICircleThicknessSpinBox.valueChanged.connect(self._update_aoi_circle_thickness)
+        self.pixelHighlightColorButton.clicked.connect(self._choose_pixel_highlight_color)
+        self.pixelHighlightColorResetButton.clicked.connect(self._reset_pixel_highlight_color)
+        self.pixelHighlightOpacitySpinBox.valueChanged.connect(self._update_pixel_highlight_opacity)
         self.themeComboBox.currentTextChanged.connect(self._update_theme)
         self.positionFormatComboBox.currentTextChanged.connect(self._update_position_format)
         self.controlSchemeComboBox.currentIndexChanged.connect(self._update_viewer_control_scheme)
@@ -385,6 +398,57 @@ class Preferences(TranslationMixin, QDialog, Ui_Preferences):
         viewer = getattr(self.parent, 'viewer', None)
         if viewer is not None and hasattr(viewer, 'apply_aoi_circle_thickness'):
             viewer.apply_aoi_circle_thickness()
+
+    def _show_pixel_highlight_color(self):
+        """Show the stored pixel highlight color on its button.
+
+        With no color chosen the highlight follows each analysis's own color,
+        which Preferences cannot show (no analysis is open here), so the
+        button says so instead of showing a swatch.
+        """
+        color = get_pixel_highlight_color(self.parent.settings_service)
+        if color is None:
+            self.pixelHighlightColorButton.setStyleSheet("")
+            self.pixelHighlightColorButton.setText(self.tr("Analysis Color"))
+        else:
+            self.pixelHighlightColorButton.setStyleSheet(
+                f"background-color: rgb({color[0]}, {color[1]}, {color[2]}); border: 1px solid #808080;")
+            self.pixelHighlightColorButton.setText("")
+        # Nothing to go back to while the analysis color is already in use.
+        self.pixelHighlightColorResetButton.setEnabled(color is not None)
+
+    def _choose_pixel_highlight_color(self):
+        """Ask for the pixel highlight color, persist it and push it to an open viewer."""
+        current = get_pixel_highlight_color(self.parent.settings_service)
+        chosen = QColorDialog.getColor(
+            QColor(*(current or DEFAULT_IDENTIFIER_COLOR)),
+            self,
+            self.tr("Select Pixel Highlight Color")
+        )
+        if not chosen.isValid():
+            return
+        self._store_pixel_highlight_color((chosen.red(), chosen.green(), chosen.blue()))
+
+    def _reset_pixel_highlight_color(self):
+        """Go back to highlighting in the color each analysis was run with."""
+        self._store_pixel_highlight_color(None)
+
+    def _store_pixel_highlight_color(self, color):
+        """Persist the pixel highlight color (None: the analysis color) and apply it."""
+        set_pixel_highlight_color(self.parent.settings_service, color)
+        self._show_pixel_highlight_color()
+        self._apply_pixel_highlight_to_viewer()
+
+    def _update_pixel_highlight_opacity(self):
+        """Persist the pixel highlight opacity and push it to an open viewer."""
+        set_pixel_highlight_opacity(self.parent.settings_service, self.pixelHighlightOpacitySpinBox.value())
+        self._apply_pixel_highlight_to_viewer()
+
+    def _apply_pixel_highlight_to_viewer(self):
+        """Live apply: a viewer open right now redraws its highlight immediately."""
+        viewer = getattr(self.parent, 'viewer', None)
+        if viewer is not None and hasattr(viewer, 'apply_pixel_highlight_settings'):
+            viewer.apply_pixel_highlight_settings()
 
     def _update_theme(self):
         """Updates the theme setting based on the selected combobox value and applies it."""

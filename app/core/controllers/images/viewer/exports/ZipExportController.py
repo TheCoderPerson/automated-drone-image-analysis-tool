@@ -21,7 +21,11 @@ from core.services.image.ImageService import (
     DEFAULT_AOI_CIRCLE_THICKNESS,
     get_aoi_circle_thickness,
 )
-from core.services.image.ImageHighlightService import ImageHighlightService
+from core.services.image.ImageHighlightService import (
+    ImageHighlightService,
+    DEFAULT_PIXEL_HIGHLIGHT_OPACITY,
+    resolve_pixel_highlight,
+)
 from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.MetaDataHelper import MetaDataHelper
 from helpers.PathHelper import resolve_result_relative_path
@@ -127,6 +131,10 @@ class ZipExportController(TranslationMixin):
         # Snapshot of the AOI circle thickness preference, taken on the GUI
         # thread in export_zip so the render thread never touches QSettings.
         self._aoi_circle_thickness = DEFAULT_AOI_CIRCLE_THICKNESS
+        # Likewise the pixel-highlight colour and strength, as (rgb, alpha).
+        # None until an export starts: the analysis colour at the default
+        # strength is used, as before these became preferences.
+        self._pixel_highlight = None
 
     def export_zip(self, images):
         """
@@ -202,6 +210,10 @@ class ZipExportController(TranslationMixin):
 
             self._aoi_circle_thickness = get_aoi_circle_thickness(
                 getattr(self.parent, 'settings_service', None))
+            # Exported images are drawn the way the viewer shows them.
+            self._pixel_highlight = resolve_pixel_highlight(
+                getattr(self.parent, 'settings_service', None),
+                (getattr(self.parent, 'settings', None) or {}).get('identifier_color', DEFAULT_IDENTIFIER_COLOR))
 
             # Create worker thread
             self.zip_thread = ZipExportThread(self, visible_images, export_mode, file_name)
@@ -470,6 +482,8 @@ class ZipExportController(TranslationMixin):
         show_aois = hasattr(self.parent, 'showAOIsButton') and self.parent.showAOIsButton.isChecked()
         show_pois = hasattr(self.parent, 'showPOIsButton') and self.parent.showPOIsButton.isChecked()
         identifier_color = getattr(self.parent, 'settings', {}).get('identifier_color', DEFAULT_IDENTIFIER_COLOR)
+        highlight_color, highlight_alpha = self._pixel_highlight or (
+            identifier_color, DEFAULT_PIXEL_HIGHLIGHT_OPACITY / 100.0)
 
         src_path = img.get('path', '')
         if not src_path or not os.path.exists(src_path):
@@ -502,8 +516,9 @@ class ZipExportController(TranslationMixin):
                     augmented = ImageHighlightService.apply_mask_highlight(
                         augmented,
                         img.get('mask_path', ''),
-                        identifier_color,
-                        img.get('areas_of_interest', [])
+                        highlight_color,
+                        img.get('areas_of_interest', []),
+                        alpha=highlight_alpha
                     )
 
             # Save RGB numpy array as JPEG

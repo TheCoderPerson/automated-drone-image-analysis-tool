@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QMessageBox, QApplication
 from core.services.AOIInteractionLogService import REASON_IMAGE_CHANGE
 from core.services.LoggerService import LoggerService
 from core.services.image.ImageService import ImageService, get_aoi_circle_thickness
-from core.services.image.ImageHighlightService import ImageHighlightService
+from core.services.image.ImageHighlightService import ImageHighlightService, resolve_pixel_highlight
 from core.services.image.WingtraDataService import wingtra_agl_ft
 from helpers.ColorUtils import DEFAULT_IDENTIFIER_COLOR
 from helpers.LocationInfo import LocationInfo
@@ -361,6 +361,10 @@ class ImageLoadController(TranslationMixin):
 
         # Highlight pixels of interest if button is enabled
         if hasattr(self.parent, 'showPOIsButton') and self.parent.showPOIsButton.isChecked():
+            # The reviewer's colour and opacity preference; the analysis
+            # colour at 70 % when they have not set one.
+            highlight_color, highlight_alpha = resolve_pixel_highlight(
+                getattr(self.parent, 'settings_service', None), identifier_color)
             if mask_path:
                 # Use mask-based highlighting (new efficient approach).
                 # An unusable mask leaves the image as it is: the overlay is
@@ -370,15 +374,21 @@ class ImageLoadController(TranslationMixin):
                     augmented_image = ImageHighlightService.apply_mask_highlight(
                         augmented_image,
                         mask_path,
-                        identifier_color,
+                        highlight_color,
                         image['areas_of_interest'],
-                        mask=mask
+                        mask=mask,
+                        alpha=highlight_alpha
                     )
             else:
-                # Fall back to old method for backward compatibility
+                # Fall back to old method for backward compatibility: results
+                # written before detection masks existed list the pixels on
+                # each AOI. They follow the same preference, so one setting
+                # means the same thing for every result the reviewer opens.
                 augmented_image = ImageHighlightService.highlight_aoi_pixels(
                     augmented_image,
-                    image['areas_of_interest']
+                    image['areas_of_interest'],
+                    highlight_color,
+                    highlight_alpha
                 )
         else:
             # Overlay off: do not keep a full-frame mask in memory for it.
